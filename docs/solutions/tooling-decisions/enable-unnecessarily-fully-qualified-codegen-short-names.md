@@ -1,6 +1,7 @@
 ---
 title: "Satisfy Error Prone UnnecessarilyFullyQualified by making the code generator emit short, imported names"
 date: "2026-11-07"
+last_updated: "2026-11-28"
 category: "docs/solutions/tooling-decisions"
 module: "bijnagte.recordbuf.generator + bijnagte.recordbuf.fixtures"
 problem_type: "tooling_decision"
@@ -82,15 +83,15 @@ that must stay qualified.
 
 ### 1. Fix the emitters to register-and-emit short names
 
-Each generator that produced an FQN registers the import (via its
-`TypeImports`) and emits the short name instead:
+(The generators were string-writer classes when this was written; they are now the `*SourceMapping` classes above, and import tracking moved to `TypeCollector`.) Each generator that produced an FQN registers the import (via its
+`TypeCollector`) and emits the short name instead:
 
 | Generator | Before (FQN) | After (imported short) |
 |---|---|---|
-| `EnumGenerator` | `java.util.Map` / `java.util.HashMap` (the `BY_NUMBER` index) | `Map` / `HashMap` (+ `import java.util.HashMap; import java.util.Map;`) |
-| `CodecGenerator` | `bijnagte.recordbuf.runtime.Bytes.empty()` / `.of(...)` | `Bytes` (+ `import ...Bytes;`) |
-| `AvroConverterGenerator` | `Bytes` / `Arrays` / `java.nio.ByteBuffer` | `Bytes` / `Arrays` / `ByteBuffer` (+ imports) |
-| `InteropGenerator` | `Bytes.of(...)` inline | `Bytes` via the same `ci.use`/registry |
+| `EnumSourceMapping` | `java.util.Map` / `java.util.HashMap` (the `BY_NUMBER` index) | `Map` / `HashMap` (+ `import java.util.HashMap; import java.util.Map;`) |
+| `CodecSourceMapping` | `bijnagte.recordbuf.runtime.Bytes.empty()` / `.of(...)` | `Bytes` (+ `import ...Bytes;`) |
+| `AvroConverterSourceMapping` | `Bytes` / `Arrays` / `java.nio.ByteBuffer` | `Bytes` / `Arrays` / `ByteBuffer` (+ imports) |
+| `InteropSourceMapping` | `Bytes.of(...)` inline | `Bytes` via the same `ci.use`/registry |
 
 Short name = last segment (FQN.substring(FQN.lastIndexOf('.')+1)). The import is
 added **only when actually used**, de-duplicated per file.
@@ -135,12 +136,12 @@ For ~20 FQNs across ~14 `fixtures/src/test/...` files, a one-off Python rewrite:
 (a missed generator arm, an enum's `Map`/`HashMap`, a `Bytes.of` in a 2nd arm, a
 `java.util.Arrays`/`ByteBuffer` in the AVRO converter). Re-run the rewrite with the
 new FQNs until `compileTestJava` is clean. One generator unit test
-(`AvroConverterGeneratorTest`) also asserted the old FQN output — update the
+(`AvroConverterSourceMappingTest`) also asserted the old FQN output — update the
 **assertion** to the new short-name output (the *expected*, not the generator).
 
 ## Why This Works
 
-- The root cause was **incomplete_setup**: the generator's `TypeImports`
+- The root cause was **incomplete_setup**: the generator's `TypeCollector`
   machinery was used for *most* names but a few arms bypassed it and emitted FQNs
   inline. Routing every emit through the import registry (and removing the one
   dead FQN import) makes the generated output uniformly clean.
@@ -154,7 +155,7 @@ new FQNs until `compileTestJava` is clean. One generator unit test
 ## Prevention
 
 - **Emit via the import registry**, never an inline FQN. When a generator needs a
-  JDK / runtime type, look it up in `TypeImports` / `ci.use` and emit `ci.use(...)`,
+  JDK / runtime type, look it up in `TypeCollector` / `ci.use` and emit `ci.use(...)`,
   so the import is registered and the short name emitted — one code path.
 - **Treat a fully-qualified *import* as always wrong.** Remove FQN import
   constants (like the old `BYTES_TYPE`) rather than carrying them.

@@ -5,6 +5,7 @@ tags: [jackson, json, wire-compat, codegen, recordbuf-jackson]
 problem_type: design-decision
 source: manual
 date_added: "2026-11-22"
+last_updated: "2026-11-28"
 ---
 
 # The recordbuf Jackson JSON surface
@@ -16,18 +17,20 @@ JSON surface on generated records. Three hard constraints define it:
 
 - **C1** the JSON envelope stays field-name keyed (not tag/number keyed) and is deterministic —
   record-component order, oneofs flattened with a `<oneofName>` discriminator object.
-- **C2** the output must be readable *without* any recordbuf runtime module on the classpath:
-  only plain Jackson (2.x) plus `java.*` may be referenced.
+- **C2** *(superseded)* originally the output had to be readable with only plain Jackson plus
+  `java.*`. Generated records now reference the `:recordbuf-json` module (`JsonOneof`,
+  `FormatSerializer`/`FormatDeserializer`, the temporal/bytes/`FieldMask` (de)serializers,
+  `RecordbufJsonModule`) on top of Jackson 3 databind (`tools.jackson`) and the Jackson 2.x
+  annotations artifact (`com.fasterxml.jackson.annotation`).
 - **C3** byte-level interop with protobuf-java's canonical JSON is preserved where it can be.
 
 ## The design (as built)
 
-- **U4 core:** `@JsonProperty` wire names, canonical `true`/`false`, a per-field Jackson 2.x
-  polymorphic subtype registry (`JsonSubTypeRegistry` — the generated converter is registered on
-  its `@JsonDeserialize(using = …)` with an identity fallback), a WKT bridge (`JsonWktBridge` —
-  one Jackson-2 reader/writer pair per canonical shape: object, string, integer, long, double),
-  and the `Any` surface (record field + nested typed `FromUrl`/`ToUrlValue`; the URL is a
-  record property, so the envelope stays field-name keyed).
+- **U4 core (original, superseded):** `@JsonProperty` wire names and canonical `true`/`false`
+  stand. The original per-field `JsonSubTypeRegistry`, the `JsonWktBridge` reader/writer pairs and
+  the nested `FromUrl`/`ToUrlValue` `Any` surface no longer exist: oneofs now use `JsonOneof`,
+  dynamic WKTs `DynamicWkt`, and the canonical shapes below live in the `:recordbuf-json`
+  (de)serializers.
 - **U5 canonical shapes:** `Duration` (object canonical, string/integer accepted), `FieldMask`
   (`paths` array; a scalar path is its only member — the array form round-trips byte-for-byte),
   `Timestamp`/`Int64Value`/`FloatValue` (string, numeric accepted), `BoolValue`/`DoubleValue`
@@ -99,9 +102,9 @@ survive a wire round trip (binary carrier fields still do, byte-for-byte).
 
 ## Related
 
-- `design-patterns/unknown-field-capture-reemit.md` — the binary carrier this design no longer
+- `unknown-field-capture-reemit.md` — the binary carrier this design no longer
   touches for JSON purposes.
-- `tooling-decisions/record-component-javadoc-via-param.md` — the record-header Javadoc that
+- `../tooling-decisions/record-component-javadoc-via-param.md` — the record-header Javadoc that
   documents `jsonExtras`.
 
 ## Confidence notes (from review)
