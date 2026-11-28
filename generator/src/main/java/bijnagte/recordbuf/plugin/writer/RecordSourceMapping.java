@@ -17,6 +17,8 @@ import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.json.FormatDeserializer;
+import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonBytes;
 import bijnagte.recordbuf.json.JsonEmpty;
@@ -443,6 +445,15 @@ public final class RecordSourceMapping {
   private static List<Annotation> runtimeValueAnnotations(Field f, boolean jackson) {
     if (!jackson) {
       return List.of();
+    }
+    if (f.javaType() != null) {
+      // A format field: the constant FormatSerializer/FormatDeserializer pair. The contextual pair
+      // resolves the
+      // field's declared type at runtime, so the same two classes cover every format field.
+      return serializerPair(
+          false,
+          TypeRef.of(FormatSerializer.class.getName()),
+          TypeRef.of(FormatDeserializer.class.getName()));
     }
     String token = f.isMap() ? f.mapValue() : f.typeUrl();
     Class<?>[] pair = token == null ? null : runtimeValuePair(token);
