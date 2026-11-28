@@ -90,6 +90,12 @@ public final class ModelLoader {
   // every surface.
   private static final int FIELD_JAVA_TYPE_TAG = 50010;
   private static final String FIELD_JAVA_TYPE_NAME = "recordbuf.java_type";
+  // (recordbuf.key_java_type / recordbuf.value_java_type) -- the map twins of java_type: a named
+  // Java type for the `string` key and/or `string` value of a map field.
+  private static final int FIELD_KEY_JAVA_TYPE_TAG = 50011;
+  private static final String FIELD_KEY_JAVA_TYPE_NAME = "recordbuf.key_java_type";
+  private static final int FIELD_VALUE_JAVA_TYPE_TAG = 50012;
+  private static final String FIELD_VALUE_JAVA_TYPE_NAME = "recordbuf.value_java_type";
   // (recordbuf.json_oneof) -- per-oneof JSON discriminator name on a jackson-enabled file.
   private static final int ONEOF_JSON_ONEOF_TAG = 50008;
   private static final String ONEOF_JSON_ONEOF_NAME = "recordbuf.json_oneof";
@@ -358,6 +364,7 @@ public final class ModelLoader {
         continue;
       }
       if (!f.isMessage()) {
+        rejectMapJavaTypes(f);
         result.add(f);
         continue;
       }
@@ -367,6 +374,7 @@ public final class ModelLoader {
         result.add(buildMapField(f, entry, protoScope));
         continue;
       }
+      rejectMapJavaTypes(f);
       result.add(f);
     }
     return result;
@@ -403,6 +411,26 @@ public final class ModelLoader {
     // this family) is resolved to its proto FQN for later resolution.
     String keyProtoType = mapMemberProtoType(keyP, typeScope(entry, protoScope));
     String valProtoType = mapMemberProtoType(valP, typeScope(entry, protoScope));
+    String keyJavaType = synthetic.mapKeyJavaType();
+    String valueJavaType = synthetic.mapValueJavaType();
+    if (keyJavaType != null && !"string".equals(keyProtoType)) {
+      throw new IllegalStateException(
+          FIELD_KEY_JAVA_TYPE_NAME
+              + " is set on field \""
+              + synthetic.name()
+              + "\" but the option applies only to a map with `string` keys (the key is "
+              + keyProtoType
+              + ")");
+    }
+    if (valueJavaType != null && !(isScalar(valP.getType()) && "string".equals(valProtoType))) {
+      throw new IllegalStateException(
+          FIELD_VALUE_JAVA_TYPE_NAME
+              + " is set on field \""
+              + synthetic.name()
+              + "\" but the option applies only to a map with `string` values (the value is "
+              + valProtoType
+              + ")");
+    }
     // For maps, we keep the synthetic field's name but mark as MAP. The synthetic map field IS
     // the user's field (e.g. `map<string,int32> users = 1;`), so its comment/deprecation must
     // carry through from the field loadField already built -- not be re-defaulted to null/false.
@@ -414,7 +442,10 @@ public final class ModelLoader {
         FieldKind.MAP,
         /* typeUrl= */ synthetic.typeUrl(),
         TypeRefs.MAP.withGenerics(
-            TypeRef.boxedFor(keyProtoType), mapValueType(valP.getType(), valProtoType)),
+            keyJavaType != null ? TypeRef.of(keyJavaType) : TypeRef.boxedFor(keyProtoType),
+            valueJavaType != null
+                ? TypeRef.of(valueJavaType)
+                : mapValueType(valP.getType(), valProtoType)),
         keyProtoType,
         valProtoType,
         mapValueKind(valP.getType()),
@@ -424,7 +455,23 @@ public final class ModelLoader {
         /* deprecated= */ synthetic.deprecated(),
         /* jacksonFormat= */ synthetic.jacksonFormat(),
         /* jsonName= */ synthetic.jsonName(),
-        /* jsonIgnored= */ synthetic.jsonIgnored());
+        /* jsonIgnored= */ synthetic.jsonIgnored(),
+        /* unpacked= */ false,
+        /* javaType= */ null,
+        /* mapKeyJavaType= */ keyJavaType,
+        /* mapValueJavaType= */ valueJavaType);
+  }
+
+  /** A map key/value format option on a field that is not a map is an authoring error. */
+  private static void rejectMapJavaTypes(Field f) {
+    if (f.mapKeyJavaType() != null) {
+      throw new IllegalStateException(
+          FIELD_KEY_JAVA_TYPE_NAME + " is set on field \"" + f.name() + "\" which is not a map");
+    }
+    if (f.mapValueJavaType() != null) {
+      throw new IllegalStateException(
+          FIELD_VALUE_JAVA_TYPE_NAME + " is set on field \"" + f.name() + "\" which is not a map");
+    }
   }
 
   /**
@@ -611,6 +658,20 @@ public final class ModelLoader {
               + f.getName()
               + "\" with an empty value; it must name a fully-qualified Java type");
     }
+    String mapKeyJavaType =
+        stringOptionFor(
+            f.getOptions().getUnknownFields(),
+            f.getOptions().getUninterpretedOptionList(),
+            FIELD_KEY_JAVA_TYPE_TAG,
+            FIELD_KEY_JAVA_TYPE_NAME);
+    String mapValueJavaType =
+        stringOptionFor(
+            f.getOptions().getUnknownFields(),
+            f.getOptions().getUninterpretedOptionList(),
+            FIELD_VALUE_JAVA_TYPE_TAG,
+            FIELD_VALUE_JAVA_TYPE_NAME);
+    requireNonEmptyMapJavaType(f.getName(), FIELD_KEY_JAVA_TYPE_NAME, mapKeyJavaType);
+    requireNonEmptyMapJavaType(f.getName(), FIELD_VALUE_JAVA_TYPE_NAME, mapValueJavaType);
     if (javaType != null && (kind != FieldKind.SCALAR || !"string".equals(typeUrl))) {
       String shape =
           kind == FieldKind.SCALAR ? typeUrl : kind == FieldKind.ENUM ? "enum" : "message";
@@ -643,7 +704,20 @@ public final class ModelLoader {
         /* unpacked= */ label == FieldLabel.REPEATED
             && f.getOptions().hasPacked()
             && !f.getOptions().getPacked(),
-        /* javaType= */ javaType);
+        /* javaType= */ javaType,
+        /* mapKeyJavaType= */ mapKeyJavaType,
+        /* mapValueJavaType= */ mapValueJavaType);
+  }
+
+  private static void requireNonEmptyMapJavaType(
+      String fieldName, String optionName, @Nullable String value) {
+    if (value != null && value.isEmpty()) {
+      throw new IllegalStateException(
+          optionName
+              + " is set on field \""
+              + fieldName
+              + "\" with an empty value; it must name a fully-qualified Java type");
+    }
   }
 
   private static FieldLabel label(FieldDescriptorProto.Label raw) {
@@ -994,12 +1068,25 @@ public final class ModelLoader {
   @Nullable
   private static String javaTypeFor(
       UnknownFieldSet unknownFields, List<UninterpretedOption> uninterpreted) {
-    UnknownFieldSet.Field f = unknownFields.getField(FIELD_JAVA_TYPE_TAG);
+    return stringOptionFor(unknownFields, uninterpreted, FIELD_JAVA_TYPE_TAG, FIELD_JAVA_TYPE_NAME);
+  }
+
+  /**
+   * Read a per-field string option by tag (or, uncompiled, by name), or {@code null} when absent.
+   * An explicitly empty value is NOT normalized to absent.
+   */
+  @Nullable
+  private static String stringOptionFor(
+      UnknownFieldSet unknownFields,
+      List<UninterpretedOption> uninterpreted,
+      int tag,
+      String name) {
+    UnknownFieldSet.Field f = unknownFields.getField(tag);
     if (!f.getLengthDelimitedList().isEmpty()) {
       return f.getLengthDelimitedList().get(0).toStringUtf8();
     }
     for (UninterpretedOption opt : uninterpreted) {
-      if (opt.hasStringValue() && optionName(opt).equals(FIELD_JAVA_TYPE_NAME)) {
+      if (opt.hasStringValue() && optionName(opt).equals(name)) {
         return opt.getStringValue().toStringUtf8();
       }
     }
