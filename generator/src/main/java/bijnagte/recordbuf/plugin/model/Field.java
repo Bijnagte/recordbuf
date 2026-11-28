@@ -43,6 +43,12 @@ import org.jspecify.annotations.Nullable;
  *     value (the loader fails loud otherwise). It is presentable exactly when singular — {@link
  *     #isNullable()} is true for a singular format field whatever the {@code optional} keyword
  *     says, and false for a repeated one (the list is always present)
+ * @param mapKeyJavaType for MAP, the resolved {@code recordbuf.key_java_type} option — the
+ *     fully-qualified Java type the record's map holds for its {@code string} keys — or {@code
+ *     null}. The wire token {@link #mapKey()} stays {@code "string"}; only {@link #type()} and the
+ *     surfaces' conversions change
+ * @param mapValueJavaType for MAP, the resolved {@code recordbuf.value_java_type} option, the
+ *     value-side twin of {@code mapKeyJavaType}; {@code null} when absent
  */
 @RecordBuilder
 public record Field(
@@ -64,7 +70,54 @@ public record Field(
     String jsonName,
     boolean jsonIgnored,
     boolean unpacked,
-    @Nullable String javaType) {
+    @Nullable String javaType,
+    @Nullable String mapKeyJavaType,
+    @Nullable String mapValueJavaType) {
+
+  /** A field with no map key/value format types: the pre-{@code mapKeyJavaType} component list. */
+  public Field(
+      String name,
+      String javaName,
+      int number,
+      FieldLabel label,
+      FieldKind kind,
+      String typeUrl,
+      TypeRef type,
+      @Nullable String mapKey,
+      @Nullable String mapValue,
+      @Nullable FieldKind mapValueKind,
+      boolean proto3Optional,
+      @Nullable Object defaultValue,
+      @Nullable String comment,
+      boolean deprecated,
+      @Nullable JacksonTemporalFormat jacksonFormat,
+      String jsonName,
+      boolean jsonIgnored,
+      boolean unpacked,
+      @Nullable String javaType) {
+    this(
+        name,
+        javaName,
+        number,
+        label,
+        kind,
+        typeUrl,
+        type,
+        mapKey,
+        mapValue,
+        mapValueKind,
+        proto3Optional,
+        defaultValue,
+        comment,
+        deprecated,
+        jacksonFormat,
+        jsonName,
+        jsonIgnored,
+        unpacked,
+        javaType,
+        null,
+        null);
+  }
 
   /** A field written packed (the default): the pre-{@code unpacked} component list. */
   public Field(

@@ -1,0 +1,19 @@
+{
+  "byUid" : {
+    "9b2f3c1e-4d5a-7f60-8e9b-1c2d3e4f5a6b" : "first"
+  },
+  "links" : {
+    "home" : "https://example.com/home"
+  },
+  "tokens" : {
+    "9b2f3c1e-4d5a-7f60-8e9b-1c2d3e4f5a6b" : "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+  },
+  "byIdMsg" : {
+    "9b2f3c1e-4d5a-7f60-8e9b-1c2d3e4f5a6b" : {
+      "name" : "named"
+    }
+  },
+  "plain" : {
+    "k" : "v"
+  }
+}

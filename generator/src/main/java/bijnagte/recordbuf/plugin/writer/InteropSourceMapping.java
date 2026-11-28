@@ -721,7 +721,9 @@ public final class InteropSourceMapping {
   private static boolean convertsEntries(Field f) {
     return f.mapValueKind() != FieldKind.SCALAR
         || "bytes".equals(f.mapKey())
-        || "bytes".equals(f.mapValue());
+        || "bytes".equals(f.mapValue())
+        || f.mapKeyJavaType() != null
+        || f.mapValueJavaType() != null;
   }
 
   /**
@@ -734,11 +736,29 @@ public final class InteropSourceMapping {
     return "x.get" + cap + (f.mapValueKind() == FieldKind.ENUM ? "ValueMap()" : "Map()");
   }
 
-  private static String mapKeyFrom(Field f) {
+  private static Object mapKeyFrom(Field f) {
+    if (f.mapKeyJavaType() != null) {
+      return formatParse(f.mapKeyJavaType(), "_e.getKey()");
+    }
     return "bytes".equals(f.mapKey()) ? "_e.getKey().toByteArray()" : "_e.getKey()";
   }
 
+  /** The parse of a protobuf-java string into the named format type, for a map key or value. */
+  private static RawExpr formatParse(String javaType, String src) {
+    return RawExpr.of(
+        "@0.format(@1.class).parse(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
+  }
+
+  /** The canonical string of a named format value, for a map key or value. */
+  private static RawExpr formatWrite(String javaType, String src) {
+    return RawExpr.of(
+        "@0.format(@1.class).format(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
+  }
+
   private static Formattable mapValueFrom(Field f) {
+    if (f.mapValueJavaType() != null) {
+      return formatParse(f.mapValueJavaType(), "_e.getValue()");
+    }
     return convertFrom(
         Objects.requireNonNull(f.mapValueKind()),
         "bytes".equals(f.mapValue()),
@@ -747,6 +767,9 @@ public final class InteropSourceMapping {
   }
 
   private static Formattable mapKeyTo(Field f) {
+    if (f.mapKeyJavaType() != null) {
+      return formatWrite(f.mapKeyJavaType(), "_e.getKey()");
+    }
     if ("bytes".equals(f.mapKey())) {
       return RawExpr.of("@0.copyFrom(_e.getKey())", TypeRefs.BYTE_STRING);
     }
@@ -754,6 +777,9 @@ public final class InteropSourceMapping {
   }
 
   private static Formattable mapValueTo(Field f) {
+    if (f.mapValueJavaType() != null) {
+      return formatWrite(f.mapValueJavaType(), "_e.getValue()");
+    }
     return convertTo(
         Objects.requireNonNull(f.mapValueKind()),
         "bytes".equals(f.mapValue()),

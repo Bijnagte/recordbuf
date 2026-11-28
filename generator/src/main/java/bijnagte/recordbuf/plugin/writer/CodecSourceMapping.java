@@ -978,6 +978,21 @@ public final class CodecSourceMapping {
         valueExpr);
   }
 
+  /** The parse of a raw wire string into the named format type, for a map key or value. */
+  private static RawExpr formatParse(String javaType, String rawValue) {
+    return RawExpr.of(
+        "@0.format(@1.class).parse(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), rawValue);
+  }
+
+  /** The canonical wire string of a named format value, for a map key or value. */
+  private static RawExpr formatWrite(String javaType, String valueExpr) {
+    return RawExpr.of(
+        "@0.format(@1.class).format(@2)",
+        TypeRefs.FORMAT_REGISTRY,
+        TypeRef.of(javaType),
+        valueExpr);
+  }
+
   /**
    * The size expression for a format field: asks the format for the rendered string's byte count
    * without rendering it — a fixed-size format (UUID, ULID) answers with a constant, so the sizing
@@ -1452,7 +1467,10 @@ public final class CodecSourceMapping {
     // key: field 1 — always field 1 in a map entry; written unconditionally.
     // A bytes-valued key unwraps to the raw array (Bytes.toByteArray()); every other writes
     // through.
-    String keyArg = keyWire == WireScalar.BYTES ? "v.key().toByteArray()" : "v.key()";
+    Object keyArg =
+        keyWire == WireScalar.BYTES
+            ? "v.key().toByteArray()"
+            : f.mapKeyJavaType() != null ? formatWrite(f.mapKeyJavaType(), "v.key()") : "v.key()";
 
     return ClassSpec.named(entryRef.sub(codecName))
         .javadoc(
@@ -1545,7 +1563,7 @@ public final class CodecSourceMapping {
 
   /** Direct size computation for a map entry: key at field 1, value at field 2. */
   private static Element mapEntrySizeBody(
-      Field f, WireScalar keyWire, String keyArg, FieldKind valueKind) {
+      Field f, WireScalar keyWire, Object keyArg, FieldKind valueKind) {
     RawExpr keySize =
         keyWire == WireScalar.BYTES
             ? RawExpr.of("@0.computeByteArraySize(1, @1)", TypeRefs.CODED_OUTPUT_STREAM, keyArg)
@@ -1571,7 +1589,12 @@ public final class CodecSourceMapping {
                     "@0.computeByteArraySize(2, v.value().toByteArray())",
                     TypeRefs.CODED_OUTPUT_STREAM)
                 : RawExpr.of(
-                    "@0.@1(2, v.value())", TypeRefs.CODED_OUTPUT_STREAM, sizeCall(valueWire));
+                    "@0.@1(2, @2)",
+                    TypeRefs.CODED_OUTPUT_STREAM,
+                    sizeCall(valueWire),
+                    f.mapValueJavaType() != null
+                        ? formatWrite(f.mapValueJavaType(), "v.value()")
+                        : "v.value()");
         yield Element.ret("@0 + @1", keySize, valueSize);
       }
     };
@@ -1585,7 +1608,12 @@ public final class CodecSourceMapping {
       default -> {
         WireScalar wire = wireScalarForTypeUrl(Objects.requireNonNull(f.mapValue()));
         // A bytes value unwraps to the raw array, as a bytes key does.
-        String arg = wire == WireScalar.BYTES ? "v.value().toByteArray()" : "v.value()";
+        Object arg =
+            wire == WireScalar.BYTES
+                ? "v.value().toByteArray()"
+                : f.mapValueJavaType() != null
+                    ? formatWrite(f.mapValueJavaType(), "v.value()")
+                    : "v.value()";
         yield Element.expr("out.@0(2, @1)", encodeCall(wire), arg);
       }
     };
@@ -1624,11 +1652,19 @@ public final class CodecSourceMapping {
   private static Element entryResult(Field f, FieldKind valueKind, TypeRef.Named entryRef) {
     if (valueKind == FieldKind.MESSAGE) {
       return Element.ret(
-          "new @0(key, value != null ? value : @1.decode(new byte[0]))",
+          "new @0(@2, value != null ? value : @1.decode(new byte[0]))",
           entryRef.shortName(),
-          entryValueCodec(f));
+          entryValueCodec(f),
+          f.mapKeyJavaType() != null ? formatParse(f.mapKeyJavaType(), "key") : "key");
     }
-    return Element.ret("new @0(key, value)", entryRef.shortName());
+    // A format-typed side decodes as its plain wire string (the locals hold the string default
+    // when the field is absent) and parses here, so an unparseable value fails the decode and two
+    // keys that parse alike collapse in the caller's map, the later winning.
+    return Element.ret(
+        "new @0(@1, @2)",
+        entryRef.shortName(),
+        f.mapKeyJavaType() != null ? formatParse(f.mapKeyJavaType(), "key") : "key",
+        f.mapValueJavaType() != null ? formatParse(f.mapValueJavaType(), "value") : "value");
   }
 
   /**

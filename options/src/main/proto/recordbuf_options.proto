@@ -70,6 +70,16 @@ extend google.protobuf.FieldOptions {
     optional string json_name = 50006;
     optional bool json_ignored = 50007;
     optional string java_type = 50010;
+    // (recordbuf.key_java_type) / (recordbuf.value_java_type) -- per-field named Java type for the
+    // KEY and/or the VALUE of a map field, the map twin of java_type. key_java_type needs a
+    // `string` map key and value_java_type a `string` map value; the generated record's Map then
+    // holds the named type on that side. Every serialization surface (wire, proto3 JSON, Jackson,
+    // Avro) still carries the plain string form, converted through the same runtime format
+    // registry as java_type. Two wire keys that parse to the same typed key collapse, the later
+    // one winning, as duplicate wire keys do. Either option on a non-map field, on a non-string
+    // key / value, or with an empty value is a generation error.
+    optional string key_java_type = 50011;
+    optional string value_java_type = 50012;
 };
 // (recordbuf.json_oneof) -- per-oneof override of the discriminator property name on a
 // jackson-enabled file (the default is <oneofName>, e.g. "choice").

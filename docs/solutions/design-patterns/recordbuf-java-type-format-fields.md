@@ -117,3 +117,29 @@ files are rejected by the loader first; jackson-enabled files are enveloped befo
 the registry walks them). Javadoc for `AvroRegistry`/`WktAvroBridge` and the
 registry error string were rewritten to state that; treat any doc still claiming
 "dynamic WKTs are not generatable" as stale.
+
+## Map keys and values (`key_java_type` / `value_java_type`)
+
+A map's key and value are synthetic entry fields with nowhere to carry an option, so `java_type` is
+rejected on a map field. The map twins are two options on the map field itself: `key_java_type`
+(tag 50011) and `value_java_type` (tag 50012), valid only for a `string` key / value.
+
+- **Model.** `Field` carries `mapKeyJavaType` / `mapValueJavaType`; `buildMapField` substitutes the
+  named types into the map's generics. The wire tokens `mapKey` / `mapValue` stay `"string"`, so every
+  wire-scalar lookup still selects the string arm and the new components alone say "convert". The
+  entry record and the entry codec take their types from `mapKeyType()` / `mapValueType()` unchanged.
+- **Surfaces convert at the existing string-map seams.** The entry codec formats on encode and
+  parses when the decoded entry is built (the decode locals keep the plain string); Interop leaves the
+  direct `HashMap` copy for the per-entry loop when either side is typed; the Avro converter swaps
+  `toString()` / pass-through for parse / format. Absent entry key or value is the proto default
+  `""`, parsed like any string; duplicate-after-parse keys collapse last-wins in the map.
+- **Jackson uses `keyUsing` / `contentUsing`, not the whole-property pair.** A map value may be a
+  message, so a whole-property serializer cannot cover a typed key on a message-valued map. A typed
+  value reuses `FormatSerializer` / `FormatDeserializer` as `contentUsing` (`JsonFormatField`
+  resolves the map's value type when the property is a `Map`); a typed key adds
+  `FormatKeySerializer` / `FormatKeyDeserializer` (the latter a `ContextualKeyDeserializer`), which
+  read the key type off the property's `Map<K, V>`. One annotation pair per map field, constant
+  across fields, no generated classes.
+- **Fixtures.** `MapFormatFields` in `fixtures/src/main/proto/format.proto` (key-only, value-only,
+  both, message value with typed key, untyped control) with `javatype/map_*` goldens; collision and
+  parse-failure branches live in `FormatFieldTest`.

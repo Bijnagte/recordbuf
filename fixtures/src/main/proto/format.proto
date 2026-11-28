@@ -54,3 +54,32 @@ message RepeatedFormatFields {
   // Custom format, repeated.
   repeated string tokens = 2 [(.recordbuf.java_type) = "com.github.f4b6a3.ulid.Ulid"];
 }
+
+// The map twin of the above: `key_java_type` / `value_java_type` give a map's `string` keys and/or
+// values a named Java type in the record, the wire (one string key / value per entry), proto3 JSON,
+// Jackson (object keys / values) and Avro still plain strings. `by_id_msg` has a message value, so
+// only its key is typed; `plain` is the untouched control.
+message MapFormatFields {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
+
+  // Typed key (UUID), string value.
+  map<string, string> by_uid = 1 [(.recordbuf.key_java_type) = "java.util.UUID"];
+  // String key, typed value (URI).
+  map<string, string> links = 2 [(.recordbuf.value_java_type) = "java.net.URI"];
+  // Both sides typed: a UUID key and a custom Ulid value (the test-classpath UlidFormat).
+  map<string, string> tokens = 3 [
+    (.recordbuf.key_java_type) = "java.util.UUID",
+    (.recordbuf.value_java_type) = "com.github.f4b6a3.ulid.Ulid"
+  ];
+  // Typed key, message value: the value keeps its own serialization.
+  map<string, MapValue> by_id_msg = 4 [(.recordbuf.key_java_type) = "java.util.UUID"];
+  // An untyped control map.
+  map<string, string> plain = 5;
+}
+
+// The message value of MapFormatFields.by_id_msg.
+message MapValue {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
+
+  string name = 1;
+}

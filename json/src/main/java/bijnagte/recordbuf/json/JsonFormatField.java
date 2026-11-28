@@ -2,6 +2,7 @@ package bijnagte.recordbuf.json;
 
 import bijnagte.recordbuf.runtime.format.FormatRegistry;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.JavaType;
@@ -31,10 +32,29 @@ final class JsonFormatField {
     }
     JavaType t = property.getType();
     Class<?> raw = t.getRawClass();
+    if (Map.class.isAssignableFrom(raw) && t.hasContentType()) {
+      // A map property under contentUsing: the (de)serializer sees each value, so the declared
+      // type is the map's value type.
+      return new Context(t.getContentType().getRawClass(), null);
+    }
     if (raw == List.class && t.hasContentType()) {
       return new Context(raw, t.getContentType().getRawClass());
     }
     return new Context(raw, null);
+  }
+
+  /**
+   * The declared key type of a map property, or {@code null} outside a property context or on a
+   * property that is not a map.
+   */
+  static @Nullable Class<?> resolveKey(@Nullable BeanProperty property) {
+    if (property == null) {
+      return null;
+    }
+    JavaType t = property.getType();
+    return Map.class.isAssignableFrom(t.getRawClass()) && t.getKeyType() != null
+        ? t.getKeyType().getRawClass()
+        : null;
   }
 
   /** Renders {@code value} through the format registered for {@code type}. */

@@ -174,6 +174,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
 | `json_ignored = true` | field | Keeps the field out of the JSON output on a jackson-enabled file; it stays on the wire. Not enforced on read: see [known findings](docs/known-findings.md) |
 | `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
+| `key_java_type = "<FQCN>"` / `value_java_type = "<FQCN>"` | field (map) | The map's keys / values become that Java type instead of `String` (a `string` key / value only; set either or both). Same string-on-every-surface rule and registry as `java_type`. See [Format fields](#format-fields) |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
 
@@ -243,6 +244,29 @@ Provide it either way:
 
 A type with no resolvable format fails loud when the generated code first asks the registry —
 generation itself succeeds, so a forgotten provider is a runtime error, not a codegen error.
+
+**Map keys and values.** A map field takes `key_java_type` and/or `value_java_type`, each naming a
+format type for that side; the map is then `Map<UUID, String>`, `Map<String, URI>` or
+`Map<UUID, URI>`:
+
+```proto
+message Registry {
+  map<string, string> owners = 1 [
+    (recordbuf.key_java_type) = "java.util.UUID",
+    (recordbuf.value_java_type) = "java.net.URI"
+  ];
+}
+```
+
+- `key_java_type` needs a `string` key and `value_java_type` a `string` value; any other map shape, an
+  empty value, or either option on a field that is not a map fails generation naming the field. A map
+  with a message value can still type its key.
+- Every surface carries strings: one string key and value per wire entry, JSON object keys and values
+  in proto3 JSON and Jackson, and `string`-keyed Avro maps. Conversion goes through the same registry.
+- A string that does not parse fails the decode. A map entry that omits its key (or value) carries the
+  proto default `""`, which is parsed like any other string, so a `UUID` side rejects it.
+- Two wire keys that parse to the same typed key (the same UUID in two spellings) collapse to one
+  entry; the later one wins, as duplicate wire keys do.
 
 ### Bindings
 

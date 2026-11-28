@@ -10,6 +10,8 @@ import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.javatype.rec.FormatFields;
 import bijnagte.recordbuf.fixture.javatype.rec.FormatFields.FormatFieldsCodec;
+import bijnagte.recordbuf.fixture.javatype.rec.MapFormatFields;
+import bijnagte.recordbuf.fixture.javatype.rec.MapFormatFields.MapFormatFieldsCodec;
 import bijnagte.recordbuf.fixture.javatype.rec.RepeatedFormatFields;
 import bijnagte.recordbuf.fixture.javatype.rec.RepeatedFormatFields.RepeatedFormatFieldsCodec;
 import com.github.f4b6a3.ulid.Ulid;
@@ -19,6 +21,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicNode;
@@ -148,6 +151,100 @@ class FormatFieldTest {
     // Field 1 is links (repeated URI): one bad element poisons the decode.
     byte[] notAUri = stringFieldBytes(1, "ht!tp://nope");
     assertThrows(IllegalArgumentException.class, () -> RepeatedFormatFieldsCodec.decode(notAUri));
+  }
+
+  @Test
+  void map_components_are_the_java_types_named_by_the_options() throws IOException {
+    UUID id = UUID.fromString("9b2f3c1e-4d5a-7f60-8e9b-1c2d3e4f5a6b");
+    UUID other = UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e");
+    MapFormatFields fields =
+        MapFormatFields.builder()
+            .byUid(Map.of(id, "first", other, "second"))
+            .links(Map.of("home", URI.create("https://example.com/home")))
+            .tokens(Map.of(id, Ulid.from("01ARZ3NDEKTSV4RRFFQ69G5FAV")))
+            .build();
+
+    // Compile-time shape: these assignments only type-check if the maps hold the named types.
+    Map<UUID, String> byUid = fields.byUid();
+    Map<String, URI> links = fields.links();
+    Map<UUID, Ulid> tokens = fields.tokens();
+
+    MapFormatFields roundTrip = MapFormatFieldsCodec.decode(MapFormatFieldsCodec.encode(fields));
+    assertEquals(byUid, roundTrip.byUid());
+    assertEquals(links, roundTrip.links());
+    assertEquals(tokens, roundTrip.tokens());
+    assertTrue(roundTrip.byIdMsg().isEmpty());
+    assertTrue(roundTrip.plain().isEmpty());
+  }
+
+  @Test
+  void map_wire_carries_the_string_forms() throws IOException {
+    UUID id = UUID.fromString("9b2f3c1e-4d5a-7f60-8e9b-1c2d3e4f5a6b");
+    byte[] wire =
+        MapFormatFieldsCodec.encode(MapFormatFields.builder().byUid(Map.of(id, "v")).build());
+
+    assertTrue(contains(wire, id.toString().getBytes(StandardCharsets.UTF_8)));
+  }
+
+  @Test
+  void map_unparseable_key_fails_loud() throws IOException {
+    // Field 1 is by_uid (UUID keys).
+    byte[] bad = mapEntryBytes(1, "not-a-uuid", "v");
+    assertThrows(IllegalArgumentException.class, () -> MapFormatFieldsCodec.decode(bad));
+  }
+
+  @Test
+  void map_unparseable_value_fails_loud() throws IOException {
+    // Field 2 is links (URI values).
+    byte[] bad = mapEntryBytes(2, "home", "ht!tp://nope");
+    assertThrows(IllegalArgumentException.class, () -> MapFormatFieldsCodec.decode(bad));
+  }
+
+  @Test
+  void map_keys_that_parse_alike_collapse_with_the_later_entry_winning() throws IOException {
+    // The same UUID in two spellings: two wire entries, one typed key.
+    String upper = "9B2F3C1E-4D5A-7F60-8E9B-1C2D3E4F5A6B";
+    String lower = "9b2f3c1e-4d5a-7f60-8e9b-1c2d3e4f5a6b";
+    byte[] first = mapEntryBytes(1, upper, "earlier");
+    byte[] second = mapEntryBytes(1, lower, "later");
+    byte[] wire = new byte[first.length + second.length];
+    System.arraycopy(first, 0, wire, 0, first.length);
+    System.arraycopy(second, 0, wire, first.length, second.length);
+
+    MapFormatFields decoded = MapFormatFieldsCodec.decode(wire);
+
+    assertEquals(Map.of(UUID.fromString(lower), "later"), decoded.byUid());
+  }
+
+  @Test
+  void map_entry_without_a_key_parses_the_default_empty_string() throws IOException {
+    // A map entry with no key carries the proto default "": a UUID key fails to parse it, as a
+    // present empty string would for a singular format field.
+    ByteArrayOutputStream inner = new ByteArrayOutputStream();
+    CodedOutputStream entry = CodedOutputStream.newInstance(inner);
+    entry.writeString(2, "v");
+    entry.flush();
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    CodedOutputStream stream = CodedOutputStream.newInstance(out);
+    stream.writeByteArray(1, inner.toByteArray());
+    stream.flush();
+
+    byte[] wire = out.toByteArray();
+    assertThrows(IllegalArgumentException.class, () -> MapFormatFieldsCodec.decode(wire));
+  }
+
+  /** Raw wire bytes: one map entry of field {@code number} with a string key and value. */
+  private static byte[] mapEntryBytes(int number, String key, String value) throws IOException {
+    ByteArrayOutputStream inner = new ByteArrayOutputStream();
+    CodedOutputStream entry = CodedOutputStream.newInstance(inner);
+    entry.writeString(1, key);
+    entry.writeString(2, value);
+    entry.flush();
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    CodedOutputStream stream = CodedOutputStream.newInstance(out);
+    stream.writeByteArray(number, inner.toByteArray());
+    stream.flush();
+    return out.toByteArray();
   }
 
   /** Raw wire bytes: a single string field {@code number} carrying {@code text}. */
