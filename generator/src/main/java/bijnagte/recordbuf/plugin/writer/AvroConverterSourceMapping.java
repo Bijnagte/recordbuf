@@ -387,10 +387,18 @@ public final class AvroConverterSourceMapping {
     String g = getter + "()";
     RawExpr valueMapper = mapValueToRecord(f, "e.getValue()", registry);
     if ("string".equals(f.mapKey())) {
+      // An Avro string key is a CharSequence: toString() it, then parse it into the key's format
+      // type when the field carries key_java_type. Keys that parse alike collapse, the later one
+      // winning, as duplicate wire keys do.
+      RawExpr keyMapper =
+          f.mapKeyJavaType() != null
+              ? formatParse(f.mapKeyJavaType(), "e.getKey().toString()")
+              : RawExpr.of("e.getKey().toString()");
       RawExpr stream =
           RawExpr.of(
-              g + ".entrySet().stream().collect(@0.toMap(e -> e.getKey().toString(), e -> @1))",
+              g + ".entrySet().stream().collect(@0.toMap(e -> @1, e -> @2))",
               collectors,
+              keyMapper,
               valueMapper);
       return Element.expr(var + "(@0)", stream);
     }
@@ -407,6 +415,9 @@ public final class AvroConverterSourceMapping {
    * fallback, any other scalar as it is.
    */
   private static RawExpr mapValueToRecord(Field f, String value, AvroRegistry registry) {
+    if (f.mapValueJavaType() != null) {
+      return formatParse(f.mapValueJavaType(), value + ".toString()");
+    }
     return switch (Objects.requireNonNull(f.mapValueKind())) {
       case MESSAGE -> RawExpr.of("@0.toRecord(" + value + ")", mapValueConverter(f, registry));
       case ENUM -> enumFromName(f.mapValueType(), value);
@@ -425,6 +436,9 @@ public final class AvroConverterSourceMapping {
    * The Avro value of one record map value {@code value}: the inverse of {@link #mapValueToRecord}.
    */
   private static RawExpr mapValueFromRecord(Field f, String value, AvroRegistry registry) {
+    if (f.mapValueJavaType() != null) {
+      return formatWrite(f.mapValueJavaType(), value);
+    }
     return switch (Objects.requireNonNull(f.mapValueKind())) {
       case MESSAGE -> RawExpr.of("@0.fromRecord(" + value + ")", mapValueConverter(f, registry));
       case ENUM -> RawExpr.of(value + ".name()");
@@ -433,6 +447,18 @@ public final class AvroConverterSourceMapping {
               ? RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER)
               : RawExpr.of(value);
     };
+  }
+
+  /** The parse of an Avro string into the named format type, for a map key or value. */
+  private static RawExpr formatParse(String javaType, String src) {
+    return RawExpr.of(
+        "@0.format(@1.class).parse(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
+  }
+
+  /** The canonical string of a named format value, for a map key or value. */
+  private static RawExpr formatWrite(String javaType, String src) {
+    return RawExpr.of(
+        "@0.format(@1.class).format(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
   }
 
   /** The {@code <X>AvroConverter} of a message map value. */
@@ -454,10 +480,15 @@ public final class AvroConverterSourceMapping {
     TypeRef collectors = TypeRef.named("java.util.stream", "Collectors");
     RawExpr valueMapper = mapValueFromRecord(f, "e.getValue()", registry);
     if ("string".equals(f.mapKey())) {
+      RawExpr keyMapper =
+          f.mapKeyJavaType() != null
+              ? formatWrite(f.mapKeyJavaType(), "e.getKey()")
+              : RawExpr.of("e.getKey()");
       RawExpr stream =
           RawExpr.of(
-              accessor + ".entrySet().stream().collect(@0.toMap(e -> e.getKey(), e -> @1))",
+              accessor + ".entrySet().stream().collect(@0.toMap(e -> @1, e -> @2))",
               collectors,
+              keyMapper,
               valueMapper);
       return Element.expr(setter + "(@0)", stream);
     }

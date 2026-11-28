@@ -18,6 +18,8 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.json.FormatDeserializer;
+import bijnagte.recordbuf.json.FormatKeyDeserializer;
+import bijnagte.recordbuf.json.FormatKeySerializer;
 import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonBytes;
@@ -446,6 +448,9 @@ public final class RecordSourceMapping {
     if (!jackson) {
       return List.of();
     }
+    if (f.isMap()) {
+      return mapAnnotations(f);
+    }
     if (f.javaType() != null) {
       // A format field: the constant FormatSerializer/FormatDeserializer pair. The contextual pair
       // resolves the
@@ -455,15 +460,64 @@ public final class RecordSourceMapping {
           TypeRef.of(FormatSerializer.class.getName()),
           TypeRef.of(FormatDeserializer.class.getName()));
     }
-    String token = f.isMap() ? f.mapValue() : f.typeUrl();
+    String token = f.typeUrl();
     Class<?>[] pair = token == null ? null : runtimeValuePair(token);
     if (pair == null) {
       return List.of();
     }
     return serializerPair(
-        f.label() == FieldLabel.REPEATED || f.isMap(),
+        f.label() == FieldLabel.REPEATED,
         TypeRef.of(pair[0].getName()),
         TypeRef.of(pair[1].getName()));
+  }
+
+  /**
+   * The {@code @JsonSerialize} + {@code @JsonDeserialize} pair of a map field: {@code keyUsing} the
+   * shared {@code FormatKeySerializer}/{@code FormatKeyDeserializer} when the keys carry {@code
+   * key_java_type}, and {@code contentUsing} the format pair for a {@code value_java_type} value —
+   * else the runtime pair of a {@code bytes} / {@code FieldMask} / {@code Empty} value. The map
+   * keeps its own serialization; a message value is untouched. Empty when neither side needs one.
+   */
+  private static List<Annotation> mapAnnotations(Field f) {
+    TypeRef keySer = null;
+    TypeRef keyDe = null;
+    if (f.mapKeyJavaType() != null) {
+      keySer = TypeRef.of(FormatKeySerializer.class.getName());
+      keyDe = TypeRef.of(FormatKeyDeserializer.class.getName());
+    }
+    TypeRef valSer = null;
+    TypeRef valDe = null;
+    if (f.mapValueJavaType() != null) {
+      valSer = TypeRef.of(FormatSerializer.class.getName());
+      valDe = TypeRef.of(FormatDeserializer.class.getName());
+    } else {
+      String token = f.mapValue();
+      Class<?>[] pair = token == null ? null : runtimeValuePair(token);
+      if (pair != null) {
+        valSer = TypeRef.of(pair[0].getName());
+        valDe = TypeRef.of(pair[1].getName());
+      }
+    }
+    if (keySer == null && valSer == null) {
+      return List.of();
+    }
+    List<Arg> serArgs = new ArrayList<>();
+    List<Arg> deArgs = new ArrayList<>();
+    if (keySer != null && keyDe != null) {
+      serArgs.add(Arg.of("keyUsing", ArgValue.classLit(keySer)));
+      deArgs.add(Arg.of("keyUsing", ArgValue.classLit(keyDe)));
+    }
+    if (valSer != null && valDe != null) {
+      serArgs.add(Arg.of("contentUsing", ArgValue.classLit(valSer)));
+      deArgs.add(Arg.of("contentUsing", ArgValue.classLit(valDe)));
+    }
+    return List.of(
+        Annotation.of(
+            TypeRef.of("tools.jackson.databind.annotation.JsonSerialize"),
+            serArgs.toArray(new Arg[0])),
+        Annotation.of(
+            TypeRef.of("tools.jackson.databind.annotation.JsonDeserialize"),
+            deArgs.toArray(new Arg[0])));
   }
 
   /**
