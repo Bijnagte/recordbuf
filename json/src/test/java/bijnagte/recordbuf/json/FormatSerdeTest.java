@@ -17,40 +17,35 @@ import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The {@code JsonFormatField} contextual pair: the same two classes on every format field — the
- * declared type is captured from the field's bean-property context and the conversion runs through
- * the runtime {@code FormatRegistry} (built-in formats discover themselves).
+ * The {@code FormatSerializer}/{@code FormatDeserializer} contextual pair: the same two classes on
+ * every format field — the declared type is captured from the field's bean-property context and the
+ * conversion runs through the runtime {@code FormatRegistry} (built-in formats discover
+ * themselves).
  */
-class JsonFormatFieldTest {
+class FormatSerdeTest {
 
   /** A generated-record-style component: the constant pair pinned on a {@code UUID} field. */
   record UidHolder(
-      @JsonSerialize(
-              using = JsonFormatField.FormatSerializer.class,
-              contentUsing = JsonFormatField.FormatSerializer.class)
+      @JsonSerialize(using = FormatSerializer.class, contentUsing = FormatSerializer.class)
           @JsonDeserialize(
-              using = JsonFormatField.FormatDeserializer.class,
-              contentUsing = JsonFormatField.FormatDeserializer.class)
+              using = FormatDeserializer.class,
+              contentUsing = FormatDeserializer.class)
           @Nullable UUID uid) {}
 
   /** The same constant pair on a different declared type — {@code java.net.URI}. */
   record UriHolder(
-      @JsonSerialize(
-              using = JsonFormatField.FormatSerializer.class,
-              contentUsing = JsonFormatField.FormatSerializer.class)
+      @JsonSerialize(using = FormatSerializer.class, contentUsing = FormatSerializer.class)
           @JsonDeserialize(
-              using = JsonFormatField.FormatDeserializer.class,
-              contentUsing = JsonFormatField.FormatDeserializer.class)
+              using = FormatDeserializer.class,
+              contentUsing = FormatDeserializer.class)
           @Nullable URI uri) {}
 
   /** The pair on a type with no registered format — fails loud naming the type. */
   record DurHolder(
-      @JsonSerialize(
-              using = JsonFormatField.FormatSerializer.class,
-              contentUsing = JsonFormatField.FormatSerializer.class)
+      @JsonSerialize(using = FormatSerializer.class, contentUsing = FormatSerializer.class)
           @JsonDeserialize(
-              using = JsonFormatField.FormatDeserializer.class,
-              contentUsing = JsonFormatField.FormatDeserializer.class)
+              using = FormatDeserializer.class,
+              contentUsing = FormatDeserializer.class)
           @Nullable Duration dur) {}
 
   private static final JsonMapper MAPPER = new JsonMapper();

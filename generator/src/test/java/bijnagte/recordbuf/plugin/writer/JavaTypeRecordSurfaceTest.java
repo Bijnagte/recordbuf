@@ -193,15 +193,15 @@ class JavaTypeRecordSurfaceTest {
                     true),
                 new TypeCollector(PKG)));
 
-    // The constant JsonFormatField pair, on every format field — no per-field class is generated.
+    // The constant FormatSerializer/FormatDeserializer pair, on every format field — no per-field
+    // class is generated.
     assertTrue(
-        src.contains("JsonFormatField.FormatSerializer.class"),
-        "the serializer half of the constant pair: " + src);
+        src.contains("FormatSerializer.class"), "the serializer half of the constant pair: " + src);
     assertTrue(
-        src.contains("JsonFormatField.FormatDeserializer.class"),
+        src.contains("FormatDeserializer.class"),
         "the deserializer half of the constant pair: " + src);
     assertTrue(
-        src.contains("import bijnagte.recordbuf.json.JsonFormatField;"),
+        src.contains("import bijnagte.recordbuf.json.FormatSerializer;"),
         "the pair's enclosing class is imported: " + src);
   }
 }

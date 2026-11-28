@@ -17,11 +17,12 @@ import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.json.FormatDeserializer;
+import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonBytes;
 import bijnagte.recordbuf.json.JsonEmpty;
 import bijnagte.recordbuf.json.JsonFieldMask;
-import bijnagte.recordbuf.json.JsonFormatField;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
@@ -446,12 +447,13 @@ public final class RecordSourceMapping {
       return List.of();
     }
     if (f.javaType() != null) {
-      // A format field: the constant JsonFormatField pair. The contextual pair resolves the
+      // A format field: the constant FormatSerializer/FormatDeserializer pair. The contextual pair
+      // resolves the
       // field's declared type at runtime, so the same two classes cover every format field.
       return serializerPair(
           false,
-          TypeRef.of(JsonFormatField.FormatSerializer.class.getName()),
-          TypeRef.of(JsonFormatField.FormatDeserializer.class.getName()));
+          TypeRef.of(FormatSerializer.class.getName()),
+          TypeRef.of(FormatDeserializer.class.getName()));
     }
     String token = f.isMap() ? f.mapValue() : f.typeUrl();
     Class<?>[] pair = token == null ? null : runtimeValuePair(token);
