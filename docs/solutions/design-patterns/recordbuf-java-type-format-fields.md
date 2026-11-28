@@ -70,21 +70,27 @@ The durable invariants, in order:
      (a present `""` on a field with a presence bit fails like the wire; a
      non-optional Interop field has no presence bit, so `""` elides to null — the
      only representable mapping, mirroring plain-string Interop).
-   - *Jackson:* one shared, contextualized pair — `JsonFormatField` (json module,
-     `tools.jackson.databind.ValueSerializer`/`ValueDeserializer` bases) referenced by a
-     constant annotation pair on every format component. Unlike the closed-set temporal
+   - *Jackson:* one shared, contextualized pair — the top-level public classes
+     `FormatSerializer` / `FormatDeserializer` (json module, on the
+     `tools.jackson.databind.ValueSerializer`/`ValueDeserializer` bases), with the shared
+     resolve/render/parse helpers in the package-private `JsonFormatField`. The pair is a
+     constant annotation on every format component. Unlike the closed-set temporal
      pairs, format types are open, so the pair learns the field's type from Jackson's
      contextualization contract: `createContextual` captures the `BeanProperty`'s
-     declared type; serialize/deserialize call `FormatRegistry.format(type)` on it. A
-     context without a `BeanProperty` fails loud (a format field is always a bean
-     property on the generated surface).
+     declared type (and the element type of a `List<T>`); serialize/deserialize call
+     `FormatRegistry.format(type)` on it. A context without a `BeanProperty` fails loud
+     (a format field is always a bean property on the generated surface).
    - *Avro:* the schema is the plain string-kind mapping (`["null", "string"]`) —
      **no envelope**. The dynamic-WKT envelope exists because a dynamic WKT's payload
      is a Jackson node with no canonical wire shape; a format field's surface value
      *is* a plain string, so the envelope would carry nothing. The converter converts.
      The Avro surface is independent of the jackson toggle.
 6. **Validation is load-time and minimal.** Field kind `SCALAR`, wire token `string`,
-   singular label, non-empty value; a oneof member passes (singular by definition).
+   singular or repeated label (R3 rejects only non-string and map fields), non-empty
+   value; a oneof member passes (singular by definition). A repeated field is a
+   non-null `List<T>`; absent means `List.of()`, pinned per surface by the
+   `javatype/repeated_absent` goldens: wire empty, proto3 JSON omitted, Jackson `[]`,
+   Avro empty array.
    No syntactic check of the FQCN — the consumer classpath is the authority; a bad
    name fails at the consumer's compile/runtime, loud. A type with no registered
    format is a *runtime* failure when generated code first asks the registry, not a
@@ -92,9 +98,9 @@ The durable invariants, in order:
 
 ## Fixture family (the executable spec)
 
-`fixtures/src/test/proto/format.proto` (package
-`bijnagte.recordbuf.fixture.format`, `.rec` suffix) holds the whole matrix in one
-`Sample` message: UUID, URI, ULID (a third-party type via the `f4b6a3:ulid-creator`
+`fixtures/src/main/proto/format.proto` (package
+`bijnagte.recordbuf.fixture.javatype`, `.rec` suffix) holds the matrix in `FormatFields`
+(plus `RepeatedFormatFields` for `List<T>` components), whose singular half is: UUID, URI, ULID (a third-party type via the `f4b6a3:ulid-creator`
 test dependency), a plain-string control, an `optional` formatted UUID, an
 unregistered `java.time.Duration` (registry-miss branch), and a oneof with two
 formatted members. The ULID's `UlidFormat` is declared through

@@ -1,6 +1,6 @@
 ---
 name: recordbuf
-last_updated: 2026-11-22
+last_updated: 2026-11-28
 ---
 
 # recordbuf Strategy
@@ -21,8 +21,8 @@ The `.proto` is the single source of truth, and the generated idiomatic Java rec
 
 - **Round-trip fidelity** - the share of fixture schemas that round-trip byte- or value-identical across proto ↔ record ↔ Avro/JSON, including unknown fields. Measured by the `:recordbuf-fixtures` tests.
 - **Wire compatibility vs. reference** - zero divergences from protobuf-java / Avro / protobuf-JSON output. Measured by the `:recordbuf-fixtures` interop tests.
-- **Codec performance vs. protobuf-java** - encode/decode throughput and allocation. Measured by JMH; not measured yet.
-- **Generated-code cleanliness** - generated output passes NullAway, Checkstyle, GJF, and `-Werror` with no suppressions. Measured by `./gradlew build` on `:recordbuf-fixtures`.
+- **Codec performance vs. protobuf-java** - encode and decode are at least as fast as protobuf-java direct and faster than protobuf-java plus interop conversion, with under 20% extra memory allocation; all bars are hard. Measured by JMH in `:recordbuf-benchmarks`.
+- **Decode hardening parity** - the decoder is as protected as protobuf-java against stack overflow, buffer overflow, and memory/CPU exhaustion from large or hostile messages. Measurement not defined yet; worth a hostile-input suite.
 - **Proto feature coverage** - the share of proto3/editions constructs supported without a fallback. Tracked qualitatively against the protobuf language spec.
 
 ## Tracks
@@ -41,9 +41,15 @@ _Why it serves the approach:_ services can only evolve without upgrading in lock
 
 ### Domain-model ergonomics
 
-Making the generated records good enough to use directly as the domain model: idiomatic types, sealed oneofs, builders, nullability, well-known types as `java.time`, and user interfaces via options.
+Making the generated records good enough to use directly as the domain model: idiomatic types, sealed oneofs, builders, nullability, well-known types as `java.time`, format fields (`java_type`: string fields that become UUID, URI or custom types through a runtime format registry), and user interfaces via options.
 
 _Why it serves the approach:_ if the record is awkward to use, users write a mapper to their own model, and the adapter problem comes back.
+
+### Codec performance and hardening
+
+Fast, low-allocation codecs that reject hostile input as protobuf-java does.
+
+_Why it serves the approach:_ users only drop the native classes if the generated codec is no slower and no less safe.
 
 <!-- Generator internals (codegen AST, type refs, quality gates on generated output) are folded into these tracks rather than tracked separately. -->
 

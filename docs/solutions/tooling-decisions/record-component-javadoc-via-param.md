@@ -1,6 +1,7 @@
 ---
 title: "Document record components via @param in the record's class-level Javadoc, not per-component block comments"
 date: 2026-05-27
+last_updated: "2026-11-28"
 category: docs/solutions/tooling-decisions
 module: bijnagte.recordbuf.plugin
 problem_type: tooling_decision
@@ -95,11 +96,11 @@ Once component docs move into `@param` *descriptions*, the `javadoc` tool **does
 parse `@word` runs inside them as block tags**; an unknown one emits
 `error: unknown tag "<word>"`. This only bites when a proto *comment's text*
 itself contains an `@word` (the generator deliberately keeps a bare `@` intact in
-comment text — `JavadocEmissionTest` asserts it). In practice the `javadoc` tool is
-not part of recordbuf's build (no doclint task), the diagnostics are non-fatal
+comment text — `SourceRendererJavadocTest` asserts it). In practice the `javadoc` tool is
+not run over generated output by recordbuf itself (the publishing build runs doclint, `-Xdoclint:all,-missing`, on first-party sources only), the diagnostics are non-fatal
 (HTML still generates), and real comments rarely carry a lone `@word`. **Decision:**
 accept the collision rather than escape `@` in comment text, which would break the
-"bare `@` stays intact" feature `JavadocEmissionTest` enforces.
+"bare `@` stays intact" feature `SourceRendererJavadocTest` enforces.
 
 ## Why This Matters
 
