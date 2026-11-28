@@ -25,7 +25,8 @@ public final class FormatCases extends JacksonGoldenCases {
     return List.of(
         build(jacksonLossless(FAMILY, "populated", populated())),
         build(jacksonLossless(FAMILY, "absent", FormatFields.builder().build())),
-        build(jacksonLossless(FAMILY, "repeated_populated", repeatedPopulated())));
+        build(jacksonLossless(FAMILY, "repeated_populated", repeatedPopulated())),
+        build(jacksonLossless(FAMILY, "repeated_absent", RepeatedFormatFields.builder().build())));
   }
 
   /** Every format field set, plus the plain-string control and the oneof's format member. */
