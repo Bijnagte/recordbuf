@@ -95,6 +95,10 @@ public final class TypeRefs {
   public static final TypeRef VIOLATION_COLLECTOR =
       TypeRef.of("bijnagte.recordbuf.runtime.validation.ViolationCollector");
 
+  /** The ConstraintViolationException generated code throws and decode arms catch. */
+  public static final TypeRef RECORD_VIOLATION_EXCEPTION =
+      TypeRef.of("bijnagte.recordbuf.runtime.validation.RecordViolationException");
+
   /** The Jackson×Avro envelope's {@code payload} host (:recordbuf-json). */
   public static final TypeRef JSON_PAYLOAD = TypeRef.of("bijnagte.recordbuf.json.JsonPayload");
 

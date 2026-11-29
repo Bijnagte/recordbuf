@@ -57,15 +57,16 @@ final class NullRejectionEmissionTest {
   }
 
   @Test
-  void onlyPrimitivesAndAMessageField_emitNoViolationCollector() throws Exception {
+  void onlyPrimitivesAndAMessageField_rejectNothingInTheConstructor() throws Exception {
     Field count = field("count", FieldKind.SCALAR, "int32", TypeRef.Primitive.INT, false, null);
     Field child =
         field("child", FieldKind.MESSAGE, PKG + ".Child", TypeRef.named(PKG, "Child"), true, null);
 
     String src = render(message("Holder", count, child), false);
 
-    assertFalse(src.contains("ViolationCollector"), "nothing to reject: " + src);
-    assertFalse(src.contains("throwIfAny"), "nothing to throw: " + src);
+    String ctor =
+        src.substring(src.indexOf("public Holder {"), src.indexOf("public static Builder"));
+    assertFalse(ctor.contains("ViolationCollector"), "nothing to reject: " + ctor);
   }
 
   @Test

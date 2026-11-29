@@ -19,7 +19,7 @@ import java.util.List;
  * byte-identically to the flat {@code Line} it replaced.
  */
 public sealed interface Element
-    permits Fragment, Return, Throw, ExprStatement, LocalVar, Comment, If, While, For, Switch {
+    permits Fragment, Return, Throw, ExprStatement, LocalVar, Comment, If, While, For, Switch, Try {
 
   /**
    * Wrap a body-line string as a {@link Fragment}.

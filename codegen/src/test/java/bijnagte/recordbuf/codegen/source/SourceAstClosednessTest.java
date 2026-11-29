@@ -37,6 +37,9 @@ class SourceAstClosednessTest {
                 "Return",
                 "Switch",
                 "Throw",
+                // Try: decode arms catch a nested record's ConstraintViolationException and
+                // re-report it under the field (Jakarta validation, U5).
+                "Try",
                 "While")),
         permitted,
         "the Element idiom set must stay closed; a new node means a new rendered idiom -- "

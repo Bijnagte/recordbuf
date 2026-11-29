@@ -28,6 +28,7 @@ import bijnagte.recordbuf.codegen.source.Return;
 import bijnagte.recordbuf.codegen.source.StaticBlock;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.Throw;
+import bijnagte.recordbuf.codegen.source.Try;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.codegen.source.While;
@@ -244,6 +245,11 @@ public final class SourceRenderer {
         case While w -> {
           accumulated.addAll(w.condition().referencedTypes());
           w.body().forEach(this::collectBody);
+        }
+        case Try t -> {
+          t.body().forEach(this::collectBody);
+          accumulated.add(t.catchType());
+          t.handler().forEach(this::collectBody);
         }
         case For f -> {
           accumulated.addAll(f.iterable().referencedTypes());
@@ -664,6 +670,7 @@ public final class SourceRenderer {
         case Comment c -> out.append("// ").append(c.text()).append('\n');
         case If i -> renderIf(i, out, ctx);
         case While w -> renderWhile(w, out, ctx);
+        case Try t -> renderTry(t, out);
         case For f -> renderFor(f, out, ctx);
         case Switch sw -> renderSwitch(sw, out, ctx);
       }
@@ -698,6 +705,19 @@ public final class SourceRenderer {
     private void renderWhile(While w, StringBuilder out, ResolutionContext ctx) {
       out.append("while (").append(w.condition().render(ctx)).append(") {\n");
       for (Element s : w.body()) renderStatement(s, out);
+      out.append('}').append('\n');
+    }
+
+    /** Render a {@link Try} statement: the guarded body, then its single catch clause. */
+    private void renderTry(Try t, StringBuilder out) {
+      out.append("try {\n");
+      for (Element s : t.body()) renderStatement(s, out);
+      out.append("} catch (")
+          .append(ci.use(t.catchType(), scope()))
+          .append(' ')
+          .append(t.name())
+          .append(") {\n");
+      for (Element s : t.handler()) renderStatement(s, out);
       out.append('}').append('\n');
     }
 
@@ -743,14 +763,28 @@ public final class SourceRenderer {
     }
 
     /**
+     * Whether an element can stand alone as an arrow arm ({@code case x -> stmt;}): an expression,
+     * a throw, or a fragment. A control-flow statement ({@code if}, {@code try}, a loop) needs a
+     * block.
+     */
+    private static boolean isInlineArm(Element e) {
+      return !(e instanceof If
+          || e instanceof Try
+          || e instanceof While
+          || e instanceof For
+          || e instanceof Switch
+          || e instanceof LocalVar);
+    }
+
+    /**
      * Render one arm's body -- the auto-brace rule the user chose: empty renders {@code -> {}}, one
-     * element renders un-braced {@code -> stmt;} (so it can yield as a switch-expression arm), more
-     * than one braces {@code -> { … }}.
+     * expression-like element renders un-braced {@code -> stmt;} (so it can yield as a
+     * switch-expression arm), anything else braces {@code -> { … }}.
      */
     private void renderArmBody(List<Element> body, StringBuilder out) {
       if (body.isEmpty()) {
         out.append("{}\n");
-      } else if (body.size() == 1) {
+      } else if (body.size() == 1 && isInlineArm(body.get(0))) {
         out.append(renderBodyInline(body.get(0))).append('\n');
       } else {
         out.append("{\n");

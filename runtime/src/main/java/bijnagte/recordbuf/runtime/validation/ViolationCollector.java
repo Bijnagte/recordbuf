@@ -1,7 +1,10 @@
 package bijnagte.recordbuf.runtime.validation;
 
+import bijnagte.recordbuf.runtime.format.Format;
 import jakarta.validation.ConstraintViolation;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -27,6 +30,8 @@ public final class ViolationCollector {
   private final Class<?> recordClass;
   private final Set<ConstraintViolation<?>> violations = new LinkedHashSet<>();
   private int total;
+  // Per repeated property, how many elements failed and so never reached the list.
+  private @Nullable Map<String, Integer> failedElements;
 
   private ViolationCollector(Class<?> recordClass) {
     this.recordClass = recordClass;
@@ -126,6 +131,28 @@ public final class ViolationCollector {
     return nestedAt(collector, recordClass, nested, PathPrefix.index(property, index));
   }
 
+  /**
+   * Records the violations of an element of the repeated {@code property} that failed to decode, at
+   * its wire position: {@code decoded} elements reached the list before it, plus every earlier
+   * element of the property that also failed.
+   */
+  public static <T> ViolationCollector nestedElement(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      String property,
+      int decoded,
+      RecordViolationException nested) {
+    ViolationCollector c = collector != null ? collector : new ViolationCollector(recordClass);
+    Map<String, Integer> failed = c.failedElements;
+    if (failed == null) {
+      failed = new HashMap<>();
+      c.failedElements = failed;
+    }
+    int earlier = failed.getOrDefault(property, 0);
+    failed.put(property, earlier + 1);
+    return nestedAt(c, recordClass, nested, PathPrefix.index(property, decoded + earlier));
+  }
+
   /** Records the violations of the entry {@code key} of the map {@code property}. */
   public static <T> ViolationCollector nestedKey(
       @Nullable ViolationCollector collector,
@@ -160,6 +187,55 @@ public final class ViolationCollector {
     // Violations the nested exception only counted still count here.
     c.total += nested.totalViolations() - reported;
     return c;
+  }
+
+  /**
+   * Records the violations of {@code violations} as they are, re-rooted at {@code recordClass}: for
+   * a violation raised for this record by a helper or by its constructor during decode.
+   */
+  public static <T> ViolationCollector merge(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      RecordViolationException violations) {
+    return nestedAt(collector, recordClass, violations, inner -> inner);
+  }
+
+  /**
+   * Parses {@code raw} with {@code format}, reporting a failure as one violation on the empty path:
+   * the decode arm that called it nests the violation under its field, as it does a nested
+   * message's.
+   *
+   * @throws RecordViolationException when the format cannot parse {@code raw}
+   */
+  public static <V> V parse(Format<V> format, String raw) {
+    try {
+      return format.parse(raw);
+    } catch (RuntimeException e) {
+      String detail = e.getMessage();
+      throw add(
+              null,
+              format.type(),
+              RecordPath.root(),
+              detail == null || detail.isEmpty() ? "invalid value" : "invalid value: " + detail,
+              RecordViolation.INVALID_VALUE_TEMPLATE,
+              raw)
+          .toException();
+    }
+  }
+
+  /**
+   * The decoded record, unless violations were collected: then they are thrown together.
+   *
+   * @param collector the decode's violations, or null when there were none
+   * @param value the constructed record, null only when its constructor reported violations
+   * @throws RecordViolationException when {@code collector} is non-null
+   */
+  public static <V> V result(@Nullable ViolationCollector collector, @Nullable V value) {
+    throwIfAny(collector);
+    if (value == null) {
+      throw new IllegalStateException("no record and no violations");
+    }
+    return value;
   }
 
   /**

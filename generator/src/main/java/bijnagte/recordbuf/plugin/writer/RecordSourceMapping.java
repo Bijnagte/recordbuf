@@ -67,6 +67,12 @@ public final class RecordSourceMapping {
    */
   static final String VIOLATIONS = "violations$";
 
+  /**
+   * The wide-message builder field that carries decode violations between the decode parts. Fields
+   * must match the member-name rule, so it takes a prefix no proto-derived name is likely to.
+   */
+  static final String CARRIER_VIOLATIONS = "recordbufDecodeViolations";
+
   private RecordSourceMapping() {}
 
   /**
@@ -1230,6 +1236,15 @@ public final class RecordSourceMapping {
             .initializer(RawExpr.of("@0.empty()", TypeRefs.UNKNOWN_FIELDS))
             .private_()
             .build());
+    if (CodecSourceMapping.carrierCollects(m)) {
+      // A wide message's decode parts report violations into the carrier; never set otherwise.
+      builderClz.field(
+          Component.type(TypeRefs.VIOLATION_COLLECTOR, CARRIER_VIOLATIONS)
+              .annotation(Annotation.NULLABLE)
+              .initializer(RawExpr.of("null"))
+              .private_()
+              .build());
+    }
     if (jackson) {
       // Storage for the jsonExtras component: a fresh mutable map.
       builderClz.field(
@@ -1383,6 +1398,8 @@ public final class RecordSourceMapping {
     var wkt = WellKnownTypes.resolve(f.typeUrl());
     if (wkt != null) {
       if (f.label() == FieldLabel.REPEATED) return RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
+      // A not_null well-known type has no default: it must be set.
+      if (isRequired(f)) return RawExpr.of("null");
       var z = wkt.zeroDefault();
       if (z != null) return RawExpr.of("@0", z);
       return RawExpr.of("null");

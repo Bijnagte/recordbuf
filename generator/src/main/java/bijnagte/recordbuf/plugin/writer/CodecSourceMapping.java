@@ -14,6 +14,7 @@ import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Switch;
+import bijnagte.recordbuf.codegen.source.Try;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.codegen.source.While;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -388,8 +389,11 @@ public final class CodecSourceMapping {
     return new Case(c.patterns(), body);
   }
 
-  /** One decode arm: the field number it matches, the local it assigns, and the case itself. */
-  private record DecodeArm(int number, String local, Case arm) {}
+  /**
+   * One decode arm: the field number it matches, the local it assigns, the case itself, and whether
+   * it reports violations (it catches a nested record's or a format value's).
+   */
+  private record DecodeArm(int number, String local, Case arm, boolean catches) {}
 
   /** The decode arms of every field, then every oneof member, in declaration order. */
   private static List<DecodeArm> decodeArms(Message m) {
@@ -418,15 +422,125 @@ public final class CodecSourceMapping {
             };
       }
       if (c != null) {
-        arms.add(new DecodeArm(f.number(), f.javaName(), lazyGuarded(f, c)));
+        boolean catches = catches(f);
+        Case arm = catches ? catching(m, f, f.javaName(), c) : c;
+        arms.add(
+            new DecodeArm(f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches));
       }
     }
     for (Oneof o : m.oneofs()) {
       for (Case c : emitOneofDecodeCase(o, m.type())) {
-        arms.add(new DecodeArm(Integer.parseInt(c.patterns().get(0)), o.componentName(), c));
+        int number = Integer.parseInt(c.patterns().get(0));
+        Field member =
+            o.members().stream().filter(x -> x.number() == number).findFirst().orElseThrow();
+        boolean catches = catches(member);
+        Case arm = catches ? catching(m, member, member.javaName(), c) : c;
+        arms.add(new DecodeArm(number, o.componentName(), wireGuarded(member, arm), catches));
       }
     }
     return arms;
+  }
+
+  /**
+   * Whether a field's decode can raise a violation: a format value that may not parse, or a nested
+   * record (message field or map value) whose own decode may report violations.
+   */
+  static boolean catches(Field f) {
+    if (WktSourceMapping.resolve(f) != null) return false;
+    if (f.kind() == FieldKind.MAP) {
+      return f.mapKeyJavaType() != null
+          || f.mapValueJavaType() != null
+          || f.mapValueKind() == FieldKind.MESSAGE;
+    }
+    return isFormatField(f) || f.kind() == FieldKind.MESSAGE;
+  }
+
+  /** Whether any decode arm of the message can raise a violation. */
+  static boolean collectsDecode(Message m) {
+    return m.fields().stream().anyMatch(CodecSourceMapping::catches)
+        || m.oneofs().stream()
+            .flatMap(o -> o.members().stream())
+            .anyMatch(CodecSourceMapping::catches);
+  }
+
+  /** Whether the record's constructor can report violations decode must merge with its own. */
+  static boolean hasRequired(Message m) {
+    return m.fields().stream().anyMatch(RecordSourceMapping::isRequired);
+  }
+
+  /** Whether a wide message's builder carries the decode's violations between its parts. */
+  static boolean carrierCollects(Message m) {
+    return isWide(m) && (collectsDecode(m) || hasRequired(m));
+  }
+
+  /**
+   * The arm with its body guarded: a violation raised while decoding the value is recorded under
+   * the field (a repeated field's under the element index) and decoding continues.
+   */
+  private static Case catching(Message m, Field f, String property, Case c) {
+    RawExpr report =
+        f.isRepeated()
+            ? RawExpr.of(
+                "@0 = @1.nestedElement(@0, @2.class, \"@3\", @4.size(), violation$)",
+                RecordSourceMapping.VIOLATIONS,
+                TypeRefs.VIOLATION_COLLECTOR,
+                m.type(),
+                property,
+                f.javaName())
+            : RawExpr.of(
+                "@0 = @1.nested(@0, @2.class, \"@3\", violation$)",
+                RecordSourceMapping.VIOLATIONS,
+                TypeRefs.VIOLATION_COLLECTOR,
+                m.type(),
+                property);
+    return new Case(
+        c.patterns(),
+        List.of(
+            Try.of(
+                c.body(),
+                TypeRefs.RECORD_VIOLATION_EXCEPTION,
+                "violation$",
+                List.of(Element.expr(report)))));
+  }
+
+  /**
+   * The arm behind a wire-type check: a known field number arriving with another wire type is kept
+   * as an unknown field, as protobuf-java does, instead of being misread.
+   */
+  private static Case wireGuarded(Field f, Case c) {
+    int wt = expectedWireType(f);
+    boolean packable =
+        f.isRepeated() && wt != 2 && (f.kind() == FieldKind.SCALAR || f.kind() == FieldKind.ENUM);
+    RawExpr mismatch =
+        packable
+            ? RawExpr.of(
+                "@0.tagWireType(tag) != @1 && @0.tagWireType(tag) != 2",
+                TypeRefs.WIRE,
+                String.valueOf(wt))
+            : RawExpr.of("@0.tagWireType(tag) != @1", TypeRefs.WIRE, String.valueOf(wt));
+    return new Case(
+        c.patterns(),
+        List.of(
+            new If.Builder(mismatch)
+                .body(Element.expr("unknown.add(in, tag)"))
+                .else_(c.body())
+                .build()));
+  }
+
+  /** The wire type a field's value is written with (a packed repeated field also accepts 2). */
+  private static int expectedWireType(Field f) {
+    if (WktSourceMapping.resolve(f) != null
+        || f.kind() == FieldKind.MESSAGE
+        || f.kind() == FieldKind.MAP) {
+      return 2;
+    }
+    if (f.kind() == FieldKind.ENUM) return 0;
+    return switch (f.typeUrl()) {
+      case "string", "bytes" -> 2;
+      case "double", "fixed64", "sfixed64" -> 1;
+      case "float", "fixed32", "sfixed32" -> 5;
+      default -> 0;
+    };
   }
 
   /** Wide messages decode through the builder in bounded parts (see {@link #decodeWideBody}). */
@@ -468,9 +582,44 @@ public final class CodecSourceMapping {
                         .body(Element.expr("unknown.add(in, tag)"))
                         .build())
                 .build(),
-            Element.expr("decodeCarrier.unknownFields = unknown.build()"),
-            Element.ret("decodeCarrier.build()"))
+            Element.expr("decodeCarrier.unknownFields = unknown.build()"))
+        .body(
+            construct(
+                m,
+                RawExpr.of("decodeCarrier.build()"),
+                "decodeCarrier." + RecordSourceMapping.CARRIER_VIOLATIONS))
         .build();
+  }
+
+  /**
+   * The statements that build the decoded record from {@code construction}: plain when decode
+   * cannot report violations; otherwise the decode's violations ({@code violations}) are thrown
+   * together with any the constructor reports for a missing not_null field.
+   */
+  private static List<Element> construct(Message m, RawExpr construction, String violations) {
+    if (hasRequired(m)) {
+      return List.of(
+          new LocalVar(List.of(Annotation.NULLABLE), m.type(), "decoded$", RawExpr.of("null")),
+          Try.of(
+              List.of(Element.expr(RawExpr.of("decoded$ = @0", construction))),
+              TypeRefs.RECORD_VIOLATION_EXCEPTION,
+              "violation$",
+              List.of(
+                  Element.expr(
+                      RawExpr.of(
+                          "@0 = @1.merge(@0, @2.class, violation$)",
+                          violations,
+                          TypeRefs.VIOLATION_COLLECTOR,
+                          m.type())))),
+          Element.ret(
+              RawExpr.of("@0.result(@1, decoded$)", TypeRefs.VIOLATION_COLLECTOR, violations)));
+    }
+    if (collectsDecode(m)) {
+      return List.of(
+          Element.expr(RawExpr.of("@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, violations)),
+          Element.ret(construction));
+    }
+    return List.of(Element.ret(construction));
   }
 
   /** The decode arms of a wide message, sorted by field number and chunked. */
@@ -523,8 +672,22 @@ public final class CodecSourceMapping {
       for (DecodeArm a : chunk) {
         List<Element> body = new ArrayList<>();
         body.add(Element.expr("var @0 = decodeCarrier.@0", a.local()));
+        if (a.catches()) {
+          body.add(
+              Element.expr(
+                  "var @0 = decodeCarrier.@1",
+                  RecordSourceMapping.VIOLATIONS,
+                  RecordSourceMapping.CARRIER_VIOLATIONS));
+        }
         body.addAll(a.arm().body());
         body.add(Element.expr("decodeCarrier.@0 = @0", a.local()));
+        if (a.catches()) {
+          body.add(
+              Element.expr(
+                  "decodeCarrier.@1 = @0",
+                  RecordSourceMapping.VIOLATIONS,
+                  RecordSourceMapping.CARRIER_VIOLATIONS));
+        }
         body.add(Element.ret("true"));
         sw.caseArm(new Case(a.arm().patterns(), body));
       }
@@ -572,6 +735,9 @@ public final class CodecSourceMapping {
     for (Field f : m.fields()) {
       Entry wktEntry = WktSourceMapping.resolve(f);
       if (isLazyCollection(f)) {
+        method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
+      } else if (wktEntry != null && RecordSourceMapping.isRequired(f)) {
+        // A not_null well-known type starts absent, so a missing value reaches the constructor.
         method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
       } else if (wktEntry != null) {
         var wkt0 = Objects.requireNonNull(wktEntry);
@@ -628,6 +794,15 @@ public final class CodecSourceMapping {
     for (Oneof o : m.oneofs()) {
       method.body(Element.expr("@0 @1 = null", o.iface(), o.componentName()));
     }
+    if (collectsDecode(m) || hasRequired(m)) {
+      // Created on the first violation only, so a valid decode allocates nothing for it.
+      method.body(
+          new LocalVar(
+              List.of(Annotation.NULLABLE),
+              TypeRefs.VIOLATION_COLLECTOR,
+              RecordSourceMapping.VIOLATIONS,
+              RawExpr.of("null")));
+    }
 
     // Tag loop: a while-loop wrapping a pattern-matching switch of tag-case arms.
 
@@ -654,7 +829,8 @@ public final class CodecSourceMapping {
     for (var oneof : m.oneofs()) allNames.add(oneof.componentName());
     if (jackson) allNames.add("null");
     allNames.add("unknown.build()");
-    return method.body(Element.ret("new @0(@1)", m.type(), CommaList.of(allNames))).build();
+    RawExpr construction = RawExpr.of("new @0(@1)", m.type(), CommaList.of(allNames));
+    return method.body(construct(m, construction, RecordSourceMapping.VIOLATIONS)).build();
   }
 
   // --- Per-field encode ---
@@ -960,7 +1136,8 @@ public final class CodecSourceMapping {
    */
   private static RawExpr formatParse(Field f, RawExpr rawValue) {
     return RawExpr.of(
-        "@0.format(@1.class).parse(@2)",
+        "@0.parse(@1.format(@2.class), @3)",
+        TypeRefs.VIOLATION_COLLECTOR,
         TypeRefs.FORMAT_REGISTRY,
         TypeRef.of(f.javaType()),
         rawValue);
@@ -981,7 +1158,11 @@ public final class CodecSourceMapping {
   /** The parse of a raw wire string into the named format type, for a map key or value. */
   private static RawExpr formatParse(String javaType, String rawValue) {
     return RawExpr.of(
-        "@0.format(@1.class).parse(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), rawValue);
+        "@0.parse(@1.format(@2.class), @3)",
+        TypeRefs.VIOLATION_COLLECTOR,
+        TypeRefs.FORMAT_REGISTRY,
+        TypeRef.of(javaType),
+        rawValue);
   }
 
   /** The canonical wire string of a named format value, for a map key or value. */

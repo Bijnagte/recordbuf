@@ -37,3 +37,24 @@ message Address {
 message Plain {
   string name = 1;
 }
+
+// Wire-decode violations: a record whose decode reports nested violations (a nested Stamp missing
+// its required `at` or carrying an unparseable `ref`) under the field, list element, map entry or
+// oneof member, together with its own missing required `at` and unparseable `ref`
+// (WireViolationTest).
+message Ledger {
+  Stamp owner = 1;
+  repeated Stamp history = 2;
+  map<string, Stamp> by_id = 3;
+  oneof pick {
+    Stamp chosen = 4;
+    string label = 5;
+  }
+  optional string ref = 6 [(.recordbuf.java_type) = "java.util.UUID"];
+  google.protobuf.Timestamp at = 7 [(.recordbuf.constraints).not_null = true];
+}
+
+message Stamp {
+  google.protobuf.Timestamp at = 1 [(.recordbuf.constraints).not_null = true];
+  optional string ref = 2 [(.recordbuf.java_type) = "java.util.UUID"];
+}
