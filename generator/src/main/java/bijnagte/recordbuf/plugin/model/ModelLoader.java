@@ -55,6 +55,7 @@ public final class ModelLoader {
   // recordbuf.jackson means the Jackson JSON surface is enabled, and only an explicit false opts
   // this file out; a per-field/oneof Jackson knob on an opted-out file fails loud against it.
   private boolean jacksonEnabled = true;
+  private final Relations relations;
 
   // The three shipped proto extensions from src/main/proto/recordbuf_options.proto:
   //   (recordbuf.java_interface)        on MessageOptions, field 50000
@@ -107,6 +108,16 @@ public final class ModelLoader {
   // (recordbuf.json_oneof) -- per-oneof JSON discriminator name on a jackson-enabled file.
   private static final int ONEOF_JSON_ONEOF_TAG = 50008;
   private static final String ONEOF_JSON_ONEOF_NAME = "recordbuf.json_oneof";
+  // (recordbuf.graphql) -- per-file enablement of the GraphQL bridge (a bool: absent falls through
+  // to the `graphql` plugin flag, then off).
+  private static final int FILE_GRAPHQL_TAG = 50014;
+  private static final String FILE_GRAPHQL_NAME = "recordbuf.graphql";
+  // (recordbuf.entity) -- per-message Federation entity key, an EntityKey message option.
+  private static final int MESSAGE_ENTITY_TAG = 50015;
+  // (recordbuf.ref) -- per-field relationship to another message's id, a Ref message option.
+  private static final int FIELD_REF_TAG = 50016;
+  private static final String FIELD_REF_NAME = "recordbuf.ref";
+  private static final String MESSAGE_ENTITY_NAME = "recordbuf.entity";
   private static final String EMPTY_PROTOBUF_JAVA = "";
 
   public ModelLoader(FileTable table, String javaPackageForThisFile) {
@@ -117,6 +128,7 @@ public final class ModelLoader {
     this.table = table;
     this.javaPkgOf = javaPackageForThisFile;
     this.identity = identity;
+    this.relations = new Relations(table);
   }
 
   public ProtoFile load(FileDescriptorProto fdp) {
@@ -151,6 +163,9 @@ public final class ModelLoader {
             avroToggleFor(
                 fdp.getOptions().getUnknownFields(), fdp.getOptions().getUninterpretedOptionList()))
         .jackson(jacksonEnabled)
+        .graphqlToggle(
+            graphqlToggleFor(
+                fdp.getOptions().getUnknownFields(), fdp.getOptions().getUninterpretedOptionList()))
         .build();
   }
 
@@ -223,7 +238,7 @@ public final class ModelLoader {
         continue;
       }
       FieldDescriptorProto raw = m.getField(i);
-      Field f = loadField(raw, protoScope, child(basePath, 2, i));
+      Field f = loadField(m, raw, protoScope, child(basePath, 2, i));
       if (raw.hasOneofIndex() && !raw.getProto3Optional()) {
         // A real oneof member: group it on its oneofIndex (a top-level field is
         // not routed here, so its flat field list keeps its declaration order).
@@ -316,6 +331,9 @@ public final class ModelLoader {
           loadEnum(nested, type.sub(JavaNames.cap(nested.getName())), child(basePath, 4, j)));
     }
     requireUniqueJavaNames(m.getName(), fields, oneofs);
+    Relations.requireUniqueEdges(m.getName(), fields);
+    EntityKey entity = entityKeyFor(m.getOptions().getUnknownFields());
+    if (entity != null) relations.requireValidEntity(m, entity);
 
     return Message.builder()
         .name(m.getName())
@@ -337,6 +355,7 @@ public final class ModelLoader {
         .protobufJava(
             protobufJavaFor(
                 m.getOptions().getUnknownFields(), m.getOptions().getUninterpretedOptionList()))
+        .entity(entity)
         .build();
   }
 
@@ -614,7 +633,8 @@ public final class ModelLoader {
 
   // --- fields ---
 
-  private Field loadField(FieldDescriptorProto f, String protoScope, List<Integer> path) {
+  private Field loadField(
+      DescriptorProto owner, FieldDescriptorProto f, String protoScope, List<Integer> path) {
     String javaName = JavaNames.component(f.getName());
     FieldLabel label = label(f.getLabel());
 
@@ -706,6 +726,13 @@ public final class ModelLoader {
               + ")");
     }
     String jsonName = !jsonNameOpt.isEmpty() ? jsonNameOpt : JavaNames.camel(f.getName());
+    // The relationship option (recordbuf.ref, 50016): validated against the request whether or not
+    // any bridge is on, because a relationship is model metadata.
+    Relations.RefOption refOption = refOptionFor(f.getOptions().getUnknownFields(), f.getName());
+    Ref ref =
+        refOption == null
+            ? null
+            : relations.resolveRef(owner, f, refOption, resolveType(refOption.type(), protoScope));
     return Field.builder()
         .name(f.getName())
         .javaName(javaName)
@@ -731,6 +758,7 @@ public final class ModelLoader {
         .mapKeyJavaType(mapKeyJavaType)
         .mapValueJavaType(mapValueJavaType)
         .constraints(constraintsFor(f.getOptions().getUnknownFields(), f.getName()))
+        .ref(ref)
         .build();
   }
 
@@ -1050,7 +1078,7 @@ public final class ModelLoader {
    * The reference form of a proto scalar token: the boxed {@code java.lang.*} type, {@code String},
    * or the runtime {@code Bytes} class.
    */
-  private static TypeRef scalarReference(String typeUrl) {
+  static TypeRef scalarReference(String typeUrl) {
     return switch (typeUrl) {
       case "int32", "uint32", "fixed32", "sfixed32", "sint32" -> TypeRef.INTEGER;
       case "int64", "uint64", "fixed64", "sfixed64", "sint64" -> TypeRef.LONG;
@@ -1257,6 +1285,11 @@ public final class ModelLoader {
    * (the caller defaults it to the proto3 JSON mapping, mirroring {@link #protobufJavaFor}'s
    * empty-on-absence contract).
    */
+  static String jsonNameFor(FieldDescriptorProto f) {
+    return jsonNameFor(
+        f.getOptions().getUnknownFields(), f.getOptions().getUninterpretedOptionList());
+  }
+
   private static String jsonNameFor(
       UnknownFieldSet unknownFields, List<UninterpretedOption> uninterpreted) {
     UnknownFieldSet.Field f = unknownFields.getField(FIELD_JSON_NAME_TAG);
@@ -1275,6 +1308,11 @@ public final class ModelLoader {
    * Read the per-field {@code recordbuf.json_ignored} bool, or {@code false} when absent. Mirrors
    * {@link #jacksonToggleFor}'s two-path shape.
    */
+  static boolean jsonIgnoredFor(FieldDescriptorProto f) {
+    return jsonIgnoredFor(
+        f.getOptions().getUnknownFields(), f.getOptions().getUninterpretedOptionList());
+  }
+
   private static boolean jsonIgnoredFor(
       UnknownFieldSet unknownFields, List<UninterpretedOption> uninterpreted) {
     UnknownFieldSet.Field f = unknownFields.getField(FIELD_JSON_IGNORED_TAG);
@@ -1293,6 +1331,12 @@ public final class ModelLoader {
    * Read the per-field {@code recordbuf.java_type} option, or {@code null} when absent. An
    * explicitly empty value is NOT normalized to absent — the caller fails loud on it (R3).
    */
+  @Nullable
+  static String javaTypeFor(FieldDescriptorProto f) {
+    return javaTypeFor(
+        f.getOptions().getUnknownFields(), f.getOptions().getUninterpretedOptionList());
+  }
+
   @Nullable
   private static String javaTypeFor(
       UnknownFieldSet unknownFields, List<UninterpretedOption> uninterpreted) {
@@ -1358,6 +1402,73 @@ public final class ModelLoader {
       }
     }
     return null;
+  }
+
+  /**
+   * Read this file's {@code recordbuf.graphql} bool option, or {@code null} when neither path
+   * carries it (the caller's flag, then the built-in default of off, decide). Same two-path shape
+   * as {@link #jacksonToggleFor}.
+   */
+  @Nullable
+  private static Boolean graphqlToggleFor(
+      UnknownFieldSet unknownFields, List<UninterpretedOption> uninterpreted) {
+    UnknownFieldSet.Field f = unknownFields.getField(FILE_GRAPHQL_TAG);
+    if (!f.getVarintList().isEmpty()) {
+      return f.getVarintList().get(f.getVarintList().size() - 1) != 0;
+    }
+    for (UninterpretedOption opt : uninterpreted) {
+      if (optionName(opt).equals(FILE_GRAPHQL_NAME) && opt.hasStringValue()) {
+        return Boolean.parseBoolean(opt.getStringValue().toStringUtf8());
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Read the per-field {@code recordbuf.ref} option, or {@code null} when absent. Repeated
+   * occurrences merge as the wire format merges a message field, which is concatenating their
+   * bytes. Like {@code recordbuf.constraints}, only the compiled path is read: protoc always
+   * interprets a message-typed option when the options import resolves.
+   */
+  private static Relations.@Nullable RefOption refOptionFor(
+      UnknownFieldSet unknownFields, String fieldName) {
+    UnknownFieldSet set = optionMessage(unknownFields, FIELD_REF_TAG, FIELD_REF_NAME, fieldName);
+    if (set == null) return null;
+    String type = lastString(set, 1);
+    String edge = lastString(set, 2);
+    return new Relations.RefOption(
+        type == null ? "" : type, edge == null ? "" : edge, lastString(set, 3));
+  }
+
+  /**
+   * Read the message's {@code recordbuf.entity} option, or {@code null} when absent. A missing
+   * {@code resolvable} defaults to true; a missing key reads as empty and fails validation.
+   */
+  @Nullable
+  static EntityKey entityKeyFor(UnknownFieldSet unknownFields) {
+    UnknownFieldSet set = optionMessage(unknownFields, MESSAGE_ENTITY_TAG, MESSAGE_ENTITY_NAME, "");
+    if (set == null) return null;
+    String key = lastString(set, 1);
+    Long resolvable = lastVarint(set, 2);
+    return new EntityKey(key == null ? "" : key, resolvable == null || resolvable != 0);
+  }
+
+  /** The merged submessage of a message-typed option at {@code tag}, or {@code null} if unset. */
+  @Nullable
+  private static UnknownFieldSet optionMessage(
+      UnknownFieldSet unknownFields, int tag, String optionName, String owner) {
+    UnknownFieldSet.Field entries = unknownFields.getField(tag);
+    if (entries.getLengthDelimitedList().isEmpty()) return null;
+    try {
+      return UnknownFieldSet.parseFrom(concat(entries.getLengthDelimitedList()));
+    } catch (IOException e) {
+      throw new IllegalStateException(optionName + " on \"" + owner + "\" is malformed: " + e, e);
+    }
+  }
+
+  private static @Nullable String lastString(UnknownFieldSet set, int number) {
+    List<ByteString> values = set.getField(number).getLengthDelimitedList();
+    return values.isEmpty() ? null : values.get(values.size() - 1).toStringUtf8();
   }
 
   /** Map an {@code AvroControl} wire value to the model's {@link AvroToggle}. */

@@ -52,6 +52,8 @@ import org.jspecify.annotations.Nullable;
  * @param constraints the resolved {@code recordbuf.constraints} option — the Jakarta Bean
  *     Validation constraints the generated record component carries — or {@code null} when absent
  *     or empty
+ * @param ref the resolved {@code recordbuf.ref} option — this field holds the id (or ids) of
+ *     another message — or {@code null} when absent
  */
 @RecordBuilder
 public record Field(
@@ -76,7 +78,8 @@ public record Field(
     @Nullable String javaType,
     @Nullable String mapKeyJavaType,
     @Nullable String mapValueJavaType,
-    @Nullable Constraints constraints) {
+    @Nullable Constraints constraints,
+    @Nullable Ref ref) {
   /**
    * Returns a new {@code FieldBuilder} for {@code Field}; set each component on it, then call
    * {@code build()}.

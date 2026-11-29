@@ -46,6 +46,11 @@ extend google.protobuf.EnumOptions {
 extend google.protobuf.FileOptions {
     optional recordbuf.AvroControl avro = 50003;
     optional bool jackson = 50004;
+    // (recordbuf.graphql) -- per-file enablement of the GraphQL bridge. The bridge is OFF by
+    // default (its generated wiring references graphql-java); an explicit true or false on this
+    // FILE-level option overrides the `graphql` plugin flag, which sits above the default. An
+    // absent option falls through to the flag, so a bool with presence needs no tri-state enum.
+    optional bool graphql = 50014;
 };
 // (recordbuf.jackson_format) -- per-field rendering for a temporal WKT field
 // (google.protobuf.Timestamp / Duration) on a jackson-enabled file: "json" (ISO-8601 text,
@@ -89,7 +94,36 @@ extend google.protobuf.FieldOptions {
     // field's type is a generation error. Set several in one option or across several:
     //   string name = 1 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
     optional recordbuf.FieldConstraints constraints = 50013;
+    // (recordbuf.ref) -- the field holds the id (singular) or ids (repeated) of another message.
+    // The relationship is model metadata, validated at load whether or not a bridge reads it; the
+    // GraphQL bridge turns it into an edge field next to the raw id field. See Ref.
+    optional recordbuf.Ref ref = 50016;
 };
+// (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity with a single-field key.
+extend google.protobuf.MessageOptions {
+    optional recordbuf.EntityKey entity = 50015;
+};
+// The members of (recordbuf.entity).
+message EntityKey {
+    // The name of the message's key field: a singular scalar (or `java_type` format) field.
+    optional string key = 1;
+    // false marks the message as a stub for an entity owned by another subgraph: it must hold
+    // only its key field, and edges to it resolve to a stub built from the id without a loader.
+    optional bool resolvable = 2 [default = true];
+}
+// The members of (recordbuf.ref).
+message Ref {
+    // The referenced message, resolved like a proto type name: relative to the file's package, or
+    // fully qualified with a leading dot.
+    optional string type = 1;
+    // The name of the edge field added next to the id field. It must not collide with another
+    // field's JSON name in the same message.
+    optional string edge = 2;
+    // The referenced message's key field. Defaults to its (recordbuf.entity) key when it
+    // declares one, otherwise to its `id` field. The id field and the key must have the same
+    // record element type (after java_type).
+    optional string key = 3;
+}
 // The members of (recordbuf.constraints). Each maps to the jakarta.validation.constraints annotation
 // of the same name. Repeated and map fields take only not_empty, size and valid; element-level
 // constraints are not supported yet.

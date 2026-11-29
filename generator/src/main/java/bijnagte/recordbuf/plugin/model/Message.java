@@ -34,6 +34,8 @@ import org.jspecify.annotations.Nullable;
  *     for a Layer B structural converter ({@code Interop.from}/{@code Interop.to}), or {@code null}
  *     when no converter is opt-ed in. {@code null} for every message except those that declare
  *     {@code recordbuf.protobuf_java}.
+ * @param entity the resolved {@code recordbuf.entity} option — this message is an Apollo Federation
+ *     entity with a single-field key — or {@code null} when absent
  */
 @RecordBuilder
 public record Message(
@@ -46,7 +48,8 @@ public record Message(
     boolean deprecated,
     @Nullable String comment,
     List<TypeRef> interfaces,
-    @Nullable String protobufJava) {
+    @Nullable String protobufJava,
+    @Nullable EntityKey entity) {
   /**
    * Returns a new {@code MessageBuilder} for {@code Message}; set each component on it, then call
    * {@code build()}.
