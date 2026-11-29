@@ -829,6 +829,11 @@ public final class CodecSourceMapping {
     for (var oneof : m.oneofs()) allNames.add(oneof.componentName());
     if (jackson) allNames.add("null");
     allNames.add("unknown.build()");
+    if (hasRequired(m)) {
+      // A missing not_null field reaches its @NonNull component as null; the constructor reports
+      // it at runtime, merged with the decode's own violations below.
+      method.annotation(Annotation.suppressWarnings("NullAway"));
+    }
     RawExpr construction = RawExpr.of("new @0(@1)", m.type(), CommaList.of(allNames));
     return method.body(construct(m, construction, RecordSourceMapping.VIOLATIONS)).build();
   }

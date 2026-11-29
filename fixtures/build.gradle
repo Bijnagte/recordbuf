@@ -231,11 +231,6 @@ tasks.named("compileJava", JavaCompile).configure {
         // Strings -- well-defined equality -- so the check is a false positive on the generated
         // .rec output and is scoped OFF here.
         disable("UndefinedEquals")
-        // A message-typed not_null field carries @NotNull next to the @Nullable its (presence-
-        // tracked) component already has, which this check flags. The component stays @Nullable
-        // because decode and the JSON creator pass an absent value through it; the pair is
-        // intentional on the generated .rec output, so the check is scoped OFF here.
-        disable("MultipleNullnessAnnotations")
         // Exclude the protobuf-java reference (proto/main/java/ -- unmarked, upstream FQN false
         // positives) and the Avro-specific records the SpecificCompiler emits (third-party code,
         // not recordbuf's own .rec output): the per-message *Avro records, the shared

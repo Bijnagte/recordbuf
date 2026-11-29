@@ -113,7 +113,8 @@ public final class RecordSourceMapping {
       temporalAnnotation(comp, f, jackson);
       runtimeValueAnnotation(comp, f, jackson);
       constraintAnnotations(f).forEach(comp::annotation);
-      if (isComponentNullable(f)) comp.annotation(Annotation.NULLABLE);
+      // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
+      if (isComponentNullable(f) && !isRequired(f)) comp.annotation(Annotation.NULLABLE);
       result.component(comp.build());
     }
     // its
@@ -180,7 +181,8 @@ public final class RecordSourceMapping {
       temporalAnnotation(comp, f, jackson);
       runtimeValueAnnotation(comp, f, jackson);
       constraintAnnotations(f).forEach(comp::annotation);
-      if (isComponentNullable(f)) comp.annotation(Annotation.NULLABLE);
+      // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
+      if (isComponentNullable(f) && !isRequired(f)) comp.annotation(Annotation.NULLABLE);
       Component c = comp.build();
       result.component(c);
     }
@@ -1028,6 +1030,11 @@ public final class RecordSourceMapping {
         body.add(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0 : " + n, defaultFor(f))));
       }
       ctorArgs.add(n);
+    }
+    if (m.fields().stream().anyMatch(RecordSourceMapping::isRequired)) {
+      // A not_null component is @NonNull, but JSON hands the creator null for a missing one; the
+      // constructor reports it at runtime, as the builder's build() does.
+      factory.annotation(Annotation.suppressWarnings("NullAway"));
     }
     if (collects) {
       body.add(
