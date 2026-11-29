@@ -112,6 +112,10 @@ public final class ModelLoader {
   // to the `graphql` plugin flag, then off).
   private static final int FILE_GRAPHQL_TAG = 50014;
   private static final String FILE_GRAPHQL_NAME = "recordbuf.graphql";
+  // (recordbuf.json_schema) -- per-file enablement of the JSON Schema bridge (a bool: absent falls
+  // through to the `jsonschema` plugin flag, then off).
+  private static final int FILE_JSON_SCHEMA_TAG = 50017;
+  private static final String FILE_JSON_SCHEMA_NAME = "recordbuf.json_schema";
   // (recordbuf.entity) -- per-message Federation entity key, an EntityKey message option.
   private static final int MESSAGE_ENTITY_TAG = 50015;
   // (recordbuf.ref) -- per-field relationship to another message's id, a Ref message option.
@@ -166,6 +170,12 @@ public final class ModelLoader {
         .graphqlToggle(
             graphqlToggleFor(
                 fdp.getOptions().getUnknownFields(), fdp.getOptions().getUninterpretedOptionList()))
+        .jsonSchemaToggle(
+            fileBoolOption(
+                fdp.getOptions().getUnknownFields(),
+                fdp.getOptions().getUninterpretedOptionList(),
+                FILE_JSON_SCHEMA_TAG,
+                FILE_JSON_SCHEMA_NAME))
         .build();
   }
 
@@ -1412,12 +1422,25 @@ public final class ModelLoader {
   @Nullable
   private static Boolean graphqlToggleFor(
       UnknownFieldSet unknownFields, List<UninterpretedOption> uninterpreted) {
-    UnknownFieldSet.Field f = unknownFields.getField(FILE_GRAPHQL_TAG);
+    return fileBoolOption(unknownFields, uninterpreted, FILE_GRAPHQL_TAG, FILE_GRAPHQL_NAME);
+  }
+
+  /**
+   * Read a file-level bool option by tag (the compiled path, a varint) or by name (the
+   * uninterpreted path), or {@code null} when neither carries it.
+   */
+  @Nullable
+  private static Boolean fileBoolOption(
+      UnknownFieldSet unknownFields,
+      List<UninterpretedOption> uninterpreted,
+      int tag,
+      String name) {
+    UnknownFieldSet.Field f = unknownFields.getField(tag);
     if (!f.getVarintList().isEmpty()) {
       return f.getVarintList().get(f.getVarintList().size() - 1) != 0;
     }
     for (UninterpretedOption opt : uninterpreted) {
-      if (optionName(opt).equals(FILE_GRAPHQL_NAME) && opt.hasStringValue()) {
+      if (optionName(opt).equals(name) && opt.hasStringValue()) {
         return Boolean.parseBoolean(opt.getStringValue().toStringUtf8());
       }
     }

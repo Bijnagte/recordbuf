@@ -18,6 +18,10 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code graphqlToggle} is the raw per-file {@code recordbuf.graphql} option: {@code null} when
  * the file does not set it, so the {@code graphql} plugin flag and then the built-in default (off)
  * decide; see {@code BridgeContext#graphqlEnabled}.
+ *
+ * <p>{@code jsonSchemaToggle} is the raw per-file {@code recordbuf.json_schema} option, resolved
+ * the same way: {@code null} defers to the {@code jsonschema} plugin flag, then off; see {@code
+ * BridgeContext#jsonSchemaEnabled}.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -30,7 +34,8 @@ public record ProtoFile(
     @Nullable String comment,
     AvroToggle avroToggle,
     boolean jackson,
-    @Nullable Boolean graphqlToggle) {
+    @Nullable Boolean graphqlToggle,
+    @Nullable Boolean jsonSchemaToggle) {
 
   /**
    * Take defensive copies of {@link #messages} and {@link #enums}; a {@code null} list becomes

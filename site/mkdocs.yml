@@ -72,6 +72,7 @@ nav:
       - Options: reference/options.md
       - Bindings: reference/bindings.md
       - GraphQL bridge: reference/graphql.md
+      - JSON Schema bridge: reference/json-schema.md
       - Decode limits: reference/decode-limits.md
   - Guides:
       - Pet store sample: guides/petstore.md

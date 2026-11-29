@@ -14,7 +14,7 @@ For every message and enum, recordbuf emits a Java `record` or `enum` that carri
 - its own protobuf **codec**, byte-compatible with protobuf-java,
 - an **unknown-field carrier**, so fields from a newer schema survive a decode, encode round trip,
 - a **builder**, **sealed-interface oneofs**, and **native well-known types** (`Instant`, `Duration`, and so on),
-- optional bindings: **Jackson JSON** annotations, an **Avro** specific record and converter, a **protobuf-java interop** converter, and an opt-in **GraphQL** schema and wiring.
+- optional bindings: **Jackson JSON** annotations, an **Avro** specific record and converter, a **protobuf-java interop** converter, an opt-in **GraphQL** schema and wiring, and an opt-in **JSON Schema** file.
 
 The `.proto` is the single source of truth.
 

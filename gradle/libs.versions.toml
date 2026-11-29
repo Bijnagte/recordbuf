@@ -55,6 +55,7 @@ jackson           = "3.1.8"
 # coordinate has no patch suffix; the handoff's "2.21.0" 404s on Central) to match jackson-bom
 # 3.1.8, which manages the same artifact at 2.21, so the two never diverge.
 jackson-annotations = "2.21"
+json-schema-validator = "3.0.9"   # com.networknt -- test-only: validates the generated JSON Schemas (needs the Jackson 3 line, like the fixtures)
 slf4j             = "2.0.20"   # org.slf4j -- latest GA (2.1.x is still alpha); generator and fixtures-test logging only
 jmh               = "0.7.4"    # me.champeau.jmh -- JMH benchmark plugin
 ulid-creator      = "5.2.4"    # com.github.f4b6a3 -- the format-field fixture's custom-format ULID value type (:recordbuf-fixtures only)
@@ -117,6 +118,9 @@ graphql-java        = { group = "com.graphql-java", name = "graphql-java", versi
 # Apollo's federation support for graphql-java (_entities/_service plumbing). compileOnly in
 # :recordbuf-graphql: only apps that serve federation entities add it.
 federation-graphql-java-support = { group = "com.apollographql.federation", name = "federation-graphql-java-support", version.ref = "federation-jvm" }
+# networknt json-schema-validator 3.x runs on Jackson 3 (tools.jackson), the line this build already pins. TEST-ONLY in
+# :recordbuf-fixtures: it loads the generated *.schema.json and checks them and the Jackson output against them.
+json-schema-validator = { group = "com.networknt", name = "json-schema-validator", version.ref = "json-schema-validator" }
 junit-jupiter       = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
 

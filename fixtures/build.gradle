@@ -127,6 +127,10 @@ dependencies {
     // wire bytes (parsed through the protobuf-java reference) as canonical JSON. TEST-ONLY --
     // generated .rec code never imports it (R22), so it stays off the main compile classpath.
     testImplementation libs.protobuf.java.util
+    // The JSON Schema validator: loads the generated *.schema.json and validates the Jackson output
+    // of the fixture records against them (the schemas themselves against the metaschema too).
+    // TEST-ONLY -- adopters of the bridge get a JSON file, not a dependency.
+    testImplementation libs.json.schema.validator
     // Hibernate Validator runs the generated Jakarta constraints against fixture records
     // (ConstraintAnnotationTest); expressly is the EL implementation it needs for messages.
     // TEST-ONLY: the generated code needs only jakarta.validation-api, which the runtime exposes.
@@ -176,6 +180,8 @@ protobuf {
                 task.plugins.getByName('recordbuf').option('package_suffix=.rec')
                 // KTD14: the GraphQL bridge on for every fixture file (jackson_off.proto opts out).
                 task.plugins.getByName('recordbuf').option('graphql=on')
+                // The JSON Schema bridge on for every fixture file (jackson_off.proto opts out).
+                task.plugins.getByName('recordbuf').option('jsonschema=on')
                 // Layer B (feat-protobuf-interop): recordbuf_options.proto must be on the
                 // include path so a fixture's `import "recordbuf_options.proto"` + the
                 // `recordbuf.protobuf_java` option resolve at parse time. WKT is supplied
@@ -184,6 +190,7 @@ protobuf {
             } else {
                 // iface_marker: natural output, no protobuf-java ref.
                 task.plugins.getByName('recordbuf').option('graphql=on')
+                task.plugins.getByName('recordbuf').option('jsonschema=on')
                 task.getBuiltins().removeByName('java')
                 task.getIncludeDirs().from optionsProtoDir, wktIncludeDir
                 task.dependsOn extractWkt
@@ -212,12 +219,14 @@ def recordbufInstallDir = project(':recordbuf-generator').layout.buildDirectory
 
 // R27/KTD4: the generated .graphqls schemas (graphql/<java package path>/<stem>.graphqls under each
 // generated recordbuf dir) are the schema deliverable; add only them to the matching source set's
-// resources so the GraphQL tests find them on the classpath.
+// resources so the GraphQL tests find them on the classpath. The JSON Schema files
+// (jsonschema/<java package path>/<stem>.schema.json) ride the same way for the schema tests.
 [['processResources', 'generateProto', 'main'], ['processTestResources', 'generateTestProto', 'test']].each { resources, generate, seg ->
     tasks.named(resources, Copy).configure {
         dependsOn generate
         from(layout.buildDirectory.dir("generated/sources/proto/${seg}/recordbuf")) {
             include 'graphql/**/*.graphqls'
+            include 'jsonschema/**/*.schema.json'
         }
     }
 }

@@ -10,8 +10,10 @@ option java_package = "bijnagte.recordbuf.fixture.jackson.off.rec";
 option java_multiple_files = true;
 option (.recordbuf.jackson) = false;
 // The fixtures generate with graphql=on; a GraphQL file needs the Jackson surface (R26), so this
-// jackson-off file opts out of the bridge.
+// jackson-off file opts out of the bridge. The same holds for the JSON Schema bridge, which
+// describes the Jackson JSON.
 option (.recordbuf.graphql) = false;
+option (.recordbuf.json_schema) = false;
 
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";

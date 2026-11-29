@@ -27,6 +27,10 @@ public final class BridgeContext {
   // The plugin-parameter key the GraphQL bridge reads its global flag from.
   static final String GRAPHQL_KEY = "graphql";
 
+  // The plugin-parameter keys the JSON Schema bridge reads: its global flag and its spec version.
+  static final String JSON_SCHEMA_KEY = "jsonschema";
+  static final String JSON_SCHEMA_VERSION_KEY = "jsonschema_version";
+
   private final Map<String, String> params;
 
   private BridgeContext(Map<String, String> params) {
@@ -91,6 +95,30 @@ public final class BridgeContext {
       return toggle;
     }
     return bridgeFlagOn(GRAPHQL_KEY, false);
+  }
+
+  /**
+   * The JSON Schema bridge's per-file enablement, resolving {@code file > flag > default(off)}: an
+   * explicit {@code recordbuf.json_schema} option on the file ({@link
+   * ProtoFile#jsonSchemaToggle()}) wins; otherwise the plugin's {@code jsonschema} flag decides if
+   * present, else the bridge is off.
+   */
+  public boolean jsonSchemaEnabled(ProtoFile file) {
+    Boolean toggle = file.jsonSchemaToggle();
+    if (toggle != null) {
+      return toggle;
+    }
+    return bridgeFlagOn(JSON_SCHEMA_KEY, false);
+  }
+
+  /**
+   * The JSON Schema spec version the {@code jsonschema_version} parameter selects: absent, blank or
+   * {@code latest} resolves to the newest supported version.
+   *
+   * @throws IllegalStateException when the value names no supported version
+   */
+  public JsonSchemaVersion jsonSchemaVersion() {
+    return JsonSchemaVersion.parse(params.get(JSON_SCHEMA_VERSION_KEY));
   }
 
   /**
