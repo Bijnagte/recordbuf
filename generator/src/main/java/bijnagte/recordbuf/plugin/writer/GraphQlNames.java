@@ -29,6 +29,26 @@ public final class GraphQlNames {
   /** Enum values GraphQL reserves: they cannot name an enum value. */
   private static final Set<String> RESERVED_ENUM_VALUES = Set.of("true", "false", "null");
 
+  /**
+   * Type names a generated type cannot take: the built-in scalars, the scalars the runtime declares
+   * once for every file, and the root operation types the app writes.
+   */
+  private static final Set<String> RESERVED_TYPE_NAMES =
+      Set.of(
+          "Int",
+          "Float",
+          "String",
+          "Boolean",
+          "ID",
+          "Long",
+          "DateTime",
+          "Duration",
+          "Bytes",
+          "JSON",
+          "Query",
+          "Mutation",
+          "Subscription");
+
   private GraphQlNames() {}
 
   /** The GraphQL name of a type declared at {@code path}, outermost proto name first. */
@@ -79,6 +99,26 @@ public final class GraphQlNames {
     if (name.startsWith("__")) {
       throw new IllegalStateException(
           "GraphQL: " + what + " \"" + name + "\" starts with \"__\", which GraphQL reserves");
+    }
+  }
+
+  /**
+   * Fails generation when {@code name} is a GraphQL built-in, a scalar the runtime declares, a root
+   * operation type, or an underscore-prefixed name (the federation types {@code _Entity}, {@code
+   * _Service} and {@code _Any} are among those).
+   *
+   * @param origin what the type is generated for, for the message
+   */
+  static void requireNotReservedType(String name, String origin) {
+    if (RESERVED_TYPE_NAMES.contains(name) || name.startsWith("_")) {
+      throw new IllegalStateException(
+          "GraphQL: the type name \""
+              + name
+              + "\" of "
+              + origin
+              + " is reserved (a built-in or shared GraphQL type, a root operation type or a"
+              + " federation type); rename the message or enum, or the oneof or field it is named"
+              + " after");
     }
   }
 
@@ -158,10 +198,12 @@ public final class GraphQlNames {
     /**
      * Claims {@code name} for {@code origin}.
      *
-     * @throws IllegalStateException when the name is invalid or another type already holds it
+     * @throws IllegalStateException when the name is invalid or reserved, or another type already
+     *     holds it
      */
     void claim(String name, String origin) {
       requireName(name, "type name of " + origin);
+      requireNotReservedType(name, origin);
       String earlier = origins.putIfAbsent(name, origin);
       if (earlier != null) {
         throw new IllegalStateException(

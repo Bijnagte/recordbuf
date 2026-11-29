@@ -467,6 +467,27 @@ class GraphQlSchemaGeneratorTest {
   }
 
   @Test
+  void aMessageNamedLikeAGraphQlBuiltInOrRootTypeFailsGeneration() {
+    for (String reserved : List.of("Query", "Int", "Long", "JSON", "Duration")) {
+      FileDescriptorProto file = shopFile(List.of(), message(reserved, stringField("a", 1)));
+
+      String failure = failureOf(file);
+
+      assertTrue(failure.contains("\"" + reserved + "\""), failure);
+      assertTrue(failure.contains("rename the message or enum"), failure);
+    }
+  }
+
+  @Test
+  void anEnumNamedLikeASharedScalarFailsGeneration() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(enumType("Bytes", "BYTES_UNSPECIFIED")), message("Pet", stringField("a", 1)));
+
+    assertTrue(failureOf(file).contains("enum Bytes"));
+  }
+
+  @Test
   void aJsonNameStartingWithTwoUnderscoresFailsGeneration() {
     FileDescriptorProto file =
         shopFile(List.of(), message("Pet", withJsonName(stringField("name", 1), "__name")));

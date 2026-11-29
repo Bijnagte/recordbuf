@@ -112,6 +112,45 @@ class GraphQlNamesTest {
   }
 
   @Test
+  void reservedAndFederationTypeNamesFailGenerationAskingForARename() {
+    for (String reserved :
+        List.of(
+            "Int",
+            "Float",
+            "String",
+            "Boolean",
+            "ID",
+            "Long",
+            "DateTime",
+            "Duration",
+            "Bytes",
+            "JSON",
+            "Query",
+            "Mutation",
+            "Subscription",
+            "_Entity",
+            "_Service",
+            "_Any")) {
+      var names = new GraphQlNames.TypeNames();
+
+      String failure = failureOf(() -> names.claim(reserved, "message " + reserved));
+
+      assertTrue(failure.contains("\"" + reserved + "\""), failure);
+      assertTrue(failure.contains("reserved"), failure);
+      assertTrue(failure.contains("rename the message or enum"), failure);
+    }
+  }
+
+  @Test
+  void aNameThatMerelyContainsAReservedNameIsFine() {
+    var names = new GraphQlNames.TypeNames();
+
+    names.claim("QueryLog", "message QueryLog");
+    names.claim("IDCard", "message IDCard");
+    names.claim("Int64Box", "message Int64Box");
+  }
+
+  @Test
   void outputNamesFollowTheFileStemAndJavaPackage() {
     var shopFile = GraphQlFixtures.shop();
     var otherFile = GraphQlFixtures.otherFile();
