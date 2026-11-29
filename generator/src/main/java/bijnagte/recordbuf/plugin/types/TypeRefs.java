@@ -91,6 +91,14 @@ public final class TypeRefs {
   /** {@code java.util.Objects}. */
   public static final TypeRef OBJECTS = TypeRef.named("java.util", "Objects");
 
+  /** The bounded violation collector generated constructors and decoders report through. */
+  public static final TypeRef VIOLATION_COLLECTOR =
+      TypeRef.of("bijnagte.recordbuf.runtime.validation.ViolationCollector");
+
+  /** The ConstraintViolationException generated code throws and decode arms catch. */
+  public static final TypeRef RECORD_VIOLATION_EXCEPTION =
+      TypeRef.of("bijnagte.recordbuf.runtime.validation.RecordViolationException");
+
   /** The Jackson×Avro envelope's {@code payload} host (:recordbuf-json). */
   public static final TypeRef JSON_PAYLOAD = TypeRef.of("bijnagte.recordbuf.json.JsonPayload");
 
@@ -140,4 +148,20 @@ public final class TypeRefs {
 
   /** The runtime date carrier. */
   public static final TypeRef DATE = TypeRef.of("bijnagte.recordbuf.runtime.Date");
+
+  // --- Jakarta Bean Validation (jakarta.validation.*) ---
+  public static final TypeRef VALID = TypeRef.of("jakarta.validation.Valid");
+  public static final TypeRef NOT_NULL = TypeRef.of("jakarta.validation.constraints.NotNull");
+  public static final TypeRef NOT_BLANK = TypeRef.of("jakarta.validation.constraints.NotBlank");
+  public static final TypeRef NOT_EMPTY = TypeRef.of("jakarta.validation.constraints.NotEmpty");
+  public static final TypeRef SIZE = TypeRef.of("jakarta.validation.constraints.Size");
+  public static final TypeRef MIN = TypeRef.of("jakarta.validation.constraints.Min");
+  public static final TypeRef MAX = TypeRef.of("jakarta.validation.constraints.Max");
+  public static final TypeRef PATTERN = TypeRef.of("jakarta.validation.constraints.Pattern");
+  public static final TypeRef PATTERN_FLAG =
+      TypeRef.named("jakarta.validation.constraints", "Pattern").sub("Flag");
+  public static final TypeRef EMAIL = TypeRef.of("jakarta.validation.constraints.Email");
+  public static final TypeRef POSITIVE = TypeRef.of("jakarta.validation.constraints.Positive");
+  public static final TypeRef PAST = TypeRef.of("jakarta.validation.constraints.Past");
+  public static final TypeRef FUTURE = TypeRef.of("jakarta.validation.constraints.Future");
 }

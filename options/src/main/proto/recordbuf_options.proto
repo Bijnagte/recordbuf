@@ -80,7 +80,51 @@ extend google.protobuf.FieldOptions {
     // key / value, or with an empty value is a generation error.
     optional string key_java_type = 50011;
     optional string value_java_type = 50012;
+    // (recordbuf.constraints) -- Jakarta Bean Validation constraints for the field. Each member
+    // mirrors one jakarta.validation.constraints annotation, which the generated record component
+    // carries; a host Validator (Spring on @Valid, or one the application calls) enforces them.
+    // Using any constraint on a field turns on the Jakarta output for that file. not_null also
+    // makes decode report the field when its absence or null is observable (a message field, an
+    // `optional` scalar, a oneof member, or a JSON null). A constraint that does not apply to the
+    // field's type is a generation error. Set several in one option or across several:
+    //   string name = 1 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
+    optional recordbuf.FieldConstraints constraints = 50013;
 };
+// The members of (recordbuf.constraints). Each maps to the jakarta.validation.constraints annotation
+// of the same name. Repeated and map fields take only not_empty, size and valid; element-level
+// constraints are not supported yet.
+message FieldConstraints {
+    optional bool not_null = 1;      // @NotNull: any singular field
+    optional bool not_blank = 2;     // @NotBlank: a singular string field
+    optional bool not_empty = 3;     // @NotEmpty: a singular string, a repeated or a map field
+    optional SizeConstraint size = 4; // @Size: a singular string, a repeated or a map field
+    optional int64 min = 5;          // @Min: a singular signed integer field
+    optional int64 max = 6;          // @Max: a singular signed integer field
+    optional PatternConstraint pattern = 7; // @Pattern: a singular string field
+    optional bool email = 8;         // @Email: a singular string field
+    optional bool positive = 9;      // @Positive: a singular signed numeric field
+    optional bool past = 10;         // @Past: a singular google.protobuf.Timestamp field
+    optional bool future = 11;       // @Future: a singular google.protobuf.Timestamp field
+    optional bool valid = 12;        // @Valid: a message field, a repeated message, or a map of messages
+}
+message SizeConstraint {
+    optional int32 min = 1;
+    optional int32 max = 2;
+}
+message PatternConstraint {
+    optional string regexp = 1;
+    repeated PatternFlag flags = 2;
+}
+// jakarta.validation.constraints.Pattern.Flag, one for one.
+enum PatternFlag {
+    RECORDBUF_PATTERN_UNIX_LINES = 1;
+    RECORDBUF_PATTERN_CASE_INSENSITIVE = 2;
+    RECORDBUF_PATTERN_COMMENTS = 3;
+    RECORDBUF_PATTERN_MULTILINE = 4;
+    RECORDBUF_PATTERN_DOTALL = 5;
+    RECORDBUF_PATTERN_UNICODE_CASE = 6;
+    RECORDBUF_PATTERN_CANON_EQ = 7;
+}
 // (recordbuf.json_oneof) -- per-oneof override of the discriminator property name on a
 // jackson-enabled file (the default is <oneofName>, e.g. "choice").
 // (recordbuf.json_oneof_values) is RESERVED for v2 (discriminator value style): declared to

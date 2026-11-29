@@ -122,7 +122,8 @@ class JavaTypeRecordSurfaceTest {
 
     // Decode: the wire stays STRING, parsed into the named type through the registry.
     assertTrue(
-        src.contains("FormatRegistry.format(UUID.class).parse(in.readStringRequireUtf8())"),
+        src.contains(
+            "ViolationCollector.parse(FormatRegistry.format(UUID.class), in.readStringRequireUtf8())"),
         "the decode arm parses the wire string into the named type: " + src);
     // Encode: the value is formatted back to its wire string through the registry.
     assertTrue(

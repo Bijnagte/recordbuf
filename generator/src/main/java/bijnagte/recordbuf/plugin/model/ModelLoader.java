@@ -4,6 +4,7 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.ByteString;
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumValueDescriptorProto;
@@ -12,6 +13,7 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
 import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -20,6 +22,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -96,6 +101,9 @@ public final class ModelLoader {
   private static final String FIELD_KEY_JAVA_TYPE_NAME = "recordbuf.key_java_type";
   private static final int FIELD_VALUE_JAVA_TYPE_TAG = 50012;
   private static final String FIELD_VALUE_JAVA_TYPE_NAME = "recordbuf.value_java_type";
+  // (recordbuf.constraints) -- per-field Jakarta Bean Validation constraints.
+  private static final int FIELD_CONSTRAINTS_TAG = 50013;
+  private static final String FIELD_CONSTRAINTS_NAME = "recordbuf.constraints";
   // (recordbuf.json_oneof) -- per-oneof JSON discriminator name on a jackson-enabled file.
   private static final int ONEOF_JSON_ONEOF_TAG = 50008;
   private static final String ONEOF_JSON_ONEOF_NAME = "recordbuf.json_oneof";
@@ -225,6 +233,12 @@ public final class ModelLoader {
       }
     }
     fields = maybeExpandMaps(fields, m, protoScope);
+    // Constraint applicability needs the final field shape, so it runs once maps are expanded (a
+    // map is a repeated message field until then). Oneof members are checked alongside.
+    fields.forEach(ModelLoader::requireApplicableConstraints);
+    oneofMembersByIndex
+        .values()
+        .forEach(ms -> ms.forEach(ModelLoader::requireApplicableConstraints));
 
     // A SINGULAR java_type field on a message that opts into the protobuf-java reference must be
     // `optional`: a bare proto3 string's reference getter returns "" for both "absent" and
@@ -459,7 +473,8 @@ public final class ModelLoader {
         /* unpacked= */ false,
         /* javaType= */ null,
         /* mapKeyJavaType= */ keyJavaType,
-        /* mapValueJavaType= */ valueJavaType);
+        /* mapValueJavaType= */ valueJavaType,
+        /* constraints= */ synthetic.constraints());
   }
 
   /** A map key/value format option on a field that is not a map is an authoring error. */
@@ -706,7 +721,210 @@ public final class ModelLoader {
             && !f.getOptions().getPacked(),
         /* javaType= */ javaType,
         /* mapKeyJavaType= */ mapKeyJavaType,
-        /* mapValueJavaType= */ mapValueJavaType);
+        /* mapValueJavaType= */ mapValueJavaType,
+        /* constraints= */ constraintsFor(f.getOptions().getUnknownFields(), f.getName()));
+  }
+
+  /**
+   * Read the per-field {@code recordbuf.constraints} option, or {@code null} when absent or empty.
+   * The entries of the option field are merged as the wire format merges repeated occurrences of a
+   * message field (later scalars win, repeated members accumulate), which is concatenating their
+   * bytes. Uninterpreted options are not read: protoc always interprets this option when the
+   * options import resolves.
+   */
+  @Nullable
+  private static Constraints constraintsFor(UnknownFieldSet unknownFields, String fieldName) {
+    UnknownFieldSet.Field entries = unknownFields.getField(FIELD_CONSTRAINTS_TAG);
+    if (entries.getLengthDelimitedList().isEmpty()) return null;
+    try {
+      UnknownFieldSet set = UnknownFieldSet.parseFrom(concat(entries.getLengthDelimitedList()));
+      Integer sizeMin = null;
+      Integer sizeMax = null;
+      UnknownFieldSet.Field sizeEntries = set.getField(4);
+      if (!sizeEntries.getLengthDelimitedList().isEmpty()) {
+        UnknownFieldSet size =
+            UnknownFieldSet.parseFrom(concat(sizeEntries.getLengthDelimitedList()));
+        Long min = lastVarint(size, 1);
+        Long max = lastVarint(size, 2);
+        sizeMin = min == null ? null : (int) (long) min;
+        sizeMax = max == null ? null : (int) (long) max;
+      }
+      String pattern = null;
+      List<Constraints.PatternFlag> flags = new ArrayList<>();
+      UnknownFieldSet.Field patternEntries = set.getField(7);
+      if (!patternEntries.getLengthDelimitedList().isEmpty()) {
+        UnknownFieldSet p =
+            UnknownFieldSet.parseFrom(concat(patternEntries.getLengthDelimitedList()));
+        List<ByteString> regexps = p.getField(1).getLengthDelimitedList();
+        pattern = regexps.isEmpty() ? "" : regexps.get(regexps.size() - 1).toStringUtf8();
+        UnknownFieldSet.Field flagField = p.getField(2);
+        for (long v : flagField.getVarintList()) addFlag(flags, v, fieldName);
+        for (ByteString packed : flagField.getLengthDelimitedList()) {
+          CodedInputStream in = packed.newCodedInput();
+          while (!in.isAtEnd()) addFlag(flags, in.readRawVarint64(), fieldName);
+        }
+      }
+      Constraints c =
+          new Constraints(
+              lastBool(set, 1),
+              lastBool(set, 2),
+              lastBool(set, 3),
+              sizeMin,
+              sizeMax,
+              lastVarint(set, 5),
+              lastVarint(set, 6),
+              pattern,
+              flags,
+              lastBool(set, 8),
+              lastBool(set, 9),
+              lastBool(set, 10),
+              lastBool(set, 11),
+              lastBool(set, 12));
+      return c.any() ? c : null;
+    } catch (IOException e) {
+      throw new IllegalStateException(
+          FIELD_CONSTRAINTS_NAME + " on field \"" + fieldName + "\" is malformed: " + e, e);
+    }
+  }
+
+  private static ByteString concat(List<ByteString> parts) {
+    ByteString all = ByteString.EMPTY;
+    for (ByteString part : parts) all = all.concat(part);
+    return all;
+  }
+
+  private static @Nullable Long lastVarint(UnknownFieldSet set, int number) {
+    List<Long> values = set.getField(number).getVarintList();
+    return values.isEmpty() ? null : values.get(values.size() - 1);
+  }
+
+  private static boolean lastBool(UnknownFieldSet set, int number) {
+    Long v = lastVarint(set, number);
+    return v != null && v != 0;
+  }
+
+  private static void addFlag(List<Constraints.PatternFlag> flags, long number, String fieldName) {
+    Constraints.PatternFlag[] all = Constraints.PatternFlag.values();
+    if (number < 1 || number > all.length) {
+      throw new IllegalStateException(
+          FIELD_CONSTRAINTS_NAME
+              + " on field \""
+              + fieldName
+              + "\" has an unknown pattern flag "
+              + number);
+    }
+    Constraints.PatternFlag flag = all[(int) number - 1];
+    if (!flags.contains(flag)) flags.add(flag);
+  }
+
+  private static final Set<String> SIGNED_INTEGER_TYPES =
+      Set.of("int32", "int64", "sint32", "sint64", "sfixed32", "sfixed64");
+  private static final Set<String> SIGNED_NUMERIC_TYPES =
+      Set.of("int32", "int64", "sint32", "sint64", "sfixed32", "sfixed64", "float", "double");
+
+  /**
+   * Fails generation when a constraint does not fit the field's shape: element-level constraints on
+   * a repeated or map field, a string constraint on a non-string, a numeric one on a non-number, a
+   * temporal one on a non-Timestamp, {@code valid} on a non-message, and malformed {@code size} or
+   * {@code pattern} parameters.
+   */
+  private static void requireApplicableConstraints(Field f) {
+    Constraints c = f.constraints();
+    if (c == null) return;
+    boolean singular = !f.isRepeated() && !f.isMap();
+    boolean plainString = singular && f.isScalar() && "string".equals(f.typeUrl());
+    boolean plainStringValue = plainString && f.javaType() == null;
+    if (!singular) {
+      String element = null;
+      if (c.notNull()) element = "not_null";
+      else if (c.notBlank()) element = "not_blank";
+      else if (c.min() != null) element = "min";
+      else if (c.max() != null) element = "max";
+      else if (c.pattern() != null) element = "pattern";
+      else if (c.email()) element = "email";
+      else if (c.positive()) element = "positive";
+      else if (c.past()) element = "past";
+      else if (c.future()) element = "future";
+      if (element != null) {
+        throw constraintMisuse(
+            f,
+            element,
+            "element-level constraints are not supported; repeated and map fields take only"
+                + " not_empty, size and valid");
+      }
+    }
+    if (c.notBlank() && !plainStringValue) {
+      throw constraintMisuse(f, "not_blank", "it applies only to a singular `string` field");
+    }
+    if (c.pattern() != null && !plainStringValue) {
+      throw constraintMisuse(f, "pattern", "it applies only to a singular `string` field");
+    }
+    if (c.email() && !plainStringValue) {
+      throw constraintMisuse(f, "email", "it applies only to a singular `string` field");
+    }
+    if (c.notEmpty() && singular && !plainStringValue) {
+      throw constraintMisuse(
+          f, "not_empty", "it applies only to a `string`, repeated or map field");
+    }
+    if (c.hasSize() && singular && !plainStringValue) {
+      throw constraintMisuse(f, "size", "it applies only to a `string`, repeated or map field");
+    }
+    boolean signedInteger = singular && f.isScalar() && SIGNED_INTEGER_TYPES.contains(f.typeUrl());
+    if (c.min() != null && !signedInteger) {
+      throw constraintMisuse(f, "min", "it applies only to a signed integer field");
+    }
+    if (c.max() != null && !signedInteger) {
+      throw constraintMisuse(f, "max", "it applies only to a signed integer field");
+    }
+    if (c.positive() && !(singular && f.isScalar() && SIGNED_NUMERIC_TYPES.contains(f.typeUrl()))) {
+      throw constraintMisuse(f, "positive", "it applies only to a signed numeric field");
+    }
+    boolean timestamp =
+        singular && f.isMessage() && "google.protobuf.Timestamp".equals(f.typeUrl());
+    if (c.past() && !timestamp) {
+      throw constraintMisuse(f, "past", "it applies only to a google.protobuf.Timestamp field");
+    }
+    if (c.future() && !timestamp) {
+      throw constraintMisuse(f, "future", "it applies only to a google.protobuf.Timestamp field");
+    }
+    boolean messageShape = f.isMap() ? f.mapValueKind() == FieldKind.MESSAGE : f.isMessage();
+    if (c.valid() && !messageShape) {
+      throw constraintMisuse(
+          f,
+          "valid",
+          "it applies only to a message field, a repeated message or a map of messages");
+    }
+    Integer sizeMin = c.sizeMin();
+    Integer sizeMax = c.sizeMax();
+    if ((sizeMin != null && sizeMin < 0) || (sizeMax != null && sizeMax < 0)) {
+      throw constraintMisuse(f, "size", "its bounds must not be negative");
+    }
+    if (sizeMin != null && sizeMax != null && sizeMin > sizeMax) {
+      throw constraintMisuse(
+          f, "size", "min (" + sizeMin + ") is greater than max (" + sizeMax + ")");
+    }
+    String pattern = c.pattern();
+    if (pattern != null) {
+      if (pattern.isEmpty()) {
+        throw constraintMisuse(f, "pattern", "its regexp is empty");
+      }
+      try {
+        Pattern.compile(pattern);
+      } catch (PatternSyntaxException e) {
+        throw constraintMisuse(f, "pattern", "its regexp does not compile: " + e.getDescription());
+      }
+    }
+  }
+
+  private static IllegalStateException constraintMisuse(Field f, String constraint, String why) {
+    return new IllegalStateException(
+        FIELD_CONSTRAINTS_NAME
+            + " "
+            + constraint
+            + " is set on field \""
+            + f.name()
+            + "\" but "
+            + why);
   }
 
   private static void requireNonEmptyMapJavaType(

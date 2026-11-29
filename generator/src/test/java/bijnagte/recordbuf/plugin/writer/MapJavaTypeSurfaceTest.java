@@ -96,10 +96,10 @@ class MapJavaTypeSurfaceTest {
         src.contains("FormatRegistry.format(URI.class).format(v.value())"),
         "the value is formatted on encode: " + src);
     assertTrue(
-        src.contains("FormatRegistry.format(UUID.class).parse(key)"),
+        src.contains("ViolationCollector.parse(FormatRegistry.format(UUID.class), key)"),
         "the key is parsed on decode: " + src);
     assertTrue(
-        src.contains("FormatRegistry.format(URI.class).parse(value)"),
+        src.contains("ViolationCollector.parse(FormatRegistry.format(URI.class), value)"),
         "the value is parsed on decode: " + src);
   }
 
@@ -110,7 +110,8 @@ class MapJavaTypeSurfaceTest {
             RecordSourceMapping.toSourceWithCodec(
                 message(mapField("java.util.UUID", null), null), false));
 
-    assertTrue(src.contains("FormatRegistry.format(UUID.class).parse(key)"), src);
+    assertTrue(
+        src.contains("ViolationCollector.parse(FormatRegistry.format(UUID.class), key)"), src);
     assertFalse(src.contains("parse(value)"), "the string value is not parsed: " + src);
     assertTrue(src.contains("out.writeString(2, v.value())"), "the value writes through: " + src);
   }

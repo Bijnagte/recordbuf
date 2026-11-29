@@ -21,10 +21,17 @@ import io.grpc.CallOptions;
 import io.grpc.ClientCall;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
+import io.grpc.MethodDescriptor;
+import io.grpc.MethodDescriptor.MethodType;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.stub.ClientCalls;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -190,6 +197,56 @@ class GrpcApiTest {
       Thread.sleep(10);
     }
     assertEquals(expected, orders.watcherCount(orderId));
+  }
+
+  @Test
+  void blankNameIsInvalidArgumentNamingTheField() {
+    StatusRuntimeException e = assertThrows(StatusRuntimeException.class, () -> newPet(" "));
+
+    assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
+    assertTrue(e.getStatus().getDescription().contains("name"), e.getStatus().getDescription());
+  }
+
+  /** The decode in the request marshaller reports the bad id before the handler runs. */
+  @Test
+  void unparseableIdOnTheWireIsInvalidArgumentNamingTheField() {
+    byte[] idField = "not-a-uuid".getBytes(StandardCharsets.UTF_8);
+    byte[] request = new byte[idField.length + 2];
+    request[0] = 0x0A; // field 1, length-delimited
+    request[1] = (byte) idField.length;
+    System.arraycopy(idField, 0, request, 2, idField.length);
+    MethodDescriptor<byte[], byte[]> raw =
+        MethodDescriptor.<byte[], byte[]>newBuilder()
+            .setType(MethodType.UNARY)
+            .setFullMethodName(PetStoreMethods.GET_PET.getFullMethodName())
+            .setRequestMarshaller(new RawBytes())
+            .setResponseMarshaller(new RawBytes())
+            .build();
+
+    StatusRuntimeException e =
+        assertThrows(
+            StatusRuntimeException.class,
+            () -> ClientCalls.blockingUnaryCall(channel, raw, CallOptions.DEFAULT, request));
+
+    assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
+    assertTrue(e.getStatus().getDescription().contains("id"), e.getStatus().getDescription());
+  }
+
+  /** Passes the bytes through, so a test can send what a typed record would not produce. */
+  private static final class RawBytes implements MethodDescriptor.Marshaller<byte[]> {
+    @Override
+    public InputStream stream(byte[] value) {
+      return new ByteArrayInputStream(value);
+    }
+
+    @Override
+    public byte[] parse(InputStream stream) {
+      try {
+        return stream.readAllBytes();
+      } catch (IOException e) {
+        throw new UncheckedIOException(e);
+      }
+    }
   }
 
   /** A newer client may send fields this schema does not know; they pass through untouched. */

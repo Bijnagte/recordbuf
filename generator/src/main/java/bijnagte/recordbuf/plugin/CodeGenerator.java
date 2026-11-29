@@ -44,6 +44,9 @@ public final class CodeGenerator {
 
   private static final Logger LOG = LoggerFactory.getLogger(CodeGenerator.class);
 
+  /** recordbuf's options file: compiled alongside user protos, never generated from. */
+  static final String OPTIONS_FILE = "recordbuf_options.proto";
+
   // Assigned at the start of generate() from the request's plugin parameter so
   // per-call generation (Main invokes one CodeGenerator per request) stays
   // stateless. Built fresh each call with the parsed package_suffix.
@@ -95,8 +98,13 @@ public final class CodeGenerator {
     // Index the identity-subtype cases over every file in this run before any file is written: a
     // case type must implement each oneof it is an identity member of, which can live in another
     // file. The first load is only for the index; each file is loaded again with the decisions.
+    // recordbuf's own options file configures the plugin; it is not a model. Its option messages
+    // (FieldConstraints, ...) must not become records when a build compiles it alongside its own
+    // protos, as the fixtures and many consumers do to get the protobuf-java option classes.
+    List<String> files =
+        request.getFileToGenerateList().stream().filter(f -> !OPTIONS_FILE.equals(f)).toList();
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
-    for (String fileName : request.getFileToGenerateList()) {
+    for (String fileName : files) {
       FileDescriptorProto fdp = findByPath(fileName);
       if (fdp == null) throw new IllegalStateException("file not found: " + fileName);
       plainModels.put(fileName, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
@@ -104,7 +112,7 @@ public final class CodeGenerator {
     this.identityCases = IdentityCases.of(table, plainModels);
 
     List<CodeGeneratorResponse.File> outFiles = new ArrayList<>();
-    for (String fileName : request.getFileToGenerateList()) {
+    for (String fileName : files) {
       outFiles.addAll(generateForFile(fileName));
     }
 

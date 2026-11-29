@@ -28,6 +28,7 @@ import bijnagte.recordbuf.codegen.source.Return;
 import bijnagte.recordbuf.codegen.source.StaticBlock;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.Throw;
+import bijnagte.recordbuf.codegen.source.Try;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.codegen.source.While;
@@ -144,6 +145,7 @@ public final class SourceRenderer {
                 c.annotations().forEach(this::collectAnnotation);
                 if (c.initializer() != null) accumulated.addAll(c.initializer().referencedTypes());
               });
+          r.constructors().forEach(this::collectConstructor);
           r.methods().forEach(this::collectMethod);
         }
         case ClassSpec c -> {
@@ -155,6 +157,7 @@ public final class SourceRenderer {
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) accumulated.addAll(f.initializer().referencedTypes());
               });
+          c.constructors().forEach(this::collectConstructor);
           c.methods().forEach(this::collectMethod);
         }
         case EnumSpec e -> {
@@ -167,6 +170,7 @@ public final class SourceRenderer {
                 if (f.initializer() != null) accumulated.addAll(f.initializer().referencedTypes());
               });
           e.enumConstants().forEach(x -> x.annotations().forEach(this::collectAnnotation));
+          e.constructors().forEach(this::collectConstructor);
           e.methods().forEach(this::collectMethod);
         }
         case InterfaceSpec iface -> {
@@ -186,6 +190,16 @@ public final class SourceRenderer {
     private void collectAnnotation(Annotation a) {
       accumulated.add(a.type());
       a.args().forEach(arg -> accumulated.addAll(arg.referencedTypes()));
+    }
+
+    /** A constructor's parameter types and body references, like a method's. */
+    private void collectConstructor(Constructor c) {
+      c.params()
+          .forEach(p -> {
+            accumulated.add(p.type());
+            p.annotations().forEach(this::collectAnnotation);
+          });
+      c.body().forEach(this::collectBody);
     }
 
     private void collectMethod(Method m) {
@@ -210,6 +224,7 @@ public final class SourceRenderer {
       switch (e) {
         case LocalVar lv -> {
           accumulated.add(lv.type());
+          lv.annotations().forEach(this::collectAnnotation);
           if (lv.init() != null) accumulated.addAll(lv.init().referencedTypes());
         }
         case ExprStatement es -> collectExpr(es.expr());
@@ -230,6 +245,11 @@ public final class SourceRenderer {
         case While w -> {
           accumulated.addAll(w.condition().referencedTypes());
           w.body().forEach(this::collectBody);
+        }
+        case Try t -> {
+          t.body().forEach(this::collectBody);
+          accumulated.add(t.catchType());
+          t.handler().forEach(this::collectBody);
         }
         case For f -> {
           accumulated.addAll(f.iterable().referencedTypes());
@@ -539,12 +559,30 @@ public final class SourceRenderer {
       for (int i = 0; i < vals.size(); i++) {
         if (i > 0) sb.append(", ");
         switch (vals.get(i)) {
-          case ArgValue.Str s -> sb.append('"').append(s.text()).append('"');
+          case ArgValue.Str s -> sb.append('"').append(escapeStringLiteral(s.text())).append('"');
+          case ArgValue.Lit l -> sb.append(l.text());
           case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
         }
       }
       if (braced) sb.append('}');
       return sb.toString();
+    }
+
+    /** Escape text for the inside of a Java string literal. */
+    private static String escapeStringLiteral(String text) {
+      StringBuilder out = new StringBuilder(text.length());
+      for (int i = 0; i < text.length(); i++) {
+        char ch = text.charAt(i);
+        switch (ch) {
+          case '\\' -> out.append("\\\\");
+          case '"' -> out.append("\\\"");
+          case '\n' -> out.append("\\n");
+          case '\r' -> out.append("\\r");
+          case '\t' -> out.append("\\t");
+          default -> out.append(ch);
+        }
+      }
+      return out.toString();
     }
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {
@@ -632,6 +670,7 @@ public final class SourceRenderer {
         case Comment c -> out.append("// ").append(c.text()).append('\n');
         case If i -> renderIf(i, out, ctx);
         case While w -> renderWhile(w, out, ctx);
+        case Try t -> renderTry(t, out);
         case For f -> renderFor(f, out, ctx);
         case Switch sw -> renderSwitch(sw, out, ctx);
       }
@@ -666,6 +705,19 @@ public final class SourceRenderer {
     private void renderWhile(While w, StringBuilder out, ResolutionContext ctx) {
       out.append("while (").append(w.condition().render(ctx)).append(") {\n");
       for (Element s : w.body()) renderStatement(s, out);
+      out.append('}').append('\n');
+    }
+
+    /** Render a {@link Try} statement: the guarded body, then its single catch clause. */
+    private void renderTry(Try t, StringBuilder out) {
+      out.append("try {\n");
+      for (Element s : t.body()) renderStatement(s, out);
+      out.append("} catch (")
+          .append(ci.use(t.catchType(), scope()))
+          .append(' ')
+          .append(t.name())
+          .append(") {\n");
+      for (Element s : t.handler()) renderStatement(s, out);
       out.append('}').append('\n');
     }
 
@@ -711,14 +763,28 @@ public final class SourceRenderer {
     }
 
     /**
+     * Whether an element can stand alone as an arrow arm ({@code case x -> stmt;}): an expression,
+     * a throw, or a fragment. A control-flow statement ({@code if}, {@code try}, a loop) needs a
+     * block.
+     */
+    private static boolean isInlineArm(Element e) {
+      return !(e instanceof If
+          || e instanceof Try
+          || e instanceof While
+          || e instanceof For
+          || e instanceof Switch
+          || e instanceof LocalVar);
+    }
+
+    /**
      * Render one arm's body -- the auto-brace rule the user chose: empty renders {@code -> {}}, one
-     * element renders un-braced {@code -> stmt;} (so it can yield as a switch-expression arm), more
-     * than one braces {@code -> { … }}.
+     * expression-like element renders un-braced {@code -> stmt;} (so it can yield as a
+     * switch-expression arm), anything else braces {@code -> { … }}.
      */
     private void renderArmBody(List<Element> body, StringBuilder out) {
       if (body.isEmpty()) {
         out.append("{}\n");
-      } else if (body.size() == 1) {
+      } else if (body.size() == 1 && isInlineArm(body.get(0))) {
         out.append(renderBodyInline(body.get(0))).append('\n');
       } else {
         out.append("{\n");

@@ -119,7 +119,7 @@ SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (defaul
 
 | Proto shape | Generated Java |
 |---|---|
-| message | `record` implementing `bijnagte.recordbuf.runtime.ProtobufMessage`, with a compact constructor that normalizes defaults, a nested `Builder`, and a nested `<Name>Codec` |
+| message | `record` implementing `bijnagte.recordbuf.runtime.ProtobufMessage`, with a compact constructor that normalizes defaults and rejects a null for a non-`@Nullable` component, a nested `Builder`, and a nested `<Name>Codec` |
 | `optional` / message-typed field | `@Nullable` component (JSpecify) |
 | `repeated` / `map` | `List` / `Map`, never null; a map value may be a scalar, `bytes`, a message or an enum |
 | `oneof` | nested `sealed interface`, one subtype per case: a `<Member>Value` record named in UpperCamelCase (`oneof_uint32` → `OneofUint32Value`), or — for identity-eligible cases — the case type itself, which implements the interface and is named in its `permits` clause |
@@ -175,6 +175,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `json_ignored = true` | field | Keeps the field out of the JSON output on a jackson-enabled file; it stays on the wire. Not enforced on read: see [known findings](docs/known-findings.md) |
 | `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
 | `key_java_type = "<FQCN>"` / `value_java_type = "<FQCN>"` | field (map) | The map's keys / values become that Java type instead of `String` (a `string` key / value only; set either or both). Same string-on-every-surface rule and registry as `java_type`. See [Format fields](#format-fields) |
+| `constraints = {...}` | field | Jakarta Bean Validation constraints: the record component carries the matching `jakarta.validation` annotations, and `not_null` is enforced at construction and decode. See [Validation](#validation) |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
 
@@ -263,10 +264,68 @@ message Registry {
   with a message value can still type its key.
 - Every surface carries strings: one string key and value per wire entry, JSON object keys and values
   in proto3 JSON and Jackson, and `string`-keyed Avro maps. Conversion goes through the same registry.
-- A string that does not parse fails the decode. A map entry that omits its key (or value) carries the
+- A string that does not parse fails the decode with a `ConstraintViolationException` naming the
+  field (see [Validation](#validation)); decoding carries on so every bad field is reported. A map entry that omits its key (or value) carries the
   proto default `""`, which is parsed like any other string, so a `UUID` side rejects it.
 - Two wire keys that parse to the same typed key (the same UUID in two spellings) collapse to one
   entry; the later one wins, as duplicate wire keys do.
+
+#### Validation
+
+`(recordbuf.constraints)` mirrors the everyday Jakarta Bean Validation annotations. Each member puts
+the annotation of the same name on the record component:
+
+```proto
+message Pet {
+  string name = 1 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
+  int64 price_cents = 2 [(recordbuf.constraints).min = 0];
+  google.protobuf.Timestamp born = 3 [(recordbuf.constraints) = {not_null: true, past: true}];
+  Address address = 4 [(recordbuf.constraints) = {not_null: true, valid: true}];
+}
+```
+
+| Member | Annotation | Applies to |
+|---|---|---|
+| `not_null` | `@NotNull` | any singular field |
+| `not_blank`, `email`, `pattern = {regexp, flags}` | `@NotBlank`, `@Email`, `@Pattern` | a singular `string` |
+| `not_empty`, `size = {min, max}` | `@NotEmpty`, `@Size` | a singular `string`, a repeated or a map field |
+| `min`, `max` | `@Min`, `@Max` | a signed integer |
+| `positive` | `@Positive` | a signed number |
+| `past`, `future` | `@Past`, `@Future` | a `google.protobuf.Timestamp` |
+| `valid` | `@Valid` (cascade) | a message, a repeated message, a map of messages |
+
+A constraint on a field it does not apply to fails generation. Repeated and map fields take only
+`not_empty`, `size` and `valid`; element-level constraints are not supported yet. A file that uses no
+constraint generates no Jakarta annotation.
+
+recordbuf never runs a `Validator`. Spring validates a `@Valid @RequestBody` itself; a gRPC service
+or any other host calls `Validator.validate` on the decoded record. What recordbuf does enforce, on
+every surface, is bad data it can see:
+
+- **Null is not a value.** A generated constructor (and so the builder) throws for a null on a
+  non-`@Nullable` component (a plain `string` or `bytes`) and for a missing `not_null` field. A field
+  that is merely absent still takes its proto3 default; only `not_null` makes absence an error, where
+  absence is observable (a message, a well-known type, an `optional` scalar, a oneof member, a JSON
+  null or missing property). A plain proto3 scalar is never flagged on the wire, where its absence is
+  invisible. Empty lists and maps are never a violation.
+- **Wire decode collects.** An unparseable `java_type` value, a nested record's violations and a
+  missing `not_null` field are thrown together, up to `ViolationCollector.MAX_VIOLATIONS` (100), with
+  property paths such as `owner.at`, `history[2].ref` or `byId.at`. Valid input allocates nothing for
+  this. Truncated or hostile input stays an `IOException` (`InvalidProtocolBufferException`), so it
+  can map to a different status. A known field number with an unexpected wire type is kept as an
+  unknown field, as protobuf-java does.
+- **JSON reports the first failure.** Jackson stops at the first error; pass it to
+  `JsonViolations.translate(e)` (recordbuf-json) to get the same exception with a JSON-property path.
+  An explicit JSON `null` on an unconstrained field still means the proto3 default, as the proto3 JSON
+  mapping requires.
+
+Every one of these is a `jakarta.validation.ConstraintViolationException` (the runtime's
+`RecordViolationException`), the type a `Validator` result is reported as, so one handler serves
+both. It carries no stack trace: it describes the input, not a fault in the program. The
+[pet store sample](samples/petstore) maps them to an HTTP 400 problem detail and a gRPC
+`INVALID_ARGUMENT`. On gRPC, decode the request in the handler rather than in the method's request
+marshaller: grpc-java (1.84) closes a call whose marshaller `parse` throws with `UNKNOWN`, whatever
+status the exception carries.
 
 ### Bindings
 
@@ -308,7 +367,7 @@ which bindings are enabled:
 
 | Needed for | Coordinate |
 |---|---|
-| always | `io.github.bijnagte.recordbuf:recordbuf-runtime` (brings `com.google.protobuf:protobuf-java` 4.36.2) and `org.jspecify:jspecify` |
+| always | `io.github.bijnagte.recordbuf:recordbuf-runtime` (brings `com.google.protobuf:protobuf-java` 4.36.2 and `jakarta.validation:jakarta.validation-api` 3.1) and `org.jspecify:jspecify` |
 | JSON surface (default on) | `io.github.bijnagte.recordbuf:recordbuf-json` (brings Jackson 3 databind and the annotations) |
 | Avro bridge (default on) | `io.github.bijnagte.recordbuf:recordbuf-avro` (brings `org.apache.avro:avro`) |
 | `protobuf_java` interop | protobuf-java classes generated from the same `.proto` (`protoc --java_out`) |
@@ -502,8 +561,8 @@ repo root. The root `build.gradle.kts` is an aggregator that also applies the sh
 |---|---|---|
 | `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `writer/` (source mappings), `bridge/` (Avro bridge). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
 | `codegen/` | `:recordbuf-codegen` | Generator-only, dependency-free Java source AST + `SourceRenderer` (import collection, Javadoc, formatting SPI). |
-| `runtime/` | `:recordbuf-runtime` | What generated code calls: `Decoder`/`Wire` framing, `UnknownFields`, `ProtobufMessage`, `ProtobufMarshaller`, `Bytes`, `FieldMask`, `Empty`, `wkt.Wkt`. |
-| `json/` | `:recordbuf-json` | Jackson support: temporal / bytes / `FieldMask` / `Empty` (de)serializers, oneof reading, dynamic WKT bridging, the JSON envelope. |
+| `runtime/` | `:recordbuf-runtime` | What generated code calls: `Decoder`/`Wire` framing, `UnknownFields`, `ProtobufMessage`, `ProtobufMarshaller`, `Bytes`, `FieldMask`, `Empty`, `wkt.Wkt`, `validation.ViolationCollector`. |
+| `json/` | `:recordbuf-json` | Jackson support: temporal / bytes / `FieldMask` / `Empty` (de)serializers, oneof reading, dynamic WKT bridging, the JSON envelope, `JsonViolations`. |
 | `avro/` | `:recordbuf-avro` | Avro runtime support: WKT ↔ Avro conversions (`WktAvroBridge`). |
 | `options/` | `:recordbuf-options` | `recordbuf_options.proto`, consumed as a protoc `-I` include, not as a Gradle dependency. |
 | `benchmarks/` | `:recordbuf-benchmarks` | JMH throughput and allocation benchmarks comparing recordbuf codecs and interop against protobuf-java (`./gradlew :recordbuf-benchmarks:jmh`), plus a one-command profiler (`./gradlew :recordbuf-benchmarks:profile -Pbench=<regex>`, see [Profiling](#profiling)). Not published; baselines are kept in `benchmarks/results/`. |

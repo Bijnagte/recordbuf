@@ -1,0 +1,60 @@
+// Jakarta Bean Validation fixture: (recordbuf.constraints) on every field shape it supports. The
+// generated .rec records carry the matching jakarta.validation.constraints annotations on their
+// components, which ConstraintAnnotationTest reads by reflection and runs through Hibernate
+// Validator. `Plain` carries no constraint and must come out with no Jakarta annotation.
+// Avro and Jackson are on by default (as in the other fixtures).
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.validation;
+
+option java_package = "bijnagte.recordbuf.fixture.validation";
+option java_multiple_files = true;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+
+message Account {
+  string name = 1 [(.recordbuf.constraints) = {not_blank: true, size: {min: 1, max: 32}}];
+  string email = 2 [(.recordbuf.constraints).email = true];
+  string code = 3 [(.recordbuf.constraints).pattern = {regexp: "^[A-Z]{3}\\d$", flags: [RECORDBUF_PATTERN_CASE_INSENSITIVE]}];
+  int32 age = 4 [(.recordbuf.constraints) = {min: 0, max: 150}];
+  int64 balance = 5 [(.recordbuf.constraints).positive = true];
+  google.protobuf.Timestamp born = 6 [(.recordbuf.constraints) = {past: true, not_null: true}];
+  Address address = 7 [(.recordbuf.constraints) = {valid: true, not_null: true}];
+  repeated string tags = 8 [(.recordbuf.constraints) = {not_empty: true, size: {max: 5}}];
+  repeated Address others = 9 [(.recordbuf.constraints).valid = true];
+  map<string, Address> by_kind = 10 [(.recordbuf.constraints).valid = true];
+  oneof contact {
+    string phone = 11 [(.recordbuf.constraints).not_blank = true];
+    string handle = 12;
+  }
+}
+
+message Address {
+  string street = 1 [(.recordbuf.constraints).not_blank = true];
+}
+
+message Plain {
+  string name = 1;
+}
+
+// Wire-decode violations: a record whose decode reports nested violations (a nested Stamp missing
+// its required `at` or carrying an unparseable `ref`) under the field, list element, map entry or
+// oneof member, together with its own missing required `at` and unparseable `ref`
+// (WireViolationTest).
+message Ledger {
+  Stamp owner = 1;
+  repeated Stamp history = 2;
+  map<string, Stamp> by_id = 3;
+  oneof pick {
+    Stamp chosen = 4;
+    string label = 5;
+  }
+  optional string ref = 6 [(.recordbuf.java_type) = "java.util.UUID"];
+  google.protobuf.Timestamp at = 7 [(.recordbuf.constraints).not_null = true];
+}
+
+message Stamp {
+  google.protobuf.Timestamp at = 1 [(.recordbuf.constraints).not_null = true];
+  optional string ref = 2 [(.recordbuf.java_type) = "java.util.UUID"];
+}

@@ -27,6 +27,7 @@ flowchart TB
 | REST with the records as bodies, via Jackson | `rest/` |
 | gRPC with the records on the protobuf wire | `grpc/` |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
+| Validation constraints, enforced by Spring on REST and by the app on gRPC | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
 | Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest` |
 
@@ -70,6 +71,41 @@ recordbuf does not generate gRPC stubs. `grpc/ServiceDefinitions` is the small a
 sample needs: it describes each method with recordbuf's `ProtobufMarshaller` and registers the
 handlers as a `BindableService`, which Spring Boot's gRPC server picks up. `PetStoreMethods` lists
 the methods once for both sides. If you copy this sample, those two classes are what you take.
+
+## Validation
+
+Constraints live in the proto, next to the field they guard:
+
+```proto
+string name = 2 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
+int64 price_cents = 9 [(recordbuf.constraints) = {min: 0}];
+```
+
+recordbuf puts the matching Jakarta annotations on the generated record and never runs a
+`Validator` itself. Who enforces them depends on the transport:
+
+- **REST:** `@Valid` on the `@RequestBody` of `PetController` and `OrderController`, so Spring runs
+  the Validator. A value Jackson cannot bind (`"priceCents": "abc"`) never reaches it: recordbuf's
+  JSON support raises it, and `RestExceptionHandler` turns it into the same violation through
+  `JsonViolations.from`.
+- **gRPC:** `PetGrpcService` calls the injected `Validator` on create and update. Decode reports
+  what the wire cannot carry (an unparseable `id`), and `ServiceDefinitions` fails the call with
+  `INVALID_ARGUMENT` for either, listing `path: message` pairs in the status description.
+  grpc-java answers a request marshaller that throws with `UNKNOWN`, so the server decodes in the
+  handler rather than in `parse`.
+
+REST answers every bad request with one shape: a 400 problem detail titled `Invalid request`:
+
+```json
+{"title": "Invalid request", "status": 400,
+ "violations": [{"field": "name", "message": "must not be blank"}]}
+```
+
+A syntax error in the body is a plain 400 `Malformed request body`.
+
+`Pet.id` is deliberately unconstrained: it is null on create because the server assigns it, so a
+`not_null` there would reject every create. Telling "assigned by the server" apart from "required"
+is a follow-on.
 
 ## Using recordbuf in your own project
 

@@ -80,8 +80,8 @@ repositories {
 // generates a protobuf-java REFERENCE whose descriptor embeds the extension and therefore
 // references recordbuf.RecordbufOptions. Adding the options proto as a main source dir makes
 // the java builtin generate that class (into package `recordbuf`) so the refs compile. The
-// recordbuf plugin also sees it, but it has no messages/enums, so it emits nothing but an
-// empty header file.
+// recordbuf plugin also sees it and skips it by name (CodeGenerator.OPTIONS_FILE): its option
+// messages configure the plugin and are not models.
 sourceSets.main.proto {
     srcDir project(':recordbuf-options').file('src/main/proto')
 }
@@ -121,6 +121,11 @@ dependencies {
     // wire bytes (parsed through the protobuf-java reference) as canonical JSON. TEST-ONLY --
     // generated .rec code never imports it (R22), so it stays off the main compile classpath.
     testImplementation libs.protobuf.java.util
+    // Hibernate Validator runs the generated Jakarta constraints against fixture records
+    // (ConstraintAnnotationTest); expressly is the EL implementation it needs for messages.
+    // TEST-ONLY: the generated code needs only jakarta.validation-api, which the runtime exposes.
+    testImplementation libs.hibernate.validator
+    testRuntimeOnly libs.expressly
     testRuntimeOnly libs.junit.platform.launcher
 
     // U2: Error Prone + NullAway prove the generated codec is nullness-safe by construction

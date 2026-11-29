@@ -94,6 +94,32 @@ The Avro-twin representation for a field the structural twin cannot map — an o
 ### Oneof discriminator
 The flat JSON property that records which member of a flattened oneof is set. A oneof's members render as top-level properties under their own JSON names; this single added property names which of them is present. It defaults to the oneof's own name and can be overridden per oneof, and an unset oneof contributes neither the discriminator nor a member.
 
+## Validation
+
+### Field violation
+A field-level failure reported as a `jakarta.validation.ConstraintViolation`: a null where the record
+has no absent state, a missing `not_null` field, an unparseable value, or a JSON value of the wrong
+type. Generated constructors, wire decode and `JsonViolations` all throw it as one
+`ConstraintViolationException` (the runtime's `RecordViolationException`), the type a `Validator`
+result uses, so one handler serves both. *Avoid:* validation error (a `Validator` finds those; recordbuf
+only reports what it can see while building or decoding a record). A protocol error (truncated or
+hostile bytes) is not a field violation.
+
+### Strict component
+A record component with no absent state: a plain proto3 `string` or `bytes` (not `optional`, not a
+format field). A null reaching it from code is a field violation; a JSON null becomes the proto3
+default first, as the proto3 JSON mapping requires.
+
+### Required field
+A singular field carrying the `not_null` constraint. Null is a field violation on every path, and its
+builder and decode start it absent instead of at a default, so a missing value is reported rather than
+filled in. A plain proto3 scalar's absence is invisible on the wire, so there it is never flagged.
+
+### Violation collector
+The bounded accumulator generated code reports field violations into: created on the first violation
+(valid input allocates nothing), capped at 100 reported violations with the rest only counted, and
+thrown once at the end of a construction or decode. *Avoid:* error list.
+
 ## Compatibility testing
 
 ### Golden

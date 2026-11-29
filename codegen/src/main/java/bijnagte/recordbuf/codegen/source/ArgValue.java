@@ -1,13 +1,14 @@
 package bijnagte.recordbuf.codegen.source;
 
 /**
- * One value of an {@link Arg}, in one of two forms: a {@link Str} string literal (rendered quoted,
- * the {@code @JsonProperty("name")} / {@code @SuppressWarnings("all")} shape) or a {@link Ref}
- * structured type reference (rendered as the type's collector-resolved name plus a suffix — the
- * {@code @JsonSerialize(using = JsonTemporal.X.class)} shape, where the collector both imports the
- * type and, on a short-name collision, emits it fully-qualified at the reference site).
+ * One value of an {@link Arg}, in one of three forms: a {@link Str} string literal (rendered quoted
+ * and escaped, the {@code @JsonProperty("name")} / {@code @SuppressWarnings("all")} shape), a
+ * {@link Ref} structured type reference (rendered as the type's collector-resolved name plus a
+ * suffix — the {@code @JsonSerialize(using = JsonTemporal.X.class)} shape, where the collector both
+ * imports the type and, on a short-name collision, emits it fully-qualified at the reference site),
+ * or a {@link Lit} verbatim literal (a number such as {@code 32} or {@code 5L}).
  */
-public sealed interface ArgValue permits ArgValue.Str, ArgValue.Ref {
+public sealed interface ArgValue permits ArgValue.Str, ArgValue.Ref, ArgValue.Lit {
 
   /**
    * Build a string-literal value.
@@ -30,7 +31,18 @@ public sealed interface ArgValue permits ArgValue.Str, ArgValue.Ref {
   }
 
   /**
-   * A string-literal value; the renderer owns the quoting.
+   * Build a verbatim literal value, such as a number.
+   *
+   * @param text the literal source text, rendered as given
+   * @return the value
+   */
+  static Lit lit(String text) {
+    return new Lit(text);
+  }
+
+  /**
+   * A string-literal value; the renderer owns the quoting and escapes backslashes, quotes and line
+   * breaks.
    *
    * @param text the literal text
    */
@@ -46,4 +58,12 @@ public sealed interface ArgValue permits ArgValue.Str, ArgValue.Ref {
    *     {@code .class})
    */
   record Ref(TypeRef ref, String suffix) implements ArgValue {}
+
+  /**
+   * A verbatim literal value (for example {@code 32} or {@code -1L}); rendered exactly as given, so
+   * the caller owns its validity.
+   *
+   * @param text the literal source text
+   */
+  record Lit(String text) implements ArgValue {}
 }

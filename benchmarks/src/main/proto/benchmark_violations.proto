@@ -1,0 +1,17 @@
+// Violation benchmark message: a repeated format field (UUID) that hostile input can fill with
+// unparseable elements, and a required timestamp. ViolationBenchmark decodes valid and violating
+// payloads to show the valid path is unchanged and the violating path stays bounded.
+syntax = "proto3";
+
+package bijnagte.recordbuf.benchmarks.violations;
+
+option java_package = "bijnagte.recordbuf.benchmarks.violations";
+option java_multiple_files = true;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+
+message Batch {
+  repeated string ids = 1 [(.recordbuf.java_type) = "java.util.UUID"];
+  google.protobuf.Timestamp at = 2 [(.recordbuf.constraints).not_null = true];
+}

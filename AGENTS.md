@@ -98,7 +98,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   record-builder-generated sources via `excludedPaths`). On `:recordbuf-fixtures` this scopes, via
   `OnlyNullMarked=true`, to the recordbuf-generated `.rec` records: the generator now emits a
   per-package `@NullMarked` `package-info.java` for every non-empty generated package
-  (de-duplicated across a request; a type-less file like the options proto emits none), so the
+  (de-duplicated across a request; the options proto `recordbuf_options.proto` is skipped by name, `CodeGenerator.OPTIONS_FILE`, since its option messages configure the plugin and are not models), so the
   generated records fall in NullAway's scope while the un-marked protobuf-java reference output
   (the un-suffixed natural package) and the WKT `recordbuf.RecordbufOptions` stay out of scope for
   free. Because the encode/decode arms re-invoke a guarded getter into the un-marked

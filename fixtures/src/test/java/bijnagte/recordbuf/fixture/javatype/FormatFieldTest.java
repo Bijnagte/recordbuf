@@ -14,6 +14,7 @@ import bijnagte.recordbuf.fixture.javatype.rec.MapFormatFields;
 import bijnagte.recordbuf.fixture.javatype.rec.MapFormatFields.MapFormatFieldsCodec;
 import bijnagte.recordbuf.fixture.javatype.rec.RepeatedFormatFields;
 import bijnagte.recordbuf.fixture.javatype.rec.RepeatedFormatFields.RepeatedFormatFieldsCodec;
+import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import com.github.f4b6a3.ulid.Ulid;
 import com.google.protobuf.CodedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -27,6 +28,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.function.Executable;
 
 /**
  * Structural checks for the {@code javatype} family (deliberately not goldens): the record
@@ -78,14 +80,14 @@ class FormatFieldTest {
   }
 
   @Test
-  void unparseable_wire_string_fails_loud() throws IOException {
+  void unparseable_wire_string_reports_the_field() throws IOException {
     // Field 1 is uid (UUID): the wire carries a string the format cannot parse.
     byte[] notAUuid = stringFieldBytes(1, "not-a-uuid");
-    assertThrows(IllegalArgumentException.class, () -> FormatFieldsCodec.decode(notAUuid));
+    assertEquals(List.of("uid"), violationPaths(() -> FormatFieldsCodec.decode(notAUuid)));
 
     // Field 6 is the oneof's homepage member (URI).
     byte[] notAUri = stringFieldBytes(6, "ht!tp://nope");
-    assertThrows(IllegalArgumentException.class, () -> FormatFieldsCodec.decode(notAUri));
+    assertEquals(List.of("homepage"), violationPaths(() -> FormatFieldsCodec.decode(notAUri)));
   }
 
   @Test
@@ -147,10 +149,11 @@ class FormatFieldTest {
   }
 
   @Test
-  void repeated_unparseable_element_fails_loud() throws IOException {
+  void repeated_unparseable_element_reports_the_field() throws IOException {
     // Field 1 is links (repeated URI): one bad element poisons the decode.
     byte[] notAUri = stringFieldBytes(1, "ht!tp://nope");
-    assertThrows(IllegalArgumentException.class, () -> RepeatedFormatFieldsCodec.decode(notAUri));
+    assertEquals(
+        List.of("links[0]"), violationPaths(() -> RepeatedFormatFieldsCodec.decode(notAUri)));
   }
 
   @Test
@@ -187,17 +190,17 @@ class FormatFieldTest {
   }
 
   @Test
-  void map_unparseable_key_fails_loud() throws IOException {
+  void map_unparseable_key_reports_the_field() throws IOException {
     // Field 1 is by_uid (UUID keys).
     byte[] bad = mapEntryBytes(1, "not-a-uuid", "v");
-    assertThrows(IllegalArgumentException.class, () -> MapFormatFieldsCodec.decode(bad));
+    assertEquals(List.of("byUid"), violationPaths(() -> MapFormatFieldsCodec.decode(bad)));
   }
 
   @Test
-  void map_unparseable_value_fails_loud() throws IOException {
+  void map_unparseable_value_reports_the_field() throws IOException {
     // Field 2 is links (URI values).
     byte[] bad = mapEntryBytes(2, "home", "ht!tp://nope");
-    assertThrows(IllegalArgumentException.class, () -> MapFormatFieldsCodec.decode(bad));
+    assertEquals(List.of("links"), violationPaths(() -> MapFormatFieldsCodec.decode(bad)));
   }
 
   @Test
@@ -230,7 +233,16 @@ class FormatFieldTest {
     stream.flush();
 
     byte[] wire = out.toByteArray();
-    assertThrows(IllegalArgumentException.class, () -> MapFormatFieldsCodec.decode(wire));
+    assertEquals(List.of("byUid"), violationPaths(() -> MapFormatFieldsCodec.decode(wire)));
+  }
+
+  /**
+   * The property paths of the field violations a decode reports: an unparseable value names its
+   * field instead of failing with the format's own exception.
+   */
+  private static List<String> violationPaths(Executable decode) {
+    RecordViolationException e = assertThrows(RecordViolationException.class, decode);
+    return e.getConstraintViolations().stream().map(v -> v.getPropertyPath().toString()).toList();
   }
 
   /** Raw wire bytes: one map entry of field {@code number} with a string key and value. */

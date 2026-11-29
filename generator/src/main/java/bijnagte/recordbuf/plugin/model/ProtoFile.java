@@ -29,4 +29,20 @@ public record ProtoFile(
   public boolean hasJavaPackage() {
     return javaPackage != null && !javaPackage.isBlank();
   }
+
+  /**
+   * Whether any field of this file, in any message at any nesting depth (oneof members included),
+   * carries a {@code recordbuf.constraints} option.
+   */
+  public boolean usesConstraints() {
+    return messages.stream().anyMatch(ProtoFile::usesConstraints);
+  }
+
+  private static boolean usesConstraints(Message message) {
+    return message.fields().stream().anyMatch(f -> f.constraints() != null)
+        || message.oneofs().stream()
+            .flatMap(o -> o.members().stream())
+            .anyMatch(f -> f.constraints() != null)
+        || message.nestedMessages().stream().anyMatch(ProtoFile::usesConstraints);
+  }
 }
