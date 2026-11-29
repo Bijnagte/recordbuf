@@ -17,13 +17,11 @@ import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLType;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.dataloader.DataLoaderRegistry;
@@ -76,7 +74,7 @@ class GraphQlJacksonParityTest {
             schema, new DataLoaderRegistry(), "{ record " + selection.text() + " }");
 
     assertTrue(result.getErrors().isEmpty(), typeName + ": " + result.getErrors());
-    Object actual = GraphQlSchemas.at(result.getData(), "record");
+    JsonNode actual = GraphQlSchemas.data(result).at("/record");
     assertSame(actual, JACKSON.valueToTree(record), "", selection.omitted());
   }
 
@@ -112,52 +110,44 @@ class GraphQlJacksonParityTest {
 
   /** Asserts the GraphQL value {@code actual} is what {@code jackson} renders, leaf by leaf. */
   private static void assertSame(
-      @Nullable Object actual, @Nullable JsonNode jackson, String path, Set<String> omitted) {
+      JsonNode actual, @Nullable JsonNode jackson, String path, Set<String> omitted) {
     boolean jacksonAbsent = jackson == null || jackson.isNull() || jackson.isMissingNode();
-    if (actual == null) {
+    if (actual.isNull() || actual.isMissingNode()) {
       assertTrue(jacksonAbsent, path + ": GraphQL null, Jackson " + jackson);
       return;
     }
-    if (jacksonAbsent) {
+    if (jackson == null || jacksonAbsent) {
       fail(path + ": GraphQL " + actual + ", Jackson absent");
       return;
     }
-    switch (actual) {
-      case Map<?, ?> object -> {
-        assertTrue(jackson.isObject(), path + ": GraphQL object, Jackson " + jackson);
-        for (var entry : object.entrySet()) {
-          assertSame(
-              entry.getValue(),
-              jackson.get((String) entry.getKey()),
-              child(path, (String) entry.getKey()),
-              omitted);
-        }
-        for (String name : jackson.propertyNames()) {
-          if (!object.containsKey(name)
-              && !omitted.contains(INDEX.matcher(child(path, name)).replaceAll(""))) {
-            if (!jackson.get(name).isNull()) {
-              fail(path + ": Jackson renders " + name + ", GraphQL does not select it");
-            }
-          }
+    if (actual.isObject()) {
+      assertTrue(jackson.isObject(), path + ": GraphQL object, Jackson " + jackson);
+      for (String name : actual.propertyNames()) {
+        assertSame(actual.get(name), jackson.get(name), child(path, name), omitted);
+      }
+      for (String name : jackson.propertyNames()) {
+        if (!actual.has(name)
+            && !omitted.contains(INDEX.matcher(child(path, name)).replaceAll(""))
+            && !jackson.get(name).isNull()) {
+          fail(path + ": Jackson renders " + name + ", GraphQL does not select it");
         }
       }
-      case List<?> list -> {
-        assertTrue(jackson.isArray(), path + ": GraphQL list, Jackson " + jackson);
-        assertEquals(list.size(), jackson.size(), path + ": size");
-        for (int i = 0; i < list.size(); i++) {
-          assertSame(list.get(i), jackson.get(i), path + "[" + i + "]", omitted);
-        }
+    } else if (actual.isArray()) {
+      assertTrue(jackson.isArray(), path + ": GraphQL list, Jackson " + jackson);
+      assertEquals(actual.size(), jackson.size(), path + ": size");
+      for (int i = 0; i < actual.size(); i++) {
+        assertSame(actual.get(i), jackson.get(i), path + "[" + i + "]", omitted);
       }
-      case Number number -> {
-        assertTrue(
-            jackson.isNumber(), path + ": GraphQL number " + number + ", Jackson " + jackson);
-        assertEquals(
-            0,
-            new BigDecimal(number.toString()).compareTo(jackson.decimalValue()),
-            path + ": " + number + " vs " + jackson);
-      }
-      case Boolean flag -> assertEquals(jackson.asBoolean(), flag, path);
-      default -> assertEquals(jackson.asString(), actual.toString(), path);
+    } else if (actual.isNumber()) {
+      assertTrue(jackson.isNumber(), path + ": GraphQL number " + actual + ", Jackson " + jackson);
+      assertEquals(
+          0,
+          actual.decimalValue().compareTo(jackson.decimalValue()),
+          path + ": " + actual + " vs " + jackson);
+    } else if (actual.isBoolean()) {
+      assertEquals(jackson.asBoolean(), actual.booleanValue(), path);
+    } else {
+      assertEquals(jackson.asString(), actual.asString(), path);
     }
   }
 

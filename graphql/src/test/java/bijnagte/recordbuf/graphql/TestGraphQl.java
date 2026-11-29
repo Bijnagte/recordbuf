@@ -13,14 +13,14 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import org.dataloader.DataLoaderRegistry;
-import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Test helpers: build a registry from the shared resources plus SDL text, and run a query. */
 final class TestGraphQl {
+
+  private static final JsonMapper JSON = new JsonMapper();
 
   private TestGraphQl() {}
 
@@ -50,16 +50,14 @@ final class TestGraphQl {
             ExecutionInput.newExecutionInput().query(query).dataLoaderRegistry(loaders).build());
   }
 
-  /** Walks {@code root} by map keys and list indexes. */
-  static @Nullable Object at(@Nullable Object root, Object... path) {
-    @Nullable Object current = root;
-    for (Object step : path) {
-      Objects.requireNonNull(current, "null before " + step);
-      current =
-          step instanceof Integer index
-              ? ((List<?>) current).get(index)
-              : ((Map<?, ?>) current).get(step);
-    }
-    return current;
+  /** The data of {@code result} as a JSON tree, for JSON-pointer navigation and typed asserts. */
+  static JsonNode data(ExecutionResult result) {
+    Object data = result.getData();
+    return JSON.valueToTree(data);
+  }
+
+  /** {@code text} parsed as a JSON tree, the expected side of an assertion over {@link #data}. */
+  static JsonNode json(String text) {
+    return JSON.readTree(text);
   }
 }

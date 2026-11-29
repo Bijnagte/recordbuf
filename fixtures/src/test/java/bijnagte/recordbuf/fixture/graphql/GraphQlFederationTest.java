@@ -1,9 +1,8 @@
 package bijnagte.recordbuf.fixture.graphql;
 
-import static bijnagte.recordbuf.fixture.graphql.GraphQlSchemas.at;
+import static bijnagte.recordbuf.fixture.graphql.GraphQlSchemas.data;
+import static bijnagte.recordbuf.fixture.graphql.GraphQlSchemas.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.graphql.EdgesFixture.CountingPetLoader;
@@ -18,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoaderRegistry;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /**
  * R20 (GraphQL bridge, U5): federation over the generated wiring of {@code graphql_edges.proto}.
@@ -50,12 +50,13 @@ class GraphQlFederationTest {
             SCHEMA, loaders, petRepresentations(EdgesFixture.TOM, EdgesFixture.POLLY));
 
     assertTrue(entities.getErrors().isEmpty(), entities.getErrors().toString());
+    JsonNode entityData = data(entities);
     assertEquals(
-        Map.of("id", EdgesFixture.TOM.toString(), "displayName", "Tom"),
-        at(entities.getData(), "_entities", 0));
+        json("{\"id\":\"%s\",\"displayName\":\"Tom\"}".formatted(EdgesFixture.TOM)),
+        entityData.at("/_entities/0"));
     assertEquals(
-        Map.of("id", EdgesFixture.POLLY.toString(), "displayName", "Polly"),
-        at(entities.getData(), "_entities", 1));
+        json("{\"id\":\"%s\",\"displayName\":\"Polly\"}".formatted(EdgesFixture.POLLY)),
+        entityData.at("/_entities/1"));
     assertEquals(List.of(Set.of(EdgesFixture.TOM, EdgesFixture.POLLY)), loader.batches);
 
     // The Order.pets edge reads the very same loader registration.
@@ -65,7 +66,7 @@ class GraphQlFederationTest {
     assertEquals(2, loader.batches.size(), "the edge query called the same loader");
     // Tom is not asked for again: the entity lookup already loaded him through the same loader.
     assertEquals(Set.of(EdgesFixture.REX, EdgesFixture.GONE), loader.batches.get(1));
-    assertEquals(Map.of("displayName", "Rex"), at(edges.getData(), "orders", 0, "pets", 0));
+    assertEquals(json("{\"displayName\":\"Rex\"}"), data(edges).at("/orders/0/pets/0"));
   }
 
   @Test
@@ -78,8 +79,9 @@ class GraphQlFederationTest {
             EdgesFixture.loadersWith(loader),
             petRepresentations(EdgesFixture.REX, EdgesFixture.GONE));
 
-    assertNotNull(at(result.getData(), "_entities", 0));
-    assertNull(at(result.getData(), "_entities", 1));
+    JsonNode data = data(result);
+    assertTrue(data.at("/_entities/0").isObject());
+    assertTrue(data.at("/_entities/1").isNull());
     assertEquals(1, result.getErrors().size(), result.getErrors().toString());
     assertTrue(result.getErrors().get(0).getMessage().contains(EdgesFixture.GONE.toString()));
     assertEquals(List.of("_entities", 1), result.getErrors().get(0).getPath());
@@ -106,8 +108,9 @@ class GraphQlFederationTest {
                 .formatted(first.id()));
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    assertEquals(first.id().toString(), at(result.getData(), "_entities", 0, "id"));
-    assertEquals(Map.of("displayName", "Rex"), at(result.getData(), "_entities", 0, "leadPet"));
+    JsonNode data = data(result);
+    assertEquals(first.id().toString(), data.at("/_entities/0/id").stringValue());
+    assertEquals(json("{\"displayName\":\"Rex\"}"), data.at("/_entities/0/leadPet"));
   }
 
   // --- AE6 ---
@@ -118,9 +121,10 @@ class GraphQlFederationTest {
         GraphQlSchemas.execute(SCHEMA, new DataLoaderRegistry(), "{ orders { customer { id } } }");
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    assertEquals(Map.of("id", "c-1"), at(result.getData(), "orders", 0, "customer"));
-    assertEquals(Map.of("id", "c-2"), at(result.getData(), "orders", 1, "customer"));
-    assertEquals(Map.of("id", "c-3"), at(result.getData(), "orders", 2, "customer"));
+    JsonNode data = data(result);
+    assertEquals(json("{\"id\":\"c-1\"}"), data.at("/orders/0/customer"));
+    assertEquals(json("{\"id\":\"c-2\"}"), data.at("/orders/1/customer"));
+    assertEquals(json("{\"id\":\"c-3\"}"), data.at("/orders/2/customer"));
   }
 
   @Test
@@ -132,7 +136,7 @@ class GraphQlFederationTest {
             "{ _entities(representations: [{__typename: \"Customer\", id: \"c-9\"}]) { ... on Customer { id } } }");
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    assertEquals(Map.of("id", "c-9"), at(result.getData(), "_entities", 0));
+    assertEquals(json("{\"id\":\"c-9\"}"), data(result).at("/_entities/0"));
   }
 
   @Test
@@ -141,7 +145,7 @@ class GraphQlFederationTest {
         GraphQlSchemas.execute(SCHEMA, new DataLoaderRegistry(), "{ _service { sdl } }");
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    String sdl = (String) at(result.getData(), "_service", "sdl");
+    String sdl = data(result).at("/_service/sdl").stringValue();
     // Apollo prints directive arguments as `fields : "id"` and adds the default `resolvable`.
     assertTrue(sdl.contains("type Customer @key(fields : \"id\", resolvable : false)"), sdl);
     assertTrue(sdl.contains("type Pet @key(fields : \"id\", resolvable : true)"), sdl);

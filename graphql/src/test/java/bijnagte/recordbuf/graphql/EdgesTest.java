@@ -1,7 +1,6 @@
 package bijnagte.recordbuf.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import graphql.ExecutionResult;
@@ -17,6 +16,7 @@ import org.dataloader.DataLoaderRegistry;
 import org.dataloader.MappedBatchLoader;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class EdgesTest {
 
@@ -94,10 +94,10 @@ class EdgesTest {
     ExecutionResult result =
         TestGraphQl.execute(schema, registryWith(loader), "{ orders { pets { name } } }");
 
-    Object data = result.getData();
-    assertEquals(Map.of("name", "pet-a"), TestGraphQl.at(data, "orders", 0, "pets", 0));
-    assertNull(TestGraphQl.at(data, "orders", 0, "pets", 1));
-    assertEquals(Map.of("name", "pet-c"), TestGraphQl.at(data, "orders", 0, "pets", 2));
+    JsonNode data = TestGraphQl.data(result);
+    assertEquals(TestGraphQl.json("{\"name\":\"pet-a\"}"), data.at("/orders/0/pets/0"));
+    assertTrue(data.at("/orders/0/pets/1").isNull());
+    assertEquals(TestGraphQl.json("{\"name\":\"pet-c\"}"), data.at("/orders/0/pets/2"));
     assertEquals(1, result.getErrors().size());
     GraphQLError error = result.getErrors().get(0);
     assertTrue(error.getMessage().contains("Pet"), error.getMessage());
@@ -113,7 +113,7 @@ class EdgesTest {
     ExecutionResult result =
         TestGraphQl.execute(schema, registryWith(loader), "{ orders { favorite { name } } }");
 
-    assertNull(TestGraphQl.at(result.getData(), "orders", 0, "favorite"));
+    assertTrue(TestGraphQl.data(result).at("/orders/0/favorite").isNull());
     assertEquals(1, result.getErrors().size());
     assertTrue(result.getErrors().get(0).getMessage().contains("zz"));
     assertEquals(List.of("orders", 0, "favorite"), result.getErrors().get(0).getPath());

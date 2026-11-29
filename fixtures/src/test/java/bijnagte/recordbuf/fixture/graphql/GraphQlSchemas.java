@@ -40,7 +40,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.dataloader.DataLoaderRegistry;
-import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Test support for the GraphQL fixtures: finds the generated {@code .graphqls} files on the
@@ -48,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  * out of a file, its cross-file dependencies and the runtime scalars.
  */
 final class GraphQlSchemas {
+
+  private static final JsonMapper JSON = new JsonMapper();
 
   /**
    * Types every schema has without a declaration: the GraphQL built-ins and the runtime scalars.
@@ -259,16 +262,14 @@ final class GraphQlSchemas {
             ExecutionInput.newExecutionInput().query(query).dataLoaderRegistry(loaders).build());
   }
 
-  /** Walks {@code root} by map keys and list indexes. */
-  static @Nullable Object at(@Nullable Object root, Object... path) {
-    @Nullable Object current = root;
-    for (Object step : path) {
-      Objects.requireNonNull(current, "null before " + step);
-      current =
-          step instanceof Integer index
-              ? ((List<?>) current).get(index)
-              : ((Map<?, ?>) current).get(step);
-    }
-    return current;
+  /** The data of {@code result} as a JSON tree, for JSON-pointer navigation and typed asserts. */
+  static JsonNode data(ExecutionResult result) {
+    Object data = result.getData();
+    return JSON.valueToTree(data);
+  }
+
+  /** {@code text} parsed as a JSON tree, the expected side of an assertion over {@link #data}. */
+  static JsonNode json(String text) {
+    return JSON.readTree(text);
   }
 }

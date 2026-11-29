@@ -1,9 +1,9 @@
 package bijnagte.recordbuf.fixture.graphql;
 
-import static bijnagte.recordbuf.fixture.graphql.GraphQlSchemas.at;
+import static bijnagte.recordbuf.fixture.graphql.GraphQlSchemas.data;
+import static bijnagte.recordbuf.fixture.graphql.GraphQlSchemas.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.graphql.EdgesFixture.CountingPetLoader;
@@ -11,10 +11,10 @@ import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import graphql.schema.GraphQLSchema;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.dataloader.DataLoaderRegistry;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /**
  * R20 (GraphQL bridge, U5): queries over built records, through plain graphql-java and the
@@ -49,11 +49,11 @@ class GraphQlQueryTest {
             """);
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    Object data = result.getData();
-    assertEquals(Map.of("__typename", "Dog", "breed", "lab"), at(data, "pets", 0, "kind"));
-    assertEquals(Map.of("__typename", "Cat", "indoor", true), at(data, "pets", 1, "kind"));
-    assertEquals(Map.of("__typename", "Bird", "species", "parrot"), at(data, "pets", 2, "kind"));
-    assertNull(at(data, "pets", 5, "kind"), "no case set");
+    JsonNode data = data(result);
+    assertEquals(json("{\"__typename\":\"Dog\",\"breed\":\"lab\"}"), data.at("/pets/0/kind"));
+    assertEquals(json("{\"__typename\":\"Cat\",\"indoor\":true}"), data.at("/pets/1/kind"));
+    assertEquals(json("{\"__typename\":\"Bird\",\"species\":\"parrot\"}"), data.at("/pets/2/kind"));
+    assertTrue(data.at("/pets/5/kind").isNull(), "no case set");
   }
 
   @Test
@@ -69,12 +69,12 @@ class GraphQlQueryTest {
             """);
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    JsonNode data = data(result);
     assertEquals(
-        Map.of("__typename", "PetKindSku", "sku", "SKU-1"),
-        at(result.getData(), "pets", 3, "kind"));
+        json("{\"__typename\":\"PetKindSku\",\"sku\":\"SKU-1\"}"), data.at("/pets/3/kind"));
     assertEquals(
-        Map.of("__typename", "PetKindCondition", "condition", "STATUS_SOLD"),
-        at(result.getData(), "pets", 4, "kind"));
+        json("{\"__typename\":\"PetKindCondition\",\"condition\":\"STATUS_SOLD\"}"),
+        data.at("/pets/4/kind"));
   }
 
   @Test
@@ -90,13 +90,14 @@ class GraphQlQueryTest {
             """);
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    JsonNode data = data(result);
     assertEquals(
-        Map.of("__typename", "DuoPairLeft", "left", Map.of("label", "gold")),
-        at(result.getData(), "duos", 0, "pair"));
+        json("{\"__typename\":\"DuoPairLeft\",\"left\":{\"label\":\"gold\"}}"),
+        data.at("/duos/0/pair"));
     assertEquals(
-        Map.of("__typename", "DuoPairRight", "right", Map.of("label", "tin")),
-        at(result.getData(), "duos", 1, "pair"));
-    assertNull(at(result.getData(), "duos", 2, "pair"));
+        json("{\"__typename\":\"DuoPairRight\",\"right\":{\"label\":\"tin\"}}"),
+        data.at("/duos/1/pair"));
+    assertTrue(data.at("/duos/2/pair").isNull());
   }
 
   // --- leaves, renames, ignored fields (AE4) ---
@@ -107,17 +108,19 @@ class GraphQlQueryTest {
         run("{ pets { id displayName status addedAt tags priceCents nickname } }");
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    Object rex = at(result.getData(), "pets", 0);
-    assertEquals("00000000-0000-0000-0000-000000000001", at(rex, "id"));
-    assertEquals("Rex", at(rex, "displayName"));
-    assertEquals("STATUS_AVAILABLE", at(rex, "status"));
-    assertEquals("1970-01-01T00:00:00Z", at(rex, "addedAt"));
-    assertEquals(List.of("a", "b"), at(rex, "tags"));
-    assertEquals(Long.MIN_VALUE, ((Number) at(rex, "priceCents")).longValue());
-    assertEquals("rexy", at(rex, "nickname"));
-    Object tom = at(result.getData(), "pets", 1);
-    assertEquals("STATUS_UNSPECIFIED", at(tom, "status"), "a proto3 enum is never null");
-    assertNull(at(tom, "nickname"), "an unset optional is null");
+    JsonNode rex = data(result).at("/pets/0");
+    assertEquals("00000000-0000-0000-0000-000000000001", rex.at("/id").stringValue());
+    assertEquals("Rex", rex.at("/displayName").stringValue());
+    assertEquals("STATUS_AVAILABLE", rex.at("/status").stringValue());
+    assertEquals("1970-01-01T00:00:00Z", rex.at("/addedAt").stringValue());
+    assertEquals(json("[\"a\",\"b\"]"), rex.at("/tags"));
+    assertTrue(rex.at("/priceCents").isIntegralNumber());
+    assertEquals(Long.MIN_VALUE, rex.at("/priceCents").longValue());
+    assertEquals("rexy", rex.at("/nickname").stringValue());
+    JsonNode tom = data(result).at("/pets/1");
+    assertEquals(
+        "STATUS_UNSPECIFIED", tom.at("/status").stringValue(), "a proto3 enum is never null");
+    assertTrue(tom.at("/nickname").isNull(), "an unset optional is null");
   }
 
   @Test
@@ -137,22 +140,23 @@ class GraphQlQueryTest {
             "{ orders { attributes { key value } cats { key value { indoor } } byUid { key value } } }");
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    Object first = at(result.getData(), "orders", 0);
+    JsonNode data = data(result);
+    JsonNode first = data.at("/orders/0");
     assertEquals(
-        List.of(
-            Map.of("key", "zeta", "value", "last-declared-first"),
-            Map.of("key", "alpha", "value", "second")),
-        at(first, "attributes"));
+        json(
+            "[{\"key\":\"zeta\",\"value\":\"last-declared-first\"},"
+                + "{\"key\":\"alpha\",\"value\":\"second\"}]"),
+        first.at("/attributes"));
     assertEquals(
-        List.of(
-            Map.of("key", "tabby", "value", Map.of("indoor", true)),
-            Map.of("key", "stray", "value", Map.of("indoor", false))),
-        at(first, "cats"));
+        json(
+            "[{\"key\":\"tabby\",\"value\":{\"indoor\":true}},"
+                + "{\"key\":\"stray\",\"value\":{\"indoor\":false}}]"),
+        first.at("/cats"));
     assertEquals(
-        List.of(Map.of("key", "00000000-0000-0000-0000-000000000001", "value", "rex-owner")),
-        at(first, "byUid"),
+        json("[{\"key\":\"00000000-0000-0000-0000-000000000001\",\"value\":\"rex-owner\"}]"),
+        first.at("/byUid"),
         "a formatted key is rendered as its string");
-    assertEquals(List.of(), at(result.getData(), "orders", 1, "attributes"), "an empty map is []");
+    assertEquals(json("[]"), data.at("/orders/1/attributes"), "an empty map is []");
   }
 
   // --- AE2: edges ---
@@ -166,12 +170,12 @@ class GraphQlQueryTest {
     assertEquals(1, loader.batches.size(), loader.batches.toString());
     assertEquals(
         Set.of(EdgesFixture.REX, EdgesFixture.GONE, EdgesFixture.TOM), loader.batches.get(0));
-    Object data = result.getData();
-    assertEquals(Map.of("displayName", "Rex"), at(data, "orders", 0, "pets", 0));
-    assertNull(at(data, "orders", 0, "pets", 1), "the deleted pet stays in place as null");
-    assertEquals(Map.of("displayName", "Tom"), at(data, "orders", 0, "pets", 2));
-    assertEquals(List.of(Map.of("displayName", "Tom")), at(data, "orders", 1, "pets"));
-    assertEquals(List.of(), at(data, "orders", 2, "pets"), "no ids, no edge targets");
+    JsonNode data = data(result);
+    assertEquals(json("{\"displayName\":\"Rex\"}"), data.at("/orders/0/pets/0"));
+    assertTrue(data.at("/orders/0/pets/1").isNull(), "the deleted pet stays in place as null");
+    assertEquals(json("{\"displayName\":\"Tom\"}"), data.at("/orders/0/pets/2"));
+    assertEquals(json("[{\"displayName\":\"Tom\"}]"), data.at("/orders/1/pets"));
+    assertEquals(json("[]"), data.at("/orders/2/pets"), "no ids, no edge targets");
     assertEquals(1, result.getErrors().size(), result.getErrors().toString());
     GraphQLError error = result.getErrors().get(0);
     assertTrue(error.getMessage().contains(EdgesFixture.GONE.toString()), error.getMessage());
@@ -186,10 +190,10 @@ class GraphQlQueryTest {
 
     assertEquals(1, loader.batches.size(), loader.batches.toString());
     assertEquals(Set.of(EdgesFixture.REX, EdgesFixture.GONE), loader.batches.get(0));
-    Object data = result.getData();
-    assertEquals(Map.of("displayName", "Rex"), at(data, "orders", 0, "leadPet"));
-    assertNull(at(data, "orders", 1, "leadPet"));
-    assertNull(at(data, "orders", 2, "leadPet"), "an optional id that is not set has no edge");
+    JsonNode data = data(result);
+    assertEquals(json("{\"displayName\":\"Rex\"}"), data.at("/orders/0/leadPet"));
+    assertTrue(data.at("/orders/1/leadPet").isNull());
+    assertTrue(data.at("/orders/2/leadPet").isNull(), "an optional id that is not set has no edge");
     assertEquals(1, result.getErrors().size(), result.getErrors().toString());
     assertTrue(result.getErrors().get(0).getMessage().contains(EdgesFixture.GONE.toString()));
     assertEquals(List.of("orders", 1, "leadPet"), result.getErrors().get(0).getPath());
@@ -200,9 +204,10 @@ class GraphQlQueryTest {
     ExecutionResult result = run("{ orders { leadPetId customerId } }", new CountingPetLoader());
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    JsonNode data = data(result);
     assertEquals(
-        "00000000-0000-0000-0000-000000000001", at(result.getData(), "orders", 0, "leadPetId"));
-    assertEquals("c-1", at(result.getData(), "orders", 0, "customerId"));
+        "00000000-0000-0000-0000-000000000001", data.at("/orders/0/leadPetId").stringValue());
+    assertEquals("c-1", data.at("/orders/0/customerId").stringValue());
   }
 
   // --- empty message ---
@@ -212,8 +217,9 @@ class GraphQlQueryTest {
     ExecutionResult result = run("{ orders { marker { _ } } }");
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    assertTrue(((Map<?, ?>) at(result.getData(), "orders", 0, "marker")).containsKey("_"));
-    assertNull(at(result.getData(), "orders", 0, "marker", "_"));
-    assertNull(at(result.getData(), "orders", 1, "marker"), "an unset message field is null");
+    JsonNode data = data(result);
+    assertTrue(data.at("/orders/0/marker").has("_"));
+    assertTrue(data.at("/orders/0/marker/_").isNull());
+    assertTrue(data.at("/orders/1/marker").isNull(), "an unset message field is null");
   }
 }

@@ -65,18 +65,12 @@ class RecordbufGraphQlTest {
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
     assertEquals(
-        Map.of(
-            "big",
-            Long.MIN_VALUE,
-            "at",
-            "1970-01-01T00:00:00Z",
-            "span",
-            "PT-3.5S",
-            "data",
-            "AAF/gP8=",
-            "extra",
-            Map.of("k", "v")),
-        TestGraphQl.at(result.getData(), "sample"));
+        TestGraphQl.json(
+            """
+            {"big":-9223372036854775808,"at":"1970-01-01T00:00:00Z","span":"PT-3.5S",\
+            "data":"AAF/gP8=","extra":{"k":"v"}}
+            """),
+        TestGraphQl.data(result).at("/sample"));
   }
 
   @Test

@@ -2,7 +2,6 @@ package bijnagte.recordbuf.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import graphql.ExecutionResult;
@@ -18,13 +17,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoaderRegistry;
 import org.dataloader.MappedBatchLoader;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class FederationTest {
 
@@ -104,8 +103,7 @@ class FederationTest {
     ExecutionResult result =
         TestGraphQl.execute(schema, new DataLoaderRegistry(), "{ _service { sdl } }");
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    String sdl =
-        Objects.requireNonNull((String) TestGraphQl.at(result.getData(), "_service", "sdl"));
+    String sdl = TestGraphQl.data(result).at("/_service/sdl").stringValue();
     // Apollo prints directive arguments as `fields : "id"` and adds the default `resolvable`.
     assertTrue(sdl.contains("type Pet @key(fields : \"id\", resolvable : true)"), sdl);
     assertTrue(sdl.contains("type Customer @key(fields : \"id\", resolvable : false)"), sdl);
@@ -124,12 +122,13 @@ class FederationTest {
                 .formatted(KNOWN_A, KNOWN_B));
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    JsonNode data = TestGraphQl.data(result);
     assertEquals(
-        Map.of("id", KNOWN_A.toString(), "name", "pet-10"),
-        TestGraphQl.at(result.getData(), "_entities", 0));
+        TestGraphQl.json("{\"id\":\"%s\",\"name\":\"pet-10\"}".formatted(KNOWN_A)),
+        data.at("/_entities/0"));
     assertEquals(
-        Map.of("id", KNOWN_B.toString(), "name", "pet-11"),
-        TestGraphQl.at(result.getData(), "_entities", 1));
+        TestGraphQl.json("{\"id\":\"%s\",\"name\":\"pet-11\"}".formatted(KNOWN_B)),
+        data.at("/_entities/1"));
     assertEquals(1, loader.batches.size());
     assertEquals(Set.of(KNOWN_A, KNOWN_B), loader.batches.get(0));
   }
@@ -146,8 +145,9 @@ class FederationTest {
             "{ _entities(representations: [{__typename: \"Pet\", id: \"%s\"}, {__typename: \"Pet\", id: \"%s\"}]) { ... on Pet { name } } }"
                 .formatted(KNOWN_A, UNKNOWN));
 
-    assertNotNull(TestGraphQl.at(result.getData(), "_entities", 0));
-    assertNull(TestGraphQl.at(result.getData(), "_entities", 1));
+    JsonNode data = TestGraphQl.data(result);
+    assertTrue(data.at("/_entities/0").isObject());
+    assertTrue(data.at("/_entities/1").isNull());
     assertEquals(1, result.getErrors().size());
     assertTrue(result.getErrors().get(0).getMessage().contains(UNKNOWN.toString()));
     assertEquals(List.of("_entities", 1), result.getErrors().get(0).getPath());
@@ -161,7 +161,7 @@ class FederationTest {
             new DataLoaderRegistry(),
             "{ _entities(representations: [{__typename: \"Nope\", id: \"1\"}]) { ... on Pet { name } } }");
 
-    assertNull(TestGraphQl.at(result.getData(), "_entities", 0));
+    assertTrue(TestGraphQl.data(result).at("/_entities/0").isNull());
     assertEquals(1, result.getErrors().size());
     assertTrue(result.getErrors().get(0).getMessage().contains("Nope"));
   }
@@ -174,7 +174,7 @@ class FederationTest {
             new DataLoaderRegistry(),
             "{ _entities(representations: [{__typename: \"Pet\", id: \"not-a-uuid\"}]) { ... on Pet { name } } }");
 
-    assertNull(TestGraphQl.at(result.getData(), "_entities", 0));
+    assertTrue(TestGraphQl.data(result).at("/_entities/0").isNull());
     assertEquals(1, result.getErrors().size());
     assertTrue(result.getErrors().get(0).getMessage().contains("Invalid id"));
   }
@@ -188,6 +188,6 @@ class FederationTest {
             "{ _entities(representations: [{__typename: \"Customer\", id: \"c-1\"}]) { ... on Customer { id } } }");
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-    assertEquals(Map.of("id", "c-1"), TestGraphQl.at(result.getData(), "_entities", 0));
+    assertEquals(TestGraphQl.json("{\"id\":\"c-1\"}"), TestGraphQl.data(result).at("/_entities/0"));
   }
 }
