@@ -68,6 +68,21 @@ public final class ViolationCollector {
   }
 
   /**
+   * Records that {@code property} is null when {@code value} is null; otherwise returns {@code
+   * collector} unchanged. The one-statement form generated constructors and creators use for each
+   * non-nullable component.
+   *
+   * @return the collector, null only when {@code collector} was null and {@code value} is not
+   */
+  public static <T> @Nullable ViolationCollector checkNotNull(
+      @Nullable ViolationCollector collector,
+      @Nullable Object value,
+      Class<T> recordClass,
+      String property) {
+    return value != null ? collector : notNull(collector, recordClass, property);
+  }
+
+  /**
    * Records that {@code property} holds a value that could not be parsed into its type; see {@link
    * #add}.
    *

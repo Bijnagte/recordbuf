@@ -80,8 +80,8 @@ repositories {
 // generates a protobuf-java REFERENCE whose descriptor embeds the extension and therefore
 // references recordbuf.RecordbufOptions. Adding the options proto as a main source dir makes
 // the java builtin generate that class (into package `recordbuf`) so the refs compile. The
-// recordbuf plugin also sees it, but it has no messages/enums, so it emits nothing but an
-// empty header file.
+// recordbuf plugin also sees it and skips it by name (CodeGenerator.OPTIONS_FILE): its option
+// messages configure the plugin and are not models.
 sourceSets.main.proto {
     srcDir project(':recordbuf-options').file('src/main/proto')
 }

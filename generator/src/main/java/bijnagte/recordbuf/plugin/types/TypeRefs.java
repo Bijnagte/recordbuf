@@ -91,6 +91,10 @@ public final class TypeRefs {
   /** {@code java.util.Objects}. */
   public static final TypeRef OBJECTS = TypeRef.named("java.util", "Objects");
 
+  /** The bounded violation collector generated constructors and decoders report through. */
+  public static final TypeRef VIOLATION_COLLECTOR =
+      TypeRef.of("bijnagte.recordbuf.runtime.validation.ViolationCollector");
+
   /** The Jackson×Avro envelope's {@code payload} host (:recordbuf-json). */
   public static final TypeRef JSON_PAYLOAD = TypeRef.of("bijnagte.recordbuf.json.JsonPayload");
 

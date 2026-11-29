@@ -11,6 +11,7 @@ import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.If;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.Javadoc;
+import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RawExpr;
@@ -58,6 +59,12 @@ import org.jspecify.annotations.Nullable;
  * legacy {@code bijnagte.recordbuf.plugin.writer.InteropGenerator} JavaWriter fallback.
  */
 public final class RecordSourceMapping {
+
+  /**
+   * The local a generated constructor or JSON creator collects violations in. The {@code $} keeps
+   * it clear of every component name, which the loader derives from proto field names.
+   */
+  static final String VIOLATIONS = "violations$";
 
   private RecordSourceMapping() {}
 
@@ -227,78 +234,96 @@ public final class RecordSourceMapping {
     result.component(carrierComp);
 
     boolean hasCollections = m.fields().stream().anyMatch(CodecSourceMapping::isLazyCollection);
-    if (jackson || hasCollections) {
-      // The record-compact constructor (no parameter list, no parens) is the normalization point:
-      // the components are its implicit parameters, bound to the backing fields, so the body can
-      // re-assign them in place. It runs after the (synthesized, all-args) canonical constructor
-      // on every construction path — the Jackson creator, a direct {@code new}, and the builder —
-      // so each path lands on non-null, mutable state. Jackson passes its own map for the extras
-      // component (or null when no unknown properties were present) and never for the carrier (it
-      // is @JsonIgnore'd — absent from the JSON entirely), so both are normalized here.
-      //
-      // A *parameterless* form is deliberate: an explicitly declared canonical constructor would
-      // re-stamp the component's annotations onto its own parameters, and {@code @JsonIgnore} /
-      // {@code @JsonAnyGetter} carry no {@code @Target(PARAMETER)} — a javac "annotation
-      // interface not applicable" error. The header carries the any-surface annotations (they bind
-      // to the field and accessor, which is what Jackson reads); the synthesized canonical
-      // constructor needs none. `public_()` is required: JLS 8.10.2 mandates a compact
-      // constructor's access match the canonical constructor's — a public record needs a
-      // public compact constructor (a bare one is a javac "invalid canonical constructor"
-      // error).
-      Constructor.Builder cc =
-          Constructor.builder()
-              .public_()
-              .compact()
-              .javadoc(
-                  Javadoc.builder()
-                      .text(
-                          GeneratedDocs.MARKER
-                              + " Normalizes the components on every construction path: "
-                              + "null repeated and map components become immutable empty "
-                              + "collections"
-                              + (jackson
-                                  ? ", null singular scalars become their proto3 defaults, the "
-                                      + "carrier becomes empty(), and the retained-JSON-properties "
-                                      + "map becomes a fresh mutable map"
-                                  : "")
-                              + ". Every construction path (a direct `new`, the builder, and "
-                              + "decode) passes through it.\n")
-                      .build());
-      // Per-field null normalization: an explicit JSON null (or a missing property) reaches the
-      // component as null, and proto3 says a missing singular scalar is its default — so null is
-      // re-bound to the codec default. Fields whose builder default IS null (presence-tracked
-      // message/enum, explicit `optional`, oneof) are skipped: there null means "absent", which
-      // the codec already encodes correctly.
-      for (Field f : m.fields()) {
-        if (CodecSourceMapping.isLazyCollection(f)) {
-          // Null means "no elements": an immutable empty collection, with no allocation.
-          String n = f.javaName();
-          TypeRef empty = f.kind() == FieldKind.MAP ? TypeRefs.MAP : TypeRefs.LIST;
-          cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0.of() : " + n, empty)));
-          continue;
-        }
-        if (!jackson) continue;
-        // Skip: a null-default field (presence-tracked — null means "absent") or a Java
-        // primitive component (never null — Jackson maps missing/explicit-null onto the
-        // primitive itself, e.g. 0/false).
-        if (hasNullDefault(f) || f.type() instanceof TypeRef.Primitive) continue;
-        String n = f.javaName();
+    boolean hasStrict = m.fields().stream().anyMatch(RecordSourceMapping::isStrictComponent);
+    // Every record gets the compact constructor: it rejects a null non-@Nullable component and
+    // defaults a null carrier, whatever the file's options.
+    // The record-compact constructor (no parameter list, no parens) is the normalization point:
+    // the components are its implicit parameters, bound to the backing fields, so the body can
+    // re-assign them in place. It runs after the (synthesized, all-args) canonical constructor
+    // on every construction path — the Jackson creator, a direct {@code new}, and the builder —
+    // so each path lands on non-null, mutable state. Jackson passes its own map for the extras
+    // component (or null when no unknown properties were present) and never for the carrier (it
+    // is @JsonIgnore'd — absent from the JSON entirely), so both are normalized here.
+    //
+    // A *parameterless* form is deliberate: an explicitly declared canonical constructor would
+    // re-stamp the component's annotations onto its own parameters, and {@code @JsonIgnore} /
+    // {@code @JsonAnyGetter} carry no {@code @Target(PARAMETER)} — a javac "annotation
+    // interface not applicable" error. The header carries the any-surface annotations (they bind
+    // to the field and accessor, which is what Jackson reads); the synthesized canonical
+    // constructor needs none. `public_()` is required: JLS 8.10.2 mandates a compact
+    // constructor's access match the canonical constructor's — a public record needs a
+    // public compact constructor (a bare one is a javac "invalid canonical constructor"
+    // error).
+    Constructor.Builder cc =
+        Constructor.builder()
+            .public_()
+            .compact()
+            .javadoc(
+                Javadoc.builder()
+                    .text(
+                        GeneratedDocs.MARKER
+                            + " Checks and normalizes the components on every construction"
+                            + " path (a direct `new`, the builder, the JSON creator and decode):"
+                            + (hasStrict
+                                ? " a null non-nullable component is a constraint violation,"
+                                : "")
+                            + (hasCollections
+                                ? " null repeated and map components become immutable empty"
+                                    + " collections,"
+                                : "")
+                            + (jackson
+                                ? " null well-known-type components with a zero value become"
+                                    + " that zero, the retained-JSON-properties map becomes a"
+                                    + " fresh mutable map,"
+                                : "")
+                            + " and a null carrier becomes empty().\n"
+                            + (hasStrict
+                                ? "\n@throws jakarta.validation.ConstraintViolationException"
+                                    + " naming each null non-nullable component\n"
+                                : ""))
+                    .build());
+    if (hasStrict) {
+      // Created on the first violation only, so a valid construction allocates nothing.
+      cc.body(
+          new LocalVar(
+              List.of(Annotation.NULLABLE),
+              TypeRefs.VIOLATION_COLLECTOR,
+              VIOLATIONS,
+              RawExpr.of("null")));
+    }
+    for (Field f : m.fields()) {
+      String n = f.javaName();
+      if (CodecSourceMapping.isLazyCollection(f)) {
+        // Null means "no elements": an immutable empty collection, with no allocation.
+        TypeRef empty = f.kind() == FieldKind.MAP ? TypeRefs.MAP : TypeRefs.LIST;
+        cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0.of() : " + n, empty)));
+      } else if (isStrictComponent(f)) {
+        // A non-@Nullable component has no "absent" state: null is bad data from code (the
+        // JSON creator turns a JSON null into the default before it gets here).
+        cc.body(checkNotNull(n, recordRef));
+      } else if (jackson && !hasNullDefault(f) && !(f.type() instanceof TypeRef.Primitive)) {
+        // A @Nullable well-known-type component with a zero value (Instant.EPOCH, ...): a JSON
+        // null is that zero, as on the wire.
         cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0 : " + n, defaultFor(f))));
       }
-      if (jackson) {
-        cc.body(
-            If.condition("unknownFields == null")
-                .body(
-                    Element.expr(RawExpr.of("unknownFields = @0.empty()", TypeRefs.UNKNOWN_FIELDS)))
-                .build());
-        cc.body(
-            Element.expr(
-                RawExpr.of(
-                    "jsonExtras = new @0<>(jsonExtras == null ? new @0<>() : jsonExtras)",
-                    TypeRefs.LINKED_HASH_MAP)));
-      }
-      result.constructor(cc.build());
     }
+    if (hasStrict) {
+      cc.body(
+          Element.expr(
+              RawExpr.of("@0.throwIfAny(" + VIOLATIONS + ")", TypeRefs.VIOLATION_COLLECTOR)));
+    }
+    cc.body(
+        If.condition("unknownFields == null")
+            .body(Element.expr(RawExpr.of("unknownFields = @0.empty()", TypeRefs.UNKNOWN_FIELDS)))
+            .build());
+    if (jackson) {
+      cc.body(
+          Element.expr(
+              RawExpr.of(
+                  "jsonExtras = new @0<>(jsonExtras == null ? new @0<>() : jsonExtras)",
+                  TypeRefs.LINKED_HASH_MAP)));
+    }
+    result.constructor(cc.build());
 
     // the fluent builder. Emitted after the carrier and after the codec (a forward
     // reference to the codec's inner-class is resolved by javac's inner-class resolution).
@@ -355,10 +380,12 @@ public final class RecordSourceMapping {
       // the TypeCollector's collision policy — the ref and the record never collide.
       result.nested(InteropSourceMapping.toInterop(m, "", jackson));
     }
-    // U7: a jackson record with oneofs renders them flat -- the discriminator method(s) and the
-    // @JsonCreator factory that reads the flat form back.
-    if (jackson && !m.oneofs().isEmpty()) {
-      oneofJsonSurface(m).forEach(result::method);
+    // A jackson record reads JSON through a @JsonCreator factory: it turns a JSON null into the
+    // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads
+    // flat oneofs back (U7: the discriminator method(s) render them). A record with no field and
+    // no oneof has nothing to bind and keeps the canonical constructor.
+    if (jackson && (!m.fields().isEmpty() || !m.oneofs().isEmpty())) {
+      jsonCreatorSurface(m).forEach(result::method);
     }
     return result.build();
   }
@@ -609,6 +636,36 @@ public final class RecordSourceMapping {
     };
   }
 
+  /**
+   * One statement recording a violation when component (or creator parameter) {@code name} is null:
+   * an always-executed call, so a valid construction runs no extra branch of its own.
+   */
+  private static Element checkNotNull(String name, TypeRef recordRef) {
+    return Element.expr(
+        RawExpr.of(
+            VIOLATIONS
+                + " = @0.checkNotNull("
+                + VIOLATIONS
+                + ", "
+                + name
+                + ", @1.class, \""
+                + name
+                + "\")",
+            TypeRefs.VIOLATION_COLLECTOR,
+            recordRef));
+  }
+
+  /**
+   * Whether a field's record component is a non-{@code @Nullable} reference (a plain {@code string}
+   * or {@code bytes}): it has no absent state, so a null reaching it is rejected. Collections
+   * (normalized to empty) and primitives (never null) are not strict.
+   */
+  static boolean isStrictComponent(Field f) {
+    return !CodecSourceMapping.isLazyCollection(f)
+        && !isComponentNullable(f)
+        && !(f.type() instanceof TypeRef.Primitive);
+  }
+
   private static boolean isComponentNullableWkt(Field f) {
     return WellKnownTypes.resolve(f.typeUrl()) != null;
   }
@@ -825,15 +882,18 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * The record-level half of a jackson file's flat oneof rendering (U7), emitted when the message
-   * has at least one oneof:
+   * The JSON read surface of a jackson record with at least one field or oneof: the {@code
+   * JsonCreator} factory, plus the record-level half of the flat oneof rendering (U7):
    *
    * <ul>
    *   <li>per oneof, a discriminator method ({@code choiceType()}) rendered as the JSON property
    *       {@code "choice"} (or the {@code recordbuf.json_oneof} override): the set member's JSON
    *       name, omitted when the oneof is unset;
    *   <li>a {@code @JsonCreator} factory taking every field, every oneof member, every
-   *       discriminator, and the retained unknown properties; it selects each oneof's member with
+   *       discriminator, and the retained unknown properties. A JSON null (or a missing property)
+   *       on a field with a {@code not_null} constraint is a violation; on a non-nullable {@code
+   *       string} / {@code bytes} field it becomes the proto3 default, so the canonical
+   *       constructor, which rejects null, never sees it. It selects each oneof's member with
    *       {@code JsonOneof.select} (malformed combinations fail) and delegates to the canonical
    *       constructor. Regular fields keep their component annotations (Jackson merges a property's
    *       annotations across the component and the factory parameter); member parameters repeat
@@ -843,7 +903,7 @@ public final class RecordSourceMapping {
    * <p>A discriminator whose method or JSON name would collide with a field or a member fails
    * generation.
    */
-  private static List<Method> oneofJsonSurface(Message m) {
+  private static List<Method> jsonCreatorSurface(Message m) {
     TypeRef.Named recordRef = m.type();
     Set<String> javaNames = new HashSet<>();
     Set<String> jsonNames = new HashSet<>();
@@ -866,22 +926,49 @@ public final class RecordSourceMapping {
                 Javadoc.builder()
                     .text(
                         GeneratedDocs.MARKER
-                            + " The JSON creator: binds each oneof from its flat member property"
-                            + " and discriminator, then delegates to the canonical constructor.\n")
+                            + " The JSON creator: turns a JSON null into the proto3 default,"
+                            + " reports a null on a not_null field"
+                            + (m.oneofs().isEmpty()
+                                ? ""
+                                : ", binds each oneof from its flat member property and"
+                                    + " discriminator")
+                            + ", then delegates to the canonical constructor.\n")
                     .build())
             .annotation(Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonCreator")))
             .returnType(recordRef);
     List<String> ctorArgs = new ArrayList<>();
+    List<Element> body = new ArrayList<>();
+    boolean collects = false;
     for (Field f : m.fields()) {
+      String n = f.javaName();
+      boolean notNull = f.constraints() != null && f.constraints().notNull();
+      boolean strict = isStrictComponent(f);
       Param p =
-          isComponentNullable(f)
-              ? Param.of(f.type(), f.javaName(), jsonProperty(f.jsonName()), Annotation.NULLABLE)
-              : Param.of(f.type(), f.javaName(), jsonProperty(f.jsonName()));
+          isComponentNullable(f) || strict
+              ? Param.of(f.type(), n, jsonProperty(f.jsonName()), Annotation.NULLABLE)
+              : Param.of(f.type(), n, jsonProperty(f.jsonName()));
       factory.param(p);
-      ctorArgs.add(f.javaName());
+      if (notNull) {
+        collects = true;
+        body.add(checkNotNull(n, recordRef));
+      } else if (strict) {
+        body.add(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0 : " + n, defaultFor(f))));
+      }
+      ctorArgs.add(n);
+    }
+    if (collects) {
+      body.add(
+          0,
+          new LocalVar(
+              List.of(Annotation.NULLABLE),
+              TypeRefs.VIOLATION_COLLECTOR,
+              VIOLATIONS,
+              RawExpr.of("null")));
+      body.add(
+          Element.expr(
+              RawExpr.of("@0.throwIfAny(" + VIOLATIONS + ")", TypeRefs.VIOLATION_COLLECTOR)));
     }
 
-    List<Element> body = new ArrayList<>();
     for (Oneof oneof : m.oneofs()) {
       String property = discriminatorProperty(oneof);
       // Only the JSON property name is part of the JSON contract, so only a collision there fails

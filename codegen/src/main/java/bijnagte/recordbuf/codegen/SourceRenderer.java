@@ -144,6 +144,7 @@ public final class SourceRenderer {
                 c.annotations().forEach(this::collectAnnotation);
                 if (c.initializer() != null) accumulated.addAll(c.initializer().referencedTypes());
               });
+          r.constructors().forEach(this::collectConstructor);
           r.methods().forEach(this::collectMethod);
         }
         case ClassSpec c -> {
@@ -155,6 +156,7 @@ public final class SourceRenderer {
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) accumulated.addAll(f.initializer().referencedTypes());
               });
+          c.constructors().forEach(this::collectConstructor);
           c.methods().forEach(this::collectMethod);
         }
         case EnumSpec e -> {
@@ -167,6 +169,7 @@ public final class SourceRenderer {
                 if (f.initializer() != null) accumulated.addAll(f.initializer().referencedTypes());
               });
           e.enumConstants().forEach(x -> x.annotations().forEach(this::collectAnnotation));
+          e.constructors().forEach(this::collectConstructor);
           e.methods().forEach(this::collectMethod);
         }
         case InterfaceSpec iface -> {
@@ -186,6 +189,16 @@ public final class SourceRenderer {
     private void collectAnnotation(Annotation a) {
       accumulated.add(a.type());
       a.args().forEach(arg -> accumulated.addAll(arg.referencedTypes()));
+    }
+
+    /** A constructor's parameter types and body references, like a method's. */
+    private void collectConstructor(Constructor c) {
+      c.params()
+          .forEach(p -> {
+            accumulated.add(p.type());
+            p.annotations().forEach(this::collectAnnotation);
+          });
+      c.body().forEach(this::collectBody);
     }
 
     private void collectMethod(Method m) {
@@ -210,6 +223,7 @@ public final class SourceRenderer {
       switch (e) {
         case LocalVar lv -> {
           accumulated.add(lv.type());
+          lv.annotations().forEach(this::collectAnnotation);
           if (lv.init() != null) accumulated.addAll(lv.init().referencedTypes());
         }
         case ExprStatement es -> collectExpr(es.expr());
