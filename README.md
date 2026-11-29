@@ -363,6 +363,8 @@ For each enabled file, `pet.proto` gives two outputs:
 - `graphql/<java package path>/pet.graphqls`, under the plugin's output directory: the schema. It holds an object type per message, the enums, the unions and the map entry types. Only output types are generated, so input types and mutations are not. The `Query` and `Subscription` roots are written by the app.
 - `PetGraphQlWiring`, next to the records: a `GraphQlFileWiring` with the data fetchers, the union type resolvers and the edge and entity lookups. It never builds or embeds the schema.
 
+Two enabled files of one request that would write the same outputs (the same file name in the same Java package, such as `a/pet.proto` and `b/pet.proto`) fail generation instead of one silently replacing the other.
+
 The schema renders the proto the way the Jackson surface does:
 
 - A oneof becomes a union. A scalar or enum case is wrapped in a small object type, because union members must be objects.

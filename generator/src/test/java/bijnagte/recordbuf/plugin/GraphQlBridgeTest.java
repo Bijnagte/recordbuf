@@ -1,5 +1,7 @@
 package bijnagte.recordbuf.plugin;
 
+import static bijnagte.recordbuf.plugin.model.RelationDescriptors.message;
+import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.OTHER_FILE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.plugin.bridge.BridgeRegistry;
 import bijnagte.recordbuf.plugin.writer.GraphQlFixtures;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.util.Arrays;
 import java.util.List;
@@ -134,6 +137,56 @@ class GraphQlBridgeTest {
     assertTrue(message.contains("recordbuf.graphql"), message);
     assertTrue(message.contains("recordbuf.jackson"), message);
     assertTrue(message.contains(OTHER_FILE), message);
+  }
+
+  @Test
+  void twoFilesMappingToTheSameSchemaAndWiringPathsFailGeneration() {
+    FileDescriptorProto first = batch("a/batch.proto");
+    FileDescriptorProto second = batch("b/batch.proto");
+
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class, () -> generate("avro=off,graphql=on", first, second));
+
+    String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
+    assertTrue(message.contains("a/batch.proto"), message);
+    assertTrue(message.contains("b/batch.proto"), message);
+    assertTrue(message.contains("graphql/shop/batch.graphqls"), message);
+  }
+
+  @Test
+  void twoFilesWithTheSameStemInDifferentJavaPackagesAreFine() {
+    FileDescriptorProto first = batch("a/batch.proto");
+    FileDescriptorProto second =
+        FileDescriptorProto.newBuilder(batch("b/batch.proto"))
+            .setOptions(FileOptions.newBuilder().setJavaPackage("elsewhere").build())
+            .build();
+
+    Map<String, String> files = generate("avro=off,graphql=on", first, second);
+
+    assertTrue(files.containsKey("graphql/shop/batch.graphqls"), files.keySet().toString());
+    assertTrue(files.containsKey("graphql/elsewhere/batch.graphqls"), files.keySet().toString());
+  }
+
+  @Test
+  void twoFilesWithTheSameStemAreFineWhenOnlyOneHasGraphQlOn() {
+    FileDescriptorProto first = batch("a/batch.proto");
+    FileDescriptorProto second =
+        FileDescriptorProto.newBuilder(batch("b/batch.proto"))
+            .setOptions(GraphQlFixtures.file("b/batch.proto", "shop", false, null).getOptions())
+            .build();
+
+    Map<String, String> files = generate("avro=off,graphql=on", first, second);
+
+    assertTrue(files.containsKey("graphql/shop/batch.graphqls"), files.keySet().toString());
+  }
+
+  /** A file in package {@code shop} with a single message named after its path. */
+  private static FileDescriptorProto batch(String fileName) {
+    String message = fileName.startsWith("a/") ? "AlphaBatch" : "BetaBatch";
+    return GraphQlFixtures.file(fileName, "shop", null, null)
+        .addMessageType(message(message, stringField("id", 1)))
+        .build();
   }
 
   @Test
