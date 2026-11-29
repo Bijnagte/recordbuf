@@ -57,6 +57,10 @@ public final class ViolationCollector {
       String messageTemplate,
       @Nullable Object invalidValue) {
     ViolationCollector c = collector != null ? collector : new ViolationCollector(recordClass);
+    if (c.violations.size() >= MAX_VIOLATIONS) {
+      c.total++;
+      return c;
+    }
     c.accept(new RecordViolation<>(recordClass, path, message, messageTemplate, invalidValue));
     return c;
   }
@@ -184,6 +188,10 @@ public final class ViolationCollector {
     ViolationCollector c = collector != null ? collector : new ViolationCollector(recordClass);
     int reported = 0;
     for (ConstraintViolation<?> v : nested.getConstraintViolations()) {
+      if (c.violations.size() >= MAX_VIOLATIONS) {
+        // Full: the rest are only counted, so build nothing for them.
+        break;
+      }
       RecordPath inner =
           v.getPropertyPath() instanceof RecordPath rp
               ? rp

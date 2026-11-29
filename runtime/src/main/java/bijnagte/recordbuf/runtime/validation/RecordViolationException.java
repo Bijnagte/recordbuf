@@ -4,6 +4,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Collections;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@link ConstraintViolationException} generated code throws when decode, the builder or the
@@ -11,7 +12,7 @@ import java.util.Set;
  *
  * <p>It is a plain {@code ConstraintViolationException} to any handler: catch that type to treat
  * decode failures and {@code Validator} results the same way. It adds only whether the violation
- * list was cut off at {@link ViolationCollector#MAX_VIOLATIONS}.
+ * list was cut off at {@link ViolationCollector#MAX_VIOLATIONS}, and it carries no stack trace.
  */
 public final class RecordViolationException extends ConstraintViolationException {
 
@@ -20,14 +21,37 @@ public final class RecordViolationException extends ConstraintViolationException
   private final transient Class<?> recordClass;
   private final transient Set<ConstraintViolation<?>> ordered;
   private final int total;
+  private transient @Nullable String message;
 
   RecordViolationException(
       Class<?> recordClass, Set<ConstraintViolation<?>> violations, int total) {
-    super(message(recordClass, violations, total), violations);
+    // The message is built on demand: decode creates one of these per bad value and nests it, so
+    // most are never printed.
+    super(null, violations);
     this.recordClass = recordClass;
     // The superclass copies into a HashSet; keep the field order the violations were found in.
     this.ordered = Collections.unmodifiableSet(violations);
     this.total = total;
+  }
+
+  /**
+   * Records no stack trace. A field violation describes the input, not a fault in the program, and
+   * decode raises one per bad value of a hostile message: without the trace each costs a few
+   * objects instead of a captured stack.
+   */
+  @Override
+  public synchronized Throwable fillInStackTrace() {
+    return this;
+  }
+
+  @Override
+  public String getMessage() {
+    String m = message;
+    if (m == null) {
+      m = message(recordClass, ordered, total);
+      message = m;
+    }
+    return m;
   }
 
   /** The violations, in the order they were found. */
