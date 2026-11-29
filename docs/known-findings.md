@@ -57,3 +57,15 @@ reference. A narrow message's decoder does (`String name = CodecDefaults.string(
 builder-based decoder does not. The existing fixtures compile, so their wide messages register it some other way; that was not
 investigated. A `Pet` with an `int64`, a `uint32`, a string, and a 6-case oneof among 19 write slots
 reproduced it.
+
+## A oneof with two identity cases of one message type is ambiguous
+
+Found while building the GraphQL bridge. When a oneof has two cases of the same generated message
+type and both qualify as identity subtypes (same Java package, both files in the request; see
+*Identity subtype* in `CONCEPTS.md`), the record holds the bare message for either case, so the
+sealed component cannot tell which case was set. `IdentityCases` does not check for this, so the Java
+output is ambiguous. The GraphQL bridge cannot resolve a union member for such a value and fails
+generation with "oneof … has several cases of type …, and the case … is an identity subtype"
+(`GraphQlModel`). Two cases of a message from another package are wrapped and work. The likely
+fix is to treat a repeated case type as ineligible for identity in `IdentityCases`, which changes
+the Java records for those oneofs on every surface.
