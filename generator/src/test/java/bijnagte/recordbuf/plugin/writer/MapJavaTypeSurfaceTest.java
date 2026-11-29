@@ -10,7 +10,6 @@ import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -34,7 +33,7 @@ class MapJavaTypeSurfaceTest {
   private static Field mapField(@Nullable String keyType, @Nullable String valueType) {
     TypeRef key = keyType != null ? TypeRef.of(keyType) : TypeRef.of("java.lang.String");
     TypeRef value = valueType != null ? TypeRef.of(valueType) : TypeRef.of("java.lang.String");
-    return FieldBuilder.builder()
+    return Field.builder()
         .name("pairs")
         .javaName("pairs")
         .number(1)
@@ -45,7 +44,6 @@ class MapJavaTypeSurfaceTest {
         .mapKey("string")
         .mapValue("string")
         .mapValueKind(FieldKind.SCALAR)
-        .proto3Optional(false)
         .jsonName("pairs")
         .mapKeyJavaType(keyType)
         .mapValueJavaType(valueType)
@@ -53,17 +51,12 @@ class MapJavaTypeSurfaceTest {
   }
 
   private static Message message(Field field, @Nullable String refPkg) {
-    return new Message(
-        "Doc",
-        TypeRef.named(PKG, "Doc"),
-        List.of(field),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        refPkg);
+    return Message.builder()
+        .name("Doc")
+        .type(TypeRef.named(PKG, "Doc"))
+        .fields(List.of(field))
+        .protobufJava(refPkg)
+        .build();
   }
 
   private static String render(Type rec) {

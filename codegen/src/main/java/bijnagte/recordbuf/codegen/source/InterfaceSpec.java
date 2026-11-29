@@ -22,11 +22,11 @@ public record InterfaceSpec(
   public InterfaceSpec {
     mods = mods == null ? Modifiers.none() : mods;
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : annotations;
-    extendsFqns = extendsFqns == null ? List.of() : extendsFqns;
-    permitsFqns = permitsFqns == null ? List.of() : permitsFqns;
-    methods = methods == null ? List.of() : methods;
-    nested = nested == null ? List.of() : nested;
+    annotations = annotations == null ? List.of() : List.copyOf(annotations);
+    extendsFqns = extendsFqns == null ? List.of() : List.copyOf(extendsFqns);
+    permitsFqns = permitsFqns == null ? List.of() : List.copyOf(permitsFqns);
+    methods = methods == null ? List.of() : List.copyOf(methods);
+    nested = nested == null ? List.of() : List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
@@ -175,14 +175,7 @@ public record InterfaceSpec(
     /** Construct the {@link InterfaceSpec}. */
     public InterfaceSpec build() {
       return new InterfaceSpec(
-          mods.build(),
-          javadoc,
-          List.copyOf(annotations),
-          name,
-          List.copyOf(extendsFqns),
-          List.copyOf(permitsFqns),
-          List.copyOf(methods),
-          List.copyOf(nested));
+          mods.build(), javadoc, annotations, name, extendsFqns, permitsFqns, methods, nested);
     }
   }
 }

@@ -10,12 +10,10 @@ import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
-import bijnagte.recordbuf.plugin.model.OneofBuilder;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.List;
@@ -40,7 +38,7 @@ class JavaTypeRecordSurfaceTest {
    * A singular string format field: {@code type} carries the option's named type (U1 model rule).
    */
   private static Field formatField(String name, int number, String javaType) {
-    return FieldBuilder.builder()
+    return Field.builder()
         .name(name)
         .javaName(name)
         .number(number)
@@ -48,7 +46,6 @@ class JavaTypeRecordSurfaceTest {
         .kind(FieldKind.SCALAR)
         .typeUrl("string")
         .type(TypeRef.of(javaType))
-        .proto3Optional(false)
         .jsonName(name)
         .javaType(javaType)
         .build();
@@ -61,17 +58,12 @@ class JavaTypeRecordSurfaceTest {
   }
 
   private static Message message(List<Field> fields, List<Oneof> oneofs) {
-    return new Message(
-        "IdField",
-        TypeRef.named(PKG, "IdField"),
-        fields,
-        List.of(),
-        List.of(),
-        oneofs,
-        false,
-        null,
-        List.of(),
-        null);
+    return Message.builder()
+        .name("IdField")
+        .type(TypeRef.named(PKG, "IdField"))
+        .fields(fields)
+        .oneofs(oneofs)
+        .build();
   }
 
   @Test
@@ -88,7 +80,7 @@ class JavaTypeRecordSurfaceTest {
   void format_field_oneof_wrapper_carries_the_named_type() {
     Field member = formatField("uid", 1, "java.util.UUID");
     Oneof oneof =
-        OneofBuilder.builder()
+        Oneof.builder()
             .name("id")
             .iface(TypeRef.named(PKG, "IdField.Id"))
             .descriptor(OneofDescriptorProto.getDefaultInstance())
@@ -149,17 +141,12 @@ class JavaTypeRecordSurfaceTest {
   void format_field_interop_converts_through_the_registry() {
     // toInterop needs the protobuf-java reference package; the plain message() helper passes null.
     Message m =
-        new Message(
-            "IdField",
-            TypeRef.named(PKG, "IdField"),
-            List.of(formatField("uid", 1, "java.util.UUID")),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            "com.example.ref");
+        Message.builder()
+            .name("IdField")
+            .type(TypeRef.named(PKG, "IdField"))
+            .fields(List.of(formatField("uid", 1, "java.util.UUID")))
+            .protobufJava("com.example.ref")
+            .build();
     String src =
         SourceRenderer.render(
             new JavaFile(

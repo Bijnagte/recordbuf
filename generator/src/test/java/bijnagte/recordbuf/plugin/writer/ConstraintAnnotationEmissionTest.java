@@ -14,11 +14,9 @@ import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Constraints.PatternFlag;
 import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.MessageBuilder;
 import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
@@ -46,9 +44,9 @@ final class ConstraintAnnotationEmissionTest {
 
   @Test
   void sizeEmitsOnlyTheBoundsThatAreSet() throws Exception {
-    String both = render(stringField("a", ConstraintsBuilder.builder().sizeMin(1).sizeMax(32)));
-    String minOnly = render(stringField("a", ConstraintsBuilder.builder().sizeMin(2)));
-    String maxOnly = render(stringField("a", ConstraintsBuilder.builder().sizeMax(5)));
+    String both = render(stringField("a", Constraints.builder().sizeMin(1).sizeMax(32)));
+    String minOnly = render(stringField("a", Constraints.builder().sizeMin(2)));
+    String maxOnly = render(stringField("a", Constraints.builder().sizeMax(5)));
 
     assertTrue(both.contains("@Size(min = 1, max = 32)"), both);
     assertTrue(minOnly.contains("@Size(min = 2)"), minOnly);
@@ -58,7 +56,7 @@ final class ConstraintAnnotationEmissionTest {
 
   @Test
   void patternRegexpIsEscapedAsAJavaStringLiteral() throws Exception {
-    String src = render(stringField("a", ConstraintsBuilder.builder().pattern("^\\d+\"x\"$")));
+    String src = render(stringField("a", Constraints.builder().pattern("^\\d+\"x\"$")));
 
     assertTrue(src.contains("@Pattern(regexp = \"^\\\\d+\\\"x\\\"$\")"), src);
     assertCompiles("Holder", src);
@@ -70,17 +68,17 @@ final class ConstraintAnnotationEmissionTest {
         render(
             stringField(
                 "a",
-                ConstraintsBuilder.builder()
+                Constraints.builder()
                     .pattern("x")
                     .patternFlags(List.of(PatternFlag.CASE_INSENSITIVE))));
     String two =
         render(
             stringField(
                 "a",
-                ConstraintsBuilder.builder()
+                Constraints.builder()
                     .pattern("x")
                     .patternFlags(List.of(PatternFlag.MULTILINE, PatternFlag.DOTALL))));
-    String none = render(stringField("a", ConstraintsBuilder.builder().pattern("x")));
+    String none = render(stringField("a", Constraints.builder().pattern("x")));
 
     assertTrue(one.contains("flags = Pattern.Flag.CASE_INSENSITIVE"), one);
     assertTrue(two.contains("flags = {Pattern.Flag.MULTILINE, Pattern.Flag.DOTALL}"), two);
@@ -98,7 +96,7 @@ final class ConstraintAnnotationEmissionTest {
                 FieldKind.SCALAR,
                 "int64",
                 TypeRef.Primitive.LONG,
-                ConstraintsBuilder.builder().min(-5L).max(10_000_000_000L).positive(true)));
+                Constraints.builder().min(-5L).max(10_000_000_000L).positive(true)));
 
     assertTrue(src.contains("@Min(-5L)"), src);
     assertTrue(src.contains("@Max(10000000000L)"), src);
@@ -109,7 +107,7 @@ final class ConstraintAnnotationEmissionTest {
   @Test
   void everyConstraintEmitsInTheFixedOrderBeforeNullable() throws Exception {
     Constraints all =
-        ConstraintsBuilder.builder()
+        Constraints.builder()
             .notNull(true)
             .notBlank(true)
             .notEmpty(true)
@@ -153,7 +151,7 @@ final class ConstraintAnnotationEmissionTest {
   @Test
   void fieldWithoutConstraintsEmitsNoJakartaAnnotation() throws Exception {
     String none = render(stringField("a", (Constraints) null));
-    String empty = render(stringField("a", ConstraintsBuilder.builder()));
+    String empty = render(stringField("a", Constraints.builder()));
 
     // The constructor's Javadoc names jakarta.validation.ConstraintViolationException, so assert on
     // the annotation imports rather than the package name.
@@ -169,7 +167,7 @@ final class ConstraintAnnotationEmissionTest {
             FieldKind.MESSAGE,
             PKG + ".Child",
             TypeRef.named(PKG, "Child"),
-            ConstraintsBuilder.builder().valid(true));
+            Constraints.builder().valid(true));
 
     String src = render(child);
 
@@ -199,7 +197,7 @@ final class ConstraintAnnotationEmissionTest {
       String typeUrl,
       TypeRef type,
       @Nullable Constraints constraints) {
-    return FieldBuilder.builder()
+    return Field.builder()
         .name(name)
         .javaName(name)
         .number(1)
@@ -214,14 +212,10 @@ final class ConstraintAnnotationEmissionTest {
   }
 
   private static Message message(String name, Field... fields) {
-    return MessageBuilder.builder()
+    return Message.builder()
         .name(name)
         .type(TypeRef.named(PKG, name))
         .fields(List.of(fields))
-        .nestedMessages(List.of())
-        .nestedEnums(List.of())
-        .oneofs(List.of())
-        .interfaces(List.of())
         .build();
   }
 

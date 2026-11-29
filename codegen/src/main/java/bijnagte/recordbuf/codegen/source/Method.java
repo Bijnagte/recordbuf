@@ -32,10 +32,10 @@ public record Method(
   public Method {
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
     mods = mods == null ? Modifiers.none() : mods;
-    annotations = annotations == null ? List.of() : annotations;
-    params = params == null ? List.of() : params;
-    thrown = thrown == null ? List.of() : thrown;
-    body = body == null ? List.of() : body;
+    annotations = annotations == null ? List.of() : List.copyOf(annotations);
+    params = params == null ? List.of() : List.copyOf(params);
+    thrown = thrown == null ? List.of() : List.copyOf(thrown);
+    body = body == null ? List.of() : List.copyOf(body);
     returnType = returnType == null ? TypeRef.Primitive.VOID : returnType;
   }
 
@@ -184,15 +184,7 @@ public record Method(
     /** Construct the {@link Method}. */
     public Method build() {
       return new Method(
-          javadoc,
-          mods.build(),
-          List.copyOf(annotations),
-          returnType,
-          name,
-          List.copyOf(params),
-          List.copyOf(thrown),
-          List.copyOf(body),
-          abstractDecl);
+          javadoc, mods.build(), annotations, returnType, name, params, thrown, body, abstractDecl);
     }
   }
 }

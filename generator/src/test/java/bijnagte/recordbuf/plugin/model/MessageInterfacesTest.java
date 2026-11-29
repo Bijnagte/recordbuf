@@ -18,14 +18,9 @@ class MessageInterfacesTest {
   @Test
   void messageExposesInterfacesInDeclarationOrder() {
     Message m =
-        MessageBuilder.builder()
+        Message.builder()
             .name("Sample")
             .type(TypeRef.named("bijnagte.recordbuf", "Sample"))
-            .fields(List.of())
-            .nestedMessages(List.of())
-            .nestedEnums(List.of())
-            .deprecated(false)
-            .comment(null)
             .interfaces(
                 List.of(TypeRef.of("java.lang.Comparable"), TypeRef.of("com.example.Marker")))
             .build();
@@ -39,15 +34,7 @@ class MessageInterfacesTest {
   void messageDefaultsToEmptyInterfaceList() {
     // No interfaces() call: the compact constructor normalizes a null list to empty.
     Message m =
-        MessageBuilder.builder()
-            .name("Plain")
-            .type(TypeRef.named("bijnagte.recordbuf", "Plain"))
-            .fields(List.of())
-            .nestedMessages(List.of())
-            .nestedEnums(List.of())
-            .deprecated(false)
-            .comment(null)
-            .build();
+        Message.builder().name("Plain").type(TypeRef.named("bijnagte.recordbuf", "Plain")).build();
 
     assertTrue(m.interfaces().isEmpty());
   }
@@ -55,26 +42,14 @@ class MessageInterfacesTest {
   @Test
   void enumExposesInterfacesInDeclarationOrder() {
     Enum e =
-        EnumBuilder.builder()
-            .name("Color")
-            .constants(List.of())
-            .deprecated(false)
-            .comment(null)
-            .interfaces(List.of(TypeRef.of("com.example.Named")))
-            .build();
+        Enum.builder().name("Color").interfaces(List.of(TypeRef.of("com.example.Named"))).build();
 
     assertEquals(List.of(TypeRef.of("com.example.Named")), e.interfaces());
   }
 
   @Test
   void enumDefaultsToEmptyInterfaceList() {
-    Enum e =
-        EnumBuilder.builder()
-            .name("Plain")
-            .constants(List.of())
-            .deprecated(false)
-            .comment(null)
-            .build();
+    Enum e = Enum.builder().name("Plain").build();
 
     assertTrue(e.interfaces().isEmpty());
     // And the canonical accessors keep returning a real, non-null collection.

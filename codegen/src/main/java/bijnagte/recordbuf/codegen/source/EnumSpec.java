@@ -28,14 +28,14 @@ public record EnumSpec(
   public EnumSpec {
     mods = mods == null ? Modifiers.none() : mods;
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : annotations;
-    implementsFqns = implementsFqns == null ? List.of() : implementsFqns;
-    enumConstants = enumConstants == null ? List.of() : enumConstants;
-    fields = fields == null ? List.of() : fields;
-    staticBlocks = staticBlocks == null ? List.of() : staticBlocks;
-    constructors = constructors == null ? List.of() : constructors;
-    methods = methods == null ? List.of() : methods;
-    nested = nested == null ? List.of() : nested;
+    annotations = annotations == null ? List.of() : List.copyOf(annotations);
+    implementsFqns = implementsFqns == null ? List.of() : List.copyOf(implementsFqns);
+    enumConstants = enumConstants == null ? List.of() : List.copyOf(enumConstants);
+    fields = fields == null ? List.of() : List.copyOf(fields);
+    staticBlocks = staticBlocks == null ? List.of() : List.copyOf(staticBlocks);
+    constructors = constructors == null ? List.of() : List.copyOf(constructors);
+    methods = methods == null ? List.of() : List.copyOf(methods);
+    nested = nested == null ? List.of() : List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
@@ -201,15 +201,15 @@ public record EnumSpec(
       return new EnumSpec(
           mods.build(),
           javadoc,
-          List.copyOf(annotations),
+          annotations,
           name,
-          List.copyOf(implementsFqns),
-          List.copyOf(enumConstants),
-          List.copyOf(fields),
-          List.copyOf(staticBlocks),
-          List.copyOf(constructors),
-          List.copyOf(methods),
-          List.copyOf(nested));
+          implementsFqns,
+          enumConstants,
+          fields,
+          staticBlocks,
+          constructors,
+          methods,
+          nested);
     }
   }
 }

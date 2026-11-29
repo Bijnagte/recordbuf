@@ -32,73 +32,45 @@ final class JacksonSurfaceMappingTest {
   /** A minimal two-field message model: a kept string + a renamed string + an ignored string. */
   private static Message message(String jsonName, boolean ignored, boolean secondIgnored) {
     Field kept =
-        new Field(
-            "name",
-            "name",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.of("java.lang.String"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            null,
-            "name",
-            false);
+        Field.builder()
+            .name("name")
+            .javaName("name")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.of("java.lang.String"))
+            .jsonName("name")
+            .build();
     Field renamed =
-        new Field(
-            "display_name",
-            "displayName",
-            2,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.of("java.lang.String"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            null,
-            jsonName,
-            ignored);
+        Field.builder()
+            .name("display_name")
+            .javaName("displayName")
+            .number(2)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.of("java.lang.String"))
+            .jsonName(jsonName)
+            .jsonIgnored(ignored)
+            .build();
     Field hidden =
-        new Field(
-            "secret",
-            "secret",
-            3,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.of("java.lang.String"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            null,
-            "secret",
-            secondIgnored);
-    return new Message(
-        "Greeting",
-        TypeRef.named("com.example", "Greeting"),
-        List.of(kept, renamed, hidden),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        null);
+        Field.builder()
+            .name("secret")
+            .javaName("secret")
+            .number(3)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.of("java.lang.String"))
+            .jsonName("secret")
+            .jsonIgnored(secondIgnored)
+            .build();
+    return Message.builder()
+        .name("Greeting")
+        .type(TypeRef.named("com.example", "Greeting"))
+        .fields(List.of(kept, renamed, hidden))
+        .build();
   }
 
   private static String render(Message m, boolean jackson) {

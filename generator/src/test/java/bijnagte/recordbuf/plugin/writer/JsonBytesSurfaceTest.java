@@ -38,65 +38,62 @@ final class JsonBytesSurfaceTest {
       String typeUrl,
       TypeRef type,
       @Nullable String mapValue) {
-    return new Field(
-        name,
-        name,
-        number,
-        label,
-        kind,
-        typeUrl,
-        type,
-        mapValue == null ? null : "string",
-        mapValue,
-        mapValue == null ? null : FieldKind.SCALAR,
-        false,
-        null,
-        null,
-        false,
-        null,
-        name,
-        false);
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(number)
+        .label(label)
+        .kind(kind)
+        .typeUrl(typeUrl)
+        .type(type)
+        .mapKey(mapValue == null ? null : "string")
+        .mapValue(mapValue)
+        .mapValueKind(mapValue == null ? null : FieldKind.SCALAR)
+        .jsonName(name)
+        .build();
   }
 
   private static Message message() {
-    return new Message(
-        "Blob",
-        TypeRef.named("com.example", "Blob"),
-        List.of(
-            field("raw", 1, FieldLabel.OPTIONAL, FieldKind.SCALAR, "bytes", TypeRefs.BYTES, null),
-            field(
-                "wrapped",
-                2,
-                FieldLabel.OPTIONAL,
-                FieldKind.MESSAGE,
-                "google.protobuf.BytesValue",
-                TypeRefs.BYTES,
-                null),
-            field(
-                "chunks",
-                3,
-                FieldLabel.REPEATED,
-                FieldKind.SCALAR,
-                "bytes",
-                TypeRef.named("java.util", "List", List.of(TypeRefs.BYTES)),
-                null),
-            field(
-                "byKey",
-                4,
-                FieldLabel.REPEATED,
-                FieldKind.MAP,
-                "com.example.Blob.ByKeyEntry",
-                TypeRef.named("java.util", "Map", List.of(TypeRef.STRING, TypeRefs.BYTES)),
-                "bytes"),
-            field(
-                "name", 5, FieldLabel.OPTIONAL, FieldKind.SCALAR, "string", TypeRef.STRING, null)),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        null);
+    return Message.builder()
+        .name("Blob")
+        .type(TypeRef.named("com.example", "Blob"))
+        .fields(
+            List.of(
+                field(
+                    "raw", 1, FieldLabel.OPTIONAL, FieldKind.SCALAR, "bytes", TypeRefs.BYTES, null),
+                field(
+                    "wrapped",
+                    2,
+                    FieldLabel.OPTIONAL,
+                    FieldKind.MESSAGE,
+                    "google.protobuf.BytesValue",
+                    TypeRefs.BYTES,
+                    null),
+                field(
+                    "chunks",
+                    3,
+                    FieldLabel.REPEATED,
+                    FieldKind.SCALAR,
+                    "bytes",
+                    TypeRef.named("java.util", "List", List.of(TypeRefs.BYTES)),
+                    null),
+                field(
+                    "byKey",
+                    4,
+                    FieldLabel.REPEATED,
+                    FieldKind.MAP,
+                    "com.example.Blob.ByKeyEntry",
+                    TypeRef.named("java.util", "Map", List.of(TypeRef.STRING, TypeRefs.BYTES)),
+                    "bytes"),
+                field(
+                    "name",
+                    5,
+                    FieldLabel.OPTIONAL,
+                    FieldKind.SCALAR,
+                    "string",
+                    TypeRef.STRING,
+                    null)))
+        .build();
   }
 
   private static String render(boolean jackson) {
@@ -147,33 +144,28 @@ final class JsonBytesSurfaceTest {
   @Test
   void fieldMaskAndEmptyFieldsPinTheirPairs() {
     Message m =
-        new Message(
-            "Masked",
-            TypeRef.named("com.example", "Masked"),
-            List.of(
-                field(
-                    "mask",
-                    1,
-                    FieldLabel.OPTIONAL,
-                    FieldKind.MESSAGE,
-                    "google.protobuf.FieldMask",
-                    TypeRefs.FIELD_MASK,
-                    null),
-                field(
-                    "nothing",
-                    2,
-                    FieldLabel.OPTIONAL,
-                    FieldKind.MESSAGE,
-                    "google.protobuf.Empty",
-                    TypeRefs.EMPTY,
-                    null)),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Masked")
+            .type(TypeRef.named("com.example", "Masked"))
+            .fields(
+                List.of(
+                    field(
+                        "mask",
+                        1,
+                        FieldLabel.OPTIONAL,
+                        FieldKind.MESSAGE,
+                        "google.protobuf.FieldMask",
+                        TypeRefs.FIELD_MASK,
+                        null),
+                    field(
+                        "nothing",
+                        2,
+                        FieldLabel.OPTIONAL,
+                        FieldKind.MESSAGE,
+                        "google.protobuf.Empty",
+                        TypeRefs.EMPTY,
+                        null)))
+            .build();
     RecordSpec spec = RecordSourceMapping.toSource(m, "com.example", true);
     JavaFile file = new JavaFile("com.example", null, spec, new TypeCollector("com.example"));
     String source =

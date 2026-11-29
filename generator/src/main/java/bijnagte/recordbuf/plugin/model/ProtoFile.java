@@ -26,6 +26,24 @@ public record ProtoFile(
     @Nullable String comment,
     AvroToggle avroToggle,
     boolean jackson) {
+
+  /**
+   * Take defensive copies of {@link #messages} and {@link #enums}; a {@code null} list becomes
+   * empty.
+   */
+  public ProtoFile {
+    messages = (messages == null) ? List.of() : List.copyOf(messages);
+    enums = (enums == null) ? List.of() : List.copyOf(enums);
+  }
+
+  /**
+   * Returns a new {@code ProtoFileBuilder} for {@code ProtoFile}; set each component on it, then
+   * call {@code build()}.
+   */
+  public static ProtoFileBuilder builder() {
+    return ProtoFileBuilder.builder();
+  }
+
   public boolean hasJavaPackage() {
     return javaPackage != null && !javaPackage.isBlank();
   }

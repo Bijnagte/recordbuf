@@ -274,66 +274,49 @@ class RecordSourceMappingTest {
    */
   private static Message address(String pkg) {
     Field houseNumber =
-        new Field(
-            "houseNumber",
-            "houseNumber",
-            1,
-            FieldLabel.REQUIRED,
-            FieldKind.SCALAR,
-            "int32",
-            TypeRef.Primitive.INT,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("houseNumber")
+            .javaName("houseNumber")
+            .number(1)
+            .label(FieldLabel.REQUIRED)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("int32")
+            .type(TypeRef.Primitive.INT)
+            .jsonName("jsonName")
+            .build();
     Field street =
-        new Field(
-            "street",
-            "street",
-            2,
-            FieldLabel.REQUIRED,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.STRING,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("street")
+            .javaName("street")
+            .number(2)
+            .label(FieldLabel.REQUIRED)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.STRING)
+            .jsonName("jsonName")
+            .build();
 
     Enum color =
-        new Enum(
-            "Color",
-            List.of(
-                new Enum.EnumConstant("RED", 0, false, null),
-                new Enum.EnumConstant("GREEN", 1, false, "the green value"),
-                new Enum.EnumConstant("BLUE", 2, false, null)),
-            false,
-            null,
-            List.of());
+        Enum.builder()
+            .name("Color")
+            .constants(
+                List.of(
+                    Enum.EnumConstant.builder().name("RED").build(),
+                    Enum.EnumConstant.builder()
+                        .name("GREEN")
+                        .number(1)
+                        .comment("the green value")
+                        .build(),
+                    Enum.EnumConstant.builder().name("BLUE").number(2).build()))
+            .build();
 
-    return new Message(
-        "Address",
-        TypeRef.named(pkg, "Address"),
-        List.of(houseNumber, street),
-        List.of(),
-        List.of(color),
-        List.of(),
-        false,
-        "A street address.",
-        List.of(),
-        null);
+    return Message.builder()
+        .name("Address")
+        .type(TypeRef.named(pkg, "Address"))
+        .fields(List.of(houseNumber, street))
+        .nestedEnums(List.of(color))
+        .comment("A street address.")
+        .build();
   }
 
   /** Compile the rendered source in-memory without the runtime classpath (record shell only). */
@@ -404,36 +387,23 @@ class RecordSourceMappingTest {
   void maps_a_repeated_scalar_through_the_source_ast_and_compiles() {
     // M4-C2b-2b-4: a `repeated int32 nums = 1` field is rendered as `List<Integer>` component.
     Field nums =
-        new Field(
-            "nums",
-            "nums",
-            1,
-            FieldLabel.REPEATED,
-            FieldKind.SCALAR,
-            "int32",
-            TypeRefs.LIST.withGenerics(TypeRef.INTEGER),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("nums")
+            .javaName("nums")
+            .number(1)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("int32")
+            .type(TypeRefs.LIST.withGenerics(TypeRef.INTEGER))
+            .jsonName("jsonName")
+            .build();
     Message m =
-        new Message(
-            "RepeatedMsg",
-            TypeRef.named(PKG, "RepeatedMsg"),
-            List.of(nums),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            "A record with a repeated int32 field.",
-            List.of(),
-            null);
+        Message.builder()
+            .name("RepeatedMsg")
+            .type(TypeRef.named(PKG, "RepeatedMsg"))
+            .fields(List.of(nums))
+            .comment("A record with a repeated int32 field.")
+            .build();
 
     TypeCollector ci = new TypeCollector(PKG);
     RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m);
@@ -453,35 +423,23 @@ class RecordSourceMappingTest {
   @Test
   void source_ast_emits_nullable_for_optional_scalar() throws Exception {
     var m =
-        new Message(
-            "OptionalMsg",
-            TypeRef.named(PKG, "OptionalMsg"),
-            List.of(
-                new Field(
-                    "opt",
-                    "opt",
-                    1,
-                    FieldLabel.OPTIONAL,
-                    FieldKind.SCALAR,
-                    "int32",
-                    TypeRef.INTEGER,
-                    null,
-                    null,
-                    null,
-                    true,
-                    null,
-                    null,
-                    false,
-                    /* jacksonFormat= */ null,
-                    "jsonName",
-                    /* jsonIgnored= */ false)),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("OptionalMsg")
+            .type(TypeRef.named(PKG, "OptionalMsg"))
+            .fields(
+                List.of(
+                    Field.builder()
+                        .name("opt")
+                        .javaName("opt")
+                        .number(1)
+                        .label(FieldLabel.OPTIONAL)
+                        .kind(FieldKind.SCALAR)
+                        .typeUrl("int32")
+                        .type(TypeRef.INTEGER)
+                        .proto3Optional(true)
+                        .jsonName("jsonName")
+                        .build()))
+            .build();
     var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
     var file =
@@ -500,55 +458,33 @@ class RecordSourceMappingTest {
   @Test
   void source_ast_emits_nested_message_singular_and_repeated() {
     var single =
-        new Field(
-            "single",
-            "single",
-            1,
-            FieldLabel.REQUIRED,
-            FieldKind.MESSAGE,
-            "bijnagte.recordbuf.fixture.message.Sub",
-            TypeRef.named("", "Sub"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("single")
+            .javaName("single")
+            .number(1)
+            .label(FieldLabel.REQUIRED)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl("bijnagte.recordbuf.fixture.message.Sub")
+            .type(TypeRef.named("", "Sub"))
+            .jsonName("jsonName")
+            .build();
     var items =
-        new Field(
-            "items",
-            "items",
-            2,
-            FieldLabel.REPEATED,
-            FieldKind.MESSAGE,
-            "bijnagte.recordbuf.fixture.message.Sub",
-            TypeRefs.LIST.withGenerics(TypeRef.named("", "Sub")),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("items")
+            .javaName("items")
+            .number(2)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl("bijnagte.recordbuf.fixture.message.Sub")
+            .type(TypeRefs.LIST.withGenerics(TypeRef.named("", "Sub")))
+            .jsonName("jsonName")
+            .build();
     var parent =
-        new Message(
-            "Parent",
-            TypeRef.named(PKG, "Parent"),
-            List.of(single, items),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Parent")
+            .type(TypeRef.named(PKG, "Parent"))
+            .fields(List.of(single, items))
+            .build();
     TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSource(parent, PKG);
     var file = new JavaFile(PKG, Javadoc.builder().build(), rec, ci);
@@ -563,25 +499,18 @@ class RecordSourceMappingTest {
     var oneofDescriptor = OneofDescriptorProto.newBuilder().setName("choice").build();
     var parentDescriptor = DescriptorProto.newBuilder().setName("Parent").build();
     Oneof choice =
-        new Oneof(
-            "choice",
-            TypeRef.named(PKG, "Parent").sub("Choice"),
-            oneofDescriptor,
-            parentDescriptor,
-            List.of(),
-            /* jsonOneof= */ null);
+        Oneof.builder()
+            .name("choice")
+            .iface(TypeRef.named(PKG, "Parent").sub("Choice"))
+            .descriptor(oneofDescriptor)
+            .parentDescriptor(parentDescriptor)
+            .build();
     var parent =
-        new Message(
-            "Parent",
-            TypeRef.named(PKG, "Parent"),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(choice),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Parent")
+            .type(TypeRef.named(PKG, "Parent"))
+            .oneofs(List.of(choice))
+            .build();
     TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSource(parent, PKG);
     var file = new JavaFile(PKG, Javadoc.builder().build(), rec, ci);
@@ -598,36 +527,25 @@ class RecordSourceMappingTest {
   @Test
   void source_ast_emits_map_field() throws Exception {
     var tags =
-        new Field(
-            "tags",
-            "tags",
-            1,
-            FieldLabel.REPEATED,
-            FieldKind.MAP,
-            "",
-            TypeRefs.MAP.withGenerics(TypeRef.STRING, TypeRef.STRING),
-            "string",
-            "string",
-            FieldKind.SCALAR,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("tags")
+            .javaName("tags")
+            .number(1)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.MAP)
+            .typeUrl("")
+            .type(TypeRefs.MAP.withGenerics(TypeRef.STRING, TypeRef.STRING))
+            .mapKey("string")
+            .mapValue("string")
+            .mapValueKind(FieldKind.SCALAR)
+            .jsonName("jsonName")
+            .build();
     var m =
-        new Message(
-            "HasMap",
-            TypeRef.named(PKG, "HasMap"),
-            List.of(tags),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("HasMap")
+            .type(TypeRef.named(PKG, "HasMap"))
+            .fields(List.of(tags))
+            .build();
     TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSource(m, PKG);
     var file = new JavaFile(PKG, Javadoc.builder().build(), rec, ci);
@@ -646,36 +564,23 @@ class RecordSourceMappingTest {
   void nested_message_codec_routes_through_typed_model() throws Exception {
     // A Parent message with a nested Single message (singular, nullable).
     var single =
-        new Field(
-            "single",
-            "single",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.MESSAGE,
-            PKG + ".Single",
-            TypeRef.named(PKG, "Single"),
-            null,
-            null,
-            null,
-            true,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("single")
+            .javaName("single")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl(PKG + ".Single")
+            .type(TypeRef.named(PKG, "Single"))
+            .proto3Optional(true)
+            .jsonName("jsonName")
+            .build();
     var parent =
-        new Message(
-            "NestedMsg",
-            TypeRef.named(PKG, "NestedMsg"),
-            List.of(single),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("NestedMsg")
+            .type(TypeRef.named(PKG, "NestedMsg"))
+            .fields(List.of(single))
+            .build();
     var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(parent);
     var file = new JavaFile(PKG, Javadoc.builder().build(), rec, ci);
@@ -696,36 +601,25 @@ class RecordSourceMappingTest {
   @Test
   void map_field_emits_entry_type_and_codec_through_source_ast() throws Exception {
     var mapField =
-        new Field(
-            "scores",
-            "scores",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.MAP,
-            "google.protobuf.MapField",
-            TypeRefs.MAP.withGenerics(TypeRef.INTEGER, TypeRef.STRING),
-            "int32",
-            "string",
-            FieldKind.SCALAR,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("scores")
+            .javaName("scores")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.MAP)
+            .typeUrl("google.protobuf.MapField")
+            .type(TypeRefs.MAP.withGenerics(TypeRef.INTEGER, TypeRef.STRING))
+            .mapKey("int32")
+            .mapValue("string")
+            .mapValueKind(FieldKind.SCALAR)
+            .jsonName("jsonName")
+            .build();
     var m =
-        new Message(
-            "MapMsg",
-            TypeRef.named(PKG, "MapMsg"),
-            List.of(mapField),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("MapMsg")
+            .type(TypeRef.named(PKG, "MapMsg"))
+            .fields(List.of(mapField))
+            .build();
     var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
     var file = new JavaFile(PKG, Javadoc.builder().build(), rec, ci);
@@ -746,36 +640,22 @@ class RecordSourceMappingTest {
   @Test
   void enum_field_codec_dispatches_to_forNumberOrNull() throws Exception {
     var colorField =
-        new Field(
-            "color",
-            "color",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.ENUM,
-            PKG + ".Color",
-            TypeRef.named(PKG, "Color"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("color")
+            .javaName("color")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.ENUM)
+            .typeUrl(PKG + ".Color")
+            .type(TypeRef.named(PKG, "Color"))
+            .jsonName("jsonName")
+            .build();
     var m =
-        new Message(
-            "EnumMsg",
-            TypeRef.named(PKG, "EnumMsg"),
-            List.of(colorField),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("EnumMsg")
+            .type(TypeRef.named(PKG, "EnumMsg"))
+            .fields(List.of(colorField))
+            .build();
     var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
     var file = new JavaFile(PKG, Javadoc.builder().build(), rec, ci);
@@ -799,36 +679,22 @@ class RecordSourceMappingTest {
   @Test
   void required_enum_field_defaults_to_null_not_zero() {
     var colorField =
-        new Field(
-            "color",
-            "color",
-            1,
-            FieldLabel.REQUIRED,
-            FieldKind.ENUM,
-            PKG + ".Color",
-            TypeRef.named(PKG, "Color"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("color")
+            .javaName("color")
+            .number(1)
+            .label(FieldLabel.REQUIRED)
+            .kind(FieldKind.ENUM)
+            .typeUrl(PKG + ".Color")
+            .type(TypeRef.named(PKG, "Color"))
+            .jsonName("jsonName")
+            .build();
     var m =
-        new Message(
-            "EnumMsg",
-            TypeRef.named(PKG, "EnumMsg"),
-            List.of(colorField),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("EnumMsg")
+            .type(TypeRef.named(PKG, "EnumMsg"))
+            .fields(List.of(colorField))
+            .build();
     var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
     var src = SourceRenderer.render(new JavaFile(PKG, Javadoc.builder().build(), rec, ci));
@@ -851,55 +717,33 @@ class RecordSourceMappingTest {
     String pkg = PKG;
     // Build the Item model (a 2-field scalar-only message).
     var id =
-        new Field(
-            "id",
-            "id",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "int32",
-            TypeRef.Primitive.INT,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("id")
+            .javaName("id")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("int32")
+            .type(TypeRef.Primitive.INT)
+            .jsonName("jsonName")
+            .build();
     var item =
-        new Field(
-            "name",
-            "name",
-            2,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.STRING,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("name")
+            .javaName("name")
+            .number(2)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.STRING)
+            .jsonName("jsonName")
+            .build();
     var itemModel =
-        new Message(
-            "Item",
-            TypeRef.named(pkg, "Item"),
-            List.of(id, item),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Item")
+            .type(TypeRef.named(pkg, "Item"))
+            .fields(List.of(id, item))
+            .build();
     var itemCi = new TypeCollector(pkg);
     var itemAst = RecordSourceMapping.toSourceWithCodec(itemModel);
     var itemFile = new JavaFile(pkg, Javadoc.builder().build(), itemAst, itemCi);
@@ -907,55 +751,34 @@ class RecordSourceMappingTest {
 
     // Build the Sample model (single Item + repeated Item).
     var single =
-        new Field(
-            "single",
-            "single",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.MESSAGE,
-            pkg + ".Item",
-            TypeRef.named(pkg, "Item"),
-            null,
-            null,
-            null,
-            true,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("single")
+            .javaName("single")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl(pkg + ".Item")
+            .type(TypeRef.named(pkg, "Item"))
+            .proto3Optional(true)
+            .jsonName("jsonName")
+            .build();
     var items =
-        new Field(
-            "items",
-            "items",
-            2,
-            FieldLabel.REPEATED,
-            FieldKind.MESSAGE,
-            pkg + ".Item",
-            TypeRef.named(pkg, "Item"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("items")
+            .javaName("items")
+            .number(2)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl(pkg + ".Item")
+            .type(TypeRef.named(pkg, "Item"))
+            .jsonName("jsonName")
+            .build();
     var sampleModel =
-        new Message(
-            "Sample",
-            TypeRef.named(pkg, "Sample"),
-            List.of(single, items),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named(pkg, "Sample"))
+            .fields(List.of(single, items))
+            .build();
     var sampleCi = new TypeCollector(pkg);
     var sampleAst = RecordSourceMapping.toSourceWithCodec(sampleModel);
     var sampleFile = new JavaFile(pkg, Javadoc.builder().build(), sampleAst, sampleCi);
@@ -983,198 +806,121 @@ class RecordSourceMappingTest {
     String pkg = PKG;
     // int32 i = 1;
     var iF =
-        new Field(
-            "i",
-            "i",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "int32",
-            TypeRef.Primitive.INT,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("i")
+            .javaName("i")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("int32")
+            .type(TypeRef.Primitive.INT)
+            .jsonName("jsonName")
+            .build();
     // fixed64 fx = 2;
     var fx =
-        new Field(
-            "fx",
-            "fx",
-            2,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "fixed64",
-            TypeRef.Primitive.LONG,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("fx")
+            .javaName("fx")
+            .number(2)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("fixed64")
+            .type(TypeRef.Primitive.LONG)
+            .jsonName("jsonName")
+            .build();
     // string s = 3;
     var sF =
-        new Field(
-            "s",
-            "s",
-            3,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.STRING,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("s")
+            .javaName("s")
+            .number(3)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.STRING)
+            .jsonName("jsonName")
+            .build();
     // bytes b = 4;
     var bF =
-        new Field(
-            "b",
-            "b",
-            4,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "bytes",
-            TypeRefs.BYTES,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("b")
+            .javaName("b")
+            .number(4)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("bytes")
+            .type(TypeRefs.BYTES)
+            .jsonName("jsonName")
+            .build();
     // repeated int32 packed = 5;
     var packed =
-        new Field(
-            "packed",
-            "packed",
-            5,
-            FieldLabel.REPEATED,
-            FieldKind.SCALAR,
-            "int32",
-            TypeRefs.LIST.withGenerics(TypeRef.INTEGER),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("packed")
+            .javaName("packed")
+            .number(5)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("int32")
+            .type(TypeRefs.LIST.withGenerics(TypeRef.INTEGER))
+            .jsonName("jsonName")
+            .build();
     // Sub nested = 6;
     var nested =
-        new Field(
-            "nested",
-            "nested",
-            6,
-            FieldLabel.OPTIONAL,
-            FieldKind.MESSAGE,
-            pkg + ".Sub",
-            TypeRef.named(pkg, "Sub"),
-            null,
-            null,
-            null,
-            true,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("nested")
+            .javaName("nested")
+            .number(6)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl(pkg + ".Sub")
+            .type(TypeRef.named(pkg, "Sub"))
+            .proto3Optional(true)
+            .jsonName("jsonName")
+            .build();
     // repeated Sub subs = 7;
     var subs =
-        new Field(
-            "subs",
-            "subs",
-            7,
-            FieldLabel.REPEATED,
-            FieldKind.MESSAGE,
-            pkg + ".Sub",
-            TypeRefs.LIST.withGenerics(TypeRef.named(pkg, "Sub")),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("subs")
+            .javaName("subs")
+            .number(7)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl(pkg + ".Sub")
+            .type(TypeRefs.LIST.withGenerics(TypeRef.named(pkg, "Sub")))
+            .jsonName("jsonName")
+            .build();
     // map<string,int32> m = 8;
     var mapF =
-        new Field(
-            "m",
-            "m",
-            8,
-            FieldLabel.REPEATED,
-            FieldKind.MAP,
-            "",
-            TypeRefs.MAP.withGenerics(TypeRef.STRING, TypeRef.INTEGER),
-            "string",
-            "int32",
-            FieldKind.SCALAR,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("m")
+            .javaName("m")
+            .number(8)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.MAP)
+            .typeUrl("")
+            .type(TypeRefs.MAP.withGenerics(TypeRef.STRING, TypeRef.INTEGER))
+            .mapKey("string")
+            .mapValue("int32")
+            .mapValueKind(FieldKind.SCALAR)
+            .jsonName("jsonName")
+            .build();
     // optional int32 presence = 9;
     var presence =
-        new Field(
-            "presence",
-            "presence",
-            9,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "int32",
-            TypeRef.INTEGER,
-            null,
-            null,
-            null,
-            true,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("presence")
+            .javaName("presence")
+            .number(9)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("int32")
+            .type(TypeRef.INTEGER)
+            .proto3Optional(true)
+            .jsonName("jsonName")
+            .build();
 
     var fields = List.of(iF, fx, sF, bF, packed, nested, subs, mapF, presence);
     var m =
-        new Message(
-            "Compat",
-            TypeRef.named(pkg, "Compat"),
-            fields,
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder().name("Compat").type(TypeRef.named(pkg, "Compat")).fields(fields).build();
     var ci = new TypeCollector(pkg);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
     var file = new JavaFile(pkg, Javadoc.builder().build(), rec, ci);

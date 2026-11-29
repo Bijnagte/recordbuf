@@ -141,17 +141,17 @@ public final class ModelLoader {
       EnumDescriptorProto e = fdp.getEnumType(i);
       topEnums.add(loadEnum(e, TypeRef.named(javaPkgOf, JavaNames.cap(e.getName())), path(5, i)));
     }
-    return new ProtoFile(
-        fdp.getName(),
-        fdp.getPackage(),
-        /* javaPackage= */ javaPkgOf,
-        List.copyOf(topMsgs),
-        List.copyOf(topEnums),
-        /* javaMultipleFiles= */ false,
-        /* comment= */ null,
-        /* avroToggle= */ avroToggleFor(
-            fdp.getOptions().getUnknownFields(), fdp.getOptions().getUninterpretedOptionList()),
-        /* jackson= */ jacksonEnabled);
+    return ProtoFile.builder()
+        .fileName(fdp.getName())
+        .protoPackage(fdp.getPackage())
+        .javaPackage(javaPkgOf)
+        .messages(topMsgs)
+        .enums(topEnums)
+        .avroToggle(
+            avroToggleFor(
+                fdp.getOptions().getUnknownFields(), fdp.getOptions().getUninterpretedOptionList()))
+        .jackson(jacksonEnabled)
+        .build();
   }
 
   /** The two-element source_code_info path to a top-level message/enum by (fieldNumber, index). */
@@ -286,7 +286,16 @@ public final class ModelLoader {
               .filter(f -> identity.isIdentity(fileName, ifaceRef, f))
               .map(Field::name)
               .toList();
-      oneofs.add(new Oneof(od.getName(), ifaceRef, od, m, members, jsonOneof, identityMembers));
+      oneofs.add(
+          Oneof.builder()
+              .name(od.getName())
+              .iface(ifaceRef)
+              .descriptor(od)
+              .parentDescriptor(m)
+              .members(members)
+              .jsonOneof(jsonOneof)
+              .identityMembers(identityMembers)
+              .build());
     }
 
     List<Message> nestedMsgs = new ArrayList<>();
@@ -308,13 +317,13 @@ public final class ModelLoader {
     }
     requireUniqueJavaNames(m.getName(), fields, oneofs);
 
-    return MessageBuilder.builder()
+    return Message.builder()
         .name(m.getName())
         .type(type)
-        .fields(List.copyOf(fields))
-        .nestedMessages(List.copyOf(nestedMsgs))
-        .nestedEnums(List.copyOf(nestedEnums))
-        .oneofs(List.copyOf(oneofs))
+        .fields(fields)
+        .nestedMessages(nestedMsgs)
+        .nestedEnums(nestedEnums)
+        .oneofs(oneofs)
         .deprecated(m.getOptions().getDeprecated())
         .comment(commentAtPath(basePath))
         .interfaces(
@@ -448,33 +457,31 @@ public final class ModelLoader {
     // For maps, we keep the synthetic field's name but mark as MAP. The synthetic map field IS
     // the user's field (e.g. `map<string,int32> users = 1;`), so its comment/deprecation must
     // carry through from the field loadField already built -- not be re-defaulted to null/false.
-    return new Field(
-        synthetic.name(),
-        synthetic.javaName(),
-        synthetic.number(),
-        FieldLabel.OPTIONAL,
-        FieldKind.MAP,
-        /* typeUrl= */ synthetic.typeUrl(),
-        TypeRefs.MAP.withGenerics(
-            keyJavaType != null ? TypeRef.of(keyJavaType) : TypeRef.boxedFor(keyProtoType),
-            valueJavaType != null
-                ? TypeRef.of(valueJavaType)
-                : mapValueType(valP.getType(), valProtoType)),
-        keyProtoType,
-        valProtoType,
-        mapValueKind(valP.getType()),
-        /* proto3Optional= */ false,
-        /* defaultValue= */ null,
-        /* comment= */ synthetic.comment(),
-        /* deprecated= */ synthetic.deprecated(),
-        /* jacksonFormat= */ synthetic.jacksonFormat(),
-        /* jsonName= */ synthetic.jsonName(),
-        /* jsonIgnored= */ synthetic.jsonIgnored(),
-        /* unpacked= */ false,
-        /* javaType= */ null,
-        /* mapKeyJavaType= */ keyJavaType,
-        /* mapValueJavaType= */ valueJavaType,
-        /* constraints= */ synthetic.constraints());
+    return Field.builder()
+        .name(synthetic.name())
+        .javaName(synthetic.javaName())
+        .number(synthetic.number())
+        .label(FieldLabel.OPTIONAL)
+        .kind(FieldKind.MAP)
+        .typeUrl(synthetic.typeUrl())
+        .type(
+            TypeRefs.MAP.withGenerics(
+                keyJavaType != null ? TypeRef.of(keyJavaType) : TypeRef.boxedFor(keyProtoType),
+                valueJavaType != null
+                    ? TypeRef.of(valueJavaType)
+                    : mapValueType(valP.getType(), valProtoType)))
+        .mapKey(keyProtoType)
+        .mapValue(valProtoType)
+        .mapValueKind(mapValueKind(valP.getType()))
+        .comment(synthetic.comment())
+        .deprecated(synthetic.deprecated())
+        .jacksonFormat(synthetic.jacksonFormat())
+        .jsonName(synthetic.jsonName())
+        .jsonIgnored(synthetic.jsonIgnored())
+        .mapKeyJavaType(keyJavaType)
+        .mapValueJavaType(valueJavaType)
+        .constraints(synthetic.constraints())
+        .build();
   }
 
   /** A map key/value format option on a field that is not a map is an authoring error. */
@@ -573,16 +580,17 @@ public final class ModelLoader {
                   .filter(spelling -> !spelling.equals(constantName))
                   .toList();
       cs.add(
-          new Enum.EnumConstant(
-              constantName,
-              first.getNumber(),
-              first.getOptions().getDeprecated(),
-              commentAtPath(child(basePath, 2, indexes.get(0))),
-              aliases));
+          Enum.EnumConstant.builder()
+              .name(constantName)
+              .number(first.getNumber())
+              .deprecated(first.getOptions().getDeprecated())
+              .comment(commentAtPath(child(basePath, 2, indexes.get(0))))
+              .aliases(aliases)
+              .build());
     }
-    return EnumBuilder.builder()
+    return Enum.builder()
         .name(e.getName())
-        .constants(List.copyOf(cs))
+        .constants(cs)
         .deprecated(e.getOptions().getDeprecated())
         .comment(commentAtPath(basePath))
         .interfaces(
@@ -698,31 +706,32 @@ public final class ModelLoader {
               + ")");
     }
     String jsonName = !jsonNameOpt.isEmpty() ? jsonNameOpt : JavaNames.camel(f.getName());
-    return new Field(
-        f.getName(),
-        javaName,
-        f.getNumber(),
-        label,
-        kind,
-        typeUrl,
-        fieldType(kind, typeUrl, label, proto3Opt, javaType),
-        mapKey,
-        mapValue,
-        /* mapValueKind= */ null,
-        /* proto3Optional= */ proto3Opt,
-        defaultVal,
-        /* comment= */ commentAtPath(path),
-        /* deprecated= */ f.getOptions().getDeprecated(),
-        /* jacksonFormat= */ jacksonFormat,
-        /* jsonName= */ jsonName,
-        /* jsonIgnored= */ jsonIgnored,
-        /* unpacked= */ label == FieldLabel.REPEATED
-            && f.getOptions().hasPacked()
-            && !f.getOptions().getPacked(),
-        /* javaType= */ javaType,
-        /* mapKeyJavaType= */ mapKeyJavaType,
-        /* mapValueJavaType= */ mapValueJavaType,
-        /* constraints= */ constraintsFor(f.getOptions().getUnknownFields(), f.getName()));
+    return Field.builder()
+        .name(f.getName())
+        .javaName(javaName)
+        .number(f.getNumber())
+        .label(label)
+        .kind(kind)
+        .typeUrl(typeUrl)
+        .type(fieldType(kind, typeUrl, label, proto3Opt, javaType))
+        .mapKey(mapKey)
+        .mapValue(mapValue)
+        .proto3Optional(proto3Opt)
+        .defaultValue(defaultVal)
+        .comment(commentAtPath(path))
+        .deprecated(f.getOptions().getDeprecated())
+        .jacksonFormat(jacksonFormat)
+        .jsonName(jsonName)
+        .jsonIgnored(jsonIgnored)
+        .unpacked(
+            label == FieldLabel.REPEATED
+                && f.getOptions().hasPacked()
+                && !f.getOptions().getPacked())
+        .javaType(javaType)
+        .mapKeyJavaType(mapKeyJavaType)
+        .mapValueJavaType(mapValueJavaType)
+        .constraints(constraintsFor(f.getOptions().getUnknownFields(), f.getName()))
+        .build();
   }
 
   /**
@@ -765,21 +774,22 @@ public final class ModelLoader {
         }
       }
       Constraints c =
-          new Constraints(
-              lastBool(set, 1),
-              lastBool(set, 2),
-              lastBool(set, 3),
-              sizeMin,
-              sizeMax,
-              lastVarint(set, 5),
-              lastVarint(set, 6),
-              pattern,
-              flags,
-              lastBool(set, 8),
-              lastBool(set, 9),
-              lastBool(set, 10),
-              lastBool(set, 11),
-              lastBool(set, 12));
+          Constraints.builder()
+              .notNull(lastBool(set, 1))
+              .notBlank(lastBool(set, 2))
+              .notEmpty(lastBool(set, 3))
+              .sizeMin(sizeMin)
+              .sizeMax(sizeMax)
+              .min(lastVarint(set, 5))
+              .max(lastVarint(set, 6))
+              .pattern(pattern)
+              .patternFlags(flags)
+              .email(lastBool(set, 8))
+              .positive(lastBool(set, 9))
+              .past(lastBool(set, 10))
+              .future(lastBool(set, 11))
+              .valid(lastBool(set, 12))
+              .build();
       return c.any() ? c : null;
     } catch (IOException e) {
       throw new IllegalStateException(

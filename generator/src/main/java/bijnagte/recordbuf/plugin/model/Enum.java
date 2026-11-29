@@ -30,6 +30,14 @@ public record Enum(
     @Nullable String comment,
     List<TypeRef> interfaces) {
   /**
+   * Returns a new {@code EnumBuilder} for {@code Enum}; set each component on it, then call {@code
+   * build()}.
+   */
+  public static EnumBuilder builder() {
+    return EnumBuilder.builder();
+  }
+
+  /**
    * One entry in an enum.
    *
    * @param name the Java constant name: the upper-cased proto value name
@@ -44,9 +52,12 @@ public record Enum(
   @RecordBuilder
   public record EnumConstant(
       String name, int number, boolean deprecated, @Nullable String comment, List<String> aliases) {
-    /** A constant with no case-colliding alias. */
-    public EnumConstant(String name, int number, boolean deprecated, @Nullable String comment) {
-      this(name, number, deprecated, comment, List.of());
+    /**
+     * Returns a new {@code EnumEnumConstantBuilder} for {@code EnumConstant}; set each component on
+     * it, then call {@code build()}.
+     */
+    public static EnumEnumConstantBuilder builder() {
+      return EnumEnumConstantBuilder.builder();
     }
 
     /**
@@ -54,15 +65,16 @@ public record Enum(
      * caller (or the record-builder's default initialization) supplies {@code null}.
      */
     public EnumConstant {
-      if (aliases == null) aliases = List.of();
+      aliases = (aliases == null) ? List.of() : List.copyOf(aliases);
     }
   }
 
   /**
-   * Enforce the never-{@code null}, empty-default invariant on {@link #interfaces} even when a
-   * caller (or the record-builder's default initialization) supplies {@code null}.
+   * Take defensive copies of {@link #constants} and {@link #interfaces} so a caller's list cannot
+   * change the record. A {@code null} list becomes empty.
    */
   public Enum {
-    if (interfaces == null) interfaces = List.of();
+    constants = (constants == null) ? List.of() : List.copyOf(constants);
+    interfaces = (interfaces == null) ? List.of() : List.copyOf(interfaces);
   }
 }

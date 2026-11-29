@@ -9,7 +9,6 @@ import bijnagte.recordbuf.plugin.model.AvroToggle;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
-import bijnagte.recordbuf.plugin.model.ProtoFileBuilder;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.UninterpretedOption;
@@ -60,7 +59,7 @@ class AvroToggleTest {
 
   /** A minimal ProtoFile with only its avroToggle set, for the enablement matrix. */
   private static ProtoFile pf(AvroToggle toggle) {
-    return ProtoFileBuilder.builder().avroToggle(toggle).build();
+    return ProtoFile.builder().avroToggle(toggle).build();
   }
 
   @Test
