@@ -49,6 +49,9 @@ import org.jspecify.annotations.Nullable;
  *     surfaces' conversions change
  * @param mapValueJavaType for MAP, the resolved {@code recordbuf.value_java_type} option, the
  *     value-side twin of {@code mapKeyJavaType}; {@code null} when absent
+ * @param constraints the resolved {@code recordbuf.constraints} option — the Jakarta Bean
+ *     Validation constraints the generated record component carries — or {@code null} when absent
+ *     or empty
  */
 @RecordBuilder
 public record Field(
@@ -72,7 +75,56 @@ public record Field(
     boolean unpacked,
     @Nullable String javaType,
     @Nullable String mapKeyJavaType,
-    @Nullable String mapValueJavaType) {
+    @Nullable String mapValueJavaType,
+    @Nullable Constraints constraints) {
+
+  /** A field with no constraints: the pre-{@code constraints} component list. */
+  public Field(
+      String name,
+      String javaName,
+      int number,
+      FieldLabel label,
+      FieldKind kind,
+      String typeUrl,
+      TypeRef type,
+      @Nullable String mapKey,
+      @Nullable String mapValue,
+      @Nullable FieldKind mapValueKind,
+      boolean proto3Optional,
+      @Nullable Object defaultValue,
+      @Nullable String comment,
+      boolean deprecated,
+      @Nullable JacksonTemporalFormat jacksonFormat,
+      String jsonName,
+      boolean jsonIgnored,
+      boolean unpacked,
+      @Nullable String javaType,
+      @Nullable String mapKeyJavaType,
+      @Nullable String mapValueJavaType) {
+    this(
+        name,
+        javaName,
+        number,
+        label,
+        kind,
+        typeUrl,
+        type,
+        mapKey,
+        mapValue,
+        mapValueKind,
+        proto3Optional,
+        defaultValue,
+        comment,
+        deprecated,
+        jacksonFormat,
+        jsonName,
+        jsonIgnored,
+        unpacked,
+        javaType,
+        mapKeyJavaType,
+        mapValueJavaType,
+        null);
+  }
 
   /** A field with no map key/value format types: the pre-{@code mapKeyJavaType} component list. */
   public Field(
@@ -115,6 +167,7 @@ public record Field(
         jsonIgnored,
         unpacked,
         javaType,
+        null,
         null,
         null);
   }
