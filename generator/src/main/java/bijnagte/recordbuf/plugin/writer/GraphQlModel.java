@@ -34,7 +34,11 @@ import org.jspecify.annotations.Nullable;
  */
 final class GraphQlModel {
 
-  /** The leaf a field element maps to: its GraphQL type and the conversion its value needs. */
+  /**
+   * The leaf a field element maps to: its named GraphQL type and the conversion its value needs. A
+   * field mask's leaf names {@code String} and is {@code fieldMask}: its GraphQL type is the list
+   * of paths.
+   */
   record Leaf(String type, @Nullable TypeRef formatType, boolean fieldMask) {
     static Leaf plain(String type) {
       return new Leaf(type, null, false);
@@ -90,7 +94,7 @@ final class GraphQlModel {
   }
 
   /** A scalar, enum or message field. */
-  record PlainSlot(Field field, String name, Leaf leaf, String typeText) implements Slot {
+  record PlainSlot(Field field, String name, Leaf leaf) implements Slot {
     @Override
     public @Nullable String comment() {
       return field.comment();
@@ -263,7 +267,7 @@ final class GraphQlModel {
         slots.add(new MapSlot(f, f.jsonName(), entry));
       } else {
         Leaf leaf = leafOf(f.kind(), f.typeUrl(), f.javaType());
-        slots.add(new PlainSlot(f, f.jsonName(), leaf, typeText(f, leaf)));
+        slots.add(new PlainSlot(f, f.jsonName(), leaf));
       }
       addEdge(f, slots);
     }
@@ -309,13 +313,6 @@ final class GraphQlModel {
 
   // --- fields ---
 
-  private String typeText(Field f, Leaf leaf) {
-    if (f.isRepeated()) {
-      return "[" + leaf.type() + "!]!";
-    }
-    return leaf.type() + (f.isNullable() ? "" : "!");
-  }
-
   /** The leaf of one element: a scalar, an enum or a message (a well-known type included). */
   Leaf leafOf(FieldKind kind, String typeUrl, @Nullable String javaType) {
     return switch (kind) {
@@ -343,7 +340,7 @@ final class GraphQlModel {
           switch (wkt.fqn()) {
             case "google.protobuf.Timestamp" -> Leaf.plain("DateTime");
             case "google.protobuf.Duration" -> Leaf.plain("Duration");
-            case "google.protobuf.FieldMask" -> new Leaf("[String!]", null, true);
+            case "google.protobuf.FieldMask" -> new Leaf("String", null, true);
             default -> Leaf.plain("JSON");
           };
     };

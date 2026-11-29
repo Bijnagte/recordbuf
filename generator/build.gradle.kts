@@ -71,6 +71,11 @@ dependencies {
     // classpath transitively via avro-compiler (2.22.1); declared explicit to name the generator's
     // direct use. The generated .rec output (R22) stays dependency-free -- this is a generator concern.
     implementation(libs.jackson.databind)
+    // graphql-java's language AST (graphql.language.*) and AstPrinter: GraphQlSchemaGenerator builds
+    // a file's SDL as a Document and prints it, instead of concatenating text. Generation-time only
+    // (R22): the generated .rec surface never references it; the generated GraphQL *wiring* class
+    // compiles against it from the consumer's own :recordbuf-graphql dependency.
+    implementation(libs.graphql.java)
     // JSpecify nullability annotations. compileOnly because the generated
     // record/codec types (independent modules) pull JSpecify transitively.
     compileOnly(libs.jspecify)
@@ -126,7 +131,6 @@ dependencies {
     // emitted .graphqls is guaranteed parseable and, together with the runtime's shared scalars
     // resource, buildable into a schema. :recordbuf-graphql supplies that resource and the runtime
     // types (Scalars, Edges, EntityHandler, ...) the generated wiring is compiled and run against.
-    testImplementation(libs.graphql.java)
     testImplementation(project(":recordbuf-graphql"))
 
     testImplementation(libs.junit.jupiter)
