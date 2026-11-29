@@ -94,6 +94,14 @@ The Avro-twin representation for a field the structural twin cannot map — an o
 ### Oneof discriminator
 The flat JSON property that records which member of a flattened oneof is set. A oneof's members render as top-level properties under their own JSON names; this single added property names which of them is present. It defaults to the oneof's own name and can be overridden per oneof, and an unset oneof contributes neither the discriminator nor a member.
 
+## GraphQL surface
+
+### Relationship
+A proto-declared reference from an id field (singular or repeated) to another message, identified by that message's key field (`id` unless overridden). It is model metadata, not a GraphQL construct; the GraphQL bridge is its first reader and turns it into an edge. Planned in `docs/plans/2026-11-28-003-feat-graphql-bridge-plan.md`. *Avoid:* "foreign key" (nothing enforces referential integrity; a stale id is legal data).
+
+### Edge
+The GraphQL field a relationship adds next to its raw id field: to-one for a singular id, to-many for a repeated one. It resolves through a batch loader the app supplies per referenced type, and an id the loader does not return resolves to null with a GraphQL error.
+
 ## Validation
 
 ### Field violation
