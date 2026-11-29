@@ -41,9 +41,17 @@ dependencies {
     // protobuf must flow transitively to every consumer of the runtime (R4).
     api(libs.protobuf)
 
+    // Decode, builder and constructor failures surface as a jakarta ConstraintViolationException
+    // (bijnagte.recordbuf.runtime.validation), so the API flows to every consumer; constraint
+    // annotations on generated records need it too. A Validator implementation stays the host's
+    // choice: Hibernate Validator is test-only here.
+    api(libs.jakarta.validation.api)
+
     // Direct mechanical-contract tests for the framing helpers (AE1 oracle lives in
     // the fixtures interop suite; these pin the helpers themselves in isolation).
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.hibernate.validator)
+    testRuntimeOnly(libs.expressly)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

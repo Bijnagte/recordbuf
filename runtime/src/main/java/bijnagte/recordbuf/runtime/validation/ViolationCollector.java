@@ -1,0 +1,190 @@
+package bijnagte.recordbuf.runtime.validation;
+
+import jakarta.validation.ConstraintViolation;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Gathers the violations of one decode or construction, then throws them together.
+ *
+ * <p>Generated code holds a {@code @Nullable ViolationCollector} that starts null and passes it
+ * through the static {@code add} methods, which create the collector on the first violation. Valid
+ * input therefore allocates nothing. The collector keeps at most {@link #MAX_VIOLATIONS} violations
+ * and only counts the rest, so a hostile message with many bad fields cannot grow it without bound.
+ *
+ * <pre>{@code
+ * ViolationCollector v = null;
+ * if (name == null) v = ViolationCollector.notNull(v, Pet.class, "name");
+ * ViolationCollector.throwIfAny(v);
+ * }</pre>
+ */
+public final class ViolationCollector {
+
+  /** The most violations one exception reports; further violations are only counted. */
+  public static final int MAX_VIOLATIONS = 100;
+
+  private final Class<?> recordClass;
+  private final Set<ConstraintViolation<?>> violations = new LinkedHashSet<>();
+  private int total;
+
+  private ViolationCollector(Class<?> recordClass) {
+    this.recordClass = recordClass;
+  }
+
+  /**
+   * Records a violation, creating the collector when {@code collector} is null.
+   *
+   * @param collector the collector so far, or null before the first violation
+   * @param recordClass the record class the violation belongs to
+   * @param path the path to the offending field
+   * @param message the interpolated message
+   * @param messageTemplate the message template naming the constraint
+   * @param invalidValue the offending value, or null when it is missing or null
+   * @return the collector, never null
+   */
+  public static <T> ViolationCollector add(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      RecordPath path,
+      String message,
+      String messageTemplate,
+      @Nullable Object invalidValue) {
+    ViolationCollector c = collector != null ? collector : new ViolationCollector(recordClass);
+    c.accept(new RecordViolation<>(recordClass, path, message, messageTemplate, invalidValue));
+    return c;
+  }
+
+  /** Records that {@code property} is null or missing; see {@link #add}. */
+  public static <T> ViolationCollector notNull(
+      @Nullable ViolationCollector collector, Class<T> recordClass, String property) {
+    return add(
+        collector,
+        recordClass,
+        RecordPath.property(property),
+        RecordViolation.NOT_NULL_MESSAGE,
+        RecordViolation.NOT_NULL_TEMPLATE,
+        null);
+  }
+
+  /**
+   * Records that {@code property} holds a value that could not be parsed into its type; see {@link
+   * #add}.
+   *
+   * @param cause the parse failure, whose message becomes the violation's detail
+   */
+  public static <T> ViolationCollector invalidValue(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      String property,
+      @Nullable Object invalidValue,
+      Throwable cause) {
+    String detail = cause.getMessage();
+    return add(
+        collector,
+        recordClass,
+        RecordPath.property(property),
+        detail == null || detail.isEmpty() ? "invalid value" : "invalid value: " + detail,
+        RecordViolation.INVALID_VALUE_TEMPLATE,
+        invalidValue);
+  }
+
+  /**
+   * Records the violations of a nested message under {@code property}, re-rooting them at this
+   * record; see {@link #add}.
+   */
+  public static <T> ViolationCollector nested(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      String property,
+      RecordViolationException nested) {
+    return nestedAt(collector, recordClass, nested, PathPrefix.property(property));
+  }
+
+  /** Records the violations of element {@code index} of the list {@code property}. */
+  public static <T> ViolationCollector nestedIndex(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      String property,
+      int index,
+      RecordViolationException nested) {
+    return nestedAt(collector, recordClass, nested, PathPrefix.index(property, index));
+  }
+
+  /** Records the violations of the entry {@code key} of the map {@code property}. */
+  public static <T> ViolationCollector nestedKey(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      String property,
+      Object key,
+      RecordViolationException nested) {
+    return nestedAt(collector, recordClass, nested, PathPrefix.key(property, key));
+  }
+
+  private static <T> ViolationCollector nestedAt(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      RecordViolationException nested,
+      PathPrefix prefix) {
+    ViolationCollector c = collector != null ? collector : new ViolationCollector(recordClass);
+    int reported = 0;
+    for (ConstraintViolation<?> v : nested.getConstraintViolations()) {
+      RecordPath inner =
+          v.getPropertyPath() instanceof RecordPath rp
+              ? rp
+              : RecordPath.property(v.getPropertyPath().toString());
+      c.accept(
+          new RecordViolation<>(
+              recordClass,
+              prefix.apply(inner),
+              v.getMessage(),
+              v.getMessageTemplate(),
+              v.getInvalidValue()));
+      reported++;
+    }
+    // Violations the nested exception only counted still count here.
+    c.total += nested.totalViolations() - reported;
+    return c;
+  }
+
+  /**
+   * Throws the collected violations, if any.
+   *
+   * @param collector the collector, or null when no violation was recorded
+   * @throws RecordViolationException when {@code collector} is non-null
+   */
+  public static void throwIfAny(@Nullable ViolationCollector collector) {
+    if (collector != null) {
+      throw collector.toException();
+    }
+  }
+
+  /** The exception carrying the collected violations. */
+  public RecordViolationException toException() {
+    return new RecordViolationException(recordClass, new LinkedHashSet<>(violations), total);
+  }
+
+  private void accept(ConstraintViolation<?> violation) {
+    total++;
+    if (violations.size() < MAX_VIOLATIONS) {
+      violations.add(violation);
+    }
+  }
+
+  /** Where a nested message's violations attach in the parent's path. */
+  private interface PathPrefix {
+    RecordPath apply(RecordPath inner);
+
+    static PathPrefix property(String name) {
+      return inner -> inner.under(name);
+    }
+
+    static PathPrefix index(String name, int index) {
+      return inner -> inner.underIndex(name, index);
+    }
+
+    static PathPrefix key(String name, Object key) {
+      return inner -> inner.underKey(name, key);
+    }
+  }
+}

@@ -25,6 +25,13 @@ google-java-format = "2.0.0"   # latest (pulled from the catalog by build.gradle
                                 # empty annotation parens, single-lambda parens) are ON
                                 # -- the `.cleanup(false)` opt-out is NOT set here.
 protobuf          = "4.36.2"
+# Jakarta Validation API -- the ConstraintViolationException the runtime throws for decode and
+# null violations, and the constraint annotations generated records carry. 3.1.x is the latest GA
+# (4.0 is a milestone); Hibernate Validator 9.x implements it and is used in tests only, with
+# Expressly as its Expression Language implementation.
+jakarta-validation = "3.1.1"
+hibernate-validator = "9.2.0.Final"
+expressly         = "6.0.0"
 avro                = "1.12.2"
 # NOTE: the com.google.protobuf (Protobuf-Gradle-plugin) version is pinned inline
 # in fixtures/build.gradle's buildscript classpath as 0.10.1 (see that file).
@@ -68,6 +75,9 @@ nullaway            = { group = "com.uber.nullaway", name = "nullaway", version.
 # Protobuf runtime -- used to parse FileDescriptorProto in the plugin and
 # consumed by GENERATED code (CodedInputStream/CodedOutputStream at user
 # classpath). Pulled here so we can bump in one place.
+jakarta-validation-api = { group = "jakarta.validation", name = "jakarta.validation-api", version.ref = "jakarta-validation" }
+hibernate-validator = { group = "org.hibernate.validator", name = "hibernate-validator", version.ref = "hibernate-validator" }
+expressly         = { group = "org.glassfish.expressly", name = "expressly", version.ref = "expressly" }
 protobuf          = { group = "com.google.protobuf", name = "protobuf-java", version.ref = "protobuf" }
 # protobuf-java-util -- JsonFormat, the proto3-JSON oracle the fixtures' canonical-JSON tests
 # print .rec records through (record -> wire bytes -> reference message -> canonical text).
