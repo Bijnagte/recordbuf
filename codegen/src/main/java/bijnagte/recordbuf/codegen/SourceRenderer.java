@@ -553,12 +553,30 @@ public final class SourceRenderer {
       for (int i = 0; i < vals.size(); i++) {
         if (i > 0) sb.append(", ");
         switch (vals.get(i)) {
-          case ArgValue.Str s -> sb.append('"').append(s.text()).append('"');
+          case ArgValue.Str s -> sb.append('"').append(escapeStringLiteral(s.text())).append('"');
+          case ArgValue.Lit l -> sb.append(l.text());
           case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
         }
       }
       if (braced) sb.append('}');
       return sb.toString();
+    }
+
+    /** Escape text for the inside of a Java string literal. */
+    private static String escapeStringLiteral(String text) {
+      StringBuilder out = new StringBuilder(text.length());
+      for (int i = 0; i < text.length(); i++) {
+        char ch = text.charAt(i);
+        switch (ch) {
+          case '\\' -> out.append("\\\\");
+          case '"' -> out.append("\\\"");
+          case '\n' -> out.append("\\n");
+          case '\r' -> out.append("\\r");
+          case '\t' -> out.append("\\t");
+          default -> out.append(ch);
+        }
+      }
+      return out.toString();
     }
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {

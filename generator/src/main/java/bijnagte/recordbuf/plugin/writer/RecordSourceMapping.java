@@ -26,6 +26,7 @@ import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonBytes;
 import bijnagte.recordbuf.json.JsonEmpty;
 import bijnagte.recordbuf.json.JsonFieldMask;
+import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
@@ -105,6 +106,7 @@ public final class RecordSourceMapping {
       jacksonAnnotation(comp, f, jackson);
       temporalAnnotation(comp, f, jackson);
       runtimeValueAnnotation(comp, f, jackson);
+      constraintAnnotations(f).forEach(comp::annotation);
       if (isComponentNullable(f)) comp.annotation(Annotation.NULLABLE);
       result.component(comp.build());
     }
@@ -171,6 +173,7 @@ public final class RecordSourceMapping {
       jacksonAnnotation(comp, f, jackson);
       temporalAnnotation(comp, f, jackson);
       runtimeValueAnnotation(comp, f, jackson);
+      constraintAnnotations(f).forEach(comp::annotation);
       if (isComponentNullable(f)) comp.annotation(Annotation.NULLABLE);
       Component c = comp.build();
       result.component(c);
@@ -234,7 +237,7 @@ public final class RecordSourceMapping {
     result.component(carrierComp);
 
     boolean hasCollections = m.fields().stream().anyMatch(CodecSourceMapping::isLazyCollection);
-    boolean hasStrict = m.fields().stream().anyMatch(RecordSourceMapping::isStrictComponent);
+    boolean hasStrict = m.fields().stream().anyMatch(f -> isStrictComponent(f) || isRequired(f));
     // Every record gets the compact constructor: it rejects a null non-@Nullable component and
     // defaults a null carrier, whatever the file's options.
     // The record-compact constructor (no parameter list, no parens) is the normalization point:
@@ -265,7 +268,8 @@ public final class RecordSourceMapping {
                             + " Checks and normalizes the components on every construction"
                             + " path (a direct `new`, the builder, the JSON creator and decode):"
                             + (hasStrict
-                                ? " a null non-nullable component is a constraint violation,"
+                                ? " a null non-nullable or not_null component is a constraint"
+                                    + " violation,"
                                 : "")
                             + (hasCollections
                                 ? " null repeated and map components become immutable empty"
@@ -279,7 +283,7 @@ public final class RecordSourceMapping {
                             + " and a null carrier becomes empty().\n"
                             + (hasStrict
                                 ? "\n@throws jakarta.validation.ConstraintViolationException"
-                                    + " naming each null non-nullable component\n"
+                                    + " naming each null non-nullable or not_null component\n"
                                 : ""))
                     .build());
     if (hasStrict) {
@@ -297,9 +301,10 @@ public final class RecordSourceMapping {
         // Null means "no elements": an immutable empty collection, with no allocation.
         TypeRef empty = f.kind() == FieldKind.MAP ? TypeRefs.MAP : TypeRefs.LIST;
         cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0.of() : " + n, empty)));
-      } else if (isStrictComponent(f)) {
-        // A non-@Nullable component has no "absent" state: null is bad data from code (the
-        // JSON creator turns a JSON null into the default before it gets here).
+      } else if (isStrictComponent(f) || isRequired(f)) {
+        // A non-@Nullable component has no "absent" state, and a not_null one must be present:
+        // null is bad data (the JSON creator turns a JSON null on an unconstrained field into
+        // the default before it gets here).
         cc.body(checkNotNull(n, recordRef));
       } else if (jackson && !hasNullDefault(f) && !(f.type() instanceof TypeRef.Primitive)) {
         // A @Nullable well-known-type component with a zero value (Instant.EPOCH, ...): a JSON
@@ -655,6 +660,14 @@ public final class RecordSourceMapping {
             recordRef));
   }
 
+  /** Whether a singular field carries a {@code not_null} constraint: null is a violation. */
+  static boolean isRequired(Field f) {
+    return f.constraints() != null
+        && f.constraints().notNull()
+        && !CodecSourceMapping.isLazyCollection(f)
+        && !(f.type() instanceof TypeRef.Primitive);
+  }
+
   /**
    * Whether a field's record component is a non-{@code @Nullable} reference (a plain {@code string}
    * or {@code bytes}): it has no absent state, so a null reaching it is rejected. Collections
@@ -706,6 +719,11 @@ public final class RecordSourceMapping {
                   ? Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped"))
                   : Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")))
           .annotation(jsonProperty(componentName + "$"));
+    }
+    // Jakarta constraints sit on the wrapper records' value components; @Valid here lets the
+    // validator cascade from the record into whichever wrapper is set.
+    if (oneof.members().stream().anyMatch(m -> !oneof.isIdentity(m) && hasConstraints(m))) {
+      componentBuilder.annotation(Annotation.of(TypeRefs.VALID));
     }
     var component = componentBuilder.annotation(Annotation.NULLABLE).build();
 
@@ -793,7 +811,62 @@ public final class RecordSourceMapping {
       temporalAnnotation(comp, member, true);
       runtimeValueAnnotation(comp, member, true);
     }
+    constraintAnnotations(member).forEach(comp::annotation);
     return comp.build();
+  }
+
+  private static boolean hasConstraints(Field f) {
+    return f.constraints() != null && f.constraints().any();
+  }
+
+  /**
+   * The Jakarta Bean Validation annotations of a field's {@code (recordbuf.constraints)}, in the
+   * fixed order not-null, not-blank, not-empty, size, min, max, pattern, email, positive, past,
+   * future, valid; empty when the field carries none. They go before {@code @Nullable} so that
+   * annotation stays adjacent to the type.
+   */
+  private static List<Annotation> constraintAnnotations(Field f) {
+    Constraints c = f.constraints();
+    if (c == null) return List.of();
+    List<Annotation> out = new ArrayList<>();
+    if (c.notNull()) out.add(Annotation.of(TypeRefs.NOT_NULL));
+    if (c.notBlank()) out.add(Annotation.of(TypeRefs.NOT_BLANK));
+    if (c.notEmpty()) out.add(Annotation.of(TypeRefs.NOT_EMPTY));
+    if (c.hasSize()) {
+      List<Arg> bounds = new ArrayList<>();
+      if (c.sizeMin() != null) bounds.add(Arg.of("min", ArgValue.lit(c.sizeMin().toString())));
+      if (c.sizeMax() != null) bounds.add(Arg.of("max", ArgValue.lit(c.sizeMax().toString())));
+      out.add(Annotation.of(TypeRefs.SIZE, bounds.toArray(Arg[]::new)));
+    }
+    if (c.min() != null) out.add(Annotation.of(TypeRefs.MIN, longArg(c.min())));
+    if (c.max() != null) out.add(Annotation.of(TypeRefs.MAX, longArg(c.max())));
+    if (c.pattern() != null) {
+      List<Arg> args = new ArrayList<>();
+      args.add(Arg.of("regexp", ArgValue.str(c.pattern())));
+      if (!c.patternFlags().isEmpty()) {
+        args.add(
+            new Arg(
+                "flags",
+                c.patternFlags().stream()
+                    .<ArgValue>map(fl -> new ArgValue.Ref(TypeRefs.PATTERN_FLAG, "." + fl.name()))
+                    .toList()));
+      }
+      out.add(Annotation.of(TypeRefs.PATTERN, args.toArray(Arg[]::new)));
+    }
+    if (c.email()) out.add(Annotation.of(TypeRefs.EMAIL));
+    if (c.positive()) out.add(Annotation.of(TypeRefs.POSITIVE));
+    if (c.past()) out.add(Annotation.of(TypeRefs.PAST));
+    if (c.future()) out.add(Annotation.of(TypeRefs.FUTURE));
+    if (c.valid()) out.add(Annotation.of(TypeRefs.VALID));
+    return out;
+  }
+
+  /**
+   * The positional {@code long} value of {@code @Min}/{@code @Max}; the {@code L} suffix keeps a
+   * literal beyond int range legal.
+   */
+  private static Arg longArg(long value) {
+    return Arg.of(null, ArgValue.lit(value + "L"));
   }
 
   /** {@code @JsonProperty("<name>")}. */
