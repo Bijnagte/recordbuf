@@ -1,14 +1,16 @@
 ---
 title: "Oneof identity subtypes: same-run, same-package generated messages and enums are the sealed-interface subtype themselves; every other case keeps an Unwrapable<T> wrapper"
 date: "2026-11-28"
+last_updated: 2026-11-29
 category: docs/solutions/design-patterns
 module: "bijnagte.recordbuf.plugin.model.IdentityCases"
 problem_type: design_pattern
 component: codegen
 severity: high
 applies_when:
-  - "Changing the generated shape of a oneof (wrapper records, the sealed interface, the Jackson/Avro/codec oneof paths)"
+  - "Changing the generated shape of a oneof (wrapper records, the sealed interface, the Jackson/Avro/GraphQL/codec oneof paths)"
   - "Adding a new writer that consumes oneof cases and must know whether a case is identity or wrapped"
+  - "Debugging a GraphQL generation failure about a oneof with several cases of one message type"
   - "Debugging why a oneof case has (or does not have) a <Member>Value wrapper in the generated output"
 tags:
   - oneof
@@ -53,6 +55,14 @@ when generation is split across invocations (a pair whose files are not both
 in the run falls back to the wrapper *on both sides* — silently, but
 consistently, since both sides run the same predicate). Results are sorted, so
 output does not depend on file order in the request.
+
+The GraphQL bridge is a consumer of the same predicate: `GraphQlModel` calls
+`oneof.isIdentity(member)` to decide how a union member is read back from the record (the bare message
+for an identity case, `.value()` of the wrapper otherwise). A oneof with two cases of one message type,
+where one is an identity subtype, fails GraphQL generation, because the record holds the bare message for
+either case and a union type resolver could not tell them apart. `IdentityCases` does not reject it, so
+Java, Jackson and Avro are unaffected; it is logged in `docs/known-findings.md` ("A oneof with two
+identity cases of one message type is ambiguous").
 
 A type may be identity in several oneofs at once (a `Part` record that is a
 case of four oneofs implements four sealed interfaces).
@@ -124,7 +134,8 @@ default `value()` that shipped first):
 - New writer touching oneof cases: branch on `oneof.isIdentity(member)` the way
   `CodecSourceMapping` / `InteropSourceMapping` / `AvroConverterSourceMapping`
   do — identity binds the member directly, wrappers call `.value()` on the
-  concrete wrapper type.
+  concrete wrapper type. `GraphQlModel` / `GraphQlWiringSourceMapping` follow the same rule
+  for union members (see the GraphQL doc under References).
 - A user-visible API change: `Pet.Kind.DogValue`-style wrappers disappear for
   identity cases (accepted as a pre-1.0 breaking change; no deprecated alias).
   See `docs/plans/2026-11-27-003-feat-oneof-identity-subtypes-plan.md`.
@@ -137,3 +148,6 @@ default `value()` that shipped first):
 - `codegen/src/main/java/bijnagte/recordbuf/codegen/source/TypeRef.java` — `renderedInScope`
 - `fixtures/src/test/java/bijnagte/recordbuf/fixture/identity/IdentitySubtypeTest.java` — the locking tests
 - `docs/plans/2026-11-27-003-feat-oneof-identity-subtypes-plan.md` — requirements R1–R8, key decisions, U7 status
+- `generator/src/main/java/bijnagte/recordbuf/plugin/writer/GraphQlModel.java` — union members decided by `isIdentity`; the several-cases-of-one-type check
+- `docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md` — the oneof-to-union mapping that consumes this rule
+- `docs/known-findings.md` — the two-identity-cases ambiguity

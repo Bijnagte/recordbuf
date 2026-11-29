@@ -1,13 +1,14 @@
 ---
 title: "All-shapes Avro structural-twin generation: a reachable-type schema + specific record + bidirectional converter"
 date: "2026-11-20"
+last_updated: 2026-11-29
 category: docs/solutions/design-patterns
 module: "bijnagte.recordbuf.generator + bijnagte.recordbuf.avro + bijnagte.recordbuf.fixtures"
 problem_type: design_pattern
 component: tooling
 severity: high
 applies_when:
-  - "Extending or debugging recordbuf's opt-in Avro bridge (the structural twin of the generated record)"
+  - "Extending or debugging recordbuf's Avro bridge (default on; the structural twin of the generated record)"
   - "Adding a new protobuf field shape that must also get a valid Avro schema, specific record, and converter"
   - "Deciding how a protobuf field shape maps to a structural Apache Avro representation"
 related_components:
@@ -28,8 +29,11 @@ tags:
 
 ## Context
 
-recordbuf's opt-in Avro bridge turns a generated record into a third-party-consumable
-Avro type. Its v1 was a deliberate subset: it bridged only scalars, WKTs, and
+recordbuf's Avro bridge turns a generated record into a third-party-consumable
+Avro type. It is one `FormatBridge` (`generator/.../bridge/AvroBridge.java`), on by default
+and switched off per file (`recordbuf.avro`) or with the `avro=off` plugin flag; the GraphQL bridge is
+the second one and is off by default (see
+`docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`). Its v1 was a deliberate subset: it bridged only scalars, WKTs, and
 repeated-scalars of the *first* top-level message, and **failed loud** on anything else
 (oneof groups, map fields, nested or repeated non-WKT messages, `uint64`) — which the
 bridge caught and turned into a silent skip of the whole file. The asymmetry was the cost:
@@ -139,7 +143,8 @@ name-registry single-source-of-truth keeps the three emitted artifacts coherent.
 ## Related
 
 - `docs/plans/2026-11-17-012-feature-avro-structural-twin-plan.md` — the full design (R1–R8, KTD1–KTD8).
+- `docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md` — the second `FormatBridge` (GraphQL); it maps oneofs to unions rather than Avro unions, and is off by default where Avro is on.
 - `docs/solutions/design-patterns/native-well-known-type-generation.md` — the WKT native mapping the twin preserves.
 - `docs/solutions/design-patterns/unknown-field-capture-reemit.md` — the carrier the `unknownFields` array transits.
 - `docs/solutions/design-patterns/proto-codegen-wire-compat-interop-harness.md` — the byte-parity interop harness.
-- `CONCEPTS.md` — *Structural twin*, *Avro converter*.
+- `CONCEPTS.md` — *Format bridge*, *Structural twin*, *Avro converter*.

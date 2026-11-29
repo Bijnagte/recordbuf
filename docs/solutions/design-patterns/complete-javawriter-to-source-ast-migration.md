@@ -1,6 +1,7 @@
 ---
 title: "Complete a JavaWriter-to-source-AST migration for a code generator with a fallback path"
 date: "2026-11-10"
+last_updated: 2026-11-29
 category: "docs/solutions/design-patterns"
 module: "bijnagte.recordbuf.plugin / codegen"
 problem_type: "design_pattern"
@@ -142,6 +143,27 @@ rendered by `SourceRenderer`. The two bugs fixed here were:
   `Expression.call(receiver, argList)` so the parens come from the arg-list
   node — never hard-code `s.getTs()` as a string inside an expression that
   is then called with no arg-list node.
+## Current API note (2026-11-29)
+
+The migration's lessons (clean build before deleting a fallback, stale `bin/` output) still
+hold, but the node names in sections 2 and "Why This Works" are from an intermediate AST. The
+`Expression` AST was dropped (commit `ddd45ca`), `AvroConverterGenerator` is gone, and no
+`Expression.member`/`Expression.call` exists in `codegen/src/main/java/bijnagte/recordbuf/codegen/source`.
+Express an expression there with `RawExpr.of(template, args...)`, whose `@N` placeholders take
+`TypeRef`, nested `RawExpr` or other `Formattable` arguments, so a call's parentheses live in the
+template.
+
+Two nodes cover what a template cannot do cleanly, so generated code never needs string
+concatenation:
+
+- `Lambda.expr(param, expr)` / `Lambda.block(param, elements...)` for lambdas
+  (`codegen/src/main/java/bijnagte/recordbuf/codegen/source/Lambda.java`).
+- `StringLiteral` for an escaped string literal, passed as a `RawExpr` argument instead of
+  concatenating quotes (`codegen/src/main/java/bijnagte/recordbuf/codegen/source/StringLiteral.java`).
+
+`GraphQlWiringSourceMapping` is built this way (see
+`docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`).
+
 ## Related
 
 - `docs/solutions/design-patterns/native-well-known-type-generation.md` — WKT
@@ -151,3 +173,5 @@ rendered by `SourceRenderer`. The two bugs fixed here were:
   the interop harness that verifies byte-level wire compatibility
 - `docs/plans/2026-11-07-002-refactor-javapoet-writer-plan.md` — the full
   refactor plan covering all source-AST migrations
+- `docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md` — the codegen AST in use with
+  `Lambda` and `StringLiteral`, and why string-built Java was rejected
