@@ -39,15 +39,18 @@ class EnumSourceMappingTest {
    * deprecated.
    */
   private static Enum color() {
-    return new Enum(
-        "Color",
-        List.of(
-            new Enum.EnumConstant("RED", 0, false, null),
-            new Enum.EnumConstant("GREEN", 1, false, "the green constant"),
-            new Enum.EnumConstant("BLUE", 2, false, null)),
-        false,
-        null,
-        List.of());
+    return Enum.builder()
+        .name("Color")
+        .constants(
+            List.of(
+                Enum.EnumConstant.builder().name("RED").build(),
+                Enum.EnumConstant.builder()
+                    .name("GREEN")
+                    .number(1)
+                    .comment("the green constant")
+                    .build(),
+                Enum.EnumConstant.builder().name("BLUE").number(2).build()))
+        .build();
   }
 
   @Test
@@ -92,14 +95,17 @@ class EnumSourceMappingTest {
   @Test
   void aliasedConstant_carriesJsonAliasOnlyWithTheJacksonSurface() {
     Enum aliased =
-        new Enum(
-            "Flavor",
-            List.of(
-                new Enum.EnumConstant("ZERO", 0, false, null),
-                new Enum.EnumConstant("MOO", 2, false, null, List.of("moo"))),
-            false,
-            null,
-            List.of());
+        Enum.builder()
+            .name("Flavor")
+            .constants(
+                List.of(
+                    Enum.EnumConstant.builder().name("ZERO").build(),
+                    Enum.EnumConstant.builder()
+                        .name("MOO")
+                        .number(2)
+                        .aliases(List.of("moo"))
+                        .build()))
+            .build();
     TypeCollector withJackson = new TypeCollector(PKG);
     String jackson =
         SourceRenderer.render(

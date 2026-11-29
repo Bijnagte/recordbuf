@@ -53,23 +53,20 @@ public record Oneof(
     @Nullable String jsonOneof,
     List<String> identityMembers) {
   /**
+   * Returns a new {@code OneofBuilder} for {@code Oneof}; set each component on it, then call
+   * {@code build()}.
+   */
+  public static OneofBuilder builder() {
+    return OneofBuilder.builder();
+  }
+
+  /**
    * Normalize a {@code null} members list to an empty one and keep the members list immutably owned
    * by this entry, mirroring {@link Message}'s invariant-on-its-owned-list style.
    */
   public Oneof {
     members = (members == null) ? List.of() : List.copyOf(members);
     identityMembers = (identityMembers == null) ? List.of() : List.copyOf(identityMembers);
-  }
-
-  /** A oneof with no identity cases: every member keeps its {@code <Cap>Value} wrapper. */
-  public Oneof(
-      String name,
-      TypeRef.Named iface,
-      OneofDescriptorProto descriptor,
-      DescriptorProto parentDescriptor,
-      List<Field> members,
-      @Nullable String jsonOneof) {
-    this(name, iface, descriptor, parentDescriptor, members, jsonOneof, List.of());
   }
 
   /**

@@ -47,18 +47,29 @@ public record Message(
     @Nullable String comment,
     List<TypeRef> interfaces,
     @Nullable String protobufJava) {
+  /**
+   * Returns a new {@code MessageBuilder} for {@code Message}; set each component on it, then call
+   * {@code build()}.
+   */
+  public static MessageBuilder builder() {
+    return MessageBuilder.builder();
+  }
+
   public boolean hasNested() {
     return !nestedMessages.isEmpty() || !nestedEnums.isEmpty();
   }
 
   /**
-   * Enforce the never-{@code null}, empty-default invariant on {@link #interfaces} even when a
-   * caller (or the record-builder's default initialization) supplies {@code null}, and fold a blank
-   * {@link #protobufJava} to {@code null} so "opted in" is exactly "non-null package".
+   * Take defensive copies of the list components so a caller's list cannot change the record. A
+   * {@code null} list (a caller or the record-builder's default initialization omitting it) becomes
+   * empty.
    */
   public Message {
-    if (interfaces == null) interfaces = List.of();
-    if (oneofs == null) oneofs = List.of();
+    fields = (fields == null) ? List.of() : List.copyOf(fields);
+    nestedMessages = (nestedMessages == null) ? List.of() : List.copyOf(nestedMessages);
+    nestedEnums = (nestedEnums == null) ? List.of() : List.copyOf(nestedEnums);
+    interfaces = (interfaces == null) ? List.of() : List.copyOf(interfaces);
+    oneofs = (oneofs == null) ? List.of() : List.copyOf(oneofs);
     if (protobufJava != null && protobufJava.isEmpty()) protobufJava = null;
   }
 }

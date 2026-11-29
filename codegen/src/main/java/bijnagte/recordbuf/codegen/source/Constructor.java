@@ -27,8 +27,8 @@ public record Constructor(
   public Constructor {
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
     mods = mods == null ? Modifiers.none() : mods;
-    params = params == null ? List.of() : params;
-    body = body == null ? List.of() : body;
+    params = params == null ? List.of() : List.copyOf(params);
+    body = body == null ? List.of() : List.copyOf(body);
   }
 
   /** A fresh constructor builder. */
@@ -121,8 +121,7 @@ public record Constructor(
 
     /** Construct the {@link Constructor}. */
     public Constructor build() {
-      return new Constructor(
-          javadoc, mods.build(), List.copyOf(params), List.copyOf(body), compact);
+      return new Constructor(javadoc, mods.build(), params, body, compact);
     }
   }
 }

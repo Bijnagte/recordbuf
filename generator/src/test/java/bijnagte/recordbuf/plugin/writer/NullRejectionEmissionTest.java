@@ -11,13 +11,10 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.Constraints;
-import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.MessageBuilder;
 import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
@@ -43,8 +40,7 @@ final class NullRejectionEmissionTest {
 
   private static final String PKG = "bijnagte.recordbuf.plugin.writer.nullrejection";
 
-  private static final Constraints NOT_NULL =
-      ConstraintsBuilder.builder().notNull(true).patternFlags(List.of()).build();
+  private static final Constraints NOT_NULL = Constraints.builder().notNull(true).build();
 
   @Test
   void plainStringField_emitsAViolationCollectorNotNullCheckAndThrowIfAny() throws Exception {
@@ -115,7 +111,7 @@ final class NullRejectionEmissionTest {
       TypeRef type,
       boolean proto3Optional,
       @Nullable Constraints constraints) {
-    return FieldBuilder.builder()
+    return Field.builder()
         .name(name)
         .javaName(name)
         .number(1)
@@ -130,14 +126,10 @@ final class NullRejectionEmissionTest {
   }
 
   private static Message message(String name, Field... fields) {
-    return MessageBuilder.builder()
+    return Message.builder()
         .name(name)
         .type(TypeRef.named(PKG, name))
         .fields(List.of(fields))
-        .nestedMessages(List.of())
-        .nestedEnums(List.of())
-        .oneofs(List.of())
-        .interfaces(List.of())
         .build();
   }
 

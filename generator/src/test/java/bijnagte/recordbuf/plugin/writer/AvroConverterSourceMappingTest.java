@@ -29,24 +29,16 @@ class AvroConverterSourceMappingTest {
           case "bytes" -> TypeRefs.BYTES;
           default -> TypeRef.OBJECT;
         };
-    return new Field(
-        name,
-        name,
-        1,
-        FieldLabel.OPTIONAL,
-        FieldKind.SCALAR,
-        typeUrl,
-        type,
-        null,
-        null,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(1)
+        .label(FieldLabel.OPTIONAL)
+        .kind(FieldKind.SCALAR)
+        .typeUrl(typeUrl)
+        .type(type)
+        .jsonName("jsonName")
+        .build();
   }
 
   private static Field wktField(String name) {
@@ -54,76 +46,53 @@ class AvroConverterSourceMappingTest {
     // field
     // handling from the WKT registry and the field token, not from f.type() — a placeholder type
     // suffices here.
-    return new Field(
-        name,
-        name,
-        2,
-        FieldLabel.OPTIONAL,
-        FieldKind.MESSAGE,
-        "google.protobuf.Timestamp",
-        TypeRef.OBJECT,
-        null,
-        null,
-        null,
-        true,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(2)
+        .label(FieldLabel.OPTIONAL)
+        .kind(FieldKind.MESSAGE)
+        .typeUrl("google.protobuf.Timestamp")
+        .type(TypeRef.OBJECT)
+        .proto3Optional(true)
+        .jsonName("jsonName")
+        .build();
   }
 
   private static Field repeatedWktField(String name, String typeUrl) {
-    return new Field(
-        name,
-        name,
-        3,
-        FieldLabel.REPEATED,
-        FieldKind.MESSAGE,
-        typeUrl,
-        TypeRefs.LIST.withGenerics(TypeRef.OBJECT),
-        null,
-        null,
-        null,
-        true,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(3)
+        .label(FieldLabel.REPEATED)
+        .kind(FieldKind.MESSAGE)
+        .typeUrl(typeUrl)
+        .type(TypeRefs.LIST.withGenerics(TypeRef.OBJECT))
+        .proto3Optional(true)
+        .jsonName("jsonName")
+        .build();
   }
 
   private static AvroRegistry registryFor(Message m) {
     ProtoFile file =
-        new ProtoFile(
-            "sample.proto",
-            "sample",
-            "bijnagte.recordbuf.fixture",
-            List.of(m),
-            List.of(),
-            false,
-            null,
-            AvroToggle.ON,
-            /* jackson= */ false);
+        ProtoFile.builder()
+            .fileName("sample.proto")
+            .protoPackage("sample")
+            .javaPackage("bijnagte.recordbuf.fixture")
+            .messages(List.of(m))
+            .avroToggle(AvroToggle.ON)
+            .build();
     return AvroRegistry.build(file, m, null);
   }
 
   @Test
   void generatesConverterWithBothDirections() {
     Message m =
-        new Message(
-            "Sample",
-            TypeRef.named("bijnagte.recordbuf.fixture", "Sample"),
-            List.of(scalar("a", "int32"), wktField("ts")),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("bijnagte.recordbuf.fixture", "Sample"))
+            .fields(List.of(scalar("a", "int32"), wktField("ts")))
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -177,36 +146,22 @@ class AvroConverterSourceMappingTest {
   @Test
   void bytesFieldUsesByteBufferConversion() {
     Field bytesField =
-        new Field(
-            "a",
-            "a",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "bytes",
-            TypeRefs.BYTES,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("a")
+            .javaName("a")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("bytes")
+            .type(TypeRefs.BYTES)
+            .jsonName("jsonName")
+            .build();
     Message m =
-        new Message(
-            "Sample",
-            TypeRef.named("bijnagte.recordbuf.fixture", "Sample"),
-            List.of(bytesField),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("bijnagte.recordbuf.fixture", "Sample"))
+            .fields(List.of(bytesField))
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -228,54 +183,40 @@ class AvroConverterSourceMappingTest {
   }
 
   private static Field dynamicField(String name, int number, String typeUrl, FieldLabel label) {
-    return new Field(
-        name,
-        name,
-        number,
-        label,
-        FieldKind.MESSAGE,
-        typeUrl,
-        TypeRef.OBJECT,
-        null,
-        null,
-        null,
-        true,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(number)
+        .label(label)
+        .kind(FieldKind.MESSAGE)
+        .typeUrl(typeUrl)
+        .type(TypeRef.OBJECT)
+        .proto3Optional(true)
+        .jsonName("jsonName")
+        .build();
   }
 
   @Test
   void dynamicWktFieldsRoundTripThroughTheEnvelopeOnJacksonFiles() {
     Message m =
-        new Message(
-            "Sample",
-            TypeRef.named("bijnagte.recordbuf.fixture", "Sample"),
-            List.of(
-                dynamicField("doc", 1, "google.protobuf.Struct", FieldLabel.OPTIONAL),
-                dynamicField("payload", 2, "google.protobuf.Any", FieldLabel.OPTIONAL),
-                dynamicField("values", 3, "google.protobuf.Value", FieldLabel.REPEATED)),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("bijnagte.recordbuf.fixture", "Sample"))
+            .fields(
+                List.of(
+                    dynamicField("doc", 1, "google.protobuf.Struct", FieldLabel.OPTIONAL),
+                    dynamicField("payload", 2, "google.protobuf.Any", FieldLabel.OPTIONAL),
+                    dynamicField("values", 3, "google.protobuf.Value", FieldLabel.REPEATED)))
+            .build();
     ProtoFile file =
-        new ProtoFile(
-            "sample.proto",
-            "sample",
-            "bijnagte.recordbuf.fixture",
-            List.of(m),
-            List.of(),
-            false,
-            null,
-            AvroToggle.ON,
-            /* jackson= */ true);
+        ProtoFile.builder()
+            .fileName("sample.proto")
+            .protoPackage("sample")
+            .javaPackage("bijnagte.recordbuf.fixture")
+            .messages(List.of(m))
+            .avroToggle(AvroToggle.ON)
+            .jackson(true)
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -315,24 +256,16 @@ class AvroConverterSourceMappingTest {
 
   private static Field enumField(
       String name, int number, FieldLabel label, TypeRef.Named enumType) {
-    return new Field(
-        name,
-        name,
-        number,
-        label,
-        FieldKind.ENUM,
-        "bijnagte.recordbuf.fixture.Sample.Kind",
-        label == FieldLabel.REPEATED ? TypeRefs.LIST.withGenerics(enumType) : enumType,
-        null,
-        null,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(number)
+        .label(label)
+        .kind(FieldKind.ENUM)
+        .typeUrl("bijnagte.recordbuf.fixture.Sample.Kind")
+        .type(label == FieldLabel.REPEATED ? TypeRefs.LIST.withGenerics(enumType) : enumType)
+        .jsonName("jsonName")
+        .build();
   }
 
   @Test
@@ -342,19 +275,14 @@ class AvroConverterSourceMappingTest {
     TypeRef.Named record = TypeRef.named("bijnagte.recordbuf.fixture.rec", "Sample");
     TypeRef.Named kind = record.sub("Kind");
     Message m =
-        new Message(
-            "Sample",
-            record,
-            List.of(
-                enumField("kind", 1, FieldLabel.OPTIONAL, kind),
-                enumField("kinds", 2, FieldLabel.REPEATED, kind)),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(record)
+            .fields(
+                List.of(
+                    enumField("kind", 1, FieldLabel.OPTIONAL, kind),
+                    enumField("kinds", 2, FieldLabel.REPEATED, kind)))
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -379,19 +307,14 @@ class AvroConverterSourceMappingTest {
     // A repeated wrapper is an Avro array of a nullable element, so each element converts with the
     // wrapper's singular conversion: a CharSequence to a String, a ByteBuffer by its position.
     Message m =
-        new Message(
-            "Sample",
-            TypeRef.named("bijnagte.recordbuf.fixture", "Sample"),
-            List.of(
-                repeatedWktField("strings", "google.protobuf.StringValue"),
-                repeatedWktField("blobs", "google.protobuf.BytesValue")),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("bijnagte.recordbuf.fixture", "Sample"))
+            .fields(
+                List.of(
+                    repeatedWktField("strings", "google.protobuf.StringValue"),
+                    repeatedWktField("blobs", "google.protobuf.BytesValue")))
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -421,21 +344,16 @@ class AvroConverterSourceMappingTest {
     // and Empty map per element through the bridge and the empty record, and a repeated Timestamp
     // copies its list (its Avro element is already an Instant).
     Message m =
-        new Message(
-            "Sample",
-            TypeRef.named("bijnagte.recordbuf.fixture", "Sample"),
-            List.of(
-                repeatedWktField("durations", "google.protobuf.Duration"),
-                repeatedWktField("timestamps", "google.protobuf.Timestamp"),
-                repeatedWktField("masks", "google.protobuf.FieldMask"),
-                repeatedWktField("empties", "google.protobuf.Empty")),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("bijnagte.recordbuf.fixture", "Sample"))
+            .fields(
+                List.of(
+                    repeatedWktField("durations", "google.protobuf.Duration"),
+                    repeatedWktField("timestamps", "google.protobuf.Timestamp"),
+                    repeatedWktField("masks", "google.protobuf.FieldMask"),
+                    repeatedWktField("empties", "google.protobuf.Empty")))
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -470,17 +388,11 @@ class AvroConverterSourceMappingTest {
     // An empty mask is written as a null element, and a list element gets no constructor
     // normalization, so the read-back maps the null element to the empty mask, not to null.
     Message m =
-        new Message(
-            "Sample",
-            TypeRef.named("bijnagte.recordbuf.fixture", "Sample"),
-            List.of(repeatedWktField("masks", "google.protobuf.FieldMask")),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("bijnagte.recordbuf.fixture", "Sample"))
+            .fields(List.of(repeatedWktField("masks", "google.protobuf.FieldMask")))
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -505,36 +417,22 @@ class AvroConverterSourceMappingTest {
     // A repeated scalar's Avro array is a GenericData.Array after a binary decode: the record gets
     // a plain List.copyOf of it, not the Avro list itself.
     Field ints =
-        new Field(
-            "ints",
-            "ints",
-            4,
-            FieldLabel.REPEATED,
-            FieldKind.SCALAR,
-            "int32",
-            TypeRefs.LIST.withGenerics(TypeRef.OBJECT),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "jsonName",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("ints")
+            .javaName("ints")
+            .number(4)
+            .label(FieldLabel.REPEATED)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("int32")
+            .type(TypeRefs.LIST.withGenerics(TypeRef.OBJECT))
+            .jsonName("jsonName")
+            .build();
     Message m =
-        new Message(
-            "Sample",
-            TypeRef.named("bijnagte.recordbuf.fixture", "Sample"),
-            List.of(ints),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("bijnagte.recordbuf.fixture", "Sample"))
+            .fields(List.of(ints))
+            .build();
 
     String out =
         AvroConverterSourceMapping.generate(
@@ -553,47 +451,30 @@ class AvroConverterSourceMappingTest {
   @Test
   void cycleClosingSingularReferenceIsNullCheckedInBothDirections() {
     Field child =
-        new Field(
-            "child",
-            "child",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.MESSAGE,
-            "p.Node",
-            TypeRef.OBJECT,
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            /* jacksonFormat= */ null,
-            "child",
-            /* jsonIgnored= */ false);
+        Field.builder()
+            .name("child")
+            .javaName("child")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.MESSAGE)
+            .typeUrl("p.Node")
+            .type(TypeRef.OBJECT)
+            .jsonName("child")
+            .build();
     Message node =
-        new Message(
-            "Node",
-            TypeRef.named("p", "Node"),
-            List.of(child),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Node")
+            .type(TypeRef.named("p", "Node"))
+            .fields(List.of(child))
+            .build();
     ProtoFile file =
-        new ProtoFile(
-            "a.proto",
-            "p",
-            "",
-            List.of(node),
-            List.of(),
-            false,
-            null,
-            AvroToggle.ON,
-            /* jackson= */ false);
+        ProtoFile.builder()
+            .fileName("a.proto")
+            .protoPackage("p")
+            .javaPackage("")
+            .messages(List.of(node))
+            .avroToggle(AvroToggle.ON)
+            .build();
     AvroRegistry registry = AvroRegistry.build(file, node, null);
 
     String out =

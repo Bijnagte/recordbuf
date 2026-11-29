@@ -25,23 +25,15 @@ class OneofTest {
   }
 
   private static Field member(String protoName) {
-    return new Field(
-        protoName,
-        protoName,
-        1,
-        FieldLabel.OPTIONAL,
-        FieldKind.SCALAR,
-        "uint32",
-        TypeRef.Primitive.INT,
-        null,
-        null,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        protoName,
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(protoName)
+        .javaName(protoName)
+        .number(1)
+        .label(FieldLabel.OPTIONAL)
+        .kind(FieldKind.SCALAR)
+        .typeUrl("uint32")
+        .type(TypeRef.Primitive.INT)
+        .jsonName(protoName)
+        .build();
   }
 }

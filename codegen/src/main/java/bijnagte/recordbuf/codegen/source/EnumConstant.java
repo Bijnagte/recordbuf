@@ -17,9 +17,9 @@ public record EnumConstant(
   // ctorArgs -> empty (renders the bare NAME when the list is empty); javadoc -> empty;
   // annotations -> empty. `name` is required.
   public EnumConstant {
-    ctorArgs = ctorArgs == null ? List.of() : ctorArgs;
+    ctorArgs = ctorArgs == null ? List.of() : List.copyOf(ctorArgs);
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : annotations;
+    annotations = annotations == null ? List.of() : List.copyOf(annotations);
   }
 
   /**
@@ -80,7 +80,7 @@ public record EnumConstant(
 
     /** Construct the {@link EnumConstant}. */
     public EnumConstant build() {
-      return new EnumConstant(name, List.copyOf(ctorArgs), javadoc, List.copyOf(annotations));
+      return new EnumConstant(name, ctorArgs, javadoc, annotations);
     }
   }
 }

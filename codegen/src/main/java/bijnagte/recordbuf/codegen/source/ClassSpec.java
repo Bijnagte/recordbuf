@@ -30,14 +30,14 @@ public record ClassSpec(
   public ClassSpec {
     mods = mods == null ? Modifiers.none() : mods;
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : annotations;
-    extendsFqns = extendsFqns == null ? List.of() : extendsFqns;
-    implementsFqns = implementsFqns == null ? List.of() : implementsFqns;
-    fields = fields == null ? List.of() : fields;
-    staticBlocks = staticBlocks == null ? List.of() : staticBlocks;
-    constructors = constructors == null ? List.of() : constructors;
-    methods = methods == null ? List.of() : methods;
-    nested = nested == null ? List.of() : nested;
+    annotations = annotations == null ? List.of() : List.copyOf(annotations);
+    extendsFqns = extendsFqns == null ? List.of() : List.copyOf(extendsFqns);
+    implementsFqns = implementsFqns == null ? List.of() : List.copyOf(implementsFqns);
+    fields = fields == null ? List.of() : List.copyOf(fields);
+    staticBlocks = staticBlocks == null ? List.of() : List.copyOf(staticBlocks);
+    constructors = constructors == null ? List.of() : List.copyOf(constructors);
+    methods = methods == null ? List.of() : List.copyOf(methods);
+    nested = nested == null ? List.of() : List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
@@ -215,15 +215,15 @@ public record ClassSpec(
       return new ClassSpec(
           mods.build(),
           javadoc,
-          List.copyOf(annotations),
+          annotations,
           name,
-          List.copyOf(extendsFqns),
-          List.copyOf(implementsFqns),
-          List.copyOf(fields),
-          List.copyOf(staticBlocks),
-          List.copyOf(constructors),
-          List.copyOf(methods),
-          List.copyOf(nested));
+          extendsFqns,
+          implementsFqns,
+          fields,
+          staticBlocks,
+          constructors,
+          methods,
+          nested);
     }
   }
 }

@@ -33,7 +33,7 @@ public final class UnknownFields {
   private final List<UnknownField> fields;
 
   private UnknownFields(List<UnknownField> fields) {
-    this.fields = fields;
+    this.fields = List.copyOf(fields);
   }
 
   /** The shared empty carrier ({@link #EMPTY}). */
@@ -62,7 +62,7 @@ public final class UnknownFields {
     if (copy.isEmpty()) {
       return EMPTY;
     }
-    return new UnknownFields(List.copyOf(copy));
+    return new UnknownFields(copy);
   }
 
   /**
@@ -99,7 +99,7 @@ public final class UnknownFields {
             new UnknownField(fieldNumber, WireType.LENGTH_DELIMITED, prependVarintLength(content)));
       }
     }
-    return fields.isEmpty() ? EMPTY : new UnknownFields(List.copyOf(fields));
+    return fields.isEmpty() ? EMPTY : new UnknownFields(fields);
   }
 
   /**
@@ -133,7 +133,7 @@ public final class UnknownFields {
     }
     List<UnknownField> all = new ArrayList<>(fields);
     all.addAll(other.fields);
-    return new UnknownFields(List.copyOf(all));
+    return new UnknownFields(all);
   }
 
   /**
@@ -346,7 +346,7 @@ public final class UnknownFields {
       if (fields == null || fields.isEmpty()) {
         return EMPTY;
       }
-      return new UnknownFields(List.copyOf(fields));
+      return new UnknownFields(fields);
     }
 
     private static byte[] concat(byte[] prefix, byte[] content) {

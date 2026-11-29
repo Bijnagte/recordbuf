@@ -32,73 +32,44 @@ final class JsonAnySurfaceTest {
   /** A minimal three-field string message (mirrors the U4 surface-test model). */
   private static Message message() {
     Field kept =
-        new Field(
-            "name",
-            "name",
-            1,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.of("java.lang.String"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            null,
-            "name",
-            false);
+        Field.builder()
+            .name("name")
+            .javaName("name")
+            .number(1)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.of("java.lang.String"))
+            .jsonName("name")
+            .build();
     Field renamed =
-        new Field(
-            "display_name",
-            "displayName",
-            2,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.of("java.lang.String"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            null,
-            "renamedName",
-            false);
+        Field.builder()
+            .name("display_name")
+            .javaName("displayName")
+            .number(2)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.of("java.lang.String"))
+            .jsonName("renamedName")
+            .build();
     Field hidden =
-        new Field(
-            "secret",
-            "secret",
-            3,
-            FieldLabel.OPTIONAL,
-            FieldKind.SCALAR,
-            "string",
-            TypeRef.of("java.lang.String"),
-            null,
-            null,
-            null,
-            false,
-            null,
-            null,
-            false,
-            null,
-            "secret",
-            true);
-    return new Message(
-        "Greeting",
-        TypeRef.named("com.example", "Greeting"),
-        List.of(kept, renamed, hidden),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        null);
+        Field.builder()
+            .name("secret")
+            .javaName("secret")
+            .number(3)
+            .label(FieldLabel.OPTIONAL)
+            .kind(FieldKind.SCALAR)
+            .typeUrl("string")
+            .type(TypeRef.of("java.lang.String"))
+            .jsonName("secret")
+            .jsonIgnored(true)
+            .build();
+    return Message.builder()
+        .name("Greeting")
+        .type(TypeRef.named("com.example", "Greeting"))
+        .fields(List.of(kept, renamed, hidden))
+        .build();
   }
 
   private static String render(boolean jackson) {

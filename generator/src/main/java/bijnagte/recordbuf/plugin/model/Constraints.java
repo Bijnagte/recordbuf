@@ -42,6 +42,13 @@ public record Constraints(
     boolean past,
     boolean future,
     boolean valid) {
+  /**
+   * Returns a new {@code ConstraintsBuilder} for {@code Constraints}; set each component on it,
+   * then call {@code build()}.
+   */
+  public static ConstraintsBuilder builder() {
+    return ConstraintsBuilder.builder();
+  }
 
   /** {@code jakarta.validation.constraints.Pattern.Flag}, one for one and in proto enum order. */
   public enum PatternFlag {

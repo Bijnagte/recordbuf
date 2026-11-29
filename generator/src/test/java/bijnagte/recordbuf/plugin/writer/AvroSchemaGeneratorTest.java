@@ -41,93 +41,62 @@ class AvroSchemaGeneratorTest {
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private static Field field(String name, int number, String typeUrl) {
-    return new Field(
-        name,
-        javaName(name),
-        number,
-        FieldLabel.OPTIONAL,
-        kindFor(typeUrl),
-        typeUrl,
-        TypeRef.of(typeUrl),
-        null,
-        null,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(javaName(name))
+        .number(number)
+        .label(FieldLabel.OPTIONAL)
+        .kind(kindFor(typeUrl))
+        .typeUrl(typeUrl)
+        .type(TypeRef.of(typeUrl))
+        .jsonName("jsonName")
+        .build();
   }
 
   private static Field repeatedField(String name, int number, String typeUrl) {
-    return new Field(
-        name,
-        javaName(name),
-        number,
-        FieldLabel.REPEATED,
-        kindFor(typeUrl),
-        typeUrl,
-        TypeRef.of(typeUrl),
-        null,
-        null,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(javaName(name))
+        .number(number)
+        .label(FieldLabel.REPEATED)
+        .kind(kindFor(typeUrl))
+        .typeUrl(typeUrl)
+        .type(TypeRef.of(typeUrl))
+        .jsonName("jsonName")
+        .build();
   }
 
   private static Field mapField(String name, String keyType, String valueType) {
-    return new Field(
-        name,
-        javaName(name),
-        1,
-        FieldLabel.OPTIONAL,
-        FieldKind.MAP,
-        keyType,
-        TypeRef.of(keyType),
-        keyType,
-        valueType,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(javaName(name))
+        .number(1)
+        .label(FieldLabel.OPTIONAL)
+        .kind(FieldKind.MAP)
+        .typeUrl(keyType)
+        .type(TypeRef.of(keyType))
+        .mapKey(keyType)
+        .mapValue(valueType)
+        .jsonName("jsonName")
+        .build();
   }
 
   private static Message message(String name, String pkg, Field... fields) {
-    return new Message(
-        name,
-        TypeRef.named(pkg, name),
-        List.of(fields),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        null);
+    return Message.builder()
+        .name(name)
+        .type(TypeRef.named(pkg, name))
+        .fields(List.of(fields))
+        .build();
   }
 
   private static ProtoFile file(String fileName, String pkg, Message... messages) {
-    return new ProtoFile(
-        fileName,
-        pkg,
-        "",
-        List.of(messages),
-        List.of(),
-        false,
-        null,
-        AvroToggle.OFF,
-        /* jackson= */ false);
+    return ProtoFile.builder()
+        .fileName(fileName)
+        .protoPackage(pkg)
+        .javaPackage("")
+        .messages(List.of(messages))
+        .avroToggle(AvroToggle.OFF)
+        .build();
   }
 
   private static FileTable tableOf(FileDescriptorProto... files) {
@@ -230,26 +199,23 @@ class AvroSchemaGeneratorTest {
   @Test
   void enumFieldMapsToString() throws Exception {
     Enum color =
-        new Enum(
-            "Color",
-            List.of(
-                new Enum.EnumConstant("RED", 1, false, null),
-                new Enum.EnumConstant("GREEN", 2, false, null)),
-            false,
-            null,
-            List.of());
+        Enum.builder()
+            .name("Color")
+            .constants(
+                List.of(
+                    Enum.EnumConstant.builder().name("RED").number(1).build(),
+                    Enum.EnumConstant.builder().name("GREEN").number(2).build()))
+            .build();
     Message root = message("Sample", "p", field("color", 1, "p.Color"));
     ProtoFile pf =
-        new ProtoFile(
-            "a.proto",
-            "p",
-            "",
-            List.of(root),
-            List.of(color),
-            false,
-            null,
-            AvroToggle.OFF,
-            /* jackson= */ false);
+        ProtoFile.builder()
+            .fileName("a.proto")
+            .protoPackage("p")
+            .javaPackage("")
+            .messages(List.of(root))
+            .enums(List.of(color))
+            .avroToggle(AvroToggle.OFF)
+            .build();
 
     JsonNode doc = tree(pf, root, null);
 
@@ -344,25 +310,19 @@ class AvroSchemaGeneratorTest {
     Field textMember = field("text", 7, "string");
     Field cardMember = field("card", 8, "p.Card");
     Oneof choice =
-        new Oneof(
-            "choice",
-            TypeRef.named("p", "Choice"),
-            OneofDescriptorProto.newBuilder().setName("choice").build(),
-            DescriptorProto.newBuilder().setName("Sample").build(),
-            List.of(textMember, cardMember),
-            /* jsonOneof= */ null);
+        Oneof.builder()
+            .name("choice")
+            .iface(TypeRef.named("p", "Choice"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("choice").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Sample").build())
+            .members(List.of(textMember, cardMember))
+            .build();
     Message root =
-        new Message(
-            "Sample",
-            TypeRef.named("p", "Sample"),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(choice),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("p", "Sample"))
+            .oneofs(List.of(choice))
+            .build();
 
     JsonNode doc = tree(file("a.proto", "p", root, card), root, null);
 
@@ -377,28 +337,23 @@ class AvroSchemaGeneratorTest {
   @Test
   void wellKnownTypeOneofMembersRideTheWrapperWithTheirRecordBranches() throws Exception {
     Oneof when =
-        new Oneof(
-            "when",
-            TypeRef.named("p", "When"),
-            OneofDescriptorProto.newBuilder().setName("when").build(),
-            DescriptorProto.newBuilder().setName("Sample").build(),
-            List.of(
-                field("at", 1, "google.protobuf.Timestamp"),
-                field("span", 2, "google.protobuf.Duration"),
-                field("nothing", 3, "google.protobuf.Empty")),
-            /* jsonOneof= */ null);
+        Oneof.builder()
+            .name("when")
+            .iface(TypeRef.named("p", "When"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("when").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Sample").build())
+            .members(
+                List.of(
+                    field("at", 1, "google.protobuf.Timestamp"),
+                    field("span", 2, "google.protobuf.Duration"),
+                    field("nothing", 3, "google.protobuf.Empty")))
+            .build();
     Message root =
-        new Message(
-            "Sample",
-            TypeRef.named("p", "Sample"),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(when),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("p", "Sample"))
+            .oneofs(List.of(when))
+            .build();
 
     JsonNode doc = tree(file("a.proto", "p", root), root, null);
 
@@ -510,54 +465,41 @@ class AvroSchemaGeneratorTest {
   void fullDocumentParsesWithTheAvroParser() throws Exception {
     // The bridge's exact flow: parse every types entry, then the message.
     Message color =
-        new Message(
-            "Color",
-            TypeRef.named("p", "Color"),
-            List.of(field("hue", 1, "int32")),
-            List.of(),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Color")
+            .type(TypeRef.named("p", "Color"))
+            .fields(List.of(field("hue", 1, "int32")))
+            .build();
     Enum status =
-        new Enum(
-            "Status",
-            List.of(new Enum.EnumConstant("ACTIVE", 1, false, null)),
-            false,
-            null,
-            List.of());
+        Enum.builder()
+            .name("Status")
+            .constants(List.of(Enum.EnumConstant.builder().name("ACTIVE").number(1).build()))
+            .build();
     Message card =
         message("Card", "p", repeatedField("tags", 2, "string"), field("status", 3, "p.Status"));
     Message root =
-        new Message(
-            "Sample",
-            TypeRef.named("p", "Sample"),
-            List.of(
-                field("title", 1, "string"),
-                field("card", 2, "p.Card"),
-                field("big", 3, "uint64"),
-                field("at", 4, "google.protobuf.Timestamp"),
-                field("pair", 5, "google.protobuf.Duration")),
-            List.of(color),
-            List.of(status),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("p", "Sample"))
+            .fields(
+                List.of(
+                    field("title", 1, "string"),
+                    field("card", 2, "p.Card"),
+                    field("big", 3, "uint64"),
+                    field("at", 4, "google.protobuf.Timestamp"),
+                    field("pair", 5, "google.protobuf.Duration")))
+            .nestedMessages(List.of(color))
+            .nestedEnums(List.of(status))
+            .build();
     ProtoFile pf =
-        new ProtoFile(
-            "a.proto",
-            "p",
-            "",
-            List.of(root, card),
-            List.of(status),
-            false,
-            null,
-            AvroToggle.OFF,
-            /* jackson= */ false);
+        ProtoFile.builder()
+            .fileName("a.proto")
+            .protoPackage("p")
+            .javaPackage("")
+            .messages(List.of(root, card))
+            .enums(List.of(status))
+            .avroToggle(AvroToggle.OFF)
+            .build();
 
     JsonNode doc = tree(pf, root, null);
 
@@ -581,16 +523,14 @@ class AvroSchemaGeneratorTest {
             field("payload", 3, "google.protobuf.Any"),
             field("at", 4, "google.protobuf.Timestamp"));
     ProtoFile pf =
-        new ProtoFile(
-            "a.proto",
-            "p",
-            "",
-            List.of(root),
-            List.of(),
-            false,
-            null,
-            AvroToggle.OFF,
-            /* jackson= */ true);
+        ProtoFile.builder()
+            .fileName("a.proto")
+            .protoPackage("p")
+            .javaPackage("")
+            .messages(List.of(root))
+            .avroToggle(AvroToggle.OFF)
+            .jackson(true)
+            .build();
 
     JsonNode doc = tree(pf, root, null);
 

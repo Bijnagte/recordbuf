@@ -41,7 +41,7 @@ public final class GoldenCase {
     this.family = family;
     this.name = name;
     this.record = record;
-    this.outcomes = outcomes;
+    this.outcomes = Map.copyOf(outcomes);
   }
 
   /**
@@ -169,7 +169,7 @@ public final class GoldenCase {
                   + format.extension());
         }
       }
-      return new GoldenCase(family, name, record, Map.copyOf(outcomes));
+      return new GoldenCase(family, name, record, outcomes);
     }
 
     private Builder declare(GoldenFormat format, Outcome outcome) {

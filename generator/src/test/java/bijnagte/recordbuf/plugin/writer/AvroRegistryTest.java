@@ -34,86 +34,61 @@ import org.junit.jupiter.api.Test;
 class AvroRegistryTest {
 
   private static Field field(String name, int number, String typeUrl) {
-    return new Field(
-        name,
-        javaName(name),
-        number,
-        FieldLabel.OPTIONAL,
-        kindFor(typeUrl),
-        typeUrl,
-        TypeRef.of(typeUrl),
-        null,
-        null,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(javaName(name))
+        .number(number)
+        .label(FieldLabel.OPTIONAL)
+        .kind(kindFor(typeUrl))
+        .typeUrl(typeUrl)
+        .type(TypeRef.of(typeUrl))
+        .jsonName("jsonName")
+        .build();
   }
 
   private static Field mapField(String name, String keyType, String valueType) {
-    return new Field(
-        name,
-        javaName(name),
-        1,
-        FieldLabel.OPTIONAL,
-        FieldKind.MAP,
-        keyType,
-        TypeRef.of(keyType),
-        keyType,
-        valueType,
-        null,
-        false,
-        null,
-        null,
-        false,
-        /* jacksonFormat= */ null,
-        "jsonName",
-        /* jsonIgnored= */ false);
+    return Field.builder()
+        .name(name)
+        .javaName(javaName(name))
+        .number(1)
+        .label(FieldLabel.OPTIONAL)
+        .kind(FieldKind.MAP)
+        .typeUrl(keyType)
+        .type(TypeRef.of(keyType))
+        .mapKey(keyType)
+        .mapValue(valueType)
+        .jsonName("jsonName")
+        .build();
   }
 
   private static Message message(String name, String pkg, Field... fields) {
-    return new Message(
-        name,
-        TypeRef.named(pkg, name),
-        List.of(fields),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        null);
+    return Message.builder()
+        .name(name)
+        .type(TypeRef.named(pkg, name))
+        .fields(List.of(fields))
+        .build();
   }
 
   private static ProtoFile file(String fileName, String pkg, Message... messages) {
-    return new ProtoFile(
-        fileName,
-        pkg,
-        "",
-        List.of(messages),
-        List.of(),
-        false,
-        null,
-        AvroToggle.OFF,
-        /* jackson= */ false);
+    return ProtoFile.builder()
+        .fileName(fileName)
+        .protoPackage(pkg)
+        .javaPackage("")
+        .messages(List.of(messages))
+        .avroToggle(AvroToggle.OFF)
+        .build();
   }
 
   /** A {@link #file} variant on a {@code recordbuf.jackson}-enabled file (the U9 envelope path). */
   private static ProtoFile jacksonFile(String fileName, String pkg, Message... messages) {
-    return new ProtoFile(
-        fileName,
-        pkg,
-        "",
-        List.of(messages),
-        List.of(),
-        false,
-        null,
-        AvroToggle.OFF,
-        /* jackson= */ true);
+    return ProtoFile.builder()
+        .fileName(fileName)
+        .protoPackage(pkg)
+        .javaPackage("")
+        .messages(List.of(messages))
+        .avroToggle(AvroToggle.OFF)
+        .jackson(true)
+        .build();
   }
 
   private static FileTable tableOf(FileDescriptorProto... files) {
@@ -167,20 +142,16 @@ class AvroRegistryTest {
     Message card = message("Card", "p", field("number", 1, "string"));
     Message address = message("Address", "p", field("street", 1, "string"));
     Message root =
-        new Message(
-            "Person",
-            TypeRef.named("p", "Person"),
-            List.of(
-                field("address", 1, "p.Person.Address"),
-                field("card", 2, "p.Card"),
-                field("thing", 3, "b.Thing")),
-            List.of(address),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Person")
+            .type(TypeRef.named("p", "Person"))
+            .fields(
+                List.of(
+                    field("address", 1, "p.Person.Address"),
+                    field("card", 2, "p.Card"),
+                    field("thing", 3, "b.Thing")))
+            .nestedMessages(List.of(address))
+            .build();
     FileTable table = tableOf(fdp("b.proto", "b", "Thing"));
 
     AvroRegistry registry = AvroRegistry.build(file("a.proto", "p", root, card), root, table);
@@ -204,20 +175,20 @@ class AvroRegistryTest {
   @Test
   void enumReferenceIsIndexedNotWalked() throws Exception {
     Enum color =
-        new Enum(
-            "Color", List.of(new Enum.EnumConstant("RED", 1, false, null)), false, null, List.of());
+        Enum.builder()
+            .name("Color")
+            .constants(List.of(Enum.EnumConstant.builder().name("RED").number(1).build()))
+            .build();
     Message root = message("Sample", "p", field("color", 1, "p.Color"));
     ProtoFile pf =
-        new ProtoFile(
-            "a.proto",
-            "p",
-            "",
-            List.of(root),
-            List.of(color),
-            false,
-            null,
-            AvroToggle.OFF,
-            /* jackson= */ false);
+        ProtoFile.builder()
+            .fileName("a.proto")
+            .protoPackage("p")
+            .javaPackage("")
+            .messages(List.of(root))
+            .enums(List.of(color))
+            .avroToggle(AvroToggle.OFF)
+            .build();
 
     AvroRegistry registry = AvroRegistry.build(pf, root, null);
 
@@ -314,29 +285,19 @@ class AvroRegistryTest {
     Message thingA = message("Thing", "p", field("x", 1, "int32"));
     Message thingB = message("Thing", "p", field("y", 2, "int32"));
     Message parentA =
-        new Message(
-            "ParentA",
-            TypeRef.named("p", "ParentA"),
-            List.of(field("t", 1, "p.ParentA.Thing")),
-            List.of(thingA),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("ParentA")
+            .type(TypeRef.named("p", "ParentA"))
+            .fields(List.of(field("t", 1, "p.ParentA.Thing")))
+            .nestedMessages(List.of(thingA))
+            .build();
     Message parentB =
-        new Message(
-            "ParentB",
-            TypeRef.named("p", "ParentB"),
-            List.of(field("t", 1, "p.ParentB.Thing")),
-            List.of(thingB),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("ParentB")
+            .type(TypeRef.named("p", "ParentB"))
+            .fields(List.of(field("t", 1, "p.ParentB.Thing")))
+            .nestedMessages(List.of(thingB))
+            .build();
     Message root = message("Sample", "p", field("a", 1, "p.ParentA"), field("b", 2, "p.ParentB"));
 
     AvroRegistry registry =
@@ -356,25 +317,20 @@ class AvroRegistryTest {
     Message card = message("Card", "p", field("number", 1, "string"));
     Field member = field("card", 7, "p.Card");
     Oneof choice =
-        new Oneof(
-            "choice",
-            TypeRef.named("p", "Choice"),
-            OneofDescriptorProto.newBuilder().setName("choice").build(),
-            DescriptorProto.newBuilder().setName("Sample").build(),
-            List.of(member),
-            /* jsonOneof= */ null);
+        Oneof.builder()
+            .name("choice")
+            .iface(TypeRef.named("p", "Choice"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("choice").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Sample").build())
+            .members(List.of(member))
+            .build();
     Message root =
-        new Message(
-            "Sample",
-            TypeRef.named("p", "Sample"),
-            List.of(field("id", 1, "int32")),
-            List.of(),
-            List.of(),
-            List.of(choice),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Sample")
+            .type(TypeRef.named("p", "Sample"))
+            .fields(List.of(field("id", 1, "int32")))
+            .oneofs(List.of(choice))
+            .build();
 
     AvroRegistry registry = AvroRegistry.build(file("a.proto", "p", root, card), root, null);
 
@@ -394,20 +350,20 @@ class AvroRegistryTest {
   @Test
   void mapValueEnumIsIndexedNotWalked() throws Exception {
     Enum color =
-        new Enum(
-            "Color", List.of(new Enum.EnumConstant("RED", 1, false, null)), false, null, List.of());
+        Enum.builder()
+            .name("Color")
+            .constants(List.of(Enum.EnumConstant.builder().name("RED").number(1).build()))
+            .build();
     Message root = message("Sample", "p", mapField("colors", "string", "p.Color"));
     ProtoFile pf =
-        new ProtoFile(
-            "a.proto",
-            "p",
-            "",
-            List.of(root),
-            List.of(color),
-            false,
-            null,
-            AvroToggle.OFF,
-            /* jackson= */ false);
+        ProtoFile.builder()
+            .fileName("a.proto")
+            .protoPackage("p")
+            .javaPackage("")
+            .messages(List.of(root))
+            .enums(List.of(color))
+            .avroToggle(AvroToggle.OFF)
+            .build();
 
     AvroRegistry registry = AvroRegistry.build(pf, root, null);
 
@@ -420,17 +376,12 @@ class AvroRegistryTest {
     Message card = message("Card", "p", field("number", 1, "string"));
     Message address = message("Address", "p", field("street", 1, "string"));
     Message root =
-        new Message(
-            "Person",
-            TypeRef.named("p", "Person"),
-            List.of(field("card", 1, "p.Card"), field("address", 2, "p.Person.Address")),
-            List.of(address),
-            List.of(),
-            List.of(),
-            false,
-            null,
-            List.of(),
-            null);
+        Message.builder()
+            .name("Person")
+            .type(TypeRef.named("p", "Person"))
+            .fields(List.of(field("card", 1, "p.Card"), field("address", 2, "p.Person.Address")))
+            .nestedMessages(List.of(address))
+            .build();
 
     AvroRegistry registry = AvroRegistry.build(file("a.proto", "p", root, card), root, null);
 

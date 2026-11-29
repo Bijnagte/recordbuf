@@ -34,7 +34,7 @@ public record Component(
   public Component {
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
     mods = mods == null ? Modifiers.none() : mods;
-    annotations = annotations == null ? List.of() : annotations;
+    annotations = annotations == null ? List.of() : List.copyOf(annotations);
   }
 
   /**
@@ -147,8 +147,7 @@ public record Component(
 
     /** Construct the {@link Component}. */
     public Component build() {
-      return new Component(
-          javadoc, mods.build(), List.copyOf(annotations), type, name, initializer);
+      return new Component(javadoc, mods.build(), annotations, type, name, initializer);
     }
   }
 }
