@@ -97,10 +97,16 @@ The flat JSON property that records which member of a flattened oneof is set. A 
 ## GraphQL surface
 
 ### Relationship
-A proto-declared reference from an id field (singular or repeated) to another message, identified by that message's key field (`id` unless overridden). It is model metadata, not a GraphQL construct; the GraphQL bridge is its first reader and turns it into an edge. Planned in `docs/plans/2026-11-28-003-feat-graphql-bridge-plan.md`. *Avoid:* "foreign key" (nothing enforces referential integrity; a stale id is legal data).
+A proto-declared reference from an id field (singular or repeated) to another message, declared with `(recordbuf.ref)`. It is identified by the target's key field: its `(recordbuf.entity)` key when it has one, otherwise `id`, unless the `key` member names another. The id field and the key must have the same Java type. It is model metadata validated at generation whether or not a bridge reads it; the GraphQL bridge is its first reader. *Avoid:* "foreign key" (nothing enforces referential integrity; a stale id is legal data).
 
 ### Edge
-The GraphQL field a relationship adds next to its raw id field: to-one for a singular id, to-many for a repeated one. It resolves through a batch loader the app supplies per referenced type, and an id the loader does not return resolves to null with a GraphQL error.
+The GraphQL field a relationship adds next to its raw id field: to-one for a singular id, to-many for a repeated one. It resolves through a DataLoader the app registers per referenced type, under the referenced record's class name, and an id the loader does not return resolves to null with a GraphQL error. An edge to a stub entity resolves to a key-only record built from the id, with no loader call.
+
+### Entity key
+The `(recordbuf.entity)` key of a message: the singular scalar field that makes the message an Apollo Federation v2 entity, emitted as `@key(fields: ...)`. `_entities` lookups answer through the same DataLoader that edges use. A relationship does not need an entity key, and an entity key does not need a relationship. *Avoid:* "primary key" (nothing is stored or indexed under it; it names the field a federated router looks an entity up by).
+
+### Stub entity
+An entity owned by another subgraph, declared with `(recordbuf.entity) = {resolvable: false}` on a proto message in this service's own package that holds only its key field. The generator never synthesizes one. The schema marks it `resolvable: false`, the wiring never loads it, and an edge to it resolves to a key-only record built from the id. *Avoid:* "external entity" (the stub is local code standing in for a remote entity, and this service never resolves it).
 
 ## Validation
 

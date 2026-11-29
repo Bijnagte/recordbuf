@@ -11,8 +11,8 @@ it emits a Java `record` / `enum` that carries:
 - its own protobuf **codec**, byte-compatible with protobuf-java,
 - an **unknown-field carrier**, so fields from a newer schema survive a decode → encode round-trip,
 - a **builder**, **sealed-interface oneofs**, and **native well-known types** (`Instant`, `Duration`, …),
-- optional bindings: **Jackson JSON** annotations, an **Avro** specific record + converter, and a
-  **protobuf-java interop** converter.
+- optional bindings: **Jackson JSON** annotations, an **Avro** specific record + converter, a
+  **protobuf-java interop** converter, and an opt-in **GraphQL** schema and wiring.
 
 The `.proto` is the single source of truth. Why and for whom is covered in [STRATEGY.md](./STRATEGY.md),
 and the project vocabulary (codec, unknown-field carrier, structural twin, …) is in
@@ -156,6 +156,7 @@ Pass these as comma-separated `key=value` pairs, e.g. `--recordbuf_out=package_s
 |---|---|
 | `package_suffix=.rec` | Appends a suffix to every file's Java package, so records can live next to protobuf-java classes generated from the same `.proto`. |
 | `avro=on\|off` | Global default for the Avro bridge (built-in default: **on**). A per-file `recordbuf.avro` option overrides it. |
+| `graphql=on\|off` | Global default for the GraphQL bridge (built-in default: **off**). A per-file `recordbuf.graphql` option overrides it. |
 
 ### Options (`recordbuf_options.proto`)
 
@@ -169,6 +170,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `protobuf_java = "<java_package>"` | message | Generates a nested `Interop` with `from(X)` / `to(R)` to the protobuf-java class `X` in that package |
 | `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
 | `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
+| `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](#graphql-bridge) |
 | `jackson_format = "json"\|"canonical"` | field | Renders a `Timestamp` / `Duration` as ISO-8601 (default) or in the proto3 JSON mapping |
 | `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`) |
 | `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
@@ -176,6 +178,8 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
 | `key_java_type = "<FQCN>"` / `value_java_type = "<FQCN>"` | field (map) | The map's keys / values become that Java type instead of `String` (a `string` key / value only; set either or both). Same string-on-every-surface rule and registry as `java_type`. See [Format fields](#format-fields) |
 | `constraints = {...}` | field | Jakarta Bean Validation constraints: the record component carries the matching `jakarta.validation` annotations, and `not_null` is enforced at construction and decode. See [Validation](#validation) |
+| `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. See [GraphQL bridge](#graphql-bridge) |
+| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](#graphql-bridge) |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
 
@@ -348,6 +352,64 @@ status the exception carries.
   RecordbufJsonModule())`. A `FieldMask` is a JSON array of lowerCamel paths, and
   `JsonFieldMaskFilter` projects a JSON tree onto a mask.
 
+- **GraphQL.** Off by default. For each enabled file it emits a `.graphqls` schema and a wiring class for graphql-java, served by `recordbuf-graphql`. It needs the Jackson surface. See [GraphQL bridge](#graphql-bridge).
+
+### GraphQL bridge
+
+The GraphQL bridge is opt-in, because its generated wiring references graphql-java. Turn it on for every file with the plugin parameter `graphql=on`, or for one file with `option (recordbuf.graphql) = true;`. The file option wins over the parameter, so `option (recordbuf.graphql) = false;` opts one file out. GraphQL needs the Jackson surface: a file with the bridge on and `recordbuf.jackson = false` fails generation, and the error names both options.
+
+For each enabled file, `pet.proto` gives two outputs:
+
+- `graphql/<java package path>/pet.graphqls`, under the plugin's output directory: the schema. It holds an object type per message, the enums, the unions and the map entry types. Only output types are generated, so input types and mutations are not. The `Query` and `Subscription` roots are written by the app.
+- `PetGraphQlWiring`, next to the records: a `GraphQlFileWiring` with the data fetchers, the union type resolvers and the edge and entity lookups. It never builds or embeds the schema.
+
+The schema renders the proto the way the Jackson surface does:
+
+- A oneof becomes a union. A scalar or enum case is wrapped in a small object type, because union members must be objects.
+- A `map<K, V>` field becomes a list of key/value entry objects.
+- `int64` is the `Long` scalar, serialized as a JSON number. Other leaves render as Jackson renders them, and `json_name` and `json_ignored` apply.
+
+The app depends on `io.github.bijnagte.recordbuf:recordbuf-graphql`, which brings graphql-java. It loads the generated `.graphqls` files and `RecordbufGraphQl.scalarsSchemaUrl()`, the declarations of the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON` scalars that every generated file shares. A build copies the `.graphqls` files into classpath resources, as [fixtures/build.gradle](fixtures/build.gradle) does. `RecordbufGraphQl.configure(wiring, ...)` registers the scalars and the generated wirings on a `RuntimeWiring.Builder`.
+
+Relationships are declared on the id field with `(recordbuf.ref)`. Each one adds an edge next to the raw id:
+
+```proto
+message Order {
+  repeated string pet_ids = 2 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.ref) = {type: "Pet", edge: "pets"}
+  ];
+}
+```
+
+`Order.pets` is then a list of `Pet`, beside `petIds`. A singular id gives a to-one edge. `type` names the target message, `edge` names the new field, and `key` (optional) names the target's key field. The key defaults to the target's `(recordbuf.entity)` key, or to `id`. The id and the key must have the same Java type, so `Pet.id` carries the same `java_type`.
+
+An edge resolves through a DataLoader that the app registers once per referenced type, under the referenced record's class name (`Class#getName()`). With Spring for GraphQL, `BatchLoaderRegistry.forTypePair(UUID.class, Pet.class)` registers it under that name by default. With plain graphql-java, `DataLoaders.register` does. All the edges of one request batch into a single loader call. An id the loader does not return resolves to `null`, with a GraphQL error that names the record type and the id.
+
+`(recordbuf.entity) = {key: "id"}` makes a message a Federation v2 entity. Its schema type carries `@key(fields: "id")`, and `_entities` lookups read through the same DataLoader as edges. The key is a singular scalar field. Relationships work without an entity key, and an entity key does not need a relationship.
+
+`resolvable: false` declares a stub for an entity owned by another subgraph. The stub is a proto message with the same name as the entity, in this service's own proto package, that holds only its key field. The generator never synthesizes one. Its schema type carries `@key(..., resolvable: false)`, no loader is asked for it, and an edge to it resolves to a key-only record built from the id.
+
+`RecordbufGraphQl.federated` builds the federated schema. It needs `com.apollographql.federation:federation-graphql-java-support` on the app's classpath; recordbuf-graphql only compiles against it. An app with no entities leaves it out and skips `federationSchemaUrl()`.
+
+```mermaid
+flowchart TB
+  proto["pet.proto<br/>(recordbuf.graphql, ref and entity options)"] -->|"generator, graphql on"| sdl["pet.graphqls<br/>(output types, unions, edges, @key)"]
+  proto --> wiring["PetGraphQlWiring<br/>(fetchers, type resolvers, edge and entity lookups)"]
+  wiring --> rt["recordbuf-graphql runtime<br/>(RecordbufGraphQl, shared scalars, edge and entity helpers)"]
+  app["App<br/>Query and Subscription SDL, one batch loader per referenced type"] --> rt
+  app --> engine
+  sdl --> engine["graphql-java<br/>(+ Apollo federation when entities exist)"]
+  rt --> engine
+
+  classDef external fill:#ffffff,stroke:#333333,color:#000000
+  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
+  class proto,app,engine external
+  class sdl,wiring,rt internal
+```
+
+The [pet store sample](samples/petstore/README.md#how-the-graphql-side-works) runs all of this: edges, federation entities and a `watchOrder` subscription.
+
 ### Decode limits
 
 A binary decode is bounded. A generated `decode(byte[])` and `fromBytes` reject a payload that nests more than 100 message levels below the top-level message (protobuf-java's default depth) or hands more than 64 MiB of cumulative nested-message bytes to nested decodes; the top-level input is not charged. A rejection throws `InvalidProtocolBufferException`, an `IOException`, and never `StackOverflowError` at the default depth or at any depth the thread stack can hold. To change the limits for one decode, bind `DecodeLimits.CURRENT`:
@@ -370,6 +432,7 @@ which bindings are enabled:
 | always | `io.github.bijnagte.recordbuf:recordbuf-runtime` (brings `com.google.protobuf:protobuf-java` 4.36.2 and `jakarta.validation:jakarta.validation-api` 3.1) and `org.jspecify:jspecify` |
 | JSON surface (default on) | `io.github.bijnagte.recordbuf:recordbuf-json` (brings Jackson 3 databind and the annotations) |
 | Avro bridge (default on) | `io.github.bijnagte.recordbuf:recordbuf-avro` (brings `org.apache.avro:avro`) |
+| GraphQL bridge (opt-in) | `io.github.bijnagte.recordbuf:recordbuf-graphql` (brings graphql-java and `recordbuf-json`). Federated apps add `com.apollographql.federation:federation-graphql-java-support` themselves |
 | `protobuf_java` interop | protobuf-java classes generated from the same `.proto` (`protoc --java_out`) |
 
 To get output that depends only on the runtime, turn off both default-on bindings
@@ -554,15 +617,16 @@ that includes this repository, and `./gradlew build` runs it (the `petstoreSampl
 
 ## Project layout
 
-Eight co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
+Nine co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
 repo root. The root `build.gradle.kts` is an aggregator that also applies the shared quality gates.
 
 | Dir | Project | Role |
 |---|---|---|
-| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `writer/` (source mappings), `bridge/` (Avro bridge). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
+| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `writer/` (source mappings), `bridge/` (Avro and GraphQL bridges). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
 | `codegen/` | `:recordbuf-codegen` | Generator-only, dependency-free Java source AST + `SourceRenderer` (import collection, Javadoc, formatting SPI). |
 | `runtime/` | `:recordbuf-runtime` | What generated code calls: `Decoder`/`Wire` framing, `UnknownFields`, `ProtobufMessage`, `ProtobufMarshaller`, `Bytes`, `FieldMask`, `Empty`, `wkt.Wkt`, `validation.ViolationCollector`. |
 | `json/` | `:recordbuf-json` | Jackson support: temporal / bytes / `FieldMask` / `Empty` (de)serializers, oneof reading, dynamic WKT bridging, the JSON envelope, `JsonViolations`. |
+| `graphql/` | `:recordbuf-graphql` | GraphQL runtime for the generated wiring: the shared scalars and the federation `@link` schema, edge and entity lookups over DataLoaders, and `RecordbufGraphQl`. |
 | `avro/` | `:recordbuf-avro` | Avro runtime support: WKT ↔ Avro conversions (`WktAvroBridge`). |
 | `options/` | `:recordbuf-options` | `recordbuf_options.proto`, consumed as a protoc `-I` include, not as a Gradle dependency. |
 | `benchmarks/` | `:recordbuf-benchmarks` | JMH throughput and allocation benchmarks comparing recordbuf codecs and interop against protobuf-java (`./gradlew :recordbuf-benchmarks:jmh`), plus a one-command profiler (`./gradlew :recordbuf-benchmarks:profile -Pbench=<regex>`, see [Profiling](#profiling)). Not published; baselines are kept in `benchmarks/results/`. |
@@ -607,7 +671,7 @@ plugin's debug logs, set `-Dorg.slf4j.simpleLogger.defaultLogLevel=debug` (they 
 ## Publishing
 
 The consumer modules publish to Maven Central through the Central Portal under `io.github.bijnagte.recordbuf`:
-`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-codegen`, `recordbuf-generator` and `recordbuf-options`.
+`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-codegen`, `recordbuf-generator` and `recordbuf-options`.
 `fixtures/` is never published.
 `recordbuf-options` is a jar whose only content is `recordbuf_options.proto` at its root. Consumers who import
 `recordbuf_options.proto` get it by adding the jar's contents to their `protoc -I` path (for example, unzip it into
@@ -625,7 +689,7 @@ git push origin v0.0.2
 ```
 
 The `publish` workflow (`.github/workflows/publish.yml`) runs on every `v*` tag. It rejects tags that are not
-`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads all six modules to the Central Portal as one
+`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads all seven modules to the Central Portal as one
 deployment. Then, in the [Central Portal](https://central.sonatype.com/publishing/deployments), open the new deployment,
 check it, and click **Publish**. Nothing reaches Central until you do (the deployer runs with `stage = UPLOAD`).
 Central never overwrites a version, so a tag that published something wrong needs a new version, not a re-push of the

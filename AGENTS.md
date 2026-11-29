@@ -11,7 +11,7 @@ that turns `.proto` files into Java records + protobuf codecs.
   `0.0.1-SNAPSHOT`, set from the release tag). Co-versioned from a single `subprojects {}` block in the root `build.gradle.kts`.
 - **Multi-module (flat role-named dirs under the repo root; see
   `settings.gradle.kts` — KTD1):**
-  - `:recordbuf-generator` → `generator/` — the plugin itself.
+  - `:recordbuf-generator` → `generator/` — the plugin itself. Its graphql-java dependency is `implementation`: the GraphQL bridge builds each `.graphqls` as graphql-java's SDL AST, and the generated `.rec` code never references it.
   - `:recordbuf-runtime` → `runtime/` — the codec helpers generated code calls
     into (`bijnagte.recordbuf.runtime`).
   - `:recordbuf-options` → `options/` — the `recordbuf_options.proto`.
@@ -20,10 +20,11 @@ that turns `.proto` files into Java records + protobuf codecs.
   - `:recordbuf-json` → `json/` — Jackson support generated records use (temporal /
     bytes / `FieldMask` / `Empty` (de)serializers, `RecordbufJsonModule`, `JsonOneof`,
     `DynamicWkt`, `JsonFieldMaskFilter`). Same Error Prone + NullAway wiring as the runtime.
+  - `:recordbuf-graphql` → `graphql/` — the GraphQL runtime the generated `<FileStem>GraphQlWiring` classes call: shared scalars, the federation `@link` schema, the DataLoader edge and entity helpers, and `RecordbufGraphQl`. Same Error Prone + NullAway wiring as the runtime; graphql-java is its `api` dependency and it needs `:recordbuf-json`.
   - `:recordbuf-benchmarks` → `benchmarks/` — JMH benchmarks (recordbuf vs protobuf-java; local
     tool, never published, results in `benchmarks/results/`).
   - `:recordbuf-fixtures` → `fixtures/` — the compatibility suite (golden matrix and conformance
-    mirror, see *Fixtures: golden matrix* below) plus the `.proto` fixtures it generates from.
+    mirror, see *Fixtures: golden matrix* below) plus the `.proto` fixtures it generates from. Both `generateProto` and `generateTestProto` pass `graphql=on`, so every fixture file gets its `.graphqls` and wiring; `jackson_off.proto` opts out with `recordbuf.graphql = false`.
   There is **no top-level `src/`**; each module has its own `src/`.
 - Main class: `bijnagte.recordbuf.plugin.Main` (in `:recordbuf-generator`);
   application name `protoc-gen-recordbuf`.
@@ -90,7 +91,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   plugin output stays dependency-free (per the original `record`-output
   requirement).
 - **Error Prone / NullAway: WIRED — incl. the generated output.** `:recordbuf-generator`,
-  `:recordbuf-runtime`, **and `:recordbuf-fixtures`** all apply `net.ltgt.errorprone`, add
+  `:recordbuf-runtime`, `:recordbuf-graphql`, **and `:recordbuf-fixtures`** all apply `net.ltgt.errorprone`, add
   `errorprone(libs.nullaway)` + `errorprone(libs.error.prone.core)`, and run NullAway at error
   severity via
   `options.errorprone { disableAllChecks = true; error("NullAway"); option(
@@ -170,7 +171,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   this root `subprojects` DSL, so the raw javac flag is used instead. Every javac warning becomes
   a build failure: most importantly `-Xlint:deprecation` (a use of a `@Deprecated` API), plus the
   default-on `-Xlint:unchecked`, and — in the modules that run Error Prone (`:recordbuf-generator`,
-  `:recordbuf-runtime`, `:recordbuf-avro`, `:recordbuf-fixtures`; `:recordbuf-codegen` has no EP) —
+  `:recordbuf-runtime`, `:recordbuf-avro`, `:recordbuf-graphql`, `:recordbuf-fixtures`; `:recordbuf-codegen` has no EP) —
   every default EP finding on that module, with **two scoped exceptions**, each documented at its
   site: (1) `:recordbuf-fixtures` `disable("UndefinedEquals")` — the check fires on the generated
   converters' `Map<String, _>` → `Map<CharSequence, _>` avro boundary (avro strings are
@@ -317,7 +318,7 @@ details. Rules:
 
 ## Publishing (Maven Central)
 
-- **Published modules:** `runtime`, `json`, `avro`, `codegen`, `generator`, `options`. `fixtures` is never published.
+- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `codegen`, `generator`, `options`. `fixtures` is never published.
   Coordinates are `io.github.bijnagte.recordbuf:<module>:<version>`.
 - **Version comes from one place:** the `releaseVersion` Gradle property, read in the root `build.gradle.kts` and
   inherited by every subproject. Do not hard-code a version in a module's build file.
