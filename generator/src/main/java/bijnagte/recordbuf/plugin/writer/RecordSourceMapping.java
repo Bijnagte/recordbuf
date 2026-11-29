@@ -314,8 +314,7 @@ public final class RecordSourceMapping {
     }
     if (hasStrict) {
       cc.body(
-          Element.expr(
-              RawExpr.of("@0.throwIfAny(" + VIOLATIONS + ")", TypeRefs.VIOLATION_COLLECTOR)));
+          Element.expr(RawExpr.of("@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, VIOLATIONS)));
     }
     cc.body(
         If.condition("unknownFields == null")
@@ -648,15 +647,10 @@ public final class RecordSourceMapping {
   private static Element checkNotNull(String name, TypeRef recordRef) {
     return Element.expr(
         RawExpr.of(
-            VIOLATIONS
-                + " = @0.checkNotNull("
-                + VIOLATIONS
-                + ", "
-                + name
-                + ", @1.class, \""
-                + name
-                + "\")",
+            "@0 = @1.checkNotNull(@0, @2, @3.class, \"@2\")",
+            VIOLATIONS,
             TypeRefs.VIOLATION_COLLECTOR,
+            name,
             recordRef));
   }
 
@@ -1038,8 +1032,7 @@ public final class RecordSourceMapping {
               VIOLATIONS,
               RawExpr.of("null")));
       body.add(
-          Element.expr(
-              RawExpr.of("@0.throwIfAny(" + VIOLATIONS + ")", TypeRefs.VIOLATION_COLLECTOR)));
+          Element.expr(RawExpr.of("@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, VIOLATIONS)));
     }
 
     for (Oneof oneof : m.oneofs()) {

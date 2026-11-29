@@ -14,9 +14,11 @@ import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Constraints.PatternFlag;
 import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.MessageBuilder;
 import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
@@ -107,21 +109,22 @@ final class ConstraintAnnotationEmissionTest {
   @Test
   void everyConstraintEmitsInTheFixedOrderBeforeNullable() throws Exception {
     Constraints all =
-        new Constraints(
-            true,
-            true,
-            true,
-            1,
-            2,
-            3L,
-            4L,
-            "x",
-            List.of(PatternFlag.COMMENTS),
-            true,
-            true,
-            true,
-            true,
-            true);
+        ConstraintsBuilder.builder()
+            .notNull(true)
+            .notBlank(true)
+            .notEmpty(true)
+            .sizeMin(1)
+            .sizeMax(2)
+            .min(3L)
+            .max(4L)
+            .pattern("x")
+            .patternFlags(List.of(PatternFlag.COMMENTS))
+            .email(true)
+            .positive(true)
+            .past(true)
+            .future(true)
+            .valid(true)
+            .build();
 
     String src = render(stringField("a", all));
 
@@ -196,43 +199,30 @@ final class ConstraintAnnotationEmissionTest {
       String typeUrl,
       TypeRef type,
       @Nullable Constraints constraints) {
-    return new Field(
-        name,
-        name,
-        1,
-        FieldLabel.OPTIONAL,
-        kind,
-        typeUrl,
-        type,
-        null,
-        null,
-        null,
-        kind == FieldKind.MESSAGE,
-        null,
-        null,
-        false,
-        null,
-        name,
-        false,
-        false,
-        null,
-        null,
-        null,
-        constraints);
+    return FieldBuilder.builder()
+        .name(name)
+        .javaName(name)
+        .number(1)
+        .label(FieldLabel.OPTIONAL)
+        .kind(kind)
+        .typeUrl(typeUrl)
+        .type(type)
+        .proto3Optional(kind == FieldKind.MESSAGE)
+        .jsonName(name)
+        .constraints(constraints)
+        .build();
   }
 
   private static Message message(String name, Field... fields) {
-    return new Message(
-        name,
-        TypeRef.named(PKG, name),
-        List.of(fields),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        null);
+    return MessageBuilder.builder()
+        .name(name)
+        .type(TypeRef.named(PKG, name))
+        .fields(List.of(fields))
+        .nestedMessages(List.of())
+        .nestedEnums(List.of())
+        .oneofs(List.of())
+        .interfaces(List.of())
+        .build();
   }
 
   private static String render(Message m, boolean jackson) {

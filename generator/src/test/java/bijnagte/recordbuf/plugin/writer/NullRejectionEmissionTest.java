@@ -11,10 +11,13 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.Constraints;
+import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.MessageBuilder;
 import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
@@ -41,9 +44,7 @@ final class NullRejectionEmissionTest {
   private static final String PKG = "bijnagte.recordbuf.plugin.writer.nullrejection";
 
   private static final Constraints NOT_NULL =
-      new Constraints(
-          true, false, false, null, null, null, null, null, List.of(), false, false, false, false,
-          false);
+      ConstraintsBuilder.builder().notNull(true).patternFlags(List.of()).build();
 
   @Test
   void plainStringField_emitsAViolationCollectorNotNullCheckAndThrowIfAny() throws Exception {
@@ -113,43 +114,30 @@ final class NullRejectionEmissionTest {
       TypeRef type,
       boolean proto3Optional,
       @Nullable Constraints constraints) {
-    return new Field(
-        name,
-        name,
-        1,
-        FieldLabel.OPTIONAL,
-        kind,
-        typeUrl,
-        type,
-        null,
-        null,
-        null,
-        proto3Optional,
-        null,
-        null,
-        false,
-        null,
-        name,
-        false,
-        false,
-        null,
-        null,
-        null,
-        constraints);
+    return FieldBuilder.builder()
+        .name(name)
+        .javaName(name)
+        .number(1)
+        .label(FieldLabel.OPTIONAL)
+        .kind(kind)
+        .typeUrl(typeUrl)
+        .type(type)
+        .proto3Optional(proto3Optional)
+        .jsonName(name)
+        .constraints(constraints)
+        .build();
   }
 
   private static Message message(String name, Field... fields) {
-    return new Message(
-        name,
-        TypeRef.named(PKG, name),
-        List.of(fields),
-        List.of(),
-        List.of(),
-        List.of(),
-        false,
-        null,
-        List.of(),
-        null);
+    return MessageBuilder.builder()
+        .name(name)
+        .type(TypeRef.named(PKG, name))
+        .fields(List.of(fields))
+        .nestedMessages(List.of())
+        .nestedEnums(List.of())
+        .oneofs(List.of())
+        .interfaces(List.of())
+        .build();
   }
 
   private static String render(Message m, boolean jackson) {
