@@ -1,0 +1,149 @@
+---
+title: "Opt-in GraphQL FormatBridge: SDL built from the graphql-java AST, wiring built from the codegen AST"
+module: "bijnagte.recordbuf.plugin.bridge.GraphQlBridge"
+problem_type: design_pattern
+component: tooling
+severity: medium
+date: "2026-11-29"
+category: docs/solutions/design-patterns
+applies_when:
+  - "Changing the .graphqls output or the <PascalStem>GraphQlWiring class emitted by GraphQlBridge"
+  - "Adding a proto-to-GraphQL mapping (oneof, map, well-known type, federation entity, ref edge)"
+  - "Deciding whether a new generator surface should be opt-in or default-on"
+  - "Emitting Java or SDL from the generator for code that must pass NullAway and -Werror"
+tags:
+  - graphql
+  - format-bridge
+  - graphql-java
+  - federation
+  - dataloader
+  - codegen
+  - opt-in
+---
+
+# Opt-in GraphQL FormatBridge: SDL built from the graphql-java AST, wiring built from the codegen AST
+
+## Context
+
+The `feat/graphql-bridge` branch (PR #27, open and not yet merged to `main` as of this writing) adds an opt-in GraphQL `FormatBridge` to recordbuf. For each enabled `.proto` file it emits a `graphql/<java pkg path>/<stem>.graphqls` (output types only) and a `<Stem>GraphQlWiring` class next to the records. The wiring implements `bijnagte.recordbuf.graphql.GraphQlFileWiring` from the new `:recordbuf-graphql` runtime module (`graphql/`). The entry point is `generator/src/main/java/bijnagte/recordbuf/plugin/bridge/GraphQlBridge.java`. The pieces are `GraphQlModel` (proto to GraphQL model), `GraphQlSchemaGenerator` (SDL) and `GraphQlWiringSourceMapping` (Java), all in `generator/src/main/java/bijnagte/recordbuf/plugin/writer/`. Relationship validation lives in `generator/src/main/java/bijnagte/recordbuf/plugin/model/Relations.java`. The options are `graphql` (file, 50014), `entity` (message, 50015) and `ref` (field, 50016), in `options/src/main/proto/recordbuf_options.proto`. Read this before adding another bridge or changing this one. The decisions below were each paid for by a failed or rejected attempt.
+
+## Guidance
+
+**1. Off by default; requires Jackson.**
+- Resolution order is per-file `recordbuf.graphql` option, then the `graphql` plugin flag, then off (`GraphQlBridge.java:19-23`, `ctx.graphqlEnabled(file)` at `:43`).
+- It is off because the generated wiring references graphql-java, so default-on would break every existing consumer's compile on upgrade.
+- Generation fails with an explanatory message when `recordbuf.jackson = false` (`GraphQlBridge.java:50-56`). Leaf rendering, `json_name`, `json_ignored` and dynamic WKTs come from the single Jackson surface.
+
+**2. SDL: graphql-java language AST plus `AstPrinter`, not strings and not `GraphQLSchema`.**
+- `GraphQlSchemaGenerator` builds a `Document` and prints it with `AstPrinter.printAst` (`GraphQlSchemaGenerator.java:30,59`).
+- A `GraphQLSchema` plus `SchemaPrinter` is not possible. A per-file schema has no `Query` root, uses scalars declared elsewhere and references types from other files, so it cannot be built into a schema.
+- AstPrinter limits:
+  - It does not print comments. The two header comment lines are a plain string prefix (`:55`).
+  - It does not escape `"""` in block descriptions, so the generator keeps its own escaping (`:200`).
+- Cost: graphql-java is an `implementation` dependency of the generator, and the fat jar grew from about 15.6 MB to 19.5 MB (figures from the PR notes; not re-measured).
+
+**3. Wiring Java: codegen AST, never string concatenation.**
+- A first draft that concatenated Java strings was rejected in review.
+- Build `RawExpr` templates with `@N` arguments (`GraphQlWiringSourceMapping.java:158-164`). Use statement nodes (`LocalVar`, `If`, `Return`, `Throw`, and `Element.expr`/`Element.ret`) where statements are needed (`:40-42`). Never put `return`, `;` or `{` inside a string.
+- The branch adds two codegen nodes:
+  - `Lambda.expr(param, expr)` and `Lambda.block(param, elements...)` (`codegen/.../source/Lambda.java:36,46`; used at `GraphQlWiringSourceMapping.java:159,169,174`).
+  - `StringLiteral`, an escaped literal passed as a `RawExpr` argument instead of concatenating quotes (`StringLiteral.java`; used at `GraphQlWiringSourceMapping.java:153`).
+- Every field gets an explicit generated fetcher, with no `PropertyDataFetcher` and no reflection.
+- Fetchers read their source through `Sources.source(env, X.class)` (`GraphQlWiringSourceMapping.java:198`, defined in `graphql/.../Sources.java:25`). graphql-java 26 is JSpecify-annotated, so `env.getSource()` is `@Nullable` and calling it directly fails NullAway on the generated code. Route new fetchers through the helper.
+
+**4. Shared definitions ship once, in the runtime jar, outside `graphql/`.**
+- Scalars (`Long`, `DateTime`, `Duration`, `Bytes`, `JSON`) and the federation v2.5 `@link` are resources at `graphql/src/main/resources/recordbuf/graphql/{scalars,federation}.graphqls`.
+- Repeating `scalar Long` per file makes graphql-java reject the merged registry as redefined types. `@link` fails without the federation transform.
+- The classpath directory is `recordbuf/graphql/`, deliberately not `graphql/`, because Spring for GraphQL scans `classpath:graphql/**` by default. An earlier location under `graphql/` (removed during review) risked loading `federation.graphqls` in non-federated apps.
+- The default scan only resolves the app's own root, so apps add the runtime files by URL via `RecordbufGraphQl.scalarsSchemaUrl()` and `federationSchemaUrl()` (`RecordbufGraphQl.java:25-26,54,74`). The petstore does this in a `GraphQlSourceBuilderCustomizer` (`samples/petstore/.../graphql/GraphQlConfig.java:50-55`). A hard-coded schema-location property was tried and removed.
+
+**5. Edges resolve through a DataLoader named after the target class.**
+- The name is `Class#getName()` (`DataLoaders.name(Class)`, `DataLoaders.java:28`). This is Spring for GraphQL's `BatchLoaderRegistry.forTypePair` default, so Spring apps register a mapped batch loader with no recordbuf glue. Plain graphql-java uses `DataLoaders.register`.
+- A `ref` whose key differs from the target's default key (entity key, else `id`) uses `<class name>#<key>` (`DataLoaders.java:40`).
+  - The generator sets `loaderKey` only when the key differs from the default (`GraphQlModel.java:396-398`).
+  - Review found that a validated-but-ignored key override would have sent `sku` values to the `id` loader.
+- A missing id gives `null` plus a GraphQL error naming the id (`Edges.loadOne/loadMany`, `Edges.java:40-135`). A `null` id skips the lookup with no error, and so does a singular id without presence that holds its proto default (`""`, `0`), because unset cannot be told from set (`GraphQlWiringSourceMapping.java:291-294`). To-many edges are `[T]!` with nullable elements.
+- The id field and the key must have the same Java type. Petstore `Order.pet_ids` got `java_type UUID` for this reason.
+- `Relations` validates `ref` and `entity` against the whole request's file table, because the target may be in another file (`Relations.java:14-18`). It rejects empty type, edge or key. Unsuitable entity key types (bytes, floats) are listed near `:31`.
+
+**6. Federation.**
+- `entity` adds `@key`. `_entities` lookups reuse the same loader as edges (`EntityHandler.java:21-26`).
+- A non-resolvable entity is a key-only stub message carrying the owning subgraph's type name, with no synthesized types. Edges to a stub build it from the id with no loader: the wiring emits `<Target>.builder().<key>(id).build()` (`GraphQlModel.java:393-396`; `stubOf`, `GraphQlWiringSourceMapping.java:327`). `_entities` lookups for a stub use `EntityHandler.stub` (`EntityHandler.java:73`).
+- Apollo `federation-graphql-java-support` 7.1.1 is `compileOnly` in the runtime (`gradle/libs.versions.toml:119`). Only the package-private `FederatedSchemas` touches Apollo, after a `Class.forName` presence check (`RecordbufGraphQl.java:104-109`). Non-federated apps therefore need no Apollo jar.
+- Apollo prints `@key(fields : "id", resolvable : true)`, with a space before the colon and `resolvable` always present. Assertions must match that spacing (`GraphQlFederationTest.java:150-152`).
+
+**7. Oneofs, maps and names.**
+- A oneof becomes a union. Scalar and enum cases, well-known-type message cases, and message cases that appear more than once get wrapper object types with one `value` field (named `<Union><Case>`, `GraphQlModel.java:447-468`). The union field name follows `json_oneof` when set (`:286`).
+- Two cases of the same message in one oneof, where one is an identity subtype, fail generation loudly. The Java records cannot tell them apart (`GraphQlModel.java:447-457`; also logged in `docs/known-findings.md`).
+- Maps become entry lists.
+- Empty messages get a `_: Boolean` placeholder field that resolves to null (`GraphQlModel.java:146`; fetcher at `GraphQlWiringSourceMapping.java:211`).
+- Reserved type names fail generation: the built-in scalars, the runtime's shared scalars (`Long`, `DateTime`, `Duration`, `Bytes`, `JSON`), the root types (`Query`, `Mutation`, `Subscription`) and anything starting with `_`; so do enum values `true`/`false`/`null` (`GraphQlNames.java:30-47,113,128`).
+
+**8. Testing shape.**
+- Fixtures pass `graphql=on` for every file, including the vendored conformance proto. The generated schema and wiring therefore compile under NullAway, Error Prone and `-Werror`.
+- `GraphQlSchemaBuildTest` builds an executable schema per `.graphqls`.
+- `GraphQlJacksonParityTest` compares GraphQL leaves with Jackson output, using only exactly representable floats because GraphQL `Float` is a double.
+- Result assertions use Jackson `JsonNode` and JSON Pointer. An untyped Map/List walker was rejected in review.
+- The JaCoCo gate was kept (line about 0.81 against the 0.8 minimum, as reported by the fixtures run in this work) after adding the runtime module to scope.
+
+## Why This Matters
+
+- Each decision above was reached after a wrong turn that compiled or looked plausible: string-built Java, per-file scalars, shared files under a scanned path, an ignored key override. Repeating them costs a review round or a runtime failure. Several only show up as a mismatch between graphql-java, Spring and Apollo behaviour, not as a generator error.
+- The loader-naming contract is the public seam between generated code and an app's batching. Changing it silently breaks every consumer's loader registration.
+- The off-by-default choice and Apollo's `compileOnly` status keep the dependency cost opt-in. Non-GraphQL consumers pay nothing, and non-federated GraphQL consumers do not need Apollo.
+
+## When to Apply
+
+- Adding another `FormatBridge` (gRPC, OpenAPI, ...): copy the shape. Gate it off by default if generated code needs a new dependency, build the textual artifact from the target library's AST, build Java through the codegen AST, and ship shared definitions once in a runtime resource.
+- Touching GraphQL generation: oneof/union rules, relationship or entity options, reserved names, or the loader names.
+- Changing resource locations in `:recordbuf-graphql` (mind Spring's `classpath:graphql/**` scan) or upgrading graphql-java, Spring for GraphQL or Apollo (revisit the AstPrinter and spacing assumptions).
+
+## Examples
+
+Generated wiring is built from codegen nodes, never from string concatenation (shape from `GraphQlWiringSourceMapping.java:158-164`):
+
+```java
+// builder side
+RawExpr.of("wiring.type(@0, @1)", new StringLiteral(name), Lambda.expr("type", typeBody));
+// emitted fetcher body reads the source via the NullAway-safe helper
+Sources.source(env, Pet.class).priceCents()
+```
+
+Loader names (`DataLoaders.name`):
+
+```text
+io.example.Pet           // edge to Pet by its default key (entity key, else id)
+io.example.Pet#sku       // ref with key = "sku" differing from the default key
+```
+
+Petstore wiring of the shared runtime schemas by URL (`GraphQlConfig.java:50-55`; the surrounding builder call is abridged):
+
+```java
+.schemaResources(
+    new UrlResource(RecordbufGraphQl.scalarsSchemaUrl()),
+    new UrlResource(RecordbufGraphQl.federationSchemaUrl()))
+```
+
+Federation output that tests must match (`GraphQlFederationTest.java:150-151`):
+
+```graphql
+type Customer @key(fields : "id", resolvable : false)   # key-only stub for another subgraph's type
+type Pet      @key(fields : "id", resolvable : true)
+```
+
+Oneof to union with a wrapper (illustrative; exact names come from `GraphQlModel`):
+
+```graphql
+union ShapeKind = Circle | ShapeKindName   # message case direct; string case `name` wrapped
+type ShapeKindName { value: String! }
+```
+
+## Related
+
+- `docs/solutions/design-patterns/all-shapes-avro-structural-twin.md`: the first `FormatBridge` (Avro); this doc describes the second.
+- `docs/solutions/design-patterns/recordbuf-jackson-json-surface.md`: the Jackson surface GraphQL requires and mirrors.
+- `docs/solutions/design-patterns/oneof-identity-subtypes.md`: identity vs wrapper cases, which decide union members.
+- `docs/solutions/design-patterns/complete-javawriter-to-source-ast-migration.md`: why generated Java goes through the codegen AST.
+- `docs/solutions/tooling-decisions/enable-unnecessarily-fully-qualified-codegen-short-names.md`: short-name rule the generated wiring must satisfy.
+- `docs/known-findings.md`: generator findings logged during this work.
+- Plan: `docs/plans/2026-11-28-003-feat-graphql-bridge-plan.md`; PR #27 (open as of this writing).

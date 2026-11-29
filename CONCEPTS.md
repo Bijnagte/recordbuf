@@ -78,6 +78,9 @@ The `google.protobuf` WKT family that carries arbitrary, unstructured values —
 
 ## Interop adapters
 
+### Format bridge
+A generator extension that adds one non-protobuf binding of the generated records, such as Avro or GraphQL, alongside the record and codec output without changing them. Each bridge decides per file whether it runs: a file option wins, then the bridge's plugin flag, then the bridge's built-in default (on for Avro, off for GraphQL). A disabled bridge emits nothing, exactly as an absent one would. *Avoid:* "plugin" (the protoc plugin is the whole generator; a bridge is one binding inside it).
+
 ### Avro converter
 The per-message converter class that bridges a recordbuf record to and from its
 generated Apache Avro specific record, mapping each record field field-by-field.
@@ -100,7 +103,7 @@ The flat JSON property that records which member of a flattened oneof is set. A 
 A proto-declared reference from an id field (singular or repeated) to another message, declared with `(recordbuf.ref)`. It is identified by the target's key field: its `(recordbuf.entity)` key when it has one, otherwise `id`, unless the `key` member names another. The id field and the key must have the same Java type. It is model metadata validated at generation whether or not a bridge reads it; the GraphQL bridge is its first reader. *Avoid:* "foreign key" (nothing enforces referential integrity; a stale id is legal data).
 
 ### Edge
-The GraphQL field a relationship adds next to its raw id field: to-one for a singular id, to-many for a repeated one. It resolves through a DataLoader the app registers per referenced type, under the referenced record's class name, and an id the loader does not return resolves to null with a GraphQL error. An edge to a stub entity resolves to a key-only record built from the id, with no loader call.
+The GraphQL field a relationship adds next to its raw id field: to-one for a singular id, to-many for a repeated one. It resolves through a DataLoader the app registers per referenced type, under the referenced record's class name (or `<class name>#<key>` when the relationship names a non-default key), and an id the loader does not return resolves to null with a GraphQL error. An edge to a stub entity resolves to a key-only record built from the id, with no loader call.
 
 ### Entity key
 The `(recordbuf.entity)` key of a message: the singular scalar field that makes the message an Apollo Federation v2 entity, emitted as `@key(fields: ...)`. `_entities` lookups answer through the same DataLoader that edges use. A relationship does not need an entity key, and an entity key does not need a relationship. *Avoid:* "primary key" (nothing is stored or indexed under it; it names the field a federated router looks an entity up by).
