@@ -110,8 +110,10 @@ surface, which is on by default, because GraphQL renders values the way Jackson 
 **Generated from the proto:**
 
 - `graphql/io/github/bijnagte/petstore/model/petstore.graphqls`: an object type per message, enums,
-  the `PetKind` union for the oneof, `Long` and `DateTime` scalars, and `Order.pets`. The build
-  copies it into the jar's resources (`processResources` in `build.gradle`).
+  the `PetKind` union for the oneof, and `Order.pets`. It uses the `Long`, `DateTime`, `Duration`,
+  `Bytes` and `JSON` scalars without declaring them: the runtime ships those declarations (see
+  *Loading the schema*). The build copies the file into the jar's resources (`processResources` in
+  `build.gradle`).
 - `PetstoreGraphQlWiring`, next to the records: the data fetchers, the union type resolver, and the
   entity lookups. It never builds or embeds the schema.
 - The edge. `(recordbuf.ref) = {type: "Pet", edge: "pets"}` on `Order.pet_ids` adds `pets: [Pet]!`
@@ -142,13 +144,13 @@ reading the repository. An id the loader leaves out resolves to `null` with an e
 id, so an order whose pet was deleted returns the other pets and one error. All the edges of a
 request batch into a single loader call, and `_entities` lookups of `Pet` use the same loader.
 
-**Loading the schema.** `application.properties` lists the schema locations (the hand-written root
-file and the generated file's directory); `GraphQlConfig` adds the two files the runtime ships,
-`RecordbufGraphQl.scalarsSchemaUrl()` (the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON`
-declarations, shared by every generated file) and `federationSchemaUrl()` (the Federation 2
-`@link`). Spring's default scan of `classpath:graphql/**` did not find files inside the runtime jar in this
-build, and would load them twice where it does, so the locations are explicit and these two are
-added by URL.
+**Loading the schema.** `application.properties` sets no schema locations. Spring's default,
+`classpath:graphql/**/`, finds the hand-written root file and the generated file wherever the build
+put it under `graphql/`, so no package path is spelled out. That `classpath:` location resolves to
+the application's own resources only, so it does not see the two files the runtime ships under
+`graphql/recordbuf/`. `GraphQlConfig` adds them by URL: `RecordbufGraphQl.scalarsSchemaUrl()` (the
+`Long`, `DateTime`, `Duration`, `Bytes` and `JSON` declarations, shared by every generated file) and
+`federationSchemaUrl()` (the Federation 2 `@link`).
 
 **Federation and the extra dependency.** `{ _service { sdl } }` and `_entities` come from Apollo's
 `federation-graphql-java-support`, which is the one dependency a federated app adds itself

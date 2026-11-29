@@ -137,6 +137,23 @@ class RestApiTest {
     assertViolationOn(bad, "petIds");
   }
 
+  /** Pet ids are UUIDs in the record, so a string that is not one is rejected by the decode. */
+  @Test
+  void orderWithAPetIdThatIsNotAUuidIsRejectedWithItsFieldName() throws Exception {
+    HttpClientErrorException bad =
+        org.junit.jupiter.api.Assertions.assertThrows(
+            HttpClientErrorException.class,
+            () ->
+                client()
+                    .post()
+                    .uri("/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"petIds\":[\"nope\"]}")
+                    .retrieve()
+                    .toBodilessEntity());
+    assertViolationOn(bad, "petIds");
+  }
+
   private HttpClientErrorException postPet(Object body) {
     return org.junit.jupiter.api.Assertions.assertThrows(
         HttpClientErrorException.class,
