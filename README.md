@@ -369,7 +369,7 @@ The schema renders the proto the way the Jackson surface does:
 - A `map<K, V>` field becomes a list of key/value entry objects.
 - `int64` is the `Long` scalar, serialized as a JSON number. Other leaves render as Jackson renders them, and `json_name` and `json_ignored` apply.
 
-The app depends on `io.github.bijnagte.recordbuf:recordbuf-graphql`, which brings graphql-java. It loads the generated `.graphqls` files and `RecordbufGraphQl.scalarsSchemaUrl()`, the declarations of the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON` scalars that every generated file shares. A build copies the `.graphqls` files into classpath resources, as [fixtures/build.gradle](fixtures/build.gradle) does. `RecordbufGraphQl.configure(wiring, ...)` registers the scalars and the generated wirings on a `RuntimeWiring.Builder`.
+The app depends on `io.github.bijnagte.recordbuf:recordbuf-graphql`, which brings graphql-java. It loads the generated `.graphqls` files and `RecordbufGraphQl.scalarsSchemaUrl()`, the declarations of the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON` scalars that every generated file shares. The runtime keeps that file (and the federation one) under `recordbuf/graphql/`, outside the `graphql/` directory Spring for GraphQL scans by default, so you add them by URL. A build copies the `.graphqls` files into classpath resources, as [fixtures/build.gradle](fixtures/build.gradle) does. `RecordbufGraphQl.configure(wiring, ...)` registers the scalars and the generated wirings on a `RuntimeWiring.Builder`.
 
 Relationships are declared on the id field with `(recordbuf.ref)`. Each one adds an edge next to the raw id:
 

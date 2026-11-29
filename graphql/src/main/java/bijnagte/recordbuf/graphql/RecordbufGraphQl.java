@@ -22,8 +22,8 @@ import java.util.Objects;
  */
 public final class RecordbufGraphQl {
 
-  private static final String SCALARS_RESOURCE = "graphql/recordbuf/scalars.graphqls";
-  private static final String FEDERATION_RESOURCE = "graphql/recordbuf/federation.graphqls";
+  private static final String SCALARS_RESOURCE = "recordbuf/graphql/scalars.graphqls";
+  private static final String FEDERATION_RESOURCE = "recordbuf/graphql/federation.graphqls";
   private static final String FEDERATION_ENTRY_CLASS =
       "com.apollographql.federation.graphqljava.Federation";
 
@@ -49,7 +49,7 @@ public final class RecordbufGraphQl {
    * Returns the shared scalar declarations ({@code Long}, {@code DateTime}, {@code Duration},
    * {@code Bytes}, {@code JSON}), declared once here rather than in each generated file.
    *
-   * @return the {@code graphql/recordbuf/scalars.graphqls} classpath resource
+   * @return the {@code recordbuf/graphql/scalars.graphqls} classpath resource
    */
   public static URL scalarsSchemaUrl() {
     return resource(SCALARS_RESOURCE);
@@ -69,7 +69,7 @@ public final class RecordbufGraphQl {
    * only when the schema is built through {@link #federated}; without the federation transform it
    * fails to build.
    *
-   * @return the {@code graphql/recordbuf/federation.graphqls} classpath resource
+   * @return the {@code recordbuf/graphql/federation.graphqls} classpath resource
    */
   public static URL federationSchemaUrl() {
     return resource(FEDERATION_RESOURCE);

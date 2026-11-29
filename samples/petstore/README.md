@@ -146,10 +146,11 @@ request batch into a single loader call, and `_entities` lookups of `Pet` use th
 
 **Loading the schema.** `application.properties` sets no schema locations. Spring's default,
 `classpath:graphql/**/`, finds the hand-written root file and the generated file wherever the build
-put it under `graphql/`, so no package path is spelled out. That `classpath:` location resolves to
-the application's own resources only, so it does not see the two files the runtime ships under
-`graphql/recordbuf/`. `GraphQlConfig` adds them by URL: `RecordbufGraphQl.scalarsSchemaUrl()` (the
-`Long`, `DateTime`, `Duration`, `Bytes` and `JSON` declarations, shared by every generated file) and
+put it under `graphql/`, so no package path is spelled out. The runtime keeps its two shared files
+under `recordbuf/graphql/`, outside every default scan (Spring's `classpath*:graphql/**` included),
+so they are never loaded by accident or twice. `GraphQlConfig` adds them by URL:
+`RecordbufGraphQl.scalarsSchemaUrl()` (the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON`
+declarations, shared by every generated file) and
 `federationSchemaUrl()` (the Federation 2 `@link`).
 
 **Federation and the extra dependency.** `{ _service { sdl } }` and `_entities` come from Apollo's

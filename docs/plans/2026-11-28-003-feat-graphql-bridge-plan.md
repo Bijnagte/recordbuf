@@ -198,7 +198,7 @@ flowchart TB
 
   It also enforces R31's stub shape. Relationships are model metadata, so a bad one is an error even on a GraphQL-off file.
 - KTD4. **Schema file location: `graphql/<java package path>/<FileStem>.graphqls` inside the plugin output dir.** Spring for GraphQL scans `graphql/**`, and builds add only `**/*.graphqls` from the generated dir to their resources. The Avro `.avsc` sits next to the Java sources; this file deliberately doesn't, so a resources filter can pick it up cleanly.
-- KTD5. **Shared definitions ship once, in the runtime jar, not in every generated file.** Repeating `scalar Long`, `scalar DateTime`, `scalar Duration`, `scalar Bytes` and `scalar JSON` in each file would make graphql-java reject the merged registry as redefined types. So they live in the runtime resource `graphql/recordbuf/scalars.graphqls`. The Federation `extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])` lives in a separate resource, `graphql/recordbuf/federation.graphqls`, because loading it without the federation transform would fail. The runtime exposes both as resources for the app to add.
+- KTD5. **Shared definitions ship once, in the runtime jar, not in every generated file.** Repeating `scalar Long`, `scalar DateTime`, `scalar Duration`, `scalar Bytes` and `scalar JSON` in each file would make graphql-java reject the merged registry as redefined types. So they live in the runtime resource `recordbuf/graphql/scalars.graphqls`. The Federation `extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])` lives in a separate resource, `recordbuf/graphql/federation.graphqls`, because loading it without the federation transform would fail. The runtime exposes both as resources for the app to add.
 - KTD6. **GraphQL type naming:**
   - a top-level message or enum keeps its proto name;
   - a nested type joins its outer names in PascalCase (`Outer.Inner` → `OuterInner`);
@@ -317,7 +317,7 @@ graphql/                                  # new :recordbuf-graphql module
     Edges.java                            # DataLoader lookups, missing -> null + error
     Sources.java                          # non-null source access for generated fetchers
     DataLoaders.java                      # plain graphql-java registration helper
-  src/main/resources/graphql/recordbuf/
+  src/main/resources/recordbuf/graphql/
     scalars.graphqls
     federation.graphqls
   src/test/java/bijnagte/recordbuf/graphql/...
@@ -382,7 +382,7 @@ graphql/                                  # new :recordbuf-graphql module
 **Dependencies:** None.
 
 **Files:**
-- Create: `graphql/build.gradle.kts`, plus the `graphql/src/main/java/bijnagte/recordbuf/graphql/*` and `graphql/src/main/resources/graphql/recordbuf/*` files listed in Output Structure
+- Create: `graphql/build.gradle.kts`, plus the `graphql/src/main/java/bijnagte/recordbuf/graphql/*` and `graphql/src/main/resources/recordbuf/graphql/*` files listed in Output Structure
 - Modify: `settings.gradle.kts` (include `:recordbuf-graphql` → `graphql/`), `build.gradle.kts` (add to `publishedModules`; add `:recordbuf-graphql:jar` to `petstoreSample.dependsOn`), `gradle/libs.versions.toml` (`graphql-java = "26.1"`, `federation-jvm = "7.1.1"`, libraries `graphql-java`, `federation-graphql-java-support`)
 - Test: `graphql/src/test/java/bijnagte/recordbuf/graphql/ScalarsTest.java`, `EdgesTest.java`, `RecordbufGraphQlTest.java`, `FederationTest.java`
 

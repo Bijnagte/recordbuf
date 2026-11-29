@@ -42,9 +42,9 @@ class GraphQlConfig {
    * Adds the two schema files the runtime ships (the scalar declarations and the federation {@code
    * @link}) to the generated {@code petstore.graphqls} and the hand-written root types that
    * Spring's default scan of {@code graphql/} finds, and builds the schema through
-   * the federation transform, so it answers {@code _entities} and {@code _service}. The default scan
-   * resolves to the application's own resources, so it does not load the runtime's files a second
-   * time.
+   * the federation transform, so it answers {@code _entities} and {@code _service}. The runtime
+   * keeps its two files under {@code recordbuf/graphql/}, outside the default scan, so they are
+   * loaded only here.
    */
   @Bean
   GraphQlSourceBuilderCustomizer federatedSchema() {

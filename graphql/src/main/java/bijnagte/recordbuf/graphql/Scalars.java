@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
  * <p>The scalars are output only: they serialize record values into a response. Parsing a variable
  * or a literal is not supported and throws {@link CoercingParseValueException} or {@link
  * CoercingParseLiteralException}. Their SDL declarations live in the shared {@code
- * graphql/recordbuf/scalars.graphqls} resource (see {@link RecordbufGraphQl}).
+ * recordbuf/graphql/scalars.graphqls} resource (see {@link RecordbufGraphQl}).
  */
 public final class Scalars {
 
