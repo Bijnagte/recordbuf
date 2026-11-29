@@ -44,3 +44,16 @@ entry key (`byId.at`): the key is not known when the entry fails. JSON reports i
 constraints on the elements themselves (`List<@Email String>`) fail generation. Groups and the less
 common built-ins (`Digits`, `DecimalMin`/`DecimalMax`, `Negative`, `AssertTrue`/`AssertFalse`) are
 not mirrored yet.
+
+## A wide message can miss the `CodecDefaults` import
+
+Found while building the GraphQL bridge tests. A message with more than 16 write slots (fields plus
+oneof members, `CodecSourceMapping.isWide`) that has an integer scalar and nothing else that
+references `CodecDefaults` generates a record that does not compile: `cannot find symbol: variable
+CodecDefaults` in the encoder's `if (v.priceCents() != CodecDefaults.int64())` test. The encoder
+writes `CodecDefaults` as literal text (the `@0 != CodecDefaults.@1()` template in
+`CodecSourceMapping`), so the import only exists when another site registers the `TypeRefs.CODEC_DEFAULTS`
+reference. A narrow message's decoder does (`String name = CodecDefaults.string()`); a wide message's
+builder-based decoder does not. The existing fixtures compile, so their wide messages register it some other way; that was not
+investigated. A `Pet` with an `int64`, a `uint32`, a string, and a 6-case oneof among 19 write slots
+reproduced it.

@@ -122,6 +122,13 @@ dependencies {
 
     testImplementation(project(":recordbuf-runtime"))
 
+    // The GraphQL bridge's schema generator is tested against graphql-java's own SDL parser, so an
+    // emitted .graphqls is guaranteed parseable and, together with the runtime's shared scalars
+    // resource, buildable into a schema. :recordbuf-graphql supplies that resource and the runtime
+    // types (Scalars, Edges, EntityHandler, ...) the generated wiring is compiled and run against.
+    testImplementation(libs.graphql.java)
+    testImplementation(project(":recordbuf-graphql"))
+
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     // M4-C2d-1: optional scalar @Nullable support requires JSpecify on the test classpath

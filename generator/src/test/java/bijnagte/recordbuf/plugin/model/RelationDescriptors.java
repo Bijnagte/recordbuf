@@ -21,9 +21,9 @@ import org.jspecify.annotations.Nullable;
  * descriptor's unknown fields at their assigned tags, exactly as a resolved extension does.
  */
 @SuppressWarnings("BadImport")
-final class RelationDescriptors {
+public final class RelationDescriptors {
 
-  static final String PACKAGE = "shop";
+  public static final String PACKAGE = "shop";
 
   private static final int JAVA_TYPE_TAG = 50010;
   private static final int JSON_NAME_TAG = 50006;
@@ -34,7 +34,8 @@ final class RelationDescriptors {
 
   private RelationDescriptors() {}
 
-  static FieldDescriptorProto.Builder field(String name, int number, Type type, Label label) {
+  public static FieldDescriptorProto.Builder field(
+      String name, int number, Type type, Label label) {
     return FieldDescriptorProto.newBuilder()
         .setName(name)
         .setNumber(number)
@@ -42,11 +43,11 @@ final class RelationDescriptors {
         .setLabel(label);
   }
 
-  static FieldDescriptorProto.Builder stringField(String name, int number) {
+  public static FieldDescriptorProto.Builder stringField(String name, int number) {
     return field(name, number, Type.TYPE_STRING, Label.LABEL_OPTIONAL);
   }
 
-  static FieldDescriptorProto.Builder repeatedStringField(String name, int number) {
+  public static FieldDescriptorProto.Builder repeatedStringField(String name, int number) {
     return field(name, number, Type.TYPE_STRING, Label.LABEL_REPEATED);
   }
 
@@ -59,17 +60,19 @@ final class RelationDescriptors {
             .build());
   }
 
-  static FieldDescriptorProto.Builder withJavaType(FieldDescriptorProto.Builder f, String fqcn) {
+  public static FieldDescriptorProto.Builder withJavaType(
+      FieldDescriptorProto.Builder f, String fqcn) {
     return withFieldOption(
         f, withString(UnknownFieldSet.newBuilder(), JAVA_TYPE_TAG, fqcn).build());
   }
 
-  static FieldDescriptorProto.Builder withJsonName(FieldDescriptorProto.Builder f, String name) {
+  public static FieldDescriptorProto.Builder withJsonName(
+      FieldDescriptorProto.Builder f, String name) {
     return withFieldOption(
         f, withString(UnknownFieldSet.newBuilder(), JSON_NAME_TAG, name).build());
   }
 
-  static FieldDescriptorProto.Builder withJsonIgnored(FieldDescriptorProto.Builder f) {
+  public static FieldDescriptorProto.Builder withJsonIgnored(FieldDescriptorProto.Builder f) {
     return withFieldOption(
         f,
         UnknownFieldSet.newBuilder()
@@ -78,7 +81,7 @@ final class RelationDescriptors {
   }
 
   /** The {@code (recordbuf.ref)} option; a {@code null} key leaves the optional key unset. */
-  static FieldDescriptorProto.Builder withRef(
+  public static FieldDescriptorProto.Builder withRef(
       FieldDescriptorProto.Builder f, String type, String edge, @Nullable String key) {
     UnknownFieldSet.Builder ref = UnknownFieldSet.newBuilder();
     withString(ref, 1, type);
@@ -108,7 +111,7 @@ final class RelationDescriptors {
   }
 
   /** The {@code (recordbuf.entity)} option; a {@code null} resolvable leaves it unset. */
-  static DescriptorProto.Builder withEntity(
+  public static DescriptorProto.Builder withEntity(
       DescriptorProto.Builder m, String key, @Nullable Boolean resolvable) {
     UnknownFieldSet.Builder entity = UnknownFieldSet.newBuilder();
     withString(entity, 1, key);
@@ -126,14 +129,15 @@ final class RelationDescriptors {
     return m.setOptions(MessageOptions.newBuilder().setUnknownFields(option).build());
   }
 
-  static DescriptorProto.Builder message(String name, FieldDescriptorProto.Builder... fields) {
+  public static DescriptorProto.Builder message(
+      String name, FieldDescriptorProto.Builder... fields) {
     DescriptorProto.Builder m = DescriptorProto.newBuilder().setName(name);
     for (FieldDescriptorProto.Builder f : fields) m.addField(f);
     return m;
   }
 
   /** A file with the given messages and, when non-null, an explicit {@code recordbuf.graphql}. */
-  static FileDescriptorProto file(
+  public static FileDescriptorProto file(
       String name, @Nullable Boolean graphql, DescriptorProto.Builder... messages) {
     FileDescriptorProto.Builder file =
         FileDescriptorProto.newBuilder().setName(name).setPackage(PACKAGE);
@@ -152,23 +156,23 @@ final class RelationDescriptors {
   }
 
   /** Loads {@code target} after registering every file of the request in a {@link FileTable}. */
-  static ProtoFile load(FileDescriptorProto target, FileDescriptorProto... others) {
+  public static ProtoFile load(FileDescriptorProto target, FileDescriptorProto... others) {
     FileTable table = new FileTable("");
     table.addAll(Stream.concat(Stream.of(target), Arrays.stream(others)).toList());
     return new ModelLoader(table, PACKAGE).load(target);
   }
 
-  static Message messageNamed(ProtoFile file, String name) {
+  public static Message messageNamed(ProtoFile file, String name) {
     List<Message> all = file.messages();
     return all.stream().filter(m -> m.name().equals(name)).findFirst().orElseThrow();
   }
 
   /** The resolved relationship of the field, which the test expects to be present. */
-  static Ref refOf(Message message, String fieldName) {
+  public static Ref refOf(Message message, String fieldName) {
     return Objects.requireNonNull(fieldNamed(message, fieldName).ref(), fieldName + " has no ref");
   }
 
-  static Field fieldNamed(Message message, String name) {
+  public static Field fieldNamed(Message message, String name) {
     return message.fields().stream().filter(f -> f.name().equals(name)).findFirst().orElseThrow();
   }
 }
