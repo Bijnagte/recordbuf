@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128" role="img" aria-label="recordbuf">
+  <title>recordbuf</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3f51b5"/>
+      <stop offset="1" stop-color="#283593"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <g fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 26C28 26 28 32 28 40V54C28 60 24 64 20 64C24 64 28 68 28 74V88C28 96 28 102 36 102"/>
+    <path d="M92 26C100 26 100 32 100 40V54C100 60 104 64 108 64C104 64 100 68 100 74V88C100 96 100 102 92 102"/>
+  </g>
+  <rect x="44" y="38" width="40" height="10" rx="5" fill="#ffca28"/>
+  <rect x="44" y="59" width="26" height="10" rx="5" fill="#ffffff"/>
+  <rect x="44" y="80" width="34" height="10" rx="5" fill="#c5cae9"/>
+  <text x="152" y="84" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="64" font-weight="700" fill="#3f51b5">record<tspan fill="#ffb300">buf</tspan></text>
+</svg>

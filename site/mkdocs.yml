@@ -9,6 +9,8 @@ site_dir: ../build/site
 
 theme:
   name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
   features:
     - navigation.sections
     - navigation.top
