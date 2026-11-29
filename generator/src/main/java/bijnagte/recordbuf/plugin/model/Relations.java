@@ -5,7 +5,9 @@ import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,6 +27,13 @@ final class Relations {
   record RefOption(String type, String edge, @Nullable String key) {}
 
   private static final String DEFAULT_KEY_FIELD = "id";
+
+  /** Scalars that cannot key an entity: bytes has no useful identity, floats no exact equality. */
+  private static final Set<FieldDescriptorProto.Type> UNKEYABLE_TYPES =
+      Set.of(
+          FieldDescriptorProto.Type.TYPE_BYTES,
+          FieldDescriptorProto.Type.TYPE_FLOAT,
+          FieldDescriptorProto.Type.TYPE_DOUBLE);
 
   private final FileTable table;
 
@@ -91,6 +100,24 @@ final class Relations {
               + target.getName()
               + ", which is not a singular scalar or format field");
     }
+    if (isOneofMember(keyField)) {
+      throw new IllegalStateException(
+          where
+              + " names key \""
+              + keyName
+              + "\" of message "
+              + target.getName()
+              + ", which is a oneof member; a key must be a field that is always present");
+    }
+    if (ModelLoader.jsonIgnoredFor(keyField)) {
+      throw new IllegalStateException(
+          where
+              + " names key \""
+              + keyName
+              + "\" of message "
+              + target.getName()
+              + ", which is json_ignored; the key must be on the JSON surfaces");
+    }
     String idType = elementType(field);
     String keyType = elementType(keyField);
     if (!idType.equals(keyType)) {
@@ -122,8 +149,9 @@ final class Relations {
   }
 
   /**
-   * Fails generation when {@code entity}'s key is not a singular scalar or format field of {@code
-   * message}, or when a non-resolvable entity holds more than its key field.
+   * Fails generation when {@code entity}'s key is not a singular, always-present string, integer or
+   * bool field (or format field) of {@code message}, or when a non-resolvable entity holds more
+   * than its key field.
    */
   void requireValidEntity(DescriptorProto message, EntityKey entity) {
     String where = "recordbuf.entity on message \"" + message.getName() + "\"";
@@ -141,6 +169,22 @@ final class Relations {
               + " names key \""
               + entity.field()
               + "\", which is not a singular scalar or format field");
+    }
+    if (isOneofMember(keyField)) {
+      throw new IllegalStateException(
+          where
+              + " names key \""
+              + entity.field()
+              + "\", which is a oneof member; a key must be a field that is always present");
+    }
+    if (UNKEYABLE_TYPES.contains(keyField.getType())) {
+      throw new IllegalStateException(
+          where
+              + " names key \""
+              + entity.field()
+              + "\", which is of type "
+              + keyField.getType().name().substring("TYPE_".length()).toLowerCase(Locale.ROOT)
+              + "; a key must be a string, integer or bool field");
     }
     if (!entity.resolvable() && message.getFieldCount() != 1) {
       throw new IllegalStateException(
@@ -209,6 +253,11 @@ final class Relations {
       if (f.getName().equals(name)) return f;
     }
     return null;
+  }
+
+  /** A member of a real oneof; a proto3 {@code optional} field only has a synthetic one. */
+  private static boolean isOneofMember(FieldDescriptorProto f) {
+    return f.hasOneofIndex() && !f.getProto3Optional();
   }
 
   private static boolean isSingularScalar(FieldDescriptorProto f) {

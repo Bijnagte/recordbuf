@@ -18,6 +18,9 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
@@ -97,6 +100,59 @@ class EntityKeyOptionTest {
     String m = failureOf(file("shop.proto", null, pet));
 
     assertTrue(m.contains("owner") && m.contains("singular scalar"), m);
+  }
+
+  @Test
+  void keyThatIsAOneofMemberFails() {
+    DescriptorProto.Builder pet =
+        withEntity(
+            message("Pet", stringField("id", 1).setOneofIndex(0))
+                .addOneofDecl(OneofDescriptorProto.newBuilder().setName("which")),
+            "id",
+            null);
+
+    String m = failureOf(file("shop.proto", null, pet));
+
+    assertTrue(m.contains("\"id\"") && m.contains("oneof member"), m);
+  }
+
+  @Test
+  void keyThatIsAProto3OptionalFieldIsStillAKey() {
+    DescriptorProto.Builder pet =
+        withEntity(
+            message("Pet", stringField("id", 1).setOneofIndex(0).setProto3Optional(true))
+                .addOneofDecl(OneofDescriptorProto.newBuilder().setName("_id")),
+            "id",
+            null);
+
+    assertEquals(
+        new EntityKey("id", true),
+        messageNamed(load(file("shop.proto", null, pet)), "Pet").entity());
+  }
+
+  @Test
+  void bytesFloatAndDoubleKeysFail() {
+    for (Type type : List.of(Type.TYPE_BYTES, Type.TYPE_FLOAT, Type.TYPE_DOUBLE)) {
+      DescriptorProto.Builder pet =
+          withEntity(message("Pet", field("id", 1, type, Label.LABEL_OPTIONAL)), "id", null);
+
+      String m = failureOf(file("shop.proto", null, pet));
+
+      String typeName = type.name().substring("TYPE_".length()).toLowerCase(Locale.ROOT);
+      assertTrue(m.contains("\"id\"") && m.contains("of type " + typeName), m);
+    }
+  }
+
+  @Test
+  void integerAndBoolKeysLoad() {
+    for (Type type : List.of(Type.TYPE_INT32, Type.TYPE_INT64, Type.TYPE_UINT64, Type.TYPE_BOOL)) {
+      DescriptorProto.Builder pet =
+          withEntity(message("Pet", field("id", 1, type, Label.LABEL_OPTIONAL)), "id", null);
+
+      assertEquals(
+          new EntityKey("id", true),
+          messageNamed(load(file("shop.proto", null, pet)), "Pet").entity());
+    }
   }
 
   @Test

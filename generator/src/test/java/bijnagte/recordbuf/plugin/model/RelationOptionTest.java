@@ -266,6 +266,40 @@ class RelationOptionTest {
   }
 
   @Test
+  void refKeyThatIsAOneofMemberFails() {
+    DescriptorProto.Builder pet =
+        message("Pet", stringField("id", 1), stringField("sku", 2).setOneofIndex(0))
+            .addOneofDecl(OneofDescriptorProto.newBuilder().setName("which"));
+    DescriptorProto.Builder order =
+        message("Order", withRef(stringField("pet_sku", 1), "Pet", "pet", "sku"));
+
+    String m = failureOf(file("shop.proto", null, pet, order));
+
+    assertTrue(m.contains("\"sku\"") && m.contains("Pet") && m.contains("oneof member"), m);
+  }
+
+  @Test
+  void refKeyThatIsJsonIgnoredFails() {
+    DescriptorProto.Builder pet =
+        message("Pet", stringField("id", 1), withJsonIgnored(stringField("sku", 2)));
+    DescriptorProto.Builder order =
+        message("Order", withRef(stringField("pet_sku", 1), "Pet", "pet", "sku"));
+
+    String m = failureOf(file("shop.proto", null, pet, order));
+
+    assertTrue(m.contains("\"sku\"") && m.contains("Pet") && m.contains("json_ignored"), m);
+  }
+
+  @Test
+  void defaultIdKeyThatIsJsonIgnoredFails() {
+    DescriptorProto.Builder pet = message("Pet", withJsonIgnored(stringField("id", 1)));
+    DescriptorProto.Builder order =
+        message("Order", withRef(stringField("pet_id", 1), "Pet", "pet", null));
+
+    assertTrue(failureOf(file("shop.proto", null, pet, order)).contains("json_ignored"));
+  }
+
+  @Test
   void refOnMapFieldFails() {
     DescriptorProto.Builder order =
         message(
