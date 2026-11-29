@@ -425,7 +425,7 @@ public record Modifiers(
   `Block(List<Statement>)`, `Comment(String)`, `Empty`, `Fragment(String)` (raw escape).
 - `Expression` (closed set from the baseline's value-idioms): `Member(receiver, name)` (dotted chain,
   no parens -- `field.getTs`), `Call(receiver, List<Expression>)` (supplies the parens -- **the
-  `WktAvroBridge.fromAvro(field.getTs())` fix from `complete-javawriter-to-source-ast-migration.md`:
+  `WktAvroBridge.fromAvro(field.getTs())` fix from `generated-java-through-the-codegen-source-ast.md`:
   parens come from `Call`, never a raw string**), `New(type, args)`, `Literal(String)`,
   `Parens(inner)`, `Ternary(cond, a, b)`, `Cast(type, expr)`, `Binary(op, l, r)`,
   `FieldAccess(receiver, name)` (`this.x`), `Fragment(String)` (raw escape for genuinely-
@@ -595,7 +595,7 @@ plan). A heavy unit sub-splits via KTD4 into `U<n>.1`, `U<n>.2`, ... if it outgr
   mapping's `Fragment` count drops; assert the closed set is a *superset* of the mapping's uses
   before landing (KTD3). The `WktAvroBridge.fromAvro(field.getTs())` idiom is built as
   `Call(Member("WktAvroBridge", "fromAvro"), [ ... ])` so the parens come from `Call` (the
-  fix in `complete-javawriter-to-source-ast-migration.md`).
+  fix in `generated-java-through-the-codegen-source-ast.md`).
 - *Test scenarios:* (1) `WktAvroBridge.fromAvro(field.getTs())` renders with the correct call parens
   -- the historical bug (a missing inner `()` rendering an implicit method reference / compile error)
   is a regression guard. (2) the `for`/`while`/`switch`/`default`/`var x = ...`/`return`/`this.x`/
@@ -616,7 +616,7 @@ plan). A heavy unit sub-splits via KTD4 into `U<n>.1`, `U<n>.2`, ... if it outgr
 - *Approach:* add a "fresh-project" acceptance test that builds a small generated type purely through
   the new builder/idiom API (no codegen-specific knowledge); run a clean build
   (`rm -rf */build/ */bin/` then `./gradlew build --rerun-tasks` -- the clean-build rule from
-  `complete-javawriter-to-source-ast-migration.md` -- so a stale `bin/` class cannot mask a source-
+  `generated-java-through-the-codegen-source-ast.md` -- so a stale `bin/` class cannot mask a source-
   level defect) and compare generated `.rec` output to the pre-refactor reference (
   `proto-codegen-wire-compat-interop-harness` baseline).
 - *Test scenarios:* (1) a fresh-project test builds a record + a codec + a javadoc purely via the
@@ -751,7 +751,7 @@ This plan inherits from:
 
 ## Inherited Context -- additional cross-references (added when this plan was enriched to implementation-ready)
 
-- `docs/solutions/design-patterns/complete-javawriter-to-source-ast-migration.md` -- the *immediate*
+- `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md` -- the *immediate*
   ancestor (the M4-C2b-6 / M4-C2d-13 close-out). Carries the `WktAvroBridge.fromAvro(field.getTs())`
   two-arg-call-parens pitfall (the `Call`/`Fragment` acceptance idiom in U4), the clean-build rule
   (`--rerun-tasks`, wipe non-`build/` output dirs so a stale class cannot mask a source-level defect),

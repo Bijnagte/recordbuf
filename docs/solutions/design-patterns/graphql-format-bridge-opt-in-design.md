@@ -143,7 +143,7 @@ type ShapeKindName { value: String! }
 - `docs/solutions/design-patterns/all-shapes-avro-structural-twin.md`: the first `FormatBridge` (Avro); this doc describes the second.
 - `docs/solutions/design-patterns/recordbuf-jackson-json-surface.md`: the Jackson surface GraphQL requires and mirrors.
 - `docs/solutions/design-patterns/oneof-identity-subtypes.md`: identity vs wrapper cases, which decide union members.
-- `docs/solutions/design-patterns/complete-javawriter-to-source-ast-migration.md`: why generated Java goes through the codegen AST.
+- `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`: why generated Java goes through the codegen AST.
 - `docs/solutions/tooling-decisions/enable-unnecessarily-fully-qualified-codegen-short-names.md`: short-name rule the generated wiring must satisfy.
 - `docs/known-findings.md`: generator findings logged during this work.
 - Plan: `docs/plans/2026-11-28-003-feat-graphql-bridge-plan.md`; PR #27 (open as of this writing).
