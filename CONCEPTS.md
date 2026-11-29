@@ -106,7 +106,7 @@ The GraphQL field a relationship adds next to its raw id field: to-one for a sin
 The `(recordbuf.entity)` key of a message: the singular scalar field that makes the message an Apollo Federation v2 entity, emitted as `@key(fields: ...)`. `_entities` lookups answer through the same DataLoader that edges use. A relationship does not need an entity key, and an entity key does not need a relationship. *Avoid:* "primary key" (nothing is stored or indexed under it; it names the field a federated router looks an entity up by).
 
 ### Stub entity
-An entity owned by another subgraph, declared with `(recordbuf.entity) = {resolvable: false}` on a proto message in this service's own package that holds only its key field. The generator never synthesizes one. The schema marks it `resolvable: false`, the wiring never loads it, and an edge to it resolves to a key-only record built from the id. *Avoid:* "external entity" (the stub is local code standing in for a remote entity, and this service never resolves it).
+An entity owned by another subgraph, declared with `(recordbuf.entity) = {key: "id", resolvable: false}` on a proto message in this service's own package that holds only its key field. The generator never synthesizes one. The schema marks it `resolvable: false`, the wiring never loads it, and an edge to it resolves to a key-only record built from the id. *Avoid:* "external entity" (the stub is local code standing in for a remote entity, and this service never resolves it).
 
 ## Validation
 

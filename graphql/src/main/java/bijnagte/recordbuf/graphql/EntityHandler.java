@@ -55,7 +55,7 @@ public final class EntityHandler<T> {
    */
   public static <T, K> EntityHandler<T> loaded(
       Class<T> recordClass, String keyField, Class<K> keyType) {
-    return new EntityHandler<>(recordClass, keyField, value -> parseKey(keyType, value), null);
+    return new EntityHandler<>(recordClass, keyField, keyParser(keyType), null);
   }
 
   /**
@@ -73,10 +73,7 @@ public final class EntityHandler<T> {
   public static <T, K> EntityHandler<T> stub(
       Class<T> recordClass, String keyField, Class<K> keyType, Function<K, T> stubFactory) {
     return new EntityHandler<>(
-        recordClass,
-        keyField,
-        value -> parseKey(keyType, value),
-        key -> stubFactory.apply(keyType.cast(key)));
+        recordClass, keyField, keyParser(keyType), key -> stubFactory.apply(keyType.cast(key)));
   }
 
   /**
@@ -142,28 +139,24 @@ public final class EntityHandler<T> {
         DataFetcherResult.<@Nullable T>newResult().error(error).build());
   }
 
-  private static <K> K parseKey(Class<K> type, Object value) {
-    Object parsed;
-    if (type == String.class) {
-      parsed = value.toString();
-    } else if (type == Integer.class) {
-      parsed = decimal(value).intValueExact();
-    } else if (type == Long.class) {
-      parsed = decimal(value).longValueExact();
-    } else if (type == Short.class) {
-      parsed = decimal(value).shortValueExact();
-    } else if (type == Byte.class) {
-      parsed = decimal(value).byteValueExact();
-    } else if (type == Double.class) {
-      parsed = value instanceof Number n ? n.doubleValue() : Double.valueOf(value.toString());
-    } else if (type == Float.class) {
-      parsed = value instanceof Number n ? n.floatValue() : Float.valueOf(value.toString());
-    } else if (type == Boolean.class) {
-      parsed = bool(value);
-    } else {
-      parsed = FormatRegistry.format(type).parse(value.toString());
-    }
-    return type.cast(parsed);
+  /**
+   * Picks the parser for a key type once, when the handler is built. The format registry is still
+   * consulted per call, so a user format registered after the wiring is built is found.
+   */
+  private static Function<Object, Object> keyParser(Class<?> type) {
+    return switch (type.getName()) {
+      case "java.lang.String" -> Object::toString;
+      case "java.lang.Integer" -> value -> decimal(value).intValueExact();
+      case "java.lang.Long" -> value -> decimal(value).longValueExact();
+      case "java.lang.Short" -> value -> decimal(value).shortValueExact();
+      case "java.lang.Byte" -> value -> decimal(value).byteValueExact();
+      case "java.lang.Double" ->
+          value -> value instanceof Number n ? n.doubleValue() : Double.valueOf(value.toString());
+      case "java.lang.Float" ->
+          value -> value instanceof Number n ? n.floatValue() : Float.valueOf(value.toString());
+      case "java.lang.Boolean" -> EntityHandler::bool;
+      default -> value -> FormatRegistry.format(type).parse(value.toString());
+    };
   }
 
   private static BigDecimal decimal(Object value) {
