@@ -1,0 +1,128 @@
+"""Macros for the recordbuf docs: resolve the latest release data at build time.
+
+Two independent sources, because the two release channels publish independently:
+
+* ``maven_version``: the latest version on Maven Central (``maven-metadata.xml`` of
+  ``recordbuf-runtime``), so a coordinate never points at an unpublished version.
+* ``release_*``: the latest GitHub release and its assets, so a download link never 404s.
+
+The build fails when a source cannot be read: a site with a stale or placeholder version is worse
+than no deploy. ``RECORDBUF_VERSION`` and ``RECORDBUF_RELEASE_TAG`` override the lookups for local
+and offline builds.
+"""
+
+import json
+import os
+import urllib.request
+import xml.etree.ElementTree as ET
+
+GROUP = "io.github.bijnagte.recordbuf"
+REPO = "Bijnagte/recordbuf"
+CENTRAL = "https://repo1.maven.org/maven2/" + GROUP.replace(".", "/")
+
+# Release-asset platform suffix -> label. Order is the table order.
+PLATFORMS = [
+    ("osx-aarch_64", "macOS, Apple Silicon"),
+    ("osx-x86_64", "macOS, Intel"),
+    ("linux-x86_64", "Linux, Intel/AMD"),
+    ("linux-aarch_64", "Linux, ARM"),
+]
+
+MODULES = [
+    "recordbuf-runtime",
+    "recordbuf-json",
+    "recordbuf-avro",
+    "recordbuf-graphql",
+    "recordbuf-options",
+    "recordbuf-generator",
+    "recordbuf-codegen",
+]
+
+
+def _get(url, headers=None):
+    request = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read()
+    except OSError as error:
+        raise RuntimeError(f"docs build cannot read {url}: {error}") from error
+
+
+def _central_version():
+    override = os.environ.get("RECORDBUF_VERSION")
+    if override:
+        return override
+    xml = _get(f"{CENTRAL}/recordbuf-runtime/maven-metadata.xml")
+    release = ET.fromstring(xml).findtext("./versioning/release")
+    if not release:
+        raise RuntimeError("Central metadata for recordbuf-runtime has no <release> version")
+    return release
+
+
+def _latest_release():
+    headers = {"Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    release = json.loads(_get(f"https://api.github.com/repos/{REPO}/releases/latest", headers))
+    return release["tag_name"], [asset["name"] for asset in release["assets"]]
+
+
+def define_env(env):
+    maven_version = _central_version()
+    override_tag = os.environ.get("RECORDBUF_RELEASE_TAG")
+    if override_tag:
+        tag, assets = override_tag, None
+    else:
+        tag, assets = _latest_release()
+    release_version = tag.removeprefix("v")
+    download_base = f"https://github.com/{REPO}/releases/download/{tag}"
+
+    def zip_name(platform):
+        return f"protoc-gen-recordbuf-{release_version}-{platform}.zip"
+
+    downloads = [
+        {
+            "platform": platform,
+            "label": label,
+            "name": zip_name(platform),
+            "url": f"{download_base}/{zip_name(platform)}",
+        }
+        for platform, label in PLATFORMS
+        if assets is None or zip_name(platform) in assets
+    ]
+
+    env.variables["maven_version"] = maven_version
+    env.variables["release_tag"] = tag
+    env.variables["release_version"] = release_version
+    env.variables["group"] = GROUP
+    env.variables["repo_url"] = f"https://github.com/{REPO}"
+    env.variables["release_url"] = f"https://github.com/{REPO}/releases/tag/{tag}"
+    env.variables["downloads"] = downloads
+    env.variables["checksums_url"] = f"{download_base}/checksums_sha256.txt"
+    env.variables["fat_jar_url"] = (
+        f"{CENTRAL}/recordbuf-generator/{maven_version}/recordbuf-generator-{maven_version}-all.jar"
+    )
+    env.variables["modules"] = MODULES
+
+    @env.macro
+    def javadoc(module):
+        return f"https://javadoc.io/doc/{GROUP}/{module}/{maven_version}"
+
+    @env.macro
+    def gradle(module, config="implementation"):
+        return f'{config}("{GROUP}:{module}:{maven_version}")'
+
+    @env.macro
+    def gradle_groovy(module, config="implementation"):
+        return f"{config} '{GROUP}:{module}:{maven_version}'"
+
+    @env.macro
+    def maven(module):
+        return (
+            "<dependency>\n"
+            f"  <groupId>{GROUP}</groupId>\n"
+            f"  <artifactId>{module}</artifactId>\n"
+            f"  <version>{maven_version}</version>\n"
+            "</dependency>"
+        )

@@ -23,3 +23,6 @@ out/
 
 # Pi tool runtime artifact
 .unipi/
+
+# Docs site build output is under build/ (already ignored); the Python venv is local
+/site/.venv/
