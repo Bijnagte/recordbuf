@@ -1,0 +1,14 @@
+"A 64-bit integer, serialized as a JSON number (the way the recordbuf Jackson surface renders int64)."
+scalar Long
+
+"An instant, serialized as an ISO-8601 string (for example 1970-01-01T00:00:00Z)."
+scalar DateTime
+
+"A duration, serialized as an ISO-8601 string (for example PT-3.5S)."
+scalar Duration
+
+"Binary data, serialized as a standard padded base64 string."
+scalar Bytes
+
+"An arbitrary JSON value: an object, list, string, number, boolean or null."
+scalar JSON

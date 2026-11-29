@@ -58,6 +58,8 @@ jackson-annotations = "2.21"
 slf4j             = "2.0.20"   # org.slf4j -- latest GA (2.1.x is still alpha); generator and fixtures-test logging only
 jmh               = "0.7.4"    # me.champeau.jmh -- JMH benchmark plugin
 ulid-creator      = "5.2.4"    # com.github.f4b6a3 -- the format-field fixture's custom-format ULID value type (:recordbuf-fixtures only)
+graphql-java      = "26.1"     # com.graphql-java -- the GraphQL bridge's engine (:recordbuf-graphql api); the version Spring Boot 4.2 manages
+federation-jvm    = "7.1.1"    # com.apollographql.federation -- Apollo Federation v2 support for graphql-java (:recordbuf-graphql compileOnly + tests)
 
 [libraries]
 # io.soabase.record-builder does not publish a Gradle plugin as of v53; wire
@@ -110,6 +112,11 @@ google-java-format  = { group = "com.google.googlejavaformat", name = "google-ja
 # generated .rec surface's classpath (R22).
 slf4j-api         = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
 slf4j-simple      = { group = "org.slf4j", name = "slf4j-simple", version.ref = "slf4j" }
+# graphql-java -- the GraphQL bridge's runtime API (scalars, wiring, DataLoader) generated wiring compiles against.
+graphql-java        = { group = "com.graphql-java", name = "graphql-java", version.ref = "graphql-java" }
+# Apollo's federation support for graphql-java (_entities/_service plumbing). compileOnly in
+# :recordbuf-graphql: only apps that serve federation entities add it.
+federation-graphql-java-support = { group = "com.apollographql.federation", name = "federation-graphql-java-support", version.ref = "federation-jvm" }
 junit-jupiter       = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
 
