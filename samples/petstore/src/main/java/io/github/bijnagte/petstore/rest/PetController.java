@@ -2,6 +2,7 @@ package io.github.bijnagte.petstore.rest;
 
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Pet;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -41,12 +42,12 @@ public class PetController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  Pet create(@RequestBody Pet pet) {
+  Pet create(@Valid @RequestBody Pet pet) {
     return pets.create(pet);
   }
 
   @PutMapping("/{id}")
-  Pet update(@PathVariable String id, @RequestBody Pet pet) {
+  Pet update(@PathVariable String id, @Valid @RequestBody Pet pet) {
     return pets.update(UUID.fromString(id), pet);
   }
 

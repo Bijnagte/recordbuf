@@ -45,8 +45,9 @@ message Pet {
   option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced";
 
   // Identifier-shaped: the wire stays a plain string, but the record holds a UUID (R11).
+  // Deliberately unconstrained: the id is null on create (the server assigns it).
   string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
-  string name = 2;
+  string name = 2 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
   // Becomes a sealed interface with one record per case.
   oneof kind {
     Dog dog = 3;
@@ -56,8 +57,8 @@ message Pet {
   PetStatus status = 6;
   // A Timestamp becomes a java.time.Instant.
   google.protobuf.Timestamp added_at = 7;
-  repeated string tags = 8;
-  int64 price_cents = 9;
+  repeated string tags = 8 [(recordbuf.constraints) = {size: {max: 10}}];
+  int64 price_cents = 9 [(recordbuf.constraints) = {min: 0}];
 }
 
 message Order {
@@ -87,7 +88,7 @@ message DeletePetRequest {
 message DeletePetResponse {}
 
 message PlaceOrderRequest {
-  repeated string pet_ids = 1;
+  repeated string pet_ids = 1 [(recordbuf.constraints) = {not_empty: true}];
   map<string, string> attributes = 2;
 }
 

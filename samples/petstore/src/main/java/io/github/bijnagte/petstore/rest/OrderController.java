@@ -3,6 +3,7 @@ package io.github.bijnagte.petstore.rest;
 import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
+import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,7 +27,7 @@ public class OrderController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  Order place(@RequestBody PlaceOrderRequest request) {
+  Order place(@Valid @RequestBody PlaceOrderRequest request) {
     return orders.place(request);
   }
 

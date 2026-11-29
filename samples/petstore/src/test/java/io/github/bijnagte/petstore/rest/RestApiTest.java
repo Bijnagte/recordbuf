@@ -9,6 +9,7 @@ import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderEvent;
 import io.github.bijnagte.petstore.model.Pet;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(
@@ -101,6 +103,61 @@ class RestApiTest {
                     .retrieve()
                     .toBodilessEntity());
     assertEquals(HttpStatus.BAD_REQUEST, bad.getStatusCode());
+  }
+
+  @Test
+  void blankNameIsRejectedWithItsFieldName() throws Exception {
+    assertViolationOn(postPet(Pet.builder().name(" ").build()), "name");
+  }
+
+  @Test
+  void negativePriceIsRejectedWithItsFieldName() throws Exception {
+    assertViolationOn(postPet(Pet.builder().name("Cheap").priceCents(-1).build()), "priceCents");
+  }
+
+  /** The record's decode, not a Validator, reports a value that is not a number. */
+  @Test
+  void unparseableValueIsRejectedWithItsFieldName() throws Exception {
+    assertViolationOn(postPet("{\"name\":\"x\",\"priceCents\":\"abc\"}"), "priceCents");
+  }
+
+  @Test
+  void orderWithoutPetsIsRejected() throws Exception {
+    HttpClientErrorException bad =
+        org.junit.jupiter.api.Assertions.assertThrows(
+            HttpClientErrorException.class,
+            () ->
+                client()
+                    .post()
+                    .uri("/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(PlaceOrderRequest.builder().petIds(List.of()).build())
+                    .retrieve()
+                    .toBodilessEntity());
+    assertViolationOn(bad, "petIds");
+  }
+
+  private HttpClientErrorException postPet(Object body) {
+    return org.junit.jupiter.api.Assertions.assertThrows(
+        HttpClientErrorException.class,
+        () ->
+            client()
+                .post()
+                .uri("/pets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity());
+  }
+
+  /** Asserts the one error shape: a 400 "Invalid request" whose violations name the field. */
+  private void assertViolationOn(HttpClientErrorException bad, String field) throws Exception {
+    assertEquals(HttpStatus.BAD_REQUEST, bad.getStatusCode());
+    JsonNode problem = json.readTree(bad.getResponseBodyAsString());
+    assertEquals("Invalid request", problem.get("title").asString());
+    List<String> fields = new ArrayList<>();
+    problem.get("violations").forEach(v -> fields.add(v.get("field").asString()));
+    assertTrue(fields.contains(field), problem.toString());
   }
 
   /** Covers AE2 over REST. */
