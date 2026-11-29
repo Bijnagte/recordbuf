@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -151,6 +152,18 @@ public final class ViolationCollector {
     int earlier = failed.getOrDefault(property, 0);
     failed.put(property, earlier + 1);
     return nestedAt(c, recordClass, nested, PathPrefix.index(property, decoded + earlier));
+  }
+
+  /**
+   * Records the violations of {@code nested} re-rooted at {@code recordClass}, each path rewritten
+   * by {@code prefix}: for a surface (JSON) that knows where in the document the nested record sat.
+   */
+  public static <T> ViolationCollector relocated(
+      @Nullable ViolationCollector collector,
+      Class<T> recordClass,
+      RecordViolationException nested,
+      UnaryOperator<RecordPath> prefix) {
+    return nestedAt(collector, recordClass, nested, prefix::apply);
   }
 
   /** Records the violations of the entry {@code key} of the map {@code property}. */
