@@ -1,0 +1,43 @@
+package bijnagte.recordbuf.codegen.source;
+
+import bijnagte.recordbuf.codegen.ResolutionContext;
+import java.util.Set;
+
+/**
+ * A Java string literal: renders {@code value} in double quotes with backslashes, quotes and line
+ * breaks escaped. Pass one as a {@link RawExpr} argument instead of concatenating quotes into a
+ * template.
+ *
+ * @param value the unescaped text
+ */
+public record StringLiteral(String value) implements Formattable {
+
+  /** The quoted, escaped literal. */
+  @Override
+  public String render(ResolutionContext ctx) {
+    return '"' + escape(value) + '"';
+  }
+
+  /** A string literal references no types. */
+  @Override
+  public Set<TypeRef> referencedTypes() {
+    return Set.of();
+  }
+
+  /** Escapes {@code text} for the inside of a Java string literal. */
+  public static String escape(String text) {
+    StringBuilder out = new StringBuilder(text.length());
+    for (int i = 0; i < text.length(); i++) {
+      char ch = text.charAt(i);
+      switch (ch) {
+        case '\\' -> out.append("\\\\");
+        case '"' -> out.append("\\\"");
+        case '\n' -> out.append("\\n");
+        case '\r' -> out.append("\\r");
+        case '\t' -> out.append("\\t");
+        default -> out.append(ch);
+      }
+    }
+    return out.toString();
+  }
+}

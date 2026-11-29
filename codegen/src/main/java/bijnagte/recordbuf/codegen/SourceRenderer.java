@@ -26,6 +26,7 @@ import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Return;
 import bijnagte.recordbuf.codegen.source.StaticBlock;
+import bijnagte.recordbuf.codegen.source.StringLiteral;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.Throw;
 import bijnagte.recordbuf.codegen.source.Try;
@@ -73,7 +74,7 @@ public final class SourceRenderer {
    * formatter is applied; when one is (GJF in production) it owns all whitespace layout.
    */
   public static String render(JavaFile file, Formatter formatter) {
-    Pass p = new Pass(file.ci());
+    Pass p = Pass.forFile(file.ci());
     p.collect(file.top());
     p.accumulated.addAll(file.externalRefs());
     file.ci().accumulate(p.accumulated);
@@ -90,16 +91,58 @@ public final class SourceRenderer {
     return formatter.format(out.toString());
   }
 
+  /**
+   * The type references a statement list contributes, as the file's collect pass gathers them. A
+   * block lambda reports its body through this.
+   */
+  public static Set<TypeRef> referencedTypes(List<Element> body) {
+    Pass pass = Pass.collectingOnly();
+    body.forEach(pass::collectBody);
+    return pass.accumulated;
+  }
+
+  /**
+   * Renders a statement list, one statement per line and without indentation, resolving type names
+   * through {@code ctx}. A block lambda renders its body through this.
+   */
+  public static String renderBlock(List<Element> body, ResolutionContext ctx) {
+    Pass pass = Pass.forContext(ctx);
+    StringBuilder out = new StringBuilder();
+    for (Element statement : body) pass.renderStatement(statement, out);
+    return out.toString();
+  }
+
   /* ---- the render pass --------------------------------------------------- */
 
   private static final class Pass {
     private final TypeCollector ci;
 
+    private final @Nullable ResolutionContext fixedContext;
+
     /** The type refs aggregated by the collect phase; resolved once via {@code ci.accumulate}. */
     private final Set<TypeRef> accumulated = new LinkedHashSet<>();
 
-    Pass(TypeCollector ci) {
+    /**
+     * {@code fixedContext} is set for a standalone pass over a body inside an expression (a block
+     * lambda): statement type names then resolve through that expression's context, and {@code ci}
+     * is only a placeholder the pass never names types through. A file pass has no fixed context
+     * and names every type through its collector.
+     */
+    private Pass(TypeCollector ci, @Nullable ResolutionContext fixedContext) {
       this.ci = ci;
+      this.fixedContext = fixedContext;
+    }
+
+    static Pass forFile(TypeCollector ci) {
+      return new Pass(ci, null);
+    }
+
+    static Pass forContext(ResolutionContext context) {
+      return new Pass(new TypeCollector(context.declaringPackage()), context);
+    }
+
+    static Pass collectingOnly() {
+      return new Pass(new TypeCollector(""), null);
     }
 
     /**
@@ -125,7 +168,12 @@ public final class SourceRenderer {
 
     /** The current scope chain as a render-time {@link ResolutionContext}. */
     private ResolutionContext currentContext() {
-      return ci.resolutionContext(scope);
+      return fixedContext != null ? fixedContext : ci.resolutionContext(scope);
+    }
+
+    /** A type name at a statement position: through the collector, or the standalone context. */
+    private String typeName(TypeRef ref) {
+      return fixedContext != null ? ref.render(fixedContext) : ci.use(ref, scope());
     }
 
     /**
@@ -559,30 +607,13 @@ public final class SourceRenderer {
       for (int i = 0; i < vals.size(); i++) {
         if (i > 0) sb.append(", ");
         switch (vals.get(i)) {
-          case ArgValue.Str s -> sb.append('"').append(escapeStringLiteral(s.text())).append('"');
+          case ArgValue.Str s -> sb.append('"').append(StringLiteral.escape(s.text())).append('"');
           case ArgValue.Lit l -> sb.append(l.text());
           case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
         }
       }
       if (braced) sb.append('}');
       return sb.toString();
-    }
-
-    /** Escape text for the inside of a Java string literal. */
-    private static String escapeStringLiteral(String text) {
-      StringBuilder out = new StringBuilder(text.length());
-      for (int i = 0; i < text.length(); i++) {
-        char ch = text.charAt(i);
-        switch (ch) {
-          case '\\' -> out.append("\\\\");
-          case '"' -> out.append("\\\"");
-          case '\n' -> out.append("\\n");
-          case '\r' -> out.append("\\r");
-          case '\t' -> out.append("\\t");
-          default -> out.append(ch);
-        }
-      }
-      return out.toString();
     }
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {
@@ -713,7 +744,7 @@ public final class SourceRenderer {
       out.append("try {\n");
       for (Element s : t.body()) renderStatement(s, out);
       out.append("} catch (")
-          .append(ci.use(t.catchType(), scope()))
+          .append(typeName(t.catchType()))
           .append(' ')
           .append(t.name())
           .append(") {\n");
@@ -800,9 +831,9 @@ public final class SourceRenderer {
     private void renderLocalVar(LocalVar lv, StringBuilder out, ResolutionContext ctx) {
       // For local variables, annotations are inline (same line as the type), unlike class members.
       for (Annotation a : lv.annotations()) {
-        out.append('@').append(ci.use(a.type(), scope())).append(' ');
+        out.append('@').append(typeName(a.type())).append(' ');
       }
-      out.append(ci.use(lv.type(), scope()))
+      out.append(typeName(lv.type()))
           .append(' ')
           .append(lv.name())
           .append(lv.init() == null ? ";" : " = " + lv.init().render(ctx) + ";")
