@@ -60,6 +60,7 @@ val publishedModules =
         ":recordbuf-codegen",
         ":recordbuf-json",
         ":recordbuf-avro",
+        ":recordbuf-graphql",
         ":recordbuf-generator",
         ":recordbuf-options",
     )
@@ -248,12 +249,13 @@ val petstoreSample by tasks.registering(Exec::class) {
         ":recordbuf-runtime:jar",
         ":recordbuf-json:jar",
         ":recordbuf-avro:jar",
+        ":recordbuf-graphql:jar",
     )
     // The nested build keeps its own task history, so it re-runs those jars and the launcher install
     // and rewrites them. Run it after every other module finished, so it cannot do that while a
     // module's protoc is executing the launcher.
     mustRunAfter(
-        listOf("generator", "runtime", "json", "avro", "codegen", "options", "fixtures", "benchmarks")
+        listOf("generator", "runtime", "json", "avro", "graphql", "codegen", "options", "fixtures", "benchmarks")
             .map { ":recordbuf-$it:build" }
     )
     workingDir = layout.projectDirectory.dir("samples/petstore").asFile
