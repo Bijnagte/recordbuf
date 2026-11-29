@@ -1,8 +1,8 @@
 # Pet store sample
 
 A Spring Boot pet store that shows the recordbuf pitch end to end: one `.proto` generates Java
-records, and those records are the domain model for REST, gRPC and Avro. There are no DTOs and no
-mappers between the transports.
+records, and those records are the domain model for REST, gRPC, GraphQL and Avro. There are no DTOs
+and no mappers between the transports.
 
 ```mermaid
 flowchart TB
@@ -10,9 +10,13 @@ flowchart TB
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
+  svc --> gql["GraphQL controllers (/graphql)"]
+  proto -->|"graphql option"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
+  sdl --> gql
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
   grpc --> watch["WatchOrder (server streaming)"]
+  gql --> sub["watchOrder (subscription over SSE)"]
 ```
 
 ## What it demonstrates
@@ -27,6 +31,10 @@ flowchart TB
 | REST with the records as bodies, via Jackson | `rest/` |
 | gRPC with the records on the protobuf wire | `grpc/` |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
+| GraphQL schema and wiring generated from the same proto | `(recordbuf.graphql)` in the proto, `graphql/` |
+| A graph edge from a relationship option (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids`, `graphql/GraphQlConfig` |
+| Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `graphql/GraphQlApiTest` |
+| GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController` |
 | Validation constraints, enforced by Spring on REST and by the app on gRPC | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
 | Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest` |
@@ -40,7 +48,7 @@ so it always builds against the current generator and runtime. Run it from this 
 ./gradlew bootRun
 ```
 
-REST is on port 8080 and gRPC on 9090. The app starts with three pets.
+REST and GraphQL are on port 8080 and gRPC on 9090. The app starts with three pets.
 
 ```bash
 curl localhost:8080/pets
@@ -50,6 +58,27 @@ curl -X POST localhost:8080/orders -H 'content-type: application/json' \
   -d '{"petIds":["<a pet id from /pets>"]}'
 curl localhost:8080/events        # the order event, decoded from Avro
 ```
+
+GraphQL is one endpoint, `POST /graphql`. A query, with the `Order.pets` edge and the `kind` union:
+
+```bash
+curl localhost:8080/graphql -H 'content-type: application/json' \
+  -d '{"query":"{ pets { name priceCents kind { __typename ... on Dog { breed } } } }"}'
+curl localhost:8080/graphql -H 'content-type: application/json' \
+  -d '{"query":"{ order(id: \"<an order id>\") { status pets { name } } }"}'
+```
+
+A subscription is the same endpoint with `Accept: text/event-stream`. The response stays open and
+each status change of the order arrives as an event. It ends when the order is delivered:
+
+```bash
+curl -N localhost:8080/graphql -H 'content-type: application/json' -H 'accept: text/event-stream' \
+  -d '{"query":"subscription { watchOrder(orderId: \"<an order id>\") { status at } }"}'
+```
+
+Nothing in the sample moves an order past `PLACED` over a transport, so this stream stays quiet
+until `OrderService.advance` is called; `GraphQlApiTest` and `GrpcApiTest` call it. Like gRPC's
+`WatchOrder`, it reports changes from the moment you subscribe.
 
 For gRPC, `./gradlew runGrpcClient` lists the pets through `GrpcClients`. `grpcurl` cannot call these
 methods by name: recordbuf generates records, not gRPC service descriptors, so the server has none
@@ -71,6 +100,65 @@ recordbuf does not generate gRPC stubs. `grpc/ServiceDefinitions` is the small a
 sample needs: it describes each method with recordbuf's `ProtobufMarshaller` and registers the
 handlers as a `BindableService`, which Spring Boot's gRPC server picks up. `PetStoreMethods` lists
 the methods once for both sides. If you copy this sample, those two classes are what you take.
+
+## How the GraphQL side works
+
+GraphQL is opt-in. `option (recordbuf.graphql) = true;` at the top of `petstore.proto` turns it on
+for that file (the plugin parameter `graphql=on` turns it on for every file). It needs the Jackson
+surface, which is on by default, because GraphQL renders values the way Jackson does.
+
+**Generated from the proto:**
+
+- `graphql/io/github/bijnagte/petstore/model/petstore.graphqls`: an object type per message, enums,
+  the `PetKind` union for the oneof, `Long` and `DateTime` scalars, and `Order.pets`. The build
+  copies it into the jar's resources (`processResources` in `build.gradle`).
+- `PetstoreGraphQlWiring`, next to the records: the data fetchers, the union type resolver, and the
+  entity lookups. It never builds or embeds the schema.
+- The edge. `(recordbuf.ref) = {type: "Pet", edge: "pets"}` on `Order.pet_ids` adds `pets: [Pet]!`
+  next to the raw `petIds`. A ref needs the id's Java type to equal the target's key type, so both
+  `Order.pet_ids` and `PlaceOrderRequest.pet_ids` carry `java_type = "java.util.UUID"`. The wire
+  and the JSON are unchanged: they are still strings.
+- The federation keys. `(recordbuf.entity) = {key: "id"}` on `Pet` and `Order` puts `@key(fields:
+  "id")` on both types and makes the wiring answer `_entities` lookups for them.
+
+**Written by hand:**
+
+- `src/main/resources/graphql/schema.graphqls`: only the `Query` and `Subscription` roots.
+- `PetGraphQlController` and `OrderGraphQlController`: `pets`, `pet(id)`, `order(id)` and
+  `watchOrder(orderId)`, calling the same `PetService` and `OrderService` as REST and gRPC.
+  `watchOrder` adapts `OrderService.watch` to a `Flux` the same way `OrderGrpcService` adapts it to
+  a gRPC stream: it completes on `ORDER_STATUS_DELIVERED` and unregisters the watcher on cancel.
+- `GraphQlConfig`: applies `RecordbufGraphQl.configure` with the generated wiring, adds the
+  runtime's shared schema files, builds the schema with `RecordbufGraphQl.federated`, and registers
+  the batch loaders.
+- `GraphQlErrorAdvice`: a missing pet or order becomes a `NOT_FOUND` error.
+
+**Batch loaders and their names.** Edges and entity lookups never touch a repository. They ask a
+DataLoader, named after the record class (`Class#getName()`, for example
+`io.github.bijnagte.petstore.model.Pet`), for a set of ids, and the app answers with the records it
+has. That name is what Spring's `BatchLoaderRegistry.forTypePair(UUID.class, Pet.class)` registers
+by default, so `GraphQlConfig` needs no recordbuf-specific glue: one mapped batch loader per type,
+reading the repository. An id the loader leaves out resolves to `null` with an error naming the
+id, so an order whose pet was deleted returns the other pets and one error. All the edges of a
+request batch into a single loader call, and `_entities` lookups of `Pet` use the same loader.
+
+**Loading the schema.** `application.properties` lists the schema locations (the hand-written root
+file and the generated file's directory); `GraphQlConfig` adds the two files the runtime ships,
+`RecordbufGraphQl.scalarsSchemaUrl()` (the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON`
+declarations, shared by every generated file) and `federationSchemaUrl()` (the Federation 2
+`@link`). Spring's default scan of `classpath:graphql/**` did not find files inside the runtime jar in this
+build, and would load them twice where it does, so the locations are explicit and these two are
+added by URL.
+
+**Federation and the extra dependency.** `{ _service { sdl } }` and `_entities` come from Apollo's
+`federation-graphql-java-support`, which is the one dependency a federated app adds itself
+(`libs.federation.graphql.java.support` in `build.gradle`; Spring Boot does not manage its
+version). recordbuf's runtime only compiles against it, so an app that does not serve entities
+leaves it out and skips `federationSchemaUrl()` and `RecordbufGraphQl.federated`.
+
+**Subscriptions use server-sent events.** Spring for GraphQL serves a subscription on the same
+`/graphql` endpoint when the request asks for `text/event-stream`, so the sample needs no
+WebSocket configuration.
 
 ## Validation
 

@@ -146,7 +146,7 @@ class GrpcApiTest {
         GrpcClients.call(
             channel,
             PetStoreMethods.PLACE_ORDER,
-            PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build());
+            PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
 
     Iterator<OrderStatusUpdate> updates =
         GrpcClients.stream(
@@ -176,7 +176,7 @@ class GrpcApiTest {
         GrpcClients.call(
             channel,
             PetStoreMethods.PLACE_ORDER,
-            PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build());
+            PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
 
     ClientCall<WatchOrderRequest, OrderStatusUpdate> call =
         channel.newCall(PetStoreMethods.WATCH_ORDER, CallOptions.DEFAULT);

@@ -1,0 +1,13 @@
+# The only schema the app writes by hand. Every other type (Pet, Order, the Dog | Cat | Bird union,
+# Order.pets) comes from graphql/io/github/bijnagte/petstore/model/petstore.graphqls, which the
+# recordbuf generator writes from petstore.proto.
+
+type Query {
+  pets: [Pet!]!
+  pet(id: ID!): Pet
+  order(id: ID!): Order
+}
+
+type Subscription {
+  watchOrder(orderId: ID!): OrderStatusUpdate!
+}

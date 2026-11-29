@@ -7,6 +7,8 @@ import "recordbuf_options.proto";
 
 option java_package = "io.github.bijnagte.petstore.model";
 option java_multiple_files = true;
+// Also generate the GraphQL schema (graphql/.../petstore.graphqls) and its wiring.
+option (recordbuf.graphql) = true;
 
 // ---- Domain ---------------------------------------------------------------
 
@@ -41,6 +43,8 @@ message Bird {
 }
 
 message Pet {
+  // A federation entity: the schema marks the type with @key(fields: "id").
+  option (recordbuf.entity) = {key: "id"};
   // The record implements this interface; recordbuf only writes the implements clause.
   option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced";
 
@@ -62,8 +66,16 @@ message Pet {
 }
 
 message Order {
+  option (recordbuf.entity) = {key: "id"};
+
   string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
-  repeated string pet_ids = 2;
+  // The raw ids stay on the wire as strings; the ref adds the GraphQL edge Order.pets, which
+  // resolves through the app's Pet batch loader. A ref needs the id's Java type to match the
+  // target's key (UUID).
+  repeated string pet_ids = 2 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.ref) = {type: "Pet", edge: "pets"}
+  ];
   OrderStatus status = 3;
   google.protobuf.Timestamp placed_at = 4;
   map<string, string> attributes = 5;
@@ -88,7 +100,10 @@ message DeletePetRequest {
 message DeletePetResponse {}
 
 message PlaceOrderRequest {
-  repeated string pet_ids = 1 [(recordbuf.constraints) = {not_empty: true}];
+  repeated string pet_ids = 1 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.constraints) = {not_empty: true}
+  ];
   map<string, string> attributes = 2;
 }
 

@@ -38,6 +38,8 @@ dependencies {
     implementation libs.recordbuf.runtime
     implementation libs.recordbuf.json
     implementation libs.recordbuf.avro
+    // The GraphQL bridge's runtime. Generated wiring needs it, and it brings graphql-java.
+    implementation libs.recordbuf.graphql
     implementation libs.jspecify
     // The recordbuf options proto extends descriptor.proto, so protoc needs the well-known types
     // that this jar provides.
@@ -46,10 +48,14 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-grpc-server'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-graphql'
+    // Only apps that serve federation entities need this: it adds _entities and _service.
+    implementation libs.federation.graphql.java.support
 
     testImplementation 'io.grpc:grpc-inprocess'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-graphql-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -81,6 +87,17 @@ protobuf {
             task.inputs.dir(file('../../generator/build/install/protoc-gen-recordbuf')).optional()
         }
     }
+}
+
+// The generator writes the GraphQL schema (graphql/<java package path>/petstore.graphqls) next to the
+// generated Java sources. Package just the schema files from there as classpath resources, where
+// Spring for GraphQL scans for graphql/**/*.graphqls.
+tasks.named('processResources') {
+    def generatedRecordbuf = layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')
+    from(generatedRecordbuf) {
+        include '**/*.graphqls'
+    }
+    dependsOn 'generateProto'
 }
 
 spotless {

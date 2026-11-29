@@ -171,13 +171,30 @@ class RestApiTest {
             .post()
             .uri("/orders")
             .contentType(MediaType.APPLICATION_JSON)
-            .body(PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build())
+            .body(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build())
             .retrieve()
             .body(Order.class);
 
     List<OrderEvent> events = events();
     assertEquals(before + 1, events.size());
     assertEquals(order, events.get(events.size() - 1).order());
+  }
+
+  /** The ids are UUIDs in the record; on the wire and in JSON they stay plain strings. */
+  @Test
+  void orderPetIdsAreStringsInJson() {
+    Pet pet = createCat();
+
+    String body =
+        client()
+            .post()
+            .uri("/orders")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"petIds\":[\"" + pet.id() + "\"]}")
+            .retrieve()
+            .body(String.class);
+
+    assertTrue(body.contains("\"petIds\":[\"" + pet.id() + "\"]"), body);
   }
 
   @Test

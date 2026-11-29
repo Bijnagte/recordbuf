@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 
-/** Order operations shared by the REST and gRPC endpoints. */
+/** Order operations shared by the REST, gRPC and GraphQL endpoints. */
 @Service
 public class OrderService {
 
@@ -49,11 +49,9 @@ public class OrderService {
    * @throws NotFoundException when a pet does not exist; nothing is stored or logged then
    */
   public Order place(PlaceOrderRequest request) {
-    for (String petId : request.petIds()) {
-      // pet_ids stays plain strings on the wire; the repository keys on UUIDs, so parse here and
-      // let an invalid value fail loud.
-      if (pets.findById(UUID.fromString(petId)).isEmpty()) {
-        throw new NotFoundException("pet", petId);
+    for (UUID petId : request.petIds()) {
+      if (pets.findById(petId).isEmpty()) {
+        throw new NotFoundException("pet", petId.toString());
       }
     }
     // The Avro event log keeps timestamps in microseconds. Truncating here keeps the order and the
