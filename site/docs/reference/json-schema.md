@@ -1,0 +1,91 @@
+# JSON Schema bridge
+
+The JSON Schema bridge is opt-in. For each proto file it writes one JSON Schema document that describes the JSON the file's records read and write through the [Jackson surface](bindings.md). Clients can generate models from it or use it to check a payload before sending it.
+
+Turn it on for every file with the plugin parameter `jsonschema=on`, or for one file with `option (recordbuf.json_schema) = true;`. The file option wins over the parameter, so `option (recordbuf.json_schema) = false;` opts one file out. The schema describes the Jackson JSON, so a file with the bridge on and `recordbuf.jackson = false` fails generation, and the error names both options. It adds no Java and no dependency: the schema is the whole output.
+
+## Version
+
+`jsonschema_version` selects the JSON Schema spec version. It defaults to `latest`, which is the newest version recordbuf supports, so upgrading recordbuf can change what is emitted. Pin the value to keep the dialect fixed. An unsupported value fails generation and lists the supported ones.
+
+| Value | Dialect |
+|---|---|
+| `2020-12` | JSON Schema 2020-12 |
+| `latest` | The newest supported version (currently `2020-12`) |
+
+The emitted `$schema` names the version used.
+
+## Output
+
+`pet.proto` gives `jsonschema/<java package path>/pet.schema.json`, under the plugin's output directory. Each message and enum is a named entry under `$defs`, named by its proto path inside the file (`Pet`, `Order.Line`). A message in another file is a relative `$ref` to that file's schema, so the referenced file must have the bridge on too, or generation fails.
+
+A build copies the files into classpath resources, as [fixtures/build.gradle](https://github.com/Bijnagte/recordbuf/blob/main/fixtures/build.gradle) does. Two enabled files that would write the same path (the same file name in the same Java package) fail generation.
+
+## What the schema says
+
+The schema is lenient. It accepts every payload the records can read:
+
+- Objects allow additional properties, because records retain unknown JSON properties.
+- A property is `required` only where a constraint demands a value: `not_null`, `not_blank` or `not_empty`.
+- A field that tracks presence (a message, an `optional` scalar, a oneof member) also accepts `null`, which Jackson reads as unset.
+- Where Jackson reads more than one form of a value, each form is allowed.
+
+| Proto | Schema |
+|---|---|
+| `string` | `string` |
+| `bool` | `boolean` |
+| `bytes` | `string`, base64 |
+| `int32` family | `integer`, within the signed 32-bit range (unsigned types render as their signed bit pattern) |
+| `int64` family | `integer` |
+| `float`, `double` | a number, or one of `"NaN"`, `"Infinity"`, `"-Infinity"` |
+| enum | a string, one of the constant names |
+| `repeated` | `array` |
+| `map<K, V>` | `object` whose values follow `V` |
+| `Timestamp` | an ISO-8601 string, or a number |
+| `Duration` | an ISO-8601 string, a number, or a `{seconds, nanos}` object |
+| `FieldMask` | an array of paths, or one path as a string |
+| `Empty` | `object` |
+| `Struct`, `ListValue`, `Value`, `Any` | `object`, `array`, and any JSON |
+| wrappers | the wrapped scalar |
+| oneof | flat member properties and a discriminator property naming the set member |
+
+`json_name` renames a property and `json_ignored` leaves it out. A oneof's discriminator is `json_oneof` when set, else the oneof's name. At most one member of a oneof may be present, and a discriminator that names a member needs that member.
+
+## Constraints
+
+`recordbuf.constraints` carries over where JSON Schema can express it:
+
+| Constraint | Keyword |
+|---|---|
+| `size` on a string | `minLength`, `maxLength` |
+| `size` on a repeated field | `minItems`, `maxItems` |
+| `size` on a map | `minProperties`, `maxProperties` |
+| `min`, `max` | `minimum`, `maximum` |
+| `positive` | `exclusiveMinimum: 0` |
+| `email` | `format: "email"` |
+| `not_blank` | `minLength: 1` and a pattern needing a non-whitespace character |
+| `not_empty` | `minLength`, `minItems` or `minProperties` of 1 |
+| `pattern` | `pattern`, wrapped as `^(?:...)$` because `@Pattern` matches the whole value |
+| `not_null` | the property is `required` and not `null` |
+
+These are left out, with no warning, and the record's Jakarta validation stays the authority for them:
+
+- `past` and `future`, which depend on the clock.
+- `pattern` with flags, or a pattern using Java regex syntax that ECMA-262 lacks (inline flags, possessive quantifiers, `\p{...}` classes, `\A`, `\Z`, `\Q...\E`, atomic groups, class intersection).
+- `valid`, which has no keyword of its own. The nested type's own constraints still apply through its `$ref`.
+
+A schema can therefore accept a payload that record validation rejects. Two smaller differences: `size` counts code points where Jakarta counts UTF-16 units, and `format: "email"` does not accept the empty string that `@Email` allows.
+
+```mermaid
+flowchart TB
+  proto["pet.proto<br/>(recordbuf.json_schema, constraints)"] -->|"generator, jsonschema on"| schema["pet.schema.json<br/>($defs per message and enum)"]
+  schema --> codegen["Client codegen"]
+  schema --> validator["Preflight validation"]
+  proto -->|"generator"| record["Pet record<br/>(Jackson surface)"]
+  record -->|"JSON it reads and writes"| schema
+
+  classDef external fill:#ffffff,stroke:#333333,color:#000000
+  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
+  class proto,codegen,validator external
+  class schema,record internal
+```

@@ -27,9 +27,10 @@ public final class BridgeRegistry {
     this.bridges = bridges;
   }
 
-  /** A fresh registry seeded with the bridges the plugin ships, Avro then GraphQL. */
+  /** A fresh registry seeded with the bridges the plugin ships: Avro, GraphQL, then JSON Schema. */
   public static BridgeRegistry defaultRegistry() {
-    return new BridgeRegistry(List.of(AvroBridge.instance(), GraphQlBridge.instance()));
+    return new BridgeRegistry(
+        List.of(AvroBridge.instance(), GraphQlBridge.instance(), JsonSchemaBridge.instance()));
   }
 
   /**

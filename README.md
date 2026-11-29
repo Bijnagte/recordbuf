@@ -12,7 +12,8 @@ it emits a Java `record` / `enum` that carries:
 - an **unknown-field carrier**, so fields from a newer schema survive a decode → encode round-trip,
 - a **builder**, **sealed-interface oneofs**, and **native well-known types** (`Instant`, `Duration`, …),
 - optional bindings: **Jackson JSON** annotations, an **Avro** specific record + converter, a
-  **protobuf-java interop** converter, and an opt-in **GraphQL** schema and wiring.
+  **protobuf-java interop** converter, an opt-in **GraphQL** schema and wiring, and an opt-in
+  **JSON Schema** file.
 
 The `.proto` is the single source of truth.
 
@@ -274,7 +275,7 @@ repo root. The root `build.gradle.kts` is an aggregator that also applies the sh
 
 | Dir | Project | Role |
 |---|---|---|
-| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `writer/` (source mappings), `bridge/` (Avro and GraphQL bridges). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
+| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `writer/` (source mappings), `bridge/` (Avro, GraphQL and JSON Schema bridges). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
 | `codegen/` | `:recordbuf-codegen` | Generator-only, dependency-free Java source AST + `SourceRenderer` (import collection, Javadoc, formatting SPI). |
 | `runtime/` | `:recordbuf-runtime` | What generated code calls: `Decoder`/`Wire` framing, `UnknownFields`, `ProtobufMessage`, `ProtobufMarshaller`, `Bytes`, `FieldMask`, `Empty`, `wkt.Wkt`, `validation.ViolationCollector`. |
 | `json/` | `:recordbuf-json` | Jackson support: temporal / bytes / `FieldMask` / `Empty` (de)serializers, oneof reading, dynamic WKT bridging, the JSON envelope, `JsonViolations`. |

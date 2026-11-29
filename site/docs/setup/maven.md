@@ -122,3 +122,4 @@ Run `mvn compile`. The generated records are in `target/generated-sources/protob
 - **Plugin parameters.** Add `<options>avro=off</options>` to the `<plugin kind="url">` element. See [Plugin parameters](../reference/plugin-parameters.md).
 - **Keep protobuf-java classes too.** Remove `<javaEnabled>false</javaEnabled>` and add `com.google.protobuf:protobuf-java` as a dependency. Needed for the `protobuf_java` [interop](../guides/protobuf-java.md).
 - **GraphQL.** Add `recordbuf-graphql` and the parameter `graphql=on`.
+- **JSON Schema.** Add the parameter `jsonschema=on` (and optionally `jsonschema_version=2020-12`). It needs no extra dependency: the output is a `.schema.json` file. See [JSON Schema bridge](../reference/json-schema.md).

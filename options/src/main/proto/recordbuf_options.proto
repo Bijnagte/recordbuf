@@ -51,6 +51,11 @@ extend google.protobuf.FileOptions {
     // FILE-level option overrides the `graphql` plugin flag, which sits above the default. An
     // absent option falls through to the flag, so a bool with presence needs no tri-state enum.
     optional bool graphql = 50014;
+    // (recordbuf.json_schema) -- per-file enablement of the JSON Schema bridge, which emits one
+    // JSON Schema file describing the file's Jackson JSON. The bridge is OFF by default; an
+    // explicit true or false here overrides the `jsonschema` plugin flag. It needs the Jackson
+    // surface: enabling it on a file with `recordbuf.jackson = false` fails generation.
+    optional bool json_schema = 50017;
 };
 // (recordbuf.jackson_format) -- per-field rendering for a temporal WKT field
 // (google.protobuf.Timestamp / Duration) on a jackson-enabled file: "json" (ISO-8601 text,
