@@ -1,0 +1,81 @@
+name: docs
+
+# Builds the adopter docs site (MkDocs, in site/) and publishes it to GitHub Pages.
+#
+# The site shows the latest Maven Central version and the latest GitHub release's download links,
+# resolved at build time by site/main.py. So it must rebuild after every release:
+#
+#   * workflow_run of `release` and `publish`: a release created with GITHUB_TOKEN does not fire
+#     `release:` events, but it does fire workflow_run.
+#   * schedule: Central publication waits for a manual click in the Portal after `publish` finishes,
+#     so the daily run is what notices that version appearing.
+#   * push to main under site/, and manual dispatch.
+#
+# One-time setup: Settings -> Pages -> Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - ".github/workflows/docs.yml"
+  workflow_run:
+    workflows: [release, publish]
+    types: [completed]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer one replaces a queued older one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # A release workflow that failed has nothing new to show.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: site/requirements.txt
+
+      - run: pip install -r site/requirements.txt
+
+      # --strict: a broken link or a missing page fails the build. The macros hook also fails it when
+      # Central or the GitHub release cannot be read, so no placeholder version is ever published.
+      - name: Build
+        working-directory: site
+        run: mkdocs build --strict
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    # Pull requests only prove that the site builds.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

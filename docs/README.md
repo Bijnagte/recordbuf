@@ -1,6 +1,6 @@
 # docs/
 
-Project documentation and the compound-engineering knowledge store.
+Project documentation and the compound-engineering knowledge store. This directory is internal and is not published. The adopter docs site is in [`../site/`](../site/README.md).
 
 ## Layout
 

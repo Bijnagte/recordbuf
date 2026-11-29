@@ -25,6 +25,7 @@ that turns `.proto` files into Java records + protobuf codecs.
     tool, never published, results in `benchmarks/results/`).
   - `:recordbuf-fixtures` → `fixtures/` — the compatibility suite (golden matrix and conformance
     mirror, see *Fixtures: golden matrix* below) plus the `.proto` fixtures it generates from. Both `generateProto` and `generateTestProto` pass `graphql=on`, so every fixture file gets its `.graphqls` and wiring; `jackson_off.proto` opts out with `recordbuf.graphql = false`.
+    - **`site/`** — the adopter docs site (MkDocs + Material, published to GitHub Pages by `.github/workflows/docs.yml`). It is not a Gradle module. Pages use Jinja macros from `site/main.py` for the Maven version and download links, which are read from Maven Central and the latest GitHub release at build time: never hard-code a version in a page. User-facing reference lives here, not in the README. The setup recipes and the tutorial are verified against a released version; re-run them when you change one. `docs/` stays internal (plans and solutions).
   There is **no top-level `src/`**; each module has its own `src/`.
 - Main class: `bijnagte.recordbuf.plugin.Main` (in `:recordbuf-generator`);
   application name `protoc-gen-recordbuf`.

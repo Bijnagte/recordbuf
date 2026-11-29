@@ -1,0 +1,79 @@
+site_name: recordbuf
+site_description: protoc plugin that turns .proto files into idiomatic Java records with generated protobuf, JSON, Avro and GraphQL bindings
+site_url: https://bijnagte.github.io/recordbuf/
+repo_url: https://github.com/Bijnagte/recordbuf
+repo_name: Bijnagte/recordbuf
+edit_uri: edit/main/site/docs/
+docs_dir: docs
+site_dir: ../build/site
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - content.tabs.link
+    - search.highlight
+  palette:
+    - scheme: default
+      primary: indigo
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+plugins:
+  - search
+  - macros:
+      module_name: main
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Get started:
+      - Install and downloads: install.md
+      - Tutorial: tutorial.md
+      - Build setup:
+          - Overview: setup/index.md
+          - Gradle: setup/gradle.md
+          - Maven: setup/maven.md
+          - protoc directly: setup/protoc.md
+  - Modules:
+      - Overview: modules/index.md
+      - runtime: modules/runtime.md
+      - json: modules/json.md
+      - avro: modules/avro.md
+      - graphql: modules/graphql.md
+      - options: modules/options.md
+      - generator: modules/generator.md
+  - Reference:
+      - Generated output: reference/generated-output.md
+      - Plugin parameters: reference/plugin-parameters.md
+      - Options: reference/options.md
+      - Bindings: reference/bindings.md
+      - GraphQL bridge: reference/graphql.md
+      - Decode limits: reference/decode-limits.md
+  - Guides:
+      - Pet store sample: guides/petstore.md
+      - Coming from protobuf-java: guides/protobuf-java.md
+  - API (Javadoc): api.md

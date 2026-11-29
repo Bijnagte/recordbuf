@@ -1,0 +1,44 @@
+# Docs site source
+
+The adopter docs for recordbuf, built with [MkDocs](https://www.mkdocs.org/) and the Material theme, published to GitHub Pages by `.github/workflows/docs.yml`. `docs/` at the repo root is something else: it is the internal plans and notes store and is not published.
+
+```text
+site/
+  mkdocs.yml        nav, theme, plugins
+  main.py           macros that resolve the latest release data
+  requirements.txt  pinned Python dependencies
+  docs/             the pages (Markdown)
+```
+
+## Preview locally
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+mkdocs serve        # http://127.0.0.1:8000
+mkdocs build --strict
+```
+
+The build writes to `../build/site`, which is gitignored.
+
+## Release data
+
+Pages never hard-code a version. `main.py` provides these Jinja macros and variables:
+
+| | Source | Use |
+|---|---|---|
+| `maven_version` | latest `<release>` in `maven-metadata.xml` of `recordbuf-runtime` on Maven Central | coordinates, Javadoc links, `-all.jar` URL |
+| `release_version`, `release_tag`, `downloads`, `checksums_url` | latest GitHub release and its asset list | platform zip links (only assets that exist) |
+| `gradle(module)`, `gradle_groovy(module)`, `maven(module)`, `javadoc(module)` | built from `maven_version` | dependency snippets and Javadoc URLs |
+
+The build fails if either source cannot be read. To build offline or against a specific version, set `RECORDBUF_VERSION` and `RECORDBUF_RELEASE_TAG` (for example `RECORDBUF_VERSION=0.3.0 RECORDBUF_RELEASE_TAG=v0.3.0 mkdocs build --strict`). Setting `RECORDBUF_RELEASE_TAG` skips the asset check and lists all four platform zips.
+
+Code samples in the pages contain real values at build time, so any literal `{{` or `{%` in a page must be escaped for Jinja.
+
+## Keeping recipes true
+
+The Gradle, Maven and `protoc` recipes under `docs/setup/` and the tutorial were each run against a released version in a scratch project before they were written down. When you change one, run it again.
+
+## Publishing
+
+Pushes to `main` that touch `site/`, every finished `release` or `publish` workflow, and a daily schedule rebuild and deploy the site. Pull requests only build it. One-time setup: Settings, Pages, Source: GitHub Actions.

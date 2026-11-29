@@ -1,0 +1,172 @@
+# Options (`recordbuf_options.proto`)
+
+Import `recordbuf_options.proto` to use these. The [`recordbuf-options`](../modules/options.md) jar ships it, and [build setup](../setup/index.md) shows how to put it on protoc's include path.
+Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recordbuf.java_interface)`.
+
+| Option | Scope | Effect |
+|---|---|---|
+| `java_interface` (repeated) | message | Adds `implements <fqn>` to the record |
+| `java_enum_interface` (repeated) | enum | Adds `implements <fqn>` to the enum |
+| `protobuf_java = "<java_package>"` | message | Generates a nested `Interop` with `from(X)` / `to(R)` to the protobuf-java class `X` in that package |
+| `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
+| `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
+| `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |
+| `jackson_format = "json"\|"canonical"` | field | Renders a `Timestamp` / `Duration` as ISO-8601 (default) or in the proto3 JSON mapping |
+| `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field |
+| `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
+| `json_ignored = true` | field | Keeps the field out of the JSON output on a jackson-enabled file; it stays on the wire. Not enforced on read: see [known findings](https://github.com/Bijnagte/recordbuf/blob/main/docs/known-findings.md) |
+| `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
+| `key_java_type = "<FQCN>"` / `value_java_type = "<FQCN>"` | field (map) | The map's keys / values become that Java type instead of `String` (a `string` key / value only; set either or both). Same string-on-every-surface rule and registry as `java_type`. See [Format fields](#format-fields) |
+| `constraints = {...}` | field | Jakarta Bean Validation constraints: the record component carries the matching `jakarta.validation` annotations, and `not_null` is enforced at construction and decode. See [Validation](#validation) |
+| `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. See [GraphQL bridge](graphql.md) |
+| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
+
+`json_oneof_values` is reserved: it is declared but not yet read.
+
+## Implementing your interfaces
+
+```proto
+message Sample {
+  int32 id = 1;
+  option (recordbuf.java_interface) = "com.example.ComparableThing";
+}
+enum Color {
+  option (recordbuf.java_enum_interface) = "com.example.Named";
+  UNKNOWN = 0;
+}
+```
+
+recordbuf writes only the `implements` clause, using the fully-qualified name as plain text in
+declaration order. It never loads or checks your interface, so `javac` decides whether the type
+satisfies it, just as if you had written the clause by hand. Marker interfaces need nothing else.
+Types without the option generate unchanged. [docs/protobuf.dev-index.md](https://github.com/Bijnagte/recordbuf/blob/main/docs/protobuf.dev-index.md)
+explains why these options live outside protobuf's namespace.
+
+## Format fields
+
+A `string` field tagged with `recordbuf.java_type` keeps its string wire/JSON/Avro shape while its
+record component becomes the Java type the option names — `java.util.UUID`, `java.net.URI`, or
+any type a format provider on the runtime classpath can parse:
+
+```proto
+message Pet {
+  optional string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+}
+```
+
+```
+Pet.builder().id(UUID.randomUUID()).build();   // the component is a UUID
+```
+
+- **Every surface carries the string.** The binary wire, proto3 JSON, Jackson and Avro all encode
+  the field's string form; only the record's component is typed. An absent field is `null`;
+  a present-but-unparseable string fails loud on the way in (the format's `parse` throws).
+- **The conversion resolves through** `bijnagte.recordbuf.runtime.format.FormatRegistry` — the
+  generated code references the format's class directly and asks the registry for its `Format<T>`.
+  `recordbuf-runtime` ships `UUID` and `URI` formats and seeds the registry from
+  `java.util.ServiceLoader`.
+
+A custom format is one class implementing `Format<T>` — `type()`, `format(T)`, `parse(String)`
+(plus an optional constant `wireBytes` override for fixed-size forms):
+
+```java
+public final class UlidFormat implements Format<Ulid> {
+  @Override public Class<Ulid> type() { return Ulid.class; }
+  @Override public String format(Ulid value) { return value.toString(); }
+  @Override public Ulid parse(String text) { return Ulid.parse(text); }
+  @Override public int wireBytes(Ulid value) { return 26; }   // fixed-size text form
+}
+```
+
+Provide it either way:
+
+- **Explicit:** `FormatRegistry.register(Ulid.class, new UlidFormat());` before the generated code
+  runs.
+- **Discovery:** put the implementation on the classpath as a `ServiceLoader` provider —
+  `META-INF/services/bijnagte.recordbuf.runtime.format.Format` listing the class (or
+  `provides`/`uses` in a `module-info` for modular deployments). The registry picks it up at
+  startup and keys it by `type()`, so no registration call is needed.
+
+A type with no resolvable format fails loud when the generated code first asks the registry —
+generation itself succeeds, so a forgotten provider is a runtime error, not a codegen error.
+
+**Map keys and values.** A map field takes `key_java_type` and/or `value_java_type`, each naming a
+format type for that side; the map is then `Map<UUID, String>`, `Map<String, URI>` or
+`Map<UUID, URI>`:
+
+```proto
+message Registry {
+  map<string, string> owners = 1 [
+    (recordbuf.key_java_type) = "java.util.UUID",
+    (recordbuf.value_java_type) = "java.net.URI"
+  ];
+}
+```
+
+- `key_java_type` needs a `string` key and `value_java_type` a `string` value; any other map shape, an
+  empty value, or either option on a field that is not a map fails generation naming the field. A map
+  with a message value can still type its key.
+- Every surface carries strings: one string key and value per wire entry, JSON object keys and values
+  in proto3 JSON and Jackson, and `string`-keyed Avro maps. Conversion goes through the same registry.
+- A string that does not parse fails the decode with a `ConstraintViolationException` naming the
+  field (see [Validation](#validation)); decoding carries on so every bad field is reported. A map entry that omits its key (or value) carries the
+  proto default `""`, which is parsed like any other string, so a `UUID` side rejects it.
+- Two wire keys that parse to the same typed key (the same UUID in two spellings) collapse to one
+  entry; the later one wins, as duplicate wire keys do.
+
+## Validation
+
+`(recordbuf.constraints)` mirrors the everyday Jakarta Bean Validation annotations. Each member puts
+the annotation of the same name on the record component:
+
+```proto
+message Pet {
+  string name = 1 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
+  int64 price_cents = 2 [(recordbuf.constraints).min = 0];
+  google.protobuf.Timestamp born = 3 [(recordbuf.constraints) = {not_null: true, past: true}];
+  Address address = 4 [(recordbuf.constraints) = {not_null: true, valid: true}];
+}
+```
+
+| Member | Annotation | Applies to |
+|---|---|---|
+| `not_null` | `@NotNull` | any singular field |
+| `not_blank`, `email`, `pattern = {regexp, flags}` | `@NotBlank`, `@Email`, `@Pattern` | a singular `string` |
+| `not_empty`, `size = {min, max}` | `@NotEmpty`, `@Size` | a singular `string`, a repeated or a map field |
+| `min`, `max` | `@Min`, `@Max` | a signed integer |
+| `positive` | `@Positive` | a signed number |
+| `past`, `future` | `@Past`, `@Future` | a `google.protobuf.Timestamp` |
+| `valid` | `@Valid` (cascade) | a message, a repeated message, a map of messages |
+
+A constraint on a field it does not apply to fails generation. Repeated and map fields take only
+`not_empty`, `size` and `valid`; element-level constraints are not supported yet. A file that uses no
+constraint generates no Jakarta annotation.
+
+recordbuf never runs a `Validator`. Spring validates a `@Valid @RequestBody` itself; a gRPC service
+or any other host calls `Validator.validate` on the decoded record. What recordbuf does enforce, on
+every surface, is bad data it can see:
+
+- **Null is not a value.** A generated constructor (and so the builder) throws for a null on a
+  non-`@Nullable` component (a plain `string` or `bytes`) and for a missing `not_null` field. A field
+  that is merely absent still takes its proto3 default; only `not_null` makes absence an error, where
+  absence is observable (a message, a well-known type, an `optional` scalar, a oneof member, a JSON
+  null or missing property). A plain proto3 scalar is never flagged on the wire, where its absence is
+  invisible. Empty lists and maps are never a violation.
+- **Wire decode collects.** An unparseable `java_type` value, a nested record's violations and a
+  missing `not_null` field are thrown together, up to `ViolationCollector.MAX_VIOLATIONS` (100), with
+  property paths such as `owner.at`, `history[2].ref` or `byId.at`. Valid input allocates nothing for
+  this. Truncated or hostile input stays an `IOException` (`InvalidProtocolBufferException`), so it
+  can map to a different status. A known field number with an unexpected wire type is kept as an
+  unknown field, as protobuf-java does.
+- **JSON reports the first failure.** Jackson stops at the first error; pass it to
+  `JsonViolations.translate(e)` (recordbuf-json) to get the same exception with a JSON-property path.
+  An explicit JSON `null` on an unconstrained field still means the proto3 default, as the proto3 JSON
+  mapping requires.
+
+Every one of these is a `jakarta.validation.ConstraintViolationException` (the runtime's
+`RecordViolationException`), the type a `Validator` result is reported as, so one handler serves
+both. It carries no stack trace: it describes the input, not a fault in the program. The
+[pet store sample](https://github.com/Bijnagte/recordbuf/tree/main/samples/petstore) maps them to an HTTP 400 problem detail and a gRPC
+`INVALID_ARGUMENT`. On gRPC, decode the request in the handler rather than in the method's request
+marshaller: grpc-java (1.84) closes a call whose marshaller `parse` throws with `UNKNOWN`, whatever
+status the exception carries.
