@@ -69,3 +69,10 @@ generation with "oneof … has several cases of type …, and the case … is an
 (`GraphQlModel`). Two cases of a message from another package are wrapped and work. The likely
 fix is to treat a repeated case type as ineligible for identity in `IdentityCases`, which changes
 the Java records for those oneofs on every surface.
+
+## A message named like its own oneof does not compile
+
+Found while building the GraphQL fixtures. A message `Choice` with a oneof `choice` generates the
+record `Choice` with a nested sealed interface `Choice`, and Java rejects a nested type that has the
+same name as its enclosing class. Generation succeeds and the output fails to compile. The generator
+should either rename the interface or fail generation with a clear message.
