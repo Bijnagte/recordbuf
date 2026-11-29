@@ -1,0 +1,98 @@
+// U5 (GraphQL bridge) fixture: the GraphQL shapes the generated schema and wiring must serve, on
+// a file the fixtures generate with graphql=on. A oneof with message, scalar and enum cases (and a
+// oneof that reuses one message of another file for two cases), maps with message values and a formatted key,
+// singular and repeated relationships (one over a UUID id), an entity, a stub for an entity another
+// subgraph owns, an empty message, and the json_name / json_ignored knobs. Same `.rec` java_package
+// layout as the other test protos.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.graphqledges;
+
+option java_package = "bijnagte.recordbuf.fixture.graphqledges.rec";
+option java_multiple_files = true;
+
+import "google/protobuf/timestamp.proto";
+import "graphql_edges_parts.proto";
+import "recordbuf_options.proto";
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_AVAILABLE = 1;
+  STATUS_SOLD = 2;
+}
+
+message Dog {
+  string breed = 1;
+}
+
+message Cat {
+  bool indoor = 1;
+}
+
+message Bird {
+  string species = 1;
+}
+
+// An entity keyed by a UUID id. `kind` is the union: message cases are union members directly, the
+// `sku` and `condition` cases get wrapper object types.
+message Pet {
+  option (.recordbuf.entity) = { key: "id" };
+
+  string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
+  string name = 2 [(.recordbuf.json_name) = "displayName"];
+  string internal_note = 3 [(.recordbuf.json_ignored) = true];
+  Status status = 4;
+  google.protobuf.Timestamp added_at = 5;
+  repeated string tags = 6;
+  int64 price_cents = 7;
+  optional string nickname = 8;
+  oneof kind {
+    Dog dog = 9;
+    Cat cat = 10;
+    Bird bird = 11;
+    string sku = 12;
+    Status condition = 13;
+  }
+}
+
+// A oneof whose two cases hold the same message of another package, so both cases are wrapped
+// (a case of the same package would be an identity subtype, which GraphQL cannot tell apart).
+message Duo {
+  oneof pair {
+    parts.Badge left = 1;
+    parts.Badge right = 2;
+  }
+}
+
+// An empty message: its schema type carries the `_` placeholder field.
+message Nothing {}
+
+// An entity owned by another subgraph: a stub holding only its key. Edges to it resolve from the
+// id without a loader.
+message Customer {
+  option (.recordbuf.entity) = { key: "id" resolvable: false };
+
+  string id = 1;
+}
+
+message Order {
+  option (.recordbuf.entity) = { key: "id" };
+
+  string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
+  // A to-many edge through the Pet loader (the UUID id matches Pet's UUID key).
+  repeated string pet_ids = 2 [
+    (.recordbuf.java_type) = "java.util.UUID",
+    (.recordbuf.ref) = { type: "Pet" edge: "pets" }
+  ];
+  // A to-one edge through the Pet loader; the id is optional, so an absent one has no edge.
+  optional string lead_pet_id = 3 [
+    (.recordbuf.java_type) = "java.util.UUID",
+    (.recordbuf.ref) = { type: "Pet" edge: "leadPet" }
+  ];
+  // A to-one edge to the stub: resolved without a loader.
+  string customer_id = 4 [(.recordbuf.ref) = { type: "Customer" edge: "customer" }];
+  map<string, string> attributes = 5;
+  map<string, Cat> cats = 6;
+  map<string, string> by_uid = 7 [(.recordbuf.key_java_type) = "java.util.UUID"];
+  Nothing marker = 8;
+}

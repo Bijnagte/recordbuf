@@ -1,0 +1,12 @@
+// U5 (GraphQL bridge) fixture: a message in another package, which graphql_edges.proto uses twice in
+// one oneof (so both cases are wrapped) -- also the cross-file dependency of the schema build.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.graphqledges.parts;
+
+option java_package = "bijnagte.recordbuf.fixture.graphqledges.parts.rec";
+option java_multiple_files = true;
+
+message Badge {
+  string label = 1;
+}

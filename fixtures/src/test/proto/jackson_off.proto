@@ -9,6 +9,9 @@ package bijnagte.recordbuf.fixture.jackson.off;
 option java_package = "bijnagte.recordbuf.fixture.jackson.off.rec";
 option java_multiple_files = true;
 option (.recordbuf.jackson) = false;
+// The fixtures generate with graphql=on; a GraphQL file needs the Jackson surface (R26), so this
+// jackson-off file opts out of the bridge.
+option (.recordbuf.graphql) = false;
 
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
