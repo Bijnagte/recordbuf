@@ -102,6 +102,9 @@ dependencies {
     // the COMPILE classpath. :recordbuf-json api-exposes the 3.x databind + the 2.21.x
     // annotations jar (BOM-pinned), which provides everything the generated code imports.
     implementation project(':recordbuf-json')
+    // GraphQL bridge (KTD14): every fixture file is generated with graphql=on, so its
+    // <FileStem>GraphQlWiring compiles against :recordbuf-graphql (which api-exposes graphql-java).
+    implementation project(':recordbuf-graphql')
     // Generated records annotate optional/presence fields with @org.jspecify.annotations.Nullable;
     // the annotation is on the compile classpath so the generated code compiles.
     implementation libs.jspecify
@@ -112,6 +115,9 @@ dependencies {
     // of the WKT .protos (descriptor.proto) needed to compile recordbuf_options.
     implementation protobufJava
     testImplementation libs.junit.jupiter
+    // The federation tests build a federated schema (RecordbufGraphQl.federated); the runtime only
+    // compiles against Apollo's library, so the test set supplies it.
+    testImplementation libs.federation.graphql.java.support
     // SLF4J for the golden seeder's report (GoldenSeeder.main logs through it). slf4j-simple is the
     // binding; it writes to stderr, so a seedGoldens run shows the report there. Mirrors
     // :recordbuf-generator.
@@ -168,6 +174,8 @@ protobuf {
             if (task.name == 'generateProto') {
                 // byte-compat families: record -> .rec sibling; ref stays at natural pkg.
                 task.plugins.getByName('recordbuf').option('package_suffix=.rec')
+                // KTD14: the GraphQL bridge on for every fixture file (jackson_off.proto opts out).
+                task.plugins.getByName('recordbuf').option('graphql=on')
                 // Layer B (feat-protobuf-interop): recordbuf_options.proto must be on the
                 // include path so a fixture's `import "recordbuf_options.proto"` + the
                 // `recordbuf.protobuf_java` option resolve at parse time. WKT is supplied
@@ -175,6 +183,7 @@ protobuf {
                 task.getIncludeDirs().from(optionsProtoDir)
             } else {
                 // iface_marker: natural output, no protobuf-java ref.
+                task.plugins.getByName('recordbuf').option('graphql=on')
                 task.getBuiltins().removeByName('java')
                 task.getIncludeDirs().from optionsProtoDir, wktIncludeDir
                 task.dependsOn extractWkt
@@ -198,6 +207,18 @@ def recordbufInstallDir = project(':recordbuf-generator').layout.buildDirectory
     tasks.named(n, Class.forName(GenerateProtoTask)).configure {
         dependsOn ':recordbuf-generator:installDist'
         inputs.dir(recordbufInstallDir)
+    }
+}
+
+// R27/KTD4: the generated .graphqls schemas (graphql/<java package path>/<stem>.graphqls under each
+// generated recordbuf dir) are the schema deliverable; add only them to the matching source set's
+// resources so the GraphQL tests find them on the classpath.
+[['processResources', 'generateProto', 'main'], ['processTestResources', 'generateTestProto', 'test']].each { resources, generate, seg ->
+    tasks.named(resources, Copy).configure {
+        dependsOn generate
+        from(layout.buildDirectory.dir("generated/sources/proto/${seg}/recordbuf")) {
+            include 'graphql/**/*.graphqls'
+        }
     }
 }
 
@@ -284,7 +305,7 @@ jacoco {
     toolVersion = libs.versions.jacoco.get()
 }
 
-def coveredModules = [':recordbuf-runtime', ':recordbuf-json', ':recordbuf-avro']
+def coveredModules = [':recordbuf-runtime', ':recordbuf-json', ':recordbuf-avro', ':recordbuf-graphql']
 
 // U2 (2026-11-23-001, KTD10): this one scope is a single FileCollection shared by jacocoTestReport and
 // jacocoTestCoverageVerification, so the gate measures exactly what the report shows.

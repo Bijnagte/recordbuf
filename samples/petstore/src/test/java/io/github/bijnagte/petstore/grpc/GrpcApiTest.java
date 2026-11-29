@@ -146,7 +146,7 @@ class GrpcApiTest {
         GrpcClients.call(
             channel,
             PetStoreMethods.PLACE_ORDER,
-            PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build());
+            PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
 
     Iterator<OrderStatusUpdate> updates =
         GrpcClients.stream(
@@ -176,7 +176,7 @@ class GrpcApiTest {
         GrpcClients.call(
             channel,
             PetStoreMethods.PLACE_ORDER,
-            PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build());
+            PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
 
     ClientCall<WatchOrderRequest, OrderStatusUpdate> call =
         channel.newCall(PetStoreMethods.WATCH_ORDER, CallOptions.DEFAULT);
@@ -210,26 +210,46 @@ class GrpcApiTest {
   /** The decode in the request marshaller reports the bad id before the handler runs. */
   @Test
   void unparseableIdOnTheWireIsInvalidArgumentNamingTheField() {
-    byte[] idField = "not-a-uuid".getBytes(StandardCharsets.UTF_8);
-    byte[] request = new byte[idField.length + 2];
-    request[0] = 0x0A; // field 1, length-delimited
-    request[1] = (byte) idField.length;
-    System.arraycopy(idField, 0, request, 2, idField.length);
-    MethodDescriptor<byte[], byte[]> raw =
-        MethodDescriptor.<byte[], byte[]>newBuilder()
-            .setType(MethodType.UNARY)
-            .setFullMethodName(PetStoreMethods.GET_PET.getFullMethodName())
-            .setRequestMarshaller(new RawBytes())
-            .setResponseMarshaller(new RawBytes())
-            .build();
-
     StatusRuntimeException e =
         assertThrows(
             StatusRuntimeException.class,
-            () -> ClientCalls.blockingUnaryCall(channel, raw, CallOptions.DEFAULT, request));
+            () -> callWithRawRequest(PetStoreMethods.GET_PET, stringField(1, "not-a-uuid")));
 
     assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
     assertTrue(e.getStatus().getDescription().contains("id"), e.getStatus().getDescription());
+  }
+
+  /** A pet id that is not a UUID is rejected the same way inside the repeated {@code petIds}. */
+  @Test
+  void unparseablePetIdInAnOrderIsInvalidArgumentNamingTheField() {
+    StatusRuntimeException e =
+        assertThrows(
+            StatusRuntimeException.class,
+            () -> callWithRawRequest(PetStoreMethods.PLACE_ORDER, stringField(1, "nope")));
+
+    assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
+    assertTrue(e.getStatus().getDescription().contains("petIds"), e.getStatus().getDescription());
+  }
+
+  /** One length-delimited field, which a typed record would not produce with a bad value. */
+  private static byte[] stringField(int number, String value) {
+    byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+    byte[] field = new byte[bytes.length + 2];
+    field[0] = (byte) (number << 3 | 2);
+    field[1] = (byte) bytes.length;
+    System.arraycopy(bytes, 0, field, 2, bytes.length);
+    return field;
+  }
+
+  private byte[] callWithRawRequest(MethodDescriptor<?, ?> method, byte[] request) {
+    MethodDescriptor<byte[], byte[]> raw =
+        MethodDescriptor.<byte[], byte[]>newBuilder()
+            .setType(MethodType.UNARY)
+            .setFullMethodName(method.getFullMethodName())
+            .setRequestMarshaller(new RawBytes())
+            .setResponseMarshaller(new RawBytes())
+            .build();
+    return ClientCalls.blockingUnaryCall(channel, raw, CallOptions.DEFAULT, request);
   }
 
   /** Passes the bytes through, so a test can send what a typed record would not produce. */

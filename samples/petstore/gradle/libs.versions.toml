@@ -3,6 +3,8 @@ spring-boot = "4.2.0"
 protobuf = "4.36.2"
 gradle-protobuf = "0.10.1"
 recordbuf = "0.0.1-SNAPSHOT"
+# Not managed by Spring Boot; serves the federation _entities and _service fields.
+federation-jvm = "7.1.1"
 spotless = "8.11.0"
 google-java-format = "2.0.0"
 
@@ -10,6 +12,8 @@ google-java-format = "2.0.0"
 recordbuf-runtime = { module = "io.github.bijnagte.recordbuf:recordbuf-runtime", version.ref = "recordbuf" }
 recordbuf-json = { module = "io.github.bijnagte.recordbuf:recordbuf-json", version.ref = "recordbuf" }
 recordbuf-avro = { module = "io.github.bijnagte.recordbuf:recordbuf-avro", version.ref = "recordbuf" }
+recordbuf-graphql = { module = "io.github.bijnagte.recordbuf:recordbuf-graphql", version.ref = "recordbuf" }
+federation-graphql-java-support = { module = "com.apollographql.federation:federation-graphql-java-support", version.ref = "federation-jvm" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
 

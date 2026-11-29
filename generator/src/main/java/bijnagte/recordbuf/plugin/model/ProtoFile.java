@@ -14,6 +14,10 @@ import org.jspecify.annotations.Nullable;
  * ON): a file without the {@code recordbuf.jackson} option generates the Jackson annotation
  * surface; only an explicit {@code recordbuf.jackson = false} generates the byte-identical,
  * dependency-free output.
+ *
+ * <p>{@code graphqlToggle} is the raw per-file {@code recordbuf.graphql} option: {@code null} when
+ * the file does not set it, so the {@code graphql} plugin flag and then the built-in default (off)
+ * decide; see {@code BridgeContext#graphqlEnabled}.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -25,7 +29,8 @@ public record ProtoFile(
     boolean javaMultipleFiles,
     @Nullable String comment,
     AvroToggle avroToggle,
-    boolean jackson) {
+    boolean jackson,
+    @Nullable Boolean graphqlToggle) {
 
   /**
    * Take defensive copies of {@link #messages} and {@link #enums}; a {@code null} list becomes

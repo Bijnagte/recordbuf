@@ -24,6 +24,9 @@ public final class BridgeContext {
   // The plugin-parameter key the Avro bridge reads its global flag from.
   static final String AVRO_KEY = "avro";
 
+  // The plugin-parameter key the GraphQL bridge reads its global flag from.
+  static final String GRAPHQL_KEY = "graphql";
+
   private final Map<String, String> params;
 
   private BridgeContext(Map<String, String> params) {
@@ -73,18 +76,32 @@ public final class BridgeContext {
     if (toggle.isExplicitControl()) {
       return toggle.enabled();
     }
-    return bridgeFlagOn(AVRO_KEY);
+    return bridgeFlagOn(AVRO_KEY, true);
+  }
+
+  /**
+   * The GraphQL bridge's per-file enablement, resolving {@code file > flag > default(off)}: an
+   * explicit {@code recordbuf.graphql} option on the file ({@link ProtoFile#graphqlToggle()}, true
+   * or false) wins; otherwise the plugin's {@code graphql} flag decides if present, else the bridge
+   * is off. Unlike Avro the default is off, because the generated wiring references graphql-java.
+   */
+  public boolean graphqlEnabled(ProtoFile file) {
+    Boolean toggle = file.graphqlToggle();
+    if (toggle != null) {
+      return toggle;
+    }
+    return bridgeFlagOn(GRAPHQL_KEY, false);
   }
 
   /**
    * The tri-state resolution of a single plugin-parameter flag to a boolean: present-and-off →
-   * {@code false}, present-and-on → {@code true}, absent → the built-in default of {@code true}. An
-   * "off" is any of {@code off}/{@code false}/{@code 0} (case-insensitive); anything else with a
-   * non-blank, recognized value is "on". A blank value is treated as "on" (bare flag).
+   * {@code false}, present-and-on → {@code true}, absent → {@code defaultWhenAbsent}. An "off" is
+   * any of {@code off}/{@code false}/{@code 0} (case-insensitive); anything else with a non-blank,
+   * recognized value is "on". A blank value is treated as "on" (bare flag).
    */
-  private boolean bridgeFlagOn(String key) {
+  private boolean bridgeFlagOn(String key, boolean defaultWhenAbsent) {
     String v = params.get(key);
-    if (v == null) return true; // absent → built-in default on
+    if (v == null) return defaultWhenAbsent;
     switch (v.toLowerCase(Locale.ROOT)) {
       case "off":
       case "false":

@@ -64,9 +64,7 @@ class ServiceTest {
   void placingAnOrderAppendsOneDecodableAvroEvent() {
     Pet pet = petService.create(Pet.builder().name("Rex").build());
 
-    Order order =
-        orderService.place(
-            PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build());
+    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
 
     List<OrderEvent> events = orderService.events();
     assertEquals(1, events.size());
@@ -80,7 +78,7 @@ class ServiceTest {
         NotFoundException.class,
         () ->
             orderService.place(
-                PlaceOrderRequest.builder().petIds(List.of(UUID.randomUUID().toString())).build()));
+                PlaceOrderRequest.builder().petIds(List.of(UUID.randomUUID())).build()));
 
     assertTrue(orderService.events().isEmpty());
   }
@@ -88,9 +86,7 @@ class ServiceTest {
   @Test
   void watchersSeeStatusChangesUntilTheyStop() {
     Pet pet = petService.create(Pet.builder().name("Rex").build());
-    Order order =
-        orderService.place(
-            PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build());
+    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
     List<OrderStatusUpdate> seen = new ArrayList<>();
 
     Runnable stop = orderService.watch(order.id(), seen::add);
@@ -105,8 +101,7 @@ class ServiceTest {
   @Test
   void concurrentOrdersAreAllLogged() throws InterruptedException {
     Pet pet = petService.create(Pet.builder().name("Rex").build());
-    PlaceOrderRequest request =
-        PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build();
+    PlaceOrderRequest request = PlaceOrderRequest.builder().petIds(List.of(pet.id())).build();
     int orders = 50;
 
     try (ExecutorService pool = Executors.newFixedThreadPool(8)) {

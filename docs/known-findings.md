@@ -44,3 +44,35 @@ entry key (`byId.at`): the key is not known when the entry fails. JSON reports i
 constraints on the elements themselves (`List<@Email String>`) fail generation. Groups and the less
 common built-ins (`Digits`, `DecimalMin`/`DecimalMax`, `Negative`, `AssertTrue`/`AssertFalse`) are
 not mirrored yet.
+
+## A wide message can miss the `CodecDefaults` import
+
+Found while building the GraphQL bridge tests. A message with more than 16 write slots (fields plus
+oneof members, `CodecSourceMapping.isWide`) that has an integer scalar and nothing else that
+references `CodecDefaults` generates a record that does not compile: `cannot find symbol: variable
+CodecDefaults` in the encoder's `if (v.priceCents() != CodecDefaults.int64())` test. The encoder
+writes `CodecDefaults` as literal text (the `@0 != CodecDefaults.@1()` template in
+`CodecSourceMapping`), so the import only exists when another site registers the `TypeRefs.CODEC_DEFAULTS`
+reference. A narrow message's decoder does (`String name = CodecDefaults.string()`); a wide message's
+builder-based decoder does not. The existing fixtures compile, so their wide messages register it some other way; that was not
+investigated. A `Pet` with an `int64`, a `uint32`, a string, and a 6-case oneof among 19 write slots
+reproduced it.
+
+## A oneof with two identity cases of one message type is ambiguous
+
+Found while building the GraphQL bridge. When a oneof has two cases of the same generated message
+type and both qualify as identity subtypes (same Java package, both files in the request; see
+*Identity subtype* in `CONCEPTS.md`), the record holds the bare message for either case, so the
+sealed component cannot tell which case was set. `IdentityCases` does not check for this, so the Java
+output is ambiguous. The GraphQL bridge cannot resolve a union member for such a value and fails
+generation with "oneof … has several cases of type …, and the case … is an identity subtype"
+(`GraphQlModel`). Two cases of a message from another package are wrapped and work. The likely
+fix is to treat a repeated case type as ineligible for identity in `IdentityCases`, which changes
+the Java records for those oneofs on every surface.
+
+## A message named like its own oneof does not compile
+
+Found while building the GraphQL fixtures. A message `Choice` with a oneof `choice` generates the
+record `Choice` with a nested sealed interface `Choice`, and Java rejects a nested type that has the
+same name as its enclosing class. Generation succeeds and the output fails to compile. The generator
+should either rename the interface or fail generation with a clear message.

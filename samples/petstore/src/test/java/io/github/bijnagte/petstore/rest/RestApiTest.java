@@ -137,6 +137,23 @@ class RestApiTest {
     assertViolationOn(bad, "petIds");
   }
 
+  /** Pet ids are UUIDs in the record, so a string that is not one is rejected by the decode. */
+  @Test
+  void orderWithAPetIdThatIsNotAUuidIsRejectedWithItsFieldName() throws Exception {
+    HttpClientErrorException bad =
+        org.junit.jupiter.api.Assertions.assertThrows(
+            HttpClientErrorException.class,
+            () ->
+                client()
+                    .post()
+                    .uri("/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"petIds\":[\"nope\"]}")
+                    .retrieve()
+                    .toBodilessEntity());
+    assertViolationOn(bad, "petIds");
+  }
+
   private HttpClientErrorException postPet(Object body) {
     return org.junit.jupiter.api.Assertions.assertThrows(
         HttpClientErrorException.class,
@@ -171,13 +188,30 @@ class RestApiTest {
             .post()
             .uri("/orders")
             .contentType(MediaType.APPLICATION_JSON)
-            .body(PlaceOrderRequest.builder().petIds(List.of(pet.id().toString())).build())
+            .body(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build())
             .retrieve()
             .body(Order.class);
 
     List<OrderEvent> events = events();
     assertEquals(before + 1, events.size());
     assertEquals(order, events.get(events.size() - 1).order());
+  }
+
+  /** The ids are UUIDs in the record; on the wire and in JSON they stay plain strings. */
+  @Test
+  void orderPetIdsAreStringsInJson() {
+    Pet pet = createCat();
+
+    String body =
+        client()
+            .post()
+            .uri("/orders")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"petIds\":[\"" + pet.id() + "\"]}")
+            .retrieve()
+            .body(String.class);
+
+    assertTrue(body.contains("\"petIds\":[\"" + pet.id() + "\"]"), body);
   }
 
   @Test

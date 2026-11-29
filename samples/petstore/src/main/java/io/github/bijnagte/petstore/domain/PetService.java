@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
-/** Pet operations shared by the REST and gRPC endpoints. */
+/** Pet operations shared by the REST, gRPC and GraphQL endpoints. */
 @Service
 public class PetService {
 

@@ -1,6 +1,6 @@
 rootProject.name = "recordbuf"
 
-// Six co-versioned subprojects; flat role-named dirs under the repo root
+// Co-versioned subprojects; flat role-named dirs under the repo root
 // (recordbuf-runtime -> runtime/, recordbuf-json -> json/, etc.). KTD1.
 include(":recordbuf-runtime")
 project(":recordbuf-runtime").projectDir = File(rootDir, "runtime")
@@ -21,6 +21,9 @@ project(":recordbuf-codegen").projectDir = File(rootDir, "codegen")
 
 include(":recordbuf-json")
 project(":recordbuf-json").projectDir = File(rootDir, "json")
+
+include(":recordbuf-graphql")
+project(":recordbuf-graphql").projectDir = File(rootDir, "graphql")
 
 include(":recordbuf-benchmarks")
 project(":recordbuf-benchmarks").projectDir = File(rootDir, "benchmarks")
