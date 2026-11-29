@@ -1,11 +1,17 @@
 package bijnagte.recordbuf.plugin.writer;
 
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.message;
+import static bijnagte.recordbuf.plugin.model.RelationDescriptors.repeatedStringField;
+import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
+import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withEntity;
+import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.messageField;
+import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.scalar;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.shopFile;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withMap;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withMapKeyJavaType;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOneof;
+import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOptional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -285,10 +291,103 @@ class GraphQlWiringSourceMappingTest {
 
     assertTrue(
         source.contains(
-            ".dataFetcher(\"customer\", env -> Customer.builder().id(Sources.source(env,"
-                + " Order.class).customerId()).build())"),
+            ".dataFetcher(\"customer\", env -> { String id = Sources.source(env,"
+                + " Order.class).customerId(); return id.isEmpty() ? null :"
+                + " Customer.builder().id(id).build(); })"),
         source);
     assertFalse(source.contains("Edges.loadOne(env, Customer.class"), source);
+  }
+
+  /**
+   * Targets keyed by {@code id} (the default), by {@code sku} (a string key) and by {@code code}
+   * (an int key), and the {@code Line} message whose refs exercise each.
+   */
+  private static FileDescriptorProto refsFile() {
+    DescriptorProto.Builder line =
+        message(
+            "Line",
+            withRef(stringField("product_id", 1), "Product", "product", null),
+            withRef(stringField("product_sku", 2), "Product", "bySku", "sku"),
+            withRef(repeatedStringField("product_skus", 3), "Product", "manyBySku", "sku"),
+            withRef(scalar("product_code", 4, Type.TYPE_INT32), "Product", "byCode", "code"),
+            withRef(stringField("entity_sku", 6), "Crate", "crateBySku", "sku"),
+            withRef(stringField("crate_id", 7), "Crate", "crate", "id"),
+            withRef(stringField("stub_id", 8), "Stub", "stub", null));
+    withOptional(
+        line, withRef(scalar("maybe_sku", 5, Type.TYPE_STRING), "Product", "maybe", "sku"));
+    return shopFile(
+        List.of(),
+        message(
+            "Product",
+            stringField("id", 1),
+            stringField("sku", 2),
+            scalar("code", 3, Type.TYPE_INT32)),
+        withEntity(message("Crate", stringField("id", 1), stringField("sku", 2)), "id", null),
+        withEntity(message("Stub", stringField("id", 1)), "id", false),
+        line);
+  }
+
+  @Test
+  void aRefToTheTargetsDefaultKeyReadsTheDefaultLoader() {
+    String source = squashed(wiring(refsFile()));
+
+    assertTrue(
+        source.contains(
+            ".dataFetcher(\"product\", env -> { String id = Sources.source(env,"
+                + " Line.class).productId(); return id.isEmpty() ? null : Edges.loadOne(env,"
+                + " Product.class, id); })"),
+        source);
+    // An explicit key equal to the entity key is still the default.
+    assertTrue(source.contains("Edges.loadOne(env, Crate.class, id); })"), source);
+  }
+
+  @Test
+  void aRefToAnotherKeyReadsTheLoaderNamedForThatKey() {
+    String source = squashed(wiring(refsFile()));
+
+    assertTrue(
+        source.contains(
+            "Edges.loadOne(env, Product.class, id, DataLoaders.name(Product.class," + " \"sku\"))"),
+        source);
+    assertTrue(
+        source.contains(
+            ".dataFetcher(\"manyBySku\", env -> Edges.loadMany(env, Product.class, Sources.source(env,"
+                + " Line.class).productSkus(), DataLoaders.name(Product.class, \"sku\")))"),
+        source);
+    assertTrue(
+        source.contains(
+            "Edges.loadOne(env, Crate.class, id, DataLoaders.name(Crate.class, \"sku\"))"),
+        source);
+    assertTrue(source.contains("import bijnagte.recordbuf.graphql.DataLoaders;"), source);
+  }
+
+  @Test
+  void anIdAtItsProtoDefaultSkipsTheLookupForEachScalarKind() {
+    String source = squashed(wiring(refsFile()));
+
+    assertTrue(
+        source.contains(
+            ".dataFetcher(\"byCode\", env -> { int id = Sources.source(env,"
+                + " Line.class).productCode(); return id == 0 ? null : Edges.loadOne(env,"
+                + " Product.class, id, DataLoaders.name(Product.class, \"code\")); })"),
+        source);
+    assertTrue(
+        source.contains(
+            ".dataFetcher(\"stub\", env -> { String id = Sources.source(env,"
+                + " Line.class).stubId(); return id.isEmpty() ? null : Stub.builder().id(id).build(); })"),
+        source);
+  }
+
+  @Test
+  void anOptionalIdKeepsTheNullCheckAndNeverTreatsTheEmptyStringAsUnset() {
+    String source = squashed(wiring(refsFile()));
+
+    assertTrue(
+        source.contains(
+            ".dataFetcher(\"maybe\", env -> Edges.loadOne(env, Product.class,"
+                + " Sources.source(env, Line.class).maybeSku(), DataLoaders.name(Product.class,"
+                + " \"sku\")))"),
+        source);
   }
 
   // --- entities ---

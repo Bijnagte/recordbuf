@@ -6,9 +6,13 @@ import bijnagte.recordbuf.fixture.graphqledges.rec.Bird;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Cat;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Dog;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Duo;
+import bijnagte.recordbuf.fixture.graphqledges.rec.Fish;
+import bijnagte.recordbuf.fixture.graphqledges.rec.Frog;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Nothing;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Order;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Pet;
+import bijnagte.recordbuf.fixture.graphqledges.rec.Product;
+import bijnagte.recordbuf.fixture.graphqledges.rec.Selection;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Status;
 import bijnagte.recordbuf.graphql.DataLoaders;
 import graphql.schema.GraphQLSchema;
@@ -38,7 +42,7 @@ final class EdgesFixture {
       "graphql/bijnagte/recordbuf/fixture/graphqledges/rec/graphql_edges.graphqls";
 
   private static final String QUERY_ROOT =
-      "type Query { pets: [Pet!]! orders: [Order!]! duos: [Duo!]! }";
+      "type Query { pets: [Pet!]! orders: [Order!]! duos: [Duo!]! selections: [Selection!]! }";
 
   private EdgesFixture() {}
 
@@ -97,6 +101,8 @@ final class EdgesFixture {
             .petIds(List.of(REX, GONE, TOM))
             .leadPetId(REX)
             .customerId("c-1")
+            .productSku("SKU-1")
+            .productId("p-1")
             .attributes(attributes)
             .cats(cats)
             .byUid(byUid)
@@ -107,11 +113,13 @@ final class EdgesFixture {
             .petIds(List.of(TOM))
             .leadPetId(GONE)
             .customerId("c-2")
+            .productSku("SKU-404")
             .build(),
         Order.builder()
             .id(UUID.fromString("00000000-0000-0000-0000-0000000000a3"))
             .customerId("c-3")
-            .build());
+            .build(),
+        Order.builder().id(UUID.fromString("00000000-0000-0000-0000-0000000000a4")).build());
   }
 
   static List<Duo> duos() {
@@ -119,6 +127,44 @@ final class EdgesFixture {
         Duo.builder().pair(new Duo.Pair.LeftValue(Badge.builder().label("gold").build())).build(),
         Duo.builder().pair(new Duo.Pair.RightValue(Badge.builder().label("tin").build())).build(),
         Duo.builder().build());
+  }
+
+  static List<Selection> selections() {
+    return List.of(
+        Selection.builder().choice(Fish.builder().tank("reef").build()).build(),
+        Selection.builder().choice(Frog.builder().wet(true).build()).build(),
+        Selection.builder().build());
+  }
+
+  /** The stored products: {@code p-1} with sku {@code SKU-1}. */
+  static List<Product> storedProducts() {
+    return List.of(Product.builder().id("p-1").sku("SKU-1").title("Bone").build());
+  }
+
+  /**
+   * A {@code Product} batch loader that matches ids to products by {@code sku} or by {@code id},
+   * recording each batch it is given.
+   */
+  static final class CountingProductLoader implements MappedBatchLoader<String, Product> {
+    final List<Set<String>> batches = new ArrayList<>();
+    private final boolean bySku;
+
+    CountingProductLoader(boolean bySku) {
+      this.bySku = bySku;
+    }
+
+    @Override
+    public CompletableFuture<Map<String, Product>> load(Set<String> keys) {
+      batches.add(Set.copyOf(keys));
+      Map<String, Product> found = new LinkedHashMap<>();
+      for (Product product : storedProducts()) {
+        String key = bySku ? product.sku() : product.id();
+        if (keys.contains(key)) {
+          found.put(key, product);
+        }
+      }
+      return CompletableFuture.completedFuture(found);
+    }
   }
 
   /** A {@code Pet} batch loader over {@link #storedPets()} that records each batch it is given. */
@@ -164,7 +210,8 @@ final class EdgesFixture {
                 type ->
                     type.dataFetcher("pets", env -> kindPets())
                         .dataFetcher("orders", env -> orders())
-                        .dataFetcher("duos", env -> duos())),
+                        .dataFetcher("duos", env -> duos())
+                        .dataFetcher("selections", env -> selections())),
         federated);
   }
 }

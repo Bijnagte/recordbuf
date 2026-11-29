@@ -121,7 +121,8 @@ message Ref {
     optional string edge = 2;
     // The referenced message's key field. Defaults to its (recordbuf.entity) key when it
     // declares one, otherwise to its `id` field. The id field and the key must have the same
-    // record element type (after java_type).
+    // record element type (after java_type). A key other than that default makes the edge read a
+    // batch loader named <record class name>#<key>, not the target's default loader.
     optional string key = 3;
 }
 // The members of (recordbuf.constraints). Each maps to the jakarta.validation.constraints annotation
@@ -160,7 +161,9 @@ enum PatternFlag {
     RECORDBUF_PATTERN_CANON_EQ = 7;
 }
 // (recordbuf.json_oneof) -- per-oneof override of the discriminator property name on a
-// jackson-enabled file (the default is <oneofName>, e.g. "choice").
+// jackson-enabled file (the default is <oneofName>, e.g. "choice"). On a file with the GraphQL
+// bridge on, the same name is the oneof's union field in the generated schema: the field is
+// <json_oneof> when set, else <oneofName>.
 // (recordbuf.json_oneof_values) is RESERVED for v2 (discriminator value style): declared to
 // hold the tag and round-trip, but the current generator does not read it.
 extend google.protobuf.OneofOptions {

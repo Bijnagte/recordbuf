@@ -49,6 +49,7 @@ public final class GraphQlWiringSourceMapping {
       TypeRef.of("bijnagte.recordbuf.graphql.GraphQlFileWiring");
   private static final TypeRef SOURCES = TypeRef.of("bijnagte.recordbuf.graphql.Sources");
   private static final TypeRef EDGES = TypeRef.of("bijnagte.recordbuf.graphql.Edges");
+  private static final TypeRef DATA_LOADERS = TypeRef.of("bijnagte.recordbuf.graphql.DataLoaders");
   private static final TypeRef ENTITY_HANDLER =
       TypeRef.of("bijnagte.recordbuf.graphql.EntityHandler");
   private static final TypeRef JSON_FIELD_MASK =
@@ -269,27 +270,58 @@ public final class GraphQlWiringSourceMapping {
     RawExpr read = accessor(source, id);
     TypeRef target = e.targetRecord();
     String stubKey = e.stubKeyMethod();
-    if (stubKey == null) {
-      return fetcherOf(
-          RawExpr.of(
-              e.many() ? "@0.loadMany(env, @1.class, @2)" : "@0.loadOne(env, @1.class, @2)",
-              EDGES,
-              target,
-              read));
-    }
-    if (e.many()) {
+    if (stubKey != null && e.many()) {
       return fetcherOf(
           RawExpr.of(
               "@0.stream().map(@1).toList()",
               read,
               Lambda.expr("id", stubOf(target, stubKey, RawExpr.of("id")))));
     }
+    if (stubKey == null && (e.many() || id.isNullable())) {
+      // Edges treats a null id as no edge, so the read passes straight through.
+      return fetcherOf(lookup(e, read));
+    }
+    RawExpr resolved =
+        stubKey == null ? lookup(e, RawExpr.of("id")) : stubOf(target, stubKey, RawExpr.of("id"));
     if (id.isNullable()) {
       return fetcherOf(
           LocalVar.builder(id.type(), "id").assigned(read),
-          Element.ret("id == null ? null : @0", stubOf(target, stubKey, RawExpr.of("id"))));
+          Element.ret("id == null ? null : @0", resolved));
     }
-    return fetcherOf(stubOf(target, stubKey, read));
+    // A singular id without presence cannot tell unset from set: the proto default is unset.
+    return fetcherOf(
+        LocalVar.builder(id.type(), "id").assigned(read),
+        Element.ret("@0 ? null : @1", unsetCheck(id), resolved));
+  }
+
+  /**
+   * The loader lookup of {@code ids}: {@code Edges.loadOne/loadMany(env, <Target>.class, ids)},
+   * with the loader name of the target key when the relationship overrides it.
+   */
+  private static RawExpr lookup(GraphQlModel.EdgeSlot e, RawExpr ids) {
+    String method = e.many() ? "loadMany" : "loadOne";
+    String loaderKey = e.loaderKey();
+    if (loaderKey == null) {
+      return RawExpr.of("@0.@1(env, @2.class, @3)", EDGES, method, e.targetRecord(), ids);
+    }
+    return RawExpr.of(
+        "@0.@1(env, @2.class, @3, @4.name(@2.class, @5))",
+        EDGES,
+        method,
+        e.targetRecord(),
+        ids,
+        DATA_LOADERS,
+        literal(loaderKey));
+  }
+
+  /** Whether the local {@code id} holds the proto default of {@code idField}'s scalar. */
+  private static RawExpr unsetCheck(Field idField) {
+    return switch (idField.typeUrl()) {
+      case "string" -> RawExpr.of("id.isEmpty()");
+      case "bool" -> RawExpr.of("!id");
+      case "bytes" -> RawExpr.of("id.length == 0");
+      default -> RawExpr.of("id == 0");
+    };
   }
 
   /** A stub target record carrying only its id: {@code <Target>.builder().<key>(id).build()}. */

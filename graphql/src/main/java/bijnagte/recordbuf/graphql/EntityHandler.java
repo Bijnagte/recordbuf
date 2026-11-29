@@ -128,7 +128,7 @@ public final class EntityHandler<T> {
       return CompletableFuture.completedFuture(
           DataFetcherResult.<@Nullable T>newResult(stubFactory.apply(key)).build());
     }
-    return Edges.loadOne(env, recordClass, key, path);
+    return Edges.loadOne(env, recordClass, key, DataLoaders.name(recordClass), path);
   }
 
   private CompletableFuture<DataFetcherResult<@Nullable T>> failed(

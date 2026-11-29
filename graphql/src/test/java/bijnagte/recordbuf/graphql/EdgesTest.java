@@ -170,4 +170,115 @@ class EdgesTest {
     assertEquals(Pet.class.getName(), DataLoaders.name(Pet.class));
     assertEquals(Set.of(Pet.class.getName()), Set.copyOf(registry.getKeys()));
   }
+
+  /** A pet looked up by its sku rather than its id. */
+  record Sku(String sku, String name) {}
+
+  private static final String SKU_SDL =
+      """
+      type Query { orders: [Order!]! }
+      type Order { id: String! pets: [Sku]! favorite: Sku }
+      type Sku { name: String! }
+      """;
+
+  private static GraphQLSchema skuSchema(List<Order> orders) {
+    String loaderName = DataLoaders.name(Sku.class, "sku");
+    GraphQlFileWiring wiring =
+        builder ->
+            builder
+                .type("Query", type -> type.dataFetcher("orders", env -> orders))
+                .type(
+                    "Order",
+                    type ->
+                        type.dataFetcher(
+                                "pets",
+                                env ->
+                                    Edges.loadMany(
+                                        env,
+                                        Sku.class,
+                                        Sources.source(env, Order.class).petIds(),
+                                        loaderName))
+                            .dataFetcher(
+                                "favorite",
+                                env ->
+                                    Edges.loadOne(
+                                        env,
+                                        Sku.class,
+                                        Sources.source(env, Order.class).favoritePetId(),
+                                        loaderName)))
+                .type(
+                    "Sku",
+                    type -> type.dataFetcher("name", env -> Sources.source(env, Sku.class).name()));
+    return TestGraphQl.schema(SKU_SDL, wiring);
+  }
+
+  private static MappedBatchLoader<String, Sku> skuLoader(List<Set<String>> batches) {
+    return keys -> {
+      batches.add(keys);
+      Map<String, Sku> found = new HashMap<>();
+      keys.forEach(key -> found.put(key, new Sku(key, "sku-" + key)));
+      return CompletableFuture.completedFuture(found);
+    };
+  }
+
+  @Test
+  void aKeyedNameIsTheClassNameAndTheKeyField() {
+    assertEquals(Sku.class.getName() + "#sku", DataLoaders.name(Sku.class, "sku"));
+  }
+
+  @Test
+  void registerWithAKeyFieldStoresTheLoaderUnderTheKeyedName() {
+    DataLoaderRegistry registry = new DataLoaderRegistry();
+
+    DataLoaders.register(registry, Sku.class, "sku", skuLoader(new ArrayList<>()));
+
+    assertEquals(Set.of(Sku.class.getName() + "#sku"), Set.copyOf(registry.getKeys()));
+  }
+
+  @Test
+  void edgesWithALoaderNameReadTheKeyedLoader() {
+    List<Set<String>> batches = new ArrayList<>();
+    DataLoaderRegistry registry =
+        DataLoaders.register(new DataLoaderRegistry(), Sku.class, "sku", skuLoader(batches));
+    GraphQLSchema schema = skuSchema(List.of(new Order("o1", List.of("x", "y"), "z")));
+
+    ExecutionResult result =
+        TestGraphQl.execute(schema, registry, "{ orders { pets { name } favorite { name } } }");
+
+    assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    JsonNode data = TestGraphQl.data(result);
+    assertEquals(TestGraphQl.json("{\"name\":\"sku-x\"}"), data.at("/orders/0/pets/0"));
+    assertEquals(TestGraphQl.json("{\"name\":\"sku-z\"}"), data.at("/orders/0/favorite"));
+    assertEquals(1, batches.size());
+    assertEquals(Set.of("x", "y", "z"), batches.get(0));
+  }
+
+  @Test
+  void aLoaderUnderTheDefaultNameDoesNotServeAKeyedEdge() {
+    DataLoaderRegistry registry =
+        DataLoaders.register(
+            new DataLoaderRegistry(),
+            Sku.class,
+            (MappedBatchLoader<String, Sku>) keys -> CompletableFuture.completedFuture(Map.of()));
+    GraphQLSchema schema = skuSchema(List.of(new Order("o1", List.of("x"), null)));
+
+    ExecutionResult result = TestGraphQl.execute(schema, registry, "{ orders { pets { name } } }");
+
+    assertEquals(1, result.getErrors().size());
+    String message = result.getErrors().get(0).getMessage();
+    assertTrue(message.contains("\"" + Sku.class.getName() + "#sku\""), message);
+    assertTrue(
+        message.contains("DataLoaders.register(registry, Sku.class, \"sku\", loader)"), message);
+  }
+
+  @Test
+  void aMissingDefaultLoaderNamesTheExactLoaderExpected() {
+    GraphQLSchema schema = schema(List.of(new Order("o1", List.of("a"), null)));
+
+    ExecutionResult result =
+        TestGraphQl.execute(schema, new DataLoaderRegistry(), "{ orders { pets { name } } }");
+
+    String message = result.getErrors().get(0).getMessage();
+    assertTrue(message.contains("\"" + Pet.class.getName() + "\""), message);
+  }
 }

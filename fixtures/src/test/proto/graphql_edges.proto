@@ -3,7 +3,8 @@
 // oneof that reuses one message of another file for two cases), maps with message values and a formatted key,
 // singular and repeated relationships (one over a UUID id), an entity, a stub for an entity another
 // subgraph owns, an empty message, and the json_name / json_ignored knobs. Same `.rec` java_package
-// layout as the other test protos.
+// layout as the other test protos. Also a target keyed by a non-id field (a loader named for the key),
+// unset ids, and a oneof renamed with json_oneof (its union field takes that name).
 syntax = "proto3";
 
 package bijnagte.recordbuf.fixture.graphqledges;
@@ -95,4 +96,34 @@ message Order {
   map<string, Cat> cats = 6;
   map<string, string> by_uid = 7 [(.recordbuf.key_java_type) = "java.util.UUID"];
   Nothing marker = 8;
+  // A to-one edge to Product by its `sku` rather than its `id`: it reads the loader named for the
+  // key. The id has no presence, so "" is unset and has no edge.
+  string product_sku = 9 [(.recordbuf.ref) = { type: "Product" edge: "productBySku" key: "sku" }];
+  // A to-one edge to Product by its default key `id`, through Product's default loader.
+  string product_id = 10 [(.recordbuf.ref) = { type: "Product" edge: "product" }];
+}
+
+// A target with a key other than `id` for refs to name.
+message Product {
+  string id = 1;
+  string sku = 2;
+  string title = 3;
+}
+
+message Fish {
+  string tank = 1;
+}
+
+message Frog {
+  bool wet = 1;
+}
+
+// `json_oneof` renames the oneof for the Jackson discriminator and for the GraphQL union field:
+// the field is `pick`, not `choice`.
+message Selection {
+  oneof choice {
+    option (.recordbuf.json_oneof) = "pick";
+    Fish fish = 1;
+    Frog frog = 2;
+  }
 }

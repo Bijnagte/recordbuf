@@ -13,6 +13,7 @@ import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.messageField;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.repeated;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.scalar;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.shopFile;
+import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withJsonOneof;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withMap;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOneof;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOptional;
@@ -161,6 +162,46 @@ class GraphQlSchemaGeneratorTest {
         List.of("Dog", "Cat", "Bird", "PetKindSku", "PetKindCondition", "Badge"),
         union.getMemberTypes().stream().map(t -> ((TypeName) t).getName()).toList());
     assertEquals("PetKind", fieldType(object(registry, "Pet"), "kind"));
+  }
+
+  @Test
+  void aOneofWithJsonOneofNamesItsUnionFieldAfterIt() {
+    DescriptorProto.Builder holder =
+        withOneof(
+            message("Holder"),
+            "choice",
+            messageField("dog", 1, ".shop.Dog"),
+            messageField("cat", 2, ".shop.Cat"));
+    withJsonOneof(holder, "choice", "pick");
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            message("Dog", stringField("breed", 1)),
+            message("Cat", scalar("indoor", 1, Type.TYPE_BOOL)),
+            holder);
+
+    ObjectTypeDefinition type = object(parse(sdl(file)), "Holder");
+
+    assertEquals(List.of("pick"), fieldNames(type));
+    assertEquals("HolderChoice", fieldType(type, "pick"));
+  }
+
+  @Test
+  void aOneofWithoutJsonOneofNamesItsUnionFieldAfterTheOneof() {
+    DescriptorProto.Builder holder =
+        withOneof(
+            message("Holder"),
+            "choice",
+            messageField("dog", 1, ".shop.Dog"),
+            messageField("cat", 2, ".shop.Cat"));
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            message("Dog", stringField("breed", 1)),
+            message("Cat", scalar("indoor", 1, Type.TYPE_BOOL)),
+            holder);
+
+    assertEquals(List.of("choice"), fieldNames(object(parse(sdl(file)), "Holder")));
   }
 
   @Test

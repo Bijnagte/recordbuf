@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.graphql.EdgesFixture.CountingPetLoader;
+import bijnagte.recordbuf.fixture.graphql.EdgesFixture.CountingProductLoader;
+import bijnagte.recordbuf.fixture.graphqledges.rec.Product;
+import bijnagte.recordbuf.graphql.DataLoaders;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import graphql.schema.GraphQLSchema;
@@ -221,5 +224,98 @@ class GraphQlQueryTest {
     assertTrue(data.at("/orders/0/marker").has("_"));
     assertTrue(data.at("/orders/0/marker/_").isNull());
     assertTrue(data.at("/orders/1/marker").isNull(), "an unset message field is null");
+  }
+
+  // --- a ref keyed by another field, and unset ids ---
+
+  @Test
+  void aRefToAnotherKeyReadsTheLoaderNamedForThatKey() {
+    CountingProductLoader bySku = new CountingProductLoader(true);
+    DataLoaderRegistry registry =
+        DataLoaders.register(new DataLoaderRegistry(), Product.class, "sku", bySku);
+
+    ExecutionResult result =
+        GraphQlSchemas.execute(SCHEMA, registry, "{ orders { productBySku { title } } }");
+
+    assertEquals(1, bySku.batches.size(), bySku.batches.toString());
+    assertEquals(Set.of("SKU-1", "SKU-404"), bySku.batches.get(0));
+    JsonNode data = data(result);
+    assertEquals(json("{\"title\":\"Bone\"}"), data.at("/orders/0/productBySku"));
+    assertTrue(data.at("/orders/1/productBySku").isNull());
+    assertEquals(1, result.getErrors().size(), result.getErrors().toString());
+    assertTrue(result.getErrors().get(0).getMessage().contains("SKU-404"));
+    assertEquals(List.of("orders", 1, "productBySku"), result.getErrors().get(0).getPath());
+  }
+
+  @Test
+  void aKeyedRefDoesNotReadTheTargetsDefaultLoaderAndNamesTheLoaderItNeeds() {
+    CountingProductLoader byId = new CountingProductLoader(false);
+    DataLoaderRegistry registry =
+        DataLoaders.register(new DataLoaderRegistry(), Product.class, byId);
+
+    ExecutionResult result =
+        GraphQlSchemas.execute(SCHEMA, registry, "{ orders { productBySku { title } } }");
+
+    assertTrue(byId.batches.isEmpty(), "the default loader must not serve a keyed edge");
+    assertFalse(result.getErrors().isEmpty());
+    assertTrue(
+        result.getErrors().get(0).getMessage().contains(Product.class.getName() + "#sku"),
+        result.getErrors().get(0).getMessage());
+  }
+
+  @Test
+  void aRefWithoutAKeyOverrideReadsTheTargetsDefaultLoader() {
+    CountingProductLoader byId = new CountingProductLoader(false);
+    DataLoaderRegistry registry =
+        DataLoaders.register(new DataLoaderRegistry(), Product.class, byId);
+
+    ExecutionResult result =
+        GraphQlSchemas.execute(SCHEMA, registry, "{ orders { product { title } } }");
+
+    assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    assertEquals(1, byId.batches.size(), byId.batches.toString());
+    assertEquals(Set.of("p-1"), byId.batches.get(0), "only the set id is looked up");
+    assertEquals(json("{\"title\":\"Bone\"}"), data(result).at("/orders/0/product"));
+  }
+
+  @Test
+  void anIdAtItsProtoDefaultIsNullWithoutAnErrorOrALoaderCall() {
+    CountingProductLoader bySku = new CountingProductLoader(true);
+    CountingProductLoader byId = new CountingProductLoader(false);
+    DataLoaderRegistry registry = new DataLoaderRegistry();
+    DataLoaders.register(registry, Product.class, "sku", bySku);
+    DataLoaders.register(registry, Product.class, byId);
+
+    ExecutionResult result =
+        GraphQlSchemas.execute(
+            SCHEMA,
+            registry,
+            "{ orders { productBySku { title } product { title } customer { id } } }");
+
+    JsonNode data = data(result);
+    assertTrue(data.at("/orders/2/productBySku").isNull());
+    assertTrue(data.at("/orders/2/product").isNull());
+    assertTrue(data.at("/orders/3/customer").isNull(), "an unset stub id has no edge either");
+    assertFalse(bySku.batches.get(0).contains(""), bySku.batches.toString());
+    assertFalse(byId.batches.get(0).contains(""), byId.batches.toString());
+    assertEquals(1, result.getErrors().size(), "only the missing SKU-404 is an error");
+  }
+
+  // --- json_oneof ---
+
+  @Test
+  void aOneofRenamedWithJsonOneofIsTheGraphQlUnionFieldNameToo() {
+    ExecutionResult result =
+        run("{ selections { pick { __typename ... on Fish { tank } ... on Frog { wet } } } }");
+
+    assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    JsonNode data = data(result);
+    assertEquals(
+        json("{\"__typename\":\"Fish\",\"tank\":\"reef\"}"), data.at("/selections/0/pick"));
+    assertEquals(json("{\"__typename\":\"Frog\",\"wet\":true}"), data.at("/selections/1/pick"));
+    assertTrue(data.at("/selections/2/pick").isNull());
+    assertTrue(
+        run("{ selections { choice { __typename } } }").getErrors().size() > 0,
+        "the oneof's own name is not a field once json_oneof renames it");
   }
 }

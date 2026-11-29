@@ -46,6 +46,7 @@ public final class GraphQlFixtures {
   public static final String UUID = "java.util.UUID";
 
   private static final int FIELD_KEY_JAVA_TYPE_TAG = 50011;
+  private static final int ONEOF_JSON_ONEOF_TAG = 50008;
   private static final int FILE_JACKSON_TAG = 50004;
   private static final int FILE_GRAPHQL_TAG = 50014;
 
@@ -90,6 +91,26 @@ public final class GraphQlFixtures {
     m.addOneofDecl(OneofDescriptorProto.newBuilder().setName(name));
     for (FieldDescriptorProto.Builder member : members) {
       m.addField(member.setOneofIndex(index));
+    }
+    return m;
+  }
+
+  /** Sets {@code recordbuf.json_oneof} on the oneof {@code oneofName} of {@code m}. */
+  public static DescriptorProto.Builder withJsonOneof(
+      DescriptorProto.Builder m, String oneofName, String jsonOneof) {
+    for (OneofDescriptorProto.Builder oneof : m.getOneofDeclBuilderList()) {
+      if (oneof.getName().equals(oneofName)) {
+        oneof.setOptions(
+            oneof.getOptions().toBuilder()
+                .setUnknownFields(
+                    UnknownFieldSet.newBuilder()
+                        .addField(
+                            ONEOF_JSON_ONEOF_TAG,
+                            UnknownFieldSet.Field.newBuilder()
+                                .addLengthDelimited(ByteString.copyFromUtf8(jsonOneof))
+                                .build())
+                        .build()));
+      }
     }
     return m;
   }

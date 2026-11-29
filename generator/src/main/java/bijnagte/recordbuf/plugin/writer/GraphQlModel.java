@@ -116,6 +116,9 @@ final class GraphQlModel {
    * @param targetRecord the referenced message's record
    * @param stubKeyMethod the builder method that sets the id on a stub target, or {@code null} when
    *     the target is resolved through its batch loader
+   * @param loaderKey the proto name of the target key the relationship names when that is not the
+   *     target's default key (its entity key, else {@code id}): the edge then reads the loader
+   *     named for that key; {@code null} when the edge reads the target's default loader
    */
   record EdgeSlot(
       Field idField,
@@ -123,7 +126,8 @@ final class GraphQlModel {
       String targetType,
       TypeRef.Named targetRecord,
       boolean many,
-      @Nullable String stubKeyMethod)
+      @Nullable String stubKeyMethod,
+      @Nullable String loaderKey)
       implements Slot {
     @Override
     public @Nullable String comment() {
@@ -159,6 +163,9 @@ final class GraphQlModel {
       TypeRef.Named javaType,
       List<Slot> slots,
       @Nullable EntityDecl entity) {}
+
+  /** The key a relationship matches when it names none and its target is not an entity. */
+  private static final String DEFAULT_REF_KEY = "id";
 
   private final ProtoFile file;
   private final FileTable table;
@@ -387,8 +394,11 @@ final class GraphQlModel {
     if (target.entity() != null && !target.entity().resolvable()) {
       stubKeyMethod = fieldByProtoName(target, ref.key()).javaName();
     }
+    String defaultKey = target.entity() != null ? target.entity().field() : DEFAULT_REF_KEY;
+    String loaderKey = ref.key().equals(defaultKey) ? null : ref.key();
     slots.add(
-        new EdgeSlot(f, ref.edge(), targetType, target.type(), f.isRepeated(), stubKeyMethod));
+        new EdgeSlot(
+            f, ref.edge(), targetType, target.type(), f.isRepeated(), stubKeyMethod, loaderKey));
   }
 
   private @Nullable EntityDecl entityOf(Message m, String where) {

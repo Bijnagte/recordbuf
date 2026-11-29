@@ -172,7 +172,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
 | `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](#graphql-bridge) |
 | `jackson_format = "json"\|"canonical"` | field | Renders a `Timestamp` / `Duration` as ISO-8601 (default) or in the proto3 JSON mapping |
-| `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`) |
+| `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field |
 | `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
 | `json_ignored = true` | field | Keeps the field out of the JSON output on a jackson-enabled file; it stays on the wire. Not enforced on read: see [known findings](docs/known-findings.md) |
 | `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
@@ -368,6 +368,7 @@ The schema renders the proto the way the Jackson surface does:
 - A oneof becomes a union. A scalar or enum case is wrapped in a small object type, because union members must be objects.
 - A `map<K, V>` field becomes a list of key/value entry objects.
 - `int64` is the `Long` scalar, serialized as a JSON number. Other leaves render as Jackson renders them, and `json_name` and `json_ignored` apply.
+- A oneof's union field takes the name `json_oneof` gives it when that is set, else the oneof's own name. So `oneof choice { option (recordbuf.json_oneof) = "pick"; ... }` is the field `pick` in GraphQL, the same as the Jackson discriminator property.
 
 The app depends on `io.github.bijnagte.recordbuf:recordbuf-graphql`, which brings graphql-java. It loads the generated `.graphqls` files and `RecordbufGraphQl.scalarsSchemaUrl()`, the declarations of the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON` scalars that every generated file shares. The runtime keeps that file (and the federation one) under `recordbuf/graphql/`, outside the `graphql/` directory Spring for GraphQL scans by default, so you add them by URL. A build copies the `.graphqls` files into classpath resources, as [fixtures/build.gradle](fixtures/build.gradle) does. `RecordbufGraphQl.configure(wiring, ...)` registers the scalars and the generated wirings on a `RuntimeWiring.Builder`.
 
@@ -385,6 +386,10 @@ message Order {
 `Order.pets` is then a list of `Pet`, beside `petIds`. A singular id gives a to-one edge. `type` names the target message, `edge` names the new field, and `key` (optional) names the target's key field. The key defaults to the target's `(recordbuf.entity)` key, or to `id`. The id and the key must have the same Java type, so `Pet.id` carries the same `java_type`.
 
 An edge resolves through a DataLoader that the app registers once per referenced type, under the referenced record's class name (`Class#getName()`). With Spring for GraphQL, `BatchLoaderRegistry.forTypePair(UUID.class, Pet.class)` registers it under that name by default. With plain graphql-java, `DataLoaders.register` does. All the edges of one request batch into a single loader call. An id the loader does not return resolves to `null`, with a GraphQL error that names the record type and the id.
+
+An edge that names a `key` other than the target's default key (its entity key, else `id`) matches ids against that field, so it reads a separate loader named `<class name>#<key field>` (`DataLoaders.name(Pet.class, "sku")`). Register it with `DataLoaders.register(registry, Pet.class, "sku", loader)`, or in Spring with `BatchLoaderRegistry.forName(...)`. A missing loader fails with a message that names the exact loader name it expected.
+
+A singular id without presence (a plain `string`, integer or `bool` field, not `optional`) cannot tell unset from set, so the proto default (`""`, `0`, `false`) means no edge: the edge is `null`, with no loader call and no error. `optional` ids and `java_type` ids are `null` when unset; an `optional` `""` is a real id. Repeated ids are looked up as they are.
 
 `(recordbuf.entity) = {key: "id"}` makes a message a Federation v2 entity. Its schema type carries `@key(fields: "id")`, and `_entities` lookups read through the same DataLoader as edges. The key is a singular scalar field. Relationships work without an entity key, and an entity key does not need a relationship.
 
