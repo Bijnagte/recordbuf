@@ -345,6 +345,8 @@ val hostProtoc = protocArtifact(hostProtocClassifier)
 tasks.test {
     inputs.files(hostProtoc)
     doFirst { systemProperty("recordbuf.test.protoc", hostProtoc.singleFile.absolutePath) }
+    // Keep the CLI's extraction cache inside the build directory so tests never touch the user's.
+    systemProperty("recordbuf.cache.dir", layout.buildDirectory.dir("test-cache").get().asFile.absolutePath)
 }
 
 // Build the fat jar as part of `assemble`/`build` so CI exercises it on every change.

@@ -71,6 +71,12 @@ final class ProtocLocator {
   private static List<ProtocCache> cacheSources() {
     Platform platform = Platform.current().orElse(new Platform("none", "none"));
     List<ProtocCache> caches = new ArrayList<>();
+    // -Drecordbuf.cache.dir pins the cache (the tests use it so they never touch the user's).
+    String pinned = System.getProperty("recordbuf.cache.dir");
+    if (pinned != null && !pinned.isBlank()) {
+      caches.add(new ProtocCache(Path.of(pinned), ProtocCache.classpath(), platform));
+      return caches;
+    }
     String home = System.getProperty("user.home", ".");
     caches.add(
         new ProtocCache(
