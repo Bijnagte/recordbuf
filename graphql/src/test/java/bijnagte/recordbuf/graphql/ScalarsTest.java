@@ -8,10 +8,6 @@ import bijnagte.recordbuf.json.DynamicWkt;
 import bijnagte.recordbuf.runtime.Bytes;
 import bijnagte.recordbuf.runtime.Empty;
 import graphql.GraphQLContext;
-import graphql.execution.CoercedVariables;
-import graphql.language.StringValue;
-import graphql.schema.CoercingParseLiteralException;
-import graphql.schema.CoercingParseValueException;
 import graphql.schema.CoercingSerializeException;
 import graphql.schema.GraphQLScalarType;
 import java.math.BigDecimal;
@@ -90,33 +86,6 @@ class ScalarsTest {
   @Test
   void jsonRejectsUnsupportedValues() {
     assertThrows(CoercingSerializeException.class, () -> serialize(Scalars.JSON, new Object()));
-  }
-
-  @Test
-  void parsingAVariableThrowsForEveryScalar() {
-    for (GraphQLScalarType scalar : Scalars.all()) {
-      assertThrows(
-          CoercingParseValueException.class,
-          () -> scalar.getCoercing().parseValue("1", GraphQLContext.getDefault(), Locale.ROOT),
-          scalar.getName());
-    }
-  }
-
-  @Test
-  void parsingALiteralThrowsForEveryScalar() {
-    for (GraphQLScalarType scalar : Scalars.all()) {
-      assertThrows(
-          CoercingParseLiteralException.class,
-          () ->
-              scalar
-                  .getCoercing()
-                  .parseLiteral(
-                      new StringValue("1"),
-                      CoercedVariables.emptyVariables(),
-                      GraphQLContext.getDefault(),
-                      Locale.ROOT),
-          scalar.getName());
-    }
   }
 
   @Test

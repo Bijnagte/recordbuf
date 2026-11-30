@@ -177,7 +177,11 @@ Plan: `docs/plans/2026-11-29-003-feat-jdk-type-formats-plan.md`.
   `Instant` and `OffsetDateTime` to `DateTime`, `Duration`, `BigDecimal` to `DecimalString` and `BigInteger` to `IntegerString`; everything
   else stays `String`. Only the leaf's declared type changes: the wiring still renders the value
   through the format registry, so the new scalars (`recordbuf/graphql/scalars.graphqls`, `Scalars`)
-  pass an already-rendered string through and also render a typed value. They are output only.
+  pass an already-rendered string through and also render a typed value. They also parse input: text
+  scalars delegate to `FormatRegistry` (so malformed input is an error, as everywhere), `DateTime` parses to
+  `OffsetDateTime`, and `DecimalString` / `IntegerString` also accept a number. The `graphql_plain_types`
+  parameter (types joined with `+`, validated against `GraphQlNames.SCALAR_JAVA_TYPES`) keeps listed types
+  as `String`.
   `Date`, `DateTime` and `LocalTime` match graphql-java extended-scalars' formats (and carry
   `@specifiedBy`), so a declaration of the same name in an app should be dropped in favor of ours.
   The decimal and integer scalars are named `DecimalString` / `IntegerString` because extended-scalars'
