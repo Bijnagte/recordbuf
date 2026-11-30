@@ -91,6 +91,39 @@ Provide it either way:
 A type with no resolvable format fails loud when the generated code first asks the registry —
 generation itself succeeds, so a forgotten provider is a runtime error, not a codegen error.
 
+**Built-in types.** These JDK types work with no registration, and every `enum` does too. The
+string is what travels on the wire, in JSON and in Avro:
+
+| Java type | String form | Notes |
+|---|---|---|
+| `UUID`, `URI` | canonical text | |
+| `BigDecimal` | `1.50`, `1E+3` | Scale round-trips. ASCII digits only; no `+`, `NaN` or `.5` |
+| `BigInteger` | `-12345` | ASCII digits and an optional `-` |
+| `Locale` | BCP 47 tag, `nl-NL` | `nl_NL` is rejected; `und` is the root locale |
+| `Currency` | ISO 4217 code, `EUR` | Upper case only |
+| `Charset` | canonical name, `UTF-8` | Aliases such as `utf8` parse and render as the canonical name |
+| `Pattern` | the regular expression | Flags are not carried. The expression may not be empty. See the limits below |
+| `ZoneId`, `ZoneOffset` | `Europe/Amsterdam`, `+05:30` | Prefer `ZoneId` |
+| `TimeZone` | zone id | Parsed through `ZoneId`, so an unknown id fails instead of becoming GMT, and legacy short ids come back normalized |
+| `LocalDate` | `2020-02-29` | |
+| `LocalTime`, `LocalDateTime`, `OffsetDateTime`, `ZonedDateTime`, `Instant` | ISO-8601, `10:15:00` | Always printed with seconds; `10:15` still parses |
+| `Duration`, `Period`, `Year`, `YearMonth`, `MonthDay` | ISO-8601, `PT1H30M`, `--12-03` | |
+| any `enum`, such as `DayOfWeek` or `Month` | the constant name, `MONDAY` | Exact and case-sensitive |
+
+Parsing is strict: malformed input fails the decode and never turns into a default (the root locale,
+GMT, zero), and the empty string is a present, unparseable value for every type.
+`BigDecimal`, `BigInteger` and `Pattern` reject input longer than 4096 characters, and a regular
+expression nested too deeply to compile fails as a parse error. A decoded `Pattern` is still your
+regex to run, so treat it like any other untrusted expression.
+
+Not built in: `InetAddress` (parsing a host name does a DNS lookup), `URL` (`equals` does network
+resolution), `Path` and `File` (platform-dependent), and the legacy `Date`, `Calendar` and
+`java.sql` types (use `Instant`). For these, or any other type, build a format in one line:
+
+```java
+FormatRegistry.register(Ulid.class, Format.of(Ulid.class, Ulid::from, Ulid::toString));
+```
+
 **Map keys and values.** A map field takes `key_java_type` and/or `value_java_type`, each naming a
 format type for that side; the map is then `Map<UUID, String>`, `Map<String, URI>` or
 `Map<UUID, URI>`:

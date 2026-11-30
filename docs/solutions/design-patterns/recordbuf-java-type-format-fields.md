@@ -143,3 +143,30 @@ rejected on a map field. The map twins are two options on the map field itself: 
 - **Fixtures.** `MapFormatFields` in `fixtures/src/main/proto/format.proto` (key-only, value-only,
   both, message value with typed key, untyped control) with `javatype/map_*` goldens; collision and
   parse-failure branches live in `FormatFieldTest`.
+
+## Built-in JDK formats and the enum fallback (2026-11-29)
+
+Plan: `docs/plans/2026-11-29-003-feat-jdk-type-formats-plan.md`.
+
+- **Seeding order.** `FormatRegistry` seeds `BuiltInFormats.all()` first, then `ServiceLoader`, so a
+  provider (or `register`) overrides a built-in. The built-ins are built with `Format.of(type, parse,
+  render)` rather than one public class and services line per type. `UuidFormat` and `UriFormat`
+  stay as service providers.
+- **Enums.** A registry miss for an `enum` type creates and caches an `EnumFormat` (`name()` out,
+  `Enum.valueOf` in), so `DayOfWeek`, `Month` and application enums need nothing. Generated code is
+  unchanged because every surface already keys by the declared `Class`.
+- **Strictness findings to remember.** `Locale.forLanguageTag` never throws and the strict
+  `Locale.Builder` accepts `""` as the root locale; `TimeZone.getTimeZone(String)` turns unknown ids
+  into GMT; the JDK number constructors accept non-ASCII digits and `+`; `LocalTime.toString()` drops
+  zero seconds, so temporal formats render through the ISO `DateTimeFormatter` constants; and
+  `Pattern.compile` can throw `StackOverflowError`, which no surface's `RuntimeException` handling
+  sees. `BigInteger`, `BigDecimal` and `Pattern` cap input at 4096 characters.
+- **`Duration` is no longer the registry-miss case.** Fixtures and `FormatSerdeTest` use an
+  `AtomicInteger` as the type with no format. Pick something that is neither built in nor an enum.
+- **`Pattern` cannot ride the golden matrix**: it has identity equality, so a decoded record never
+  equals the built one. `JdkFormatFieldTest` round-trips it structurally.
+- **JSON Schema hints are the one place the plugin knows a Java type by name** (`JsonSchemaFormatHints`),
+  and only where the keyword is valid for every rendered value: `LocalTime`, `LocalDateTime` and
+  `ZonedDateTime` get none.
+- **String-only constraints were already rejected on format fields** (`plainStringValue` in
+  `ModelLoader.requireApplicableConstraints`); `ConstraintOptionLoadTest` now pins it.

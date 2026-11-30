@@ -68,6 +68,23 @@ The schema is lenient. It accepts every payload the records can read:
 | `pattern` | `pattern`, wrapped as `^(?:...)$` because `@Pattern` matches the whole value |
 | `not_null` | the property is `required` and not `null` |
 
+A [format field](options.md#format-fields) is a string in the JSON, and for the JDK types recordbuf
+knows it adds the keyword that describes that string:
+
+| Type | Keyword |
+|---|---|
+| `UUID`, `URI` | `format: "uuid"`, `format: "uri"` |
+| `LocalDate` | `format: "date"` |
+| `Instant`, `OffsetDateTime` | `format: "date-time"` |
+| `Duration`, `Period` | `format: "duration"` |
+| `Pattern` | `format: "regex"` |
+| `BigInteger`, `BigDecimal` | a digits `pattern` |
+| `DayOfWeek`, `Month` | an `enum` of the constant names |
+
+`LocalTime` and `LocalDateTime` have no offset, and `ZonedDateTime` prints a bracketed zone id, so
+JSON Schema's `time` and `date-time` formats would be wrong for them. They, other types and your own
+types stay a plain `string`.
+
 These are left out, with no warning, and the record's Jakarta validation stays the authority for them:
 
 - `past` and `future`, which depend on the clock.
