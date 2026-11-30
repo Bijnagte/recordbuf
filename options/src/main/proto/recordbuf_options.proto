@@ -56,11 +56,12 @@ extend google.protobuf.FileOptions {
     // explicit true or false here overrides the `jsonschema` plugin flag. It needs the Jackson
     // surface: enabling it on a file with `recordbuf.jackson = false` fails generation.
     optional bool json_schema = 50017;
-    // (recordbuf.avro_logical_types) -- per-file opt-in of Avro logical types for singular
+    // (recordbuf.avro_logical_types) -- per-file switch for Avro logical types for singular
     // `java_type` format fields of java.time.LocalDate (date), LocalTime (time-micros),
     // LocalDateTime (local-timestamp-micros), Instant (timestamp-micros) and java.util.UUID (uuid).
-    // Off by default, when every format field is a plain nullable string. An explicit true or false
-    // here overrides the `avro_logical_types` plugin flag. The micros types fail the conversion on
+    // ON by default; `false` opts a file out, when every format field is a plain nullable string
+    // (the form data written before logical types has). An explicit true or false here overrides the
+    // `avro_logical_types` plugin flag. The micros types fail the conversion on
     // a value with sub-microsecond digits instead of rounding it. The setting of the file that
     // declares a root message applies to that message's whole Avro document.
     optional bool avro_logical_types = 50018;

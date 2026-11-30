@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The per-file {@code recordbuf.avro_logical_types} bool (tag 50018), the {@code
- * avro_logical_types} plugin flag, and their resolution: file, then flag, then off.
+ * avro_logical_types} plugin flag, and their resolution: file, then flag, then on.
  */
 class AvroLogicalTypesToggleTest {
 
@@ -42,13 +42,13 @@ class AvroLogicalTypesToggleTest {
   }
 
   @Test
-  void defaultsToOff() {
-    assertFalse(BridgeContext.empty().avroLogicalTypes(file(null)));
-    assertFalse(BridgeContext.parse("package_suffix=.rec").avroLogicalTypes(file(null)));
+  void defaultsToOn() {
+    assertTrue(BridgeContext.empty().avroLogicalTypes(file(null)));
+    assertTrue(BridgeContext.parse("package_suffix=.rec").avroLogicalTypes(file(null)));
   }
 
   @Test
-  void theFlagTurnsItOnForFilesWithoutTheOption() {
+  void theFlagSwitchesItForFilesWithoutTheOption() {
     assertTrue(BridgeContext.parse("avro_logical_types=on").avroLogicalTypes(file(null)));
     assertFalse(BridgeContext.parse("avro_logical_types=off").avroLogicalTypes(file(null)));
   }

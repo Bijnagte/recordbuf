@@ -28,7 +28,7 @@ public final class BridgeContext {
   // The plugin-parameter key the Avro bridge reads its global flag from.
   static final String AVRO_KEY = "avro";
 
-  // The plugin-parameter key that opts format fields into Avro logical types (default off).
+  // The plugin-parameter key that switches Avro logical types for format fields (default on).
   static final String AVRO_LOGICAL_TYPES_KEY = "avro_logical_types";
 
   // The plugin-parameter key the GraphQL bridge reads its global flag from.
@@ -150,7 +150,7 @@ public final class BridgeContext {
     if (toggle != null) {
       return toggle;
     }
-    return bridgeFlagOn(AVRO_LOGICAL_TYPES_KEY, false);
+    return bridgeFlagOn(AVRO_LOGICAL_TYPES_KEY, true);
   }
 
   /**

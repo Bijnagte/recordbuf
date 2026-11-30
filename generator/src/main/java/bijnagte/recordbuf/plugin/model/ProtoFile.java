@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * BridgeContext#jsonSchemaEnabled}.
  *
  * <p>{@code avroLogicalTypesToggle} is the raw per-file {@code recordbuf.avro_logical_types}
- * option: {@code null} defers to the {@code avro_logical_types} plugin flag, then off; see {@code
+ * option: {@code null} defers to the {@code avro_logical_types} plugin flag, then on; see {@code
  * BridgeContext#avroLogicalTypes}.
  */
 @RecordBuilder

@@ -3,9 +3,9 @@ package bijnagte.recordbuf.plugin.writer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The opt-in mapping of a {@code recordbuf.java_type} format field to an Avro logical type, used
- * when the {@code avro_logical_types} plugin parameter is on. Without it every format field is a
- * plain nullable string.
+ * The mapping of a {@code recordbuf.java_type} format field to an Avro logical type, on by default
+ * and switched off with {@code recordbuf.avro_logical_types = false} or the {@code
+ * avro_logical_types=off} plugin parameter, when every format field is a plain nullable string.
  *
  * <p>Only types an Avro logical type holds without loss of meaning are mapped: {@code LocalDate}
  * ({@code date}), {@code LocalTime} ({@code time-micros}), {@code LocalDateTime} ({@code

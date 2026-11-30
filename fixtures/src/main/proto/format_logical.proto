@@ -1,4 +1,4 @@
-// Avro logical types for format fields (recordbuf.avro_logical_types). This file opts in, so its
+// Avro logical types for format fields (recordbuf.avro_logical_types, on by default). So the
 // singular `java_type` fields of LocalDate, LocalTime, LocalDateTime, Instant and UUID are Avro
 // date / time-micros / local-timestamp-micros / timestamp-micros / uuid instead of plain strings.
 // The wire, proto3 JSON and Jackson are unchanged: still the format's string. The controls stay
@@ -11,7 +11,6 @@ package bijnagte.recordbuf.fixture.avrologicaltypes;
 
 option java_package = "bijnagte.recordbuf.fixture.avrologicaltypes";
 option java_multiple_files = true;
-option (.recordbuf.avro_logical_types) = true;
 
 import "recordbuf_options.proto";
 

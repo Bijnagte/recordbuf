@@ -186,9 +186,10 @@ Plan: `docs/plans/2026-11-29-003-feat-jdk-type-formats-plan.md`.
   `@specifiedBy`), so a declaration of the same name in an app should be dropped in favor of ours.
   The decimal and integer scalars are named `DecimalString` / `IntegerString` because extended-scalars'
   `BigDecimal` / `BigInteger` serialize as JSON numbers and ours are strings.
-- **Avro.** Opt-in per file (`recordbuf.avro_logical_types`, tag 50018) or by the `avro_logical_types`
-  plugin parameter, never global in the fixtures: `UUID` would change the frozen Avro goldens of
-  `format.proto`, so the logical cases live in `format_logical.proto`. `AvroRegistry.logicalOf` is the
+- **Avro.** On by default; opt out per file (`recordbuf.avro_logical_types = false`, tag 50018) or with the
+  `avro_logical_types=off` plugin parameter. It started opt-in and was flipped to opt-out: `format.proto`
+  now opts out so its frozen Avro goldens keep the string form, and the logical cases live in
+  `format_logical.proto`, which takes the default. `AvroRegistry.logicalOf` is the
   single predicate (schema and both converter arms): singular format fields only, of the five types in
   `AvroLogicalTypes`. SpecificCompiler then generates `LocalDate`, `LocalTime`, `LocalDateTime`, `Instant`
   and `UUID` getters, so `toRecord` is a pass-through and `fromRecord` only adds the `ExactMicros` guard
