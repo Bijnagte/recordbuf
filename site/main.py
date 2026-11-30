@@ -34,8 +34,6 @@ MODULES = [
     "recordbuf-avro",
     "recordbuf-graphql",
     "recordbuf-options",
-    "recordbuf-generator",
-    "recordbuf-codegen",
     "recordbuf-bom",
 ]
 
@@ -101,9 +99,6 @@ def define_env(env):
     env.variables["release_url"] = f"https://github.com/{REPO}/releases/tag/{tag}"
     env.variables["downloads"] = downloads
     env.variables["checksums_url"] = f"{download_base}/checksums_sha256.txt"
-    env.variables["fat_jar_url"] = (
-        f"{CENTRAL}/recordbuf-generator/{maven_version}/recordbuf-generator-{maven_version}-all.jar"
-    )
     env.variables["modules"] = MODULES
 
     @env.macro

@@ -319,7 +319,7 @@ details. Rules:
 
 ## Publishing (Maven Central)
 
-- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `codegen`, `generator`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures` is never published.
+- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures`, `generator` and `codegen` are never published: the plugin is only run by protoc, so it ships as the GitHub release zips, which keeps its large jars (the fat jar is ~20 MB) under Central's size limit.
   Coordinates are `io.github.bijnagte.recordbuf:<module>:<version>`.
 - **Version comes from one place:** the `releaseVersion` Gradle property, read in the root `build.gradle.kts` and
   inherited by every subproject. Do not hard-code a version in a module's build file.
@@ -337,10 +337,8 @@ details. Rules:
   publishing plugin; do not reintroduce it.)
 - **`options` publishes a resource-only jar:** `java-library` with `src/main/proto` as a resource root, so the jar
   holds `recordbuf_options.proto` at its root.
-- **The generator also ships an executable fat jar** (`shadowJar`, `com.gradleup.shadow`, catalog alias `shadow`),
-  published with each release as the signed `recordbuf-generator-<version>-all.jar` (Shadow adds it to the publication
-  on its own). The plain `jar` stays the library artifact, so the POM and default Gradle resolution are unchanged.
-  Its manifest `Add-Exports` is derived from `javacPackages`, the same list as the launcher's `--add-exports` flags,
+- **The generator builds an executable fat jar** (`shadowJar`, `com.gradleup.shadow`, catalog alias `shadow`). It is not
+  published anywhere: it is the input of the jlink zips below. Its manifest `Add-Exports` is derived from `javacPackages`, the same list as the launcher's `--add-exports` flags,
   because `java -jar` cannot take JVM flags. `mergeServiceFiles()` keeps the slf4j binding working.
 - **GitHub releases are a second, independent channel** (`.github/workflows/release.yml`, same `v*` tag as the Central
   publish): JReleaser (`org.jreleaser`, catalog alias `jreleaser`, configured at the end of `generator/build.gradle.kts`)

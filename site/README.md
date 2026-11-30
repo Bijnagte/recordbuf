@@ -27,7 +27,7 @@ Pages never hard-code a version. `main.py` provides these Jinja macros and varia
 
 | | Source | Use |
 |---|---|---|
-| `maven_version` | latest `<release>` in `maven-metadata.xml` of `recordbuf-runtime` on Maven Central | coordinates, Javadoc links, `-all.jar` URL |
+| `maven_version` | latest `<release>` in `maven-metadata.xml` of `recordbuf-runtime` on Maven Central | coordinates, Javadoc links, and the version of the plugin zip the recipes download (every Central version also has a release) |
 | `release_version`, `release_tag`, `downloads`, `checksums_url` | latest GitHub release and its asset list | platform zip links (only assets that exist) |
 | `gradle(module)`, `gradle_groovy(module)`, `maven(module)`, `javadoc(module)` | built from `maven_version` | dependency snippets and Javadoc URLs |
 

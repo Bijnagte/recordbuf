@@ -1,6 +1,6 @@
 # Build setup
 
-Pick the recipe for your build tool. Each one resolves the plugin and the libraries from Maven Central, with no clone of this repository, and was run against release `{{ maven_version }}`.
+Pick the recipe for your build tool. Each one gets the libraries from Maven Central and the plugin from the GitHub release, with no clone of this repository, and was run against release `{{ maven_version }}`.
 
 - [Gradle](gradle.md), Kotlin or Groovy DSL, with the protobuf Gradle plugin.
 - [Maven](maven.md), with `protobuf-maven-plugin`.
@@ -9,10 +9,10 @@ Pick the recipe for your build tool. Each one resolves the plugin and the librar
 ## What every setup needs
 
 1. **protoc** itself, ideally the managed one the build plugin downloads (the recipes pin `4.36.2`).
-2. **The recordbuf plugin**, run by protoc as an executable.
+2. **The recordbuf plugin**, run by protoc as an executable: the per-platform zip from the GitHub release (not on Maven Central).
 3. **The runtime libraries** on the compile classpath. See the table below.
 4. **Optionally `recordbuf_options.proto`** on protoc's include path, if your `.proto` files use `recordbuf.*` options. The [`recordbuf-options`](../modules/options.md) jar contains it.
-5. **A JDK 25 on the `PATH`.** The plugin is a Java program and runs on whatever `java` protoc finds.
+5. **A JDK 25 to compile the generated records.** The plugin zip bundles its own Java runtime, so the plugin itself needs no JDK.
 
 ## Which libraries do I need?
 

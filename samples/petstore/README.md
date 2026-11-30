@@ -224,7 +224,7 @@ This build is the template, with two differences:
   versions.
 - **The protoc plugin.** `protoc-gen-recordbuf` is an executable, not a Gradle plugin, so the
   protobuf Gradle plugin is pointed at it by path. Here the path is the launcher built from the
-  repository. Yours would be the unzipped release launcher, or a wrapper around the fat jar; see the
+  repository. Yours would be the unzipped release launcher; see the
   root [README](../../README.md#quick-start).
 
 The `build.gradle` here is Groovy because the protobuf Gradle plugin's per-task settings are easier

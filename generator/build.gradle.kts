@@ -254,9 +254,9 @@ tasks.named<Jar>("jar") {
 }
 
 // The executable fat jar: `java -jar protoc-gen-recordbuf-<version>-all.jar` runs the plugin with every
-// dependency inside. It is a separate artifact from the `jar` above, which stays the plain library jar
-// that the published POM's dependencies resolve against, so what consumers get from Maven Central is
-// unchanged.
+// dependency inside. It is not published: this module is not on Maven Central, and the fat jar is the input of
+// the jlink zips that the GitHub release ships (see the end of this file). The plain `jar` above is the library
+// jar `installDist` and the tests use.
 //
 // `Add-Exports` is the manifest equivalent of the `--add-exports` flags in `gjfJvmArgs`: google-java-format
 // reaches into com.sun.tools.javac.*, and `java -jar` cannot take JVM flags from the jar, but the JVM does
@@ -291,7 +291,8 @@ tasks.assemble {
 
 // JReleaser does two independent jobs for a version tag, each run by its own workflow:
 //  - Maven Central (`signing` and `deploy` below, .github/workflows/publish.yml): signs the modules that
-//    `maven-publish` staged (see the root build) and uploads them as one Portal deployment.
+//    `maven-publish` staged (see the root build) and uploads them as one Portal deployment. This module and
+//    :recordbuf-codegen are not among them; the plugin reaches users only through the zips below.
 //  - GitHub release (`assemble` and `release` below, .github/workflows/release.yml): jlink runtime zips
 //    (Linux and macOS, built natively per platform). Each zip holds a trimmed Java runtime plus the plugin, so it runs with no JDK
 //    installed: unzip it and point protoc at `bin/protoc-gen-recordbuf`.

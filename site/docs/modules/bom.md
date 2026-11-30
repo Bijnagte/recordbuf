@@ -6,7 +6,7 @@ The bill of materials for recordbuf. It is a platform with no code: importing it
 
 ## What it manages
 
-- **Every recordbuf module** at the release version: `recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-options`, `recordbuf-generator` and `recordbuf-codegen`.
+- **Every recordbuf module** at the release version: `recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, and `recordbuf-options`. The generator is not on Central, so it is not in the BOM.
 - **The third-party libraries** the modules depend on, at the versions the release is built and tested with: `protobuf-java`, `jakarta.validation-api`, `jspecify`, the Jackson 3 `jackson-databind` and `jackson-core`, `jackson-annotations`, `avro`, `graphql-java` and `federation-graphql-java-support`.
 
 `jackson-annotations` is aligned to 2.22 rather than the 2.21 that Jackson 3 uses on its own. Avro brings Jackson 2 (`com.fasterxml.jackson`) with it, and that Jackson 2 databind needs annotations 2.22. Pinning 2.21 would downgrade the annotations under it, so the BOM takes the higher version.
@@ -39,7 +39,7 @@ The BOM only sets versions. It adds no dependencies, so the modules you declare 
     }
     ```
 
-If you generate code with the protobuf Gradle plugin, the plugin's `recordbuf-generator:all@jar` is resolved in its own configuration, so the BOM does not reach it. Keep its version equal to `{{ maven_version }}`, as in the [Gradle setup](../setup/gradle.md).
+If you generate code with the protobuf Gradle plugin, the generator zip is resolved in its own configuration, so the BOM does not reach it. Keep its version equal to `{{ maven_version }}`, as in the [Gradle setup](../setup/gradle.md).
 
 ## Maven
 

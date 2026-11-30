@@ -2,7 +2,7 @@
 
 recordbuf has two parts: a **protoc plugin** that generates code at build time, and a few small **runtime libraries** that the generated code calls. You need both.
 
-Latest on Maven Central: **`{{ maven_version }}`**. Latest GitHub release: **`{{ release_version }}`**.
+Libraries, latest on Maven Central: **`{{ maven_version }}`**. Plugin zips, latest GitHub release: **`{{ release_version }}`**.
 
 ## Libraries (Maven Central)
 
@@ -109,24 +109,16 @@ For the opt-in GraphQL bridge also add `recordbuf-graphql`. To get output that d
 
 ## The plugin (protoc)
 
-`protoc` runs the generator as an executable. Pick one way to get it:
-
-| Way | Use it when |
-|---|---|
-| **Gradle or Maven resolves it from Central** | You build with Gradle or Maven. The recipes use the signed executable jar below. See [Build setup](setup/index.md). |
-| **Platform zip from GitHub** | You run `protoc` yourself, or want a bundled Java runtime. Table below. |
-| **Executable jar** | You have a JDK 25 and want one file. Table below. |
-
-### Platform zips
-
-Each [GitHub release]({{ release_url }}) has one zip per platform with a bundled Java runtime, so it runs without a JDK installed.
+`protoc` runs the generator as an executable. It is not on Maven Central: each [GitHub release]({{ release_url }}) has one zip per platform, with a bundled Java runtime, so it runs without a JDK installed.
 
 | Download | Platform |
 |---|---|
 {% for d in downloads -%}
 | [`{{ d.name }}`]({{ d.url }}) | {{ d.label }} |
 {% endfor %}
-SHA-256 sums for every zip: [`checksums_sha256.txt`]({{ checksums_url }}). There is no Windows build.
+SHA-256 sums for every zip: [`checksums_sha256.txt`]({{ checksums_url }}). There is no Windows build; on Windows use WSL.
+
+The [Gradle](setup/gradle.md) and [Maven](setup/maven.md) recipes download and unpack the right zip for you. To run `protoc` yourself:
 
 ```bash
 unzip protoc-gen-recordbuf-{{ release_version }}-osx-aarch_64.zip
@@ -138,19 +130,6 @@ protoc --plugin=protoc-gen-recordbuf="$PWD/protoc-gen-recordbuf-{{ release_versi
     macOS may quarantine a downloaded zip. If it refuses to run the launcher, clear the flag with
     `xattr -dr com.apple.quarantine <dir>`.
 
-### Executable jar
-
-The generator is also published to Maven Central as a signed jar with every dependency inside: [`recordbuf-generator-{{ maven_version }}-all.jar`]({{ fat_jar_url }}). It runs with `java -jar` and needs a JDK 25 on the `PATH`. `protoc` plugins must be executable files, so point `protoc` at a small wrapper:
-
-```bash
-curl -LO {{ fat_jar_url }}
-printf '#!/bin/sh\nexec java -jar %s "$@"\n' "$PWD/recordbuf-generator-{{ maven_version }}-all.jar" > protoc-gen-recordbuf
-chmod +x protoc-gen-recordbuf
-protoc --plugin=protoc-gen-recordbuf=./protoc-gen-recordbuf --recordbuf_out=src/main/java your.proto
-```
-
-The jar's manifest carries the `Add-Exports` entries google-java-format needs on a modern JDK, so no JVM flags are required.
-
 ## Versions
 
-Both channels publish from the same `v*` tag. Central publication needs a manual approval step after the upload, so the Central version here can trail the GitHub release for a short while. This page reads both live at build time and refreshes after every release.
+The libraries and the plugin zips publish from the same `v*` tag. Central publication needs a manual approval step after the upload, so the Central version here can trail the GitHub release for a short while. This page reads both live at build time and refreshes after every release.
