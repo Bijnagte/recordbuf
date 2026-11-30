@@ -300,6 +300,13 @@ test {
     // explicitly trusted for binary write/read via SpecificDatumWriter/Reader.
     // The fixture package is safe to trust in a test environment.
     jvmArgs '-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture'
+    // CliParityTest runs the real fat jar over the test protos and diffs its output against what
+    // generateTestProto wrote through protoc and the plugin launcher.
+    dependsOn ':recordbuf-generator:shadowJar'
+    systemProperty 'recordbuf.cli.jar', project(':recordbuf-generator').layout.buildDirectory
+        .file("libs/recordbuf-generator-${project.version}-all.jar").get().asFile.absolutePath
+    systemProperty 'recordbuf.cli.protoDir', file('src/test/proto').absolutePath
+    systemProperty 'recordbuf.cli.expectedDir', layout.buildDirectory.dir('generated/sources/proto/test/recordbuf').get().asFile.absolutePath
 }
 
 // U1 (2026-11-23-001, KTD10): coverage over the fixtures test run. Scope = the hand-written

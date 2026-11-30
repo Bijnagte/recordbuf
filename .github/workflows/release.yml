@@ -115,6 +115,32 @@ jobs:
             exit 1
           fi
 
+      # The CLI half of the same launcher: `generate` and `verify` over a real .proto file, through the
+      # protoc bundled in the jar (extracted to the user cache on first use). This runs on every
+      # platform's own runner, so it proves that platform's protoc binary starts and the include
+      # files resolve (the options proto is imported by name, with no -I flag).
+      - name: Smoke test the CLI
+        run: |
+          launcher=protoc-gen-recordbuf
+          if [ "$RUNNER_OS" = "Windows" ]; then launcher=protoc-gen-recordbuf.bat; fi
+          mkdir -p cli-smoke/protos
+          cat > cli-smoke/protos/order.proto <<'EOF'
+          syntax = "proto3";
+          package acme;
+          import "recordbuf_options.proto";
+          import "google/protobuf/timestamp.proto";
+          // An order.
+          message Order {
+            string id = 1;
+            google.protobuf.Timestamp placed = 2;
+          }
+          EOF
+          bin=(smoke/protoc-gen-recordbuf-*/bin/$launcher)
+          "${bin[0]}" --version
+          "${bin[0]}" verify cli-smoke/protos --graphql --jsonschema
+          "${bin[0]}" generate cli-smoke/protos --out cli-smoke/out --graphql --jsonschema
+          find cli-smoke/out -name 'Order.java' | grep -q . || { echo "generate wrote no Order.java" >&2; find cli-smoke/out >&2; exit 1; }
+
       # The assemble log and the zip, for diagnosing a leg that failed after building it.
       - name: Upload assemble diagnostics
         if: failure()

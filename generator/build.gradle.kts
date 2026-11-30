@@ -96,6 +96,12 @@ dependencies {
     // the sources only import the API; the binding still ships in installDist's lib/ and on the
     // test runtime classpath. Generator-only (R22): the generated .rec surface stays
     // dependency-free.
+    // picocli -- the standalone CLI (generate / verify) that Main dispatches to when it is run with arguments
+    // instead of as a protoc plugin. Generator-only: the generated .rec surface never sees it.
+    implementation(libs.picocli)
+    // recordbuf_options.proto as a classpath resource (the module is resource-only). The CLI extracts it to its
+    // include directory so `import "recordbuf_options.proto";` resolves without any -I flag.
+    implementation(project(":recordbuf-options"))
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.simple)
 
@@ -282,6 +288,67 @@ tasks.shadowJar {
             "Implementation-Version" to project.version,
         )
     }
+}
+
+// The protoc the CLI shells out to for descriptors, bundled per platform in the fat jar ONLY (not the plain jar,
+// installDist or anything published): the plugin run by protoc itself never needs it. The artifact is the same
+// managed `com.google.protobuf:protoc` the fixtures use, at the catalog's protobuf version, one binary per
+// classifier. Each lands at `protoc/<os>-<arch>/protoc[.exe]` (the directory name is the classifier), next to a
+// `protoc/VERSION` file the CLI uses to key its extraction cache. A detached configuration per platform keeps
+// the five artifacts apart without a classifier-aware dependency.
+val protocVersion = libs.versions.protobuf.get()
+val protocPlatforms =
+    listOf(
+        "linux-x86_64" to "protoc",
+        "linux-aarch_64" to "protoc",
+        "osx-x86_64" to "protoc",
+        "osx-aarch_64" to "protoc",
+        "windows-x86_64" to "protoc.exe",
+    )
+
+fun protocArtifact(classifier: String) =
+    configurations.detachedConfiguration(
+        dependencies.create("com.google.protobuf:protoc:$protocVersion:$classifier@exe"),
+    )
+
+val stageProtoc by tasks.registering(Sync::class) {
+    into(layout.buildDirectory.dir("generated/protoc-resources"))
+    protocPlatforms.forEach { (classifier, exe) ->
+        from(protocArtifact(classifier)) {
+            into("protoc/$classifier")
+            rename { exe }
+        }
+    }
+    from(resources.text.fromString(protocVersion)) {
+        into("protoc")
+        rename { "VERSION" }
+    }
+}
+
+tasks.shadowJar {
+    from(stageProtoc)
+    // protoc is BSD-3-Clause: redistributing its binaries means shipping its license text with them.
+    from("src/shadow/protobuf-LICENSE.txt") { into("META-INF/licenses") }
+}
+
+// The generator's tests run the CLI against a real protoc: the host platform's binary from the same artifact.
+val hostProtocClassifier: String = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    val osName = when {
+        "mac" in os -> "osx"
+        "windows" in os -> "windows"
+        else -> "linux"
+    }
+    val archName = if (arch == "aarch64" || arch == "arm64") "aarch_64" else "x86_64"
+    "$osName-$archName"
+}
+val hostProtoc = protocArtifact(hostProtocClassifier)
+tasks.test {
+    inputs.files(hostProtoc)
+    doFirst { systemProperty("recordbuf.test.protoc", hostProtoc.singleFile.absolutePath) }
+    // Keep the CLI's extraction cache inside the build directory so tests never touch the user's.
+    systemProperty("recordbuf.cache.dir", layout.buildDirectory.dir("test-cache").get().asFile.absolutePath)
 }
 
 // Build the fat jar as part of `assemble`/`build` so CI exercises it on every change.

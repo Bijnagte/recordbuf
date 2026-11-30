@@ -60,6 +60,7 @@ nav:
           - Gradle: setup/gradle.md
           - Maven: setup/maven.md
           - protoc directly: setup/protoc.md
+          - Command line: setup/cli.md
   - Modules:
       - Overview: modules/index.md
       - runtime: modules/runtime.md
