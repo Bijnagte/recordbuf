@@ -327,6 +327,8 @@ val stageProtoc by tasks.registering(Sync::class) {
 
 tasks.shadowJar {
     from(stageProtoc)
+    // protoc is BSD-3-Clause: redistributing its binaries means shipping its license text with them.
+    from("src/shadow/protobuf-LICENSE.txt") { into("META-INF/licenses") }
 }
 
 // The generator's tests run the CLI against a real protoc: the host platform's binary from the same artifact.
