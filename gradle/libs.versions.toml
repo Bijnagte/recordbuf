@@ -25,6 +25,7 @@ google-java-format = "2.0.0"   # latest (pulled from the catalog by build.gradle
                                 # empty annotation parens, single-lambda parens) are ON
                                 # -- the `.cleanup(false)` opt-out is NOT set here.
 protobuf          = "4.36.2"
+picocli           = "4.7.7"    # info.picocli -- the generator CLI (generate / verify); latest GA
 # Jakarta Validation API -- the ConstraintViolationException the runtime throws for decode and
 # null violations, and the constraint annotations generated records carry. 3.1.x is the latest GA
 # (4.0 is a milestone); Hibernate Validator 9.x implements it and is used in tests only, with
@@ -117,6 +118,7 @@ google-java-format  = { group = "com.google.googlejavaformat", name = "google-ja
 # (development debug is -Dorg.slf4j.simpleLogger.defaultLogLevel=debug). :recordbuf-fixtures
 # carries the same pair in test scope only, for the golden seeder's report. Never on the
 # generated .rec surface's classpath (R22).
+picocli           = { group = "info.picocli", name = "picocli", version.ref = "picocli" }
 slf4j-api         = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
 slf4j-simple      = { group = "org.slf4j", name = "slf4j-simple", version.ref = "slf4j" }
 # graphql-java -- the GraphQL bridge's runtime API (scalars, wiring, DataLoader) generated wiring compiles against.

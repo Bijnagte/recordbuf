@@ -1,52 +1,57 @@
 package bijnagte.recordbuf.plugin;
 
-import com.google.protobuf.InvalidProtocolBufferException;
-import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
-import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import bijnagte.recordbuf.plugin.cli.RecordbufCommand;
+import java.io.Console;
 import java.io.IOException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
- * Entry point for the {@code protoc-gen-recordbuf} plugin.
+ * Entry point for {@code protoc-gen-recordbuf}. It is both the {@code protoc} plugin and a CLI.
  *
- * <p>Wire protocol with {@code protoc} (see <a
- * href="https://protobuf.dev/develop/plugins/">protobuf.dev</a>): on stdin, {@code protoc} writes a
- * single serialized {@link CodeGeneratorRequest} (no length prefix — protobuf self-describes its
- * length on the wire). On stdout, we write a single serialized {@link CodeGeneratorResponse} (also
- * length-prefixed by the protobuf encoding: a tag, a length, then the bytes).
+ * <p>{@code protoc} runs a plugin with no arguments and the request on stdin, so that case stays
+ * the plugin protocol ({@link PluginMain}), byte for byte. Any argument selects the CLI. No
+ * arguments on a terminal prints help instead of blocking on stdin.
  *
- * <p>Errors are reported via the response {@code error} field (this is what makes {@code protoc
- * --fail-fast=false} possible); only fatal plugin-level failures (e.g. malformed request) log to
- * stderr (slf4j-simple's only output channel) and exit non-zero.
+ * <p>This class deliberately holds no logger: slf4j-simple reads its configuration when the first
+ * logger is created, and the CLI's {@code --verbose} has to be able to set it first.
  */
 public final class Main {
-  private static final Logger LOG = LoggerFactory.getLogger(Main.class);
+
+  /** What the process was started to do. */
+  enum Mode {
+    /** The protoc plugin protocol on stdin and stdout. */
+    PLUGIN,
+    /** Print usage and exit. */
+    HELP,
+    /** Run the command line. */
+    CLI
+  }
 
   private Main() {}
 
+  /** Pure mode rule, separate from the process streams so it can be tested. */
+  static Mode decide(int argCount, boolean onTerminal) {
+    if (argCount > 0) {
+      return Mode.CLI;
+    }
+    return onTerminal ? Mode.HELP : Mode.PLUGIN;
+  }
+
+  // Error Prone's SystemConsoleNull says this is never null on JDK 22+, but that only holds when
+  // the
+  // jdk.console module is in play: a non-interactive process (protoc running the plugin, a pipe)
+  // has
+  // no console and gets null. The check is the whole point, so the lint is wrong here.
+  @SuppressWarnings("SystemConsoleNull")
+  private static boolean onTerminal() {
+    Console console = System.console();
+    return console != null && console.isTerminal();
+  }
+
   public static void main(String[] args) throws IOException {
-    try {
-      byte[] in = System.in.readAllBytes();
-      CodeGeneratorRequest request = CodeGeneratorRequest.parseFrom(in);
-      CodeGeneratorResponse response = new CodeGenerator().generate(request);
-      byte[] out = response.toByteArray();
-      System.out.write(out, 0, out.length);
-      System.out.flush();
-    } catch (InvalidProtocolBufferException e) {
-      // Malformed request — fatal: log the failure (message + stack trace) to stderr —
-      // slf4j-simple's only output channel, so the stdout protocol stays clean — and exit.
-      LOG.error("recordbuf: malformed CodeGeneratorRequest", e);
-      System.exit(2);
-    } catch (RuntimeException e) {
-      // Generation error — report via response so protoc can continue
-      // with other plugins/files and surface the error cleanly.
-      LOG.debug("recordbuf: generation failed", e);
-      CodeGeneratorResponse err =
-          CodeGeneratorResponse.newBuilder().setError("recordbuf: " + e.getMessage()).build();
-      byte[] out = err.toByteArray();
-      System.out.write(out, 0, out.length);
-      System.out.flush();
+    switch (decide(args.length, args.length == 0 && onTerminal())) {
+      case PLUGIN -> PluginMain.run();
+      case HELP -> System.exit(RecordbufCommand.commandLine().execute("--help"));
+      case CLI -> System.exit(RecordbufCommand.commandLine().execute(args));
     }
   }
 }

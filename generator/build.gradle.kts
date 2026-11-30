@@ -96,6 +96,9 @@ dependencies {
     // the sources only import the API; the binding still ships in installDist's lib/ and on the
     // test runtime classpath. Generator-only (R22): the generated .rec surface stays
     // dependency-free.
+    // picocli -- the standalone CLI (generate / verify) that Main dispatches to when it is run with arguments
+    // instead of as a protoc plugin. Generator-only: the generated .rec surface never sees it.
+    implementation(libs.picocli)
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.simple)
 
