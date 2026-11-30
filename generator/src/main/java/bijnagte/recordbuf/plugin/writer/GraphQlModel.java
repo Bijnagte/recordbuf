@@ -176,9 +176,12 @@ final class GraphQlModel {
   private final List<UnionDecl> unions = new ArrayList<>();
   private final List<EntryDecl> entries = new ArrayList<>();
 
-  private GraphQlModel(ProtoFile file, FileTable table) {
+  private final Set<String> plainTypes;
+
+  private GraphQlModel(ProtoFile file, FileTable table, Set<String> plainTypes) {
     this.file = file;
     this.table = table;
+    this.plainTypes = plainTypes;
   }
 
   /**
@@ -188,7 +191,15 @@ final class GraphQlModel {
    * @throws IllegalStateException when the file cannot be expressed as a valid GraphQL schema
    */
   static GraphQlModel of(ProtoFile file, FileTable table) {
-    GraphQlModel model = new GraphQlModel(file, table);
+    return of(file, table, Set.of());
+  }
+
+  /**
+   * As {@link #of(ProtoFile, FileTable)}, with the Java types in {@code plainTypes} left as {@code
+   * String} instead of getting a scalar (the {@code graphql_plain_types} plugin parameter).
+   */
+  static GraphQlModel of(ProtoFile file, FileTable table, Set<String> plainTypes) {
+    GraphQlModel model = new GraphQlModel(file, table, plainTypes);
     model.build();
     return model;
   }
@@ -334,8 +345,8 @@ final class GraphQlModel {
     };
   }
 
-  private static String formatScalar(String javaType) {
-    String scalar = GraphQlNames.scalarOfJavaType(javaType);
+  private String formatScalar(String javaType) {
+    String scalar = plainTypes.contains(javaType) ? null : GraphQlNames.scalarOfJavaType(javaType);
     return scalar != null ? scalar : "String";
   }
 

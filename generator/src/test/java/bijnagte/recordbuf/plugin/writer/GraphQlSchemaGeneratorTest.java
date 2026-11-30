@@ -47,6 +47,7 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -598,6 +599,26 @@ class GraphQlSchemaGeneratorTest {
     assertEquals("String", fieldType(sample, "zone"));
     assertEquals("String", fieldType(sample, "mine"));
     assertEquals("[Date!]!", fieldType(sample, "days"));
+  }
+
+  @Test
+  void typesInThePlainListStayStringsAndTheRestKeepTheirScalars() {
+    DescriptorProto.Builder m = message("Sample");
+    m.addField(withJavaType(stringField("day", 1), "java.time.LocalDate"));
+    m.addField(withJavaType(stringField("amount", 2), "java.math.BigDecimal"));
+    m.addField(withJavaType(stringField("instant", 3), "java.time.Instant"));
+    FileDescriptorProto file = shopFile(List.of(), m);
+
+    String sdl =
+        GraphQlSchemaGenerator.generate(
+            GraphQlFixtures.load(file, file),
+            GraphQlFixtures.table(file),
+            Set.of("java.time.LocalDate", "java.math.BigDecimal"));
+    ObjectTypeDefinition sample = object(parse(sdl), "Sample");
+
+    assertEquals("String", fieldType(sample, "day"));
+    assertEquals("String", fieldType(sample, "amount"));
+    assertEquals("DateTime", fieldType(sample, "instant"));
   }
 
   @Test

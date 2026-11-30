@@ -157,6 +157,21 @@ public final class GraphQlNames {
   }
 
   /**
+   * The Java types {@link #scalarOfJavaType} gives a scalar, and so the only valid names for the
+   * {@code graphql_plain_types} opt-out. Keep it in step with the switch below.
+   */
+  public static final Set<String> SCALAR_JAVA_TYPES =
+      Set.of(
+          "java.time.LocalDate",
+          "java.time.LocalTime",
+          "java.time.LocalDateTime",
+          "java.time.Instant",
+          "java.time.OffsetDateTime",
+          "java.time.Duration",
+          "java.math.BigDecimal",
+          "java.math.BigInteger");
+
+  /**
    * The GraphQL scalar for a {@code recordbuf.java_type} format field of the given Java type, or
    * {@code null} when the type stays a {@code String}. The value still travels as the string the
    * format renders, so the scalars only give clients a more precise type: {@code Date}, {@code
