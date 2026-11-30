@@ -158,8 +158,8 @@ public final class AvroRegistry {
   }
 
   /**
-   * As {@link #build(ProtoFile, Message, FileTable)}, with {@code logicalTypes} switching the
-   * opt-in Avro logical types for singular format fields (see {@link AvroLogicalTypes}).
+   * As {@link #build(ProtoFile, Message, FileTable)}, with {@code logicalTypes} switching the Avro
+   * logical types for singular format fields (see {@link AvroLogicalTypes}).
    */
   public static AvroRegistry build(
       ProtoFile file, Message root, @Nullable FileTable table, boolean logicalTypes) {

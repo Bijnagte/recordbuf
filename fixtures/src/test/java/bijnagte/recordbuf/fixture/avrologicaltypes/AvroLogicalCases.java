@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The golden cases of family {@code avrologicaltypes}: format fields on a file that opts into
- * {@code recordbuf.avro_logical_types}. The wire, proto3 JSON and Jackson carry the format's string
- * as ever; only the Avro goldens differ from a plain format field, holding {@code date}, {@code
- * time-micros}, {@code local-timestamp-micros}, {@code timestamp-micros} and {@code uuid} values.
- * The controls stay strings in Avro.
+ * The golden cases of family {@code avrologicaltypes}: format fields on a file that takes the
+ * {@code recordbuf.avro_logical_types} default (on). The wire, proto3 JSON and Jackson carry the
+ * format's string as ever; only the Avro goldens differ from a plain format field, holding {@code
+ * date}, {@code time-micros}, {@code local-timestamp-micros}, {@code timestamp-micros} and {@code
+ * uuid} values. The controls stay strings in Avro.
  */
 public final class AvroLogicalCases extends JacksonGoldenCases {
 

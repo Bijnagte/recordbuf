@@ -116,8 +116,8 @@ public final class ModelLoader {
   // through to the `jsonschema` plugin flag, then off).
   private static final int FILE_JSON_SCHEMA_TAG = 50017;
   private static final String FILE_JSON_SCHEMA_NAME = "recordbuf.json_schema";
-  // (recordbuf.avro_logical_types) -- per-file opt-in of Avro logical types for format fields (a
-  // bool: absent falls through to the `avro_logical_types` plugin flag, then off).
+  // (recordbuf.avro_logical_types) -- per-file switch for Avro logical types for format fields (a
+  // bool: absent falls through to the `avro_logical_types` plugin flag, then on; false opts out).
   private static final int FILE_AVRO_LOGICAL_TYPES_TAG = 50018;
   private static final String FILE_AVRO_LOGICAL_TYPES_NAME = "recordbuf.avro_logical_types";
   // (recordbuf.entity) -- per-message Federation entity key, an EntityKey message option.

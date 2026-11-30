@@ -6,7 +6,7 @@ import java.time.LocalTime;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The precision guard of the opt-in Avro logical types. Avro's {@code time-micros}, {@code
+ * The precision guard of the Avro logical types. Avro's {@code time-micros}, {@code
  * timestamp-micros} and {@code local-timestamp-micros} hold whole microseconds, while {@link
  * LocalTime}, {@link Instant} and {@link LocalDateTime} hold nanoseconds. Converting a value with
  * sub-microsecond digits would silently round it, so these methods throw instead. A {@code null}

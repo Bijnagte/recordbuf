@@ -94,7 +94,7 @@ public final class BridgeContext {
   }
 
   /**
-   * The GraphQL bridge's per-file enablement, resolving {@code file > flag > default(off)}: an
+   * The GraphQL bridge's per-file enablement, resolving {@code file > flag > default(on)}: an
    * explicit {@code recordbuf.graphql} option on the file ({@link ProtoFile#graphqlToggle()}, true
    * or false) wins; otherwise the plugin's {@code graphql} flag decides if present, else the bridge
    * is off. Unlike Avro the default is off, because the generated wiring references graphql-java.
@@ -138,12 +138,13 @@ public final class BridgeContext {
   }
 
   /**
-   * Whether format fields map to Avro logical types, resolving {@code file > flag > default(off)}:
+   * Whether format fields map to Avro logical types, resolving {@code file > flag > default(on)}:
    * an explicit {@code recordbuf.avro_logical_types} option on the file wins, then the {@code
    * avro_logical_types} plugin flag. When on, it maps singular {@code recordbuf.java_type} format
    * fields of {@code LocalDate}, {@code LocalTime}, {@code LocalDateTime}, {@code Instant} and
-   * {@code UUID} to Avro logical types instead of plain strings. Off by default: it changes the
-   * Avro schema of those fields, and the micros types reject sub-microsecond values.
+   * {@code UUID} to Avro logical types instead of plain strings. On by default; opt out with {@code
+   * avro_logical_types = false} on a file or {@code avro_logical_types=off} for the run. The micros
+   * types reject sub-microsecond values.
    */
   public boolean avroLogicalTypes(ProtoFile file) {
     Boolean toggle = file.avroLogicalTypesToggle();
@@ -154,7 +155,7 @@ public final class BridgeContext {
   }
 
   /**
-   * The JSON Schema bridge's per-file enablement, resolving {@code file > flag > default(off)}: an
+   * The JSON Schema bridge's per-file enablement, resolving {@code file > flag > default(on)}: an
    * explicit {@code recordbuf.json_schema} option on the file ({@link
    * ProtoFile#jsonSchemaToggle()}) wins; otherwise the plugin's {@code jsonschema} flag decides if
    * present, else the bridge is off.
