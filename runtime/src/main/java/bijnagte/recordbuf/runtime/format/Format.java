@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.runtime.format;
 
 import java.nio.charset.StandardCharsets;
+import java.util.function.Function;
 
 /**
  * A bidirectional {@code String ⇄ T} converter for one Java type — the contract a {@code
@@ -45,4 +46,18 @@ public interface Format<T> {
    * no {@code null} return: failure is loud.
    */
   T parse(String text);
+
+  /**
+   * Builds a format from a type, a parser and a renderer, so a custom format is one line:
+   *
+   * <pre>{@code
+   * FormatRegistry.register(Ulid.class, Format.of(Ulid.class, Ulid::from, Ulid::toString));
+   * }</pre>
+   *
+   * <p>The parser must throw a {@link RuntimeException} on malformed text, as {@link
+   * #parse(String)} requires.
+   */
+  static <T> Format<T> of(Class<T> type, Function<String, T> parser, Function<T, String> renderer) {
+    return new FunctionFormat<>(type, parser, renderer);
+  }
 }

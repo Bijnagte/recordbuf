@@ -1,0 +1,36 @@
+{
+  "date" : {
+    "string" : "2020-02-29"
+  },
+  "time" : {
+    "string" : "10:15:00"
+  },
+  "date_time" : {
+    "string" : "2020-01-01T10:15:30.25"
+  },
+  "offset_date_time" : {
+    "string" : "2020-01-01T10:15:00+01:00"
+  },
+  "zoned_date_time" : {
+    "string" : "2020-07-01T12:00:00+02:00[Europe/Paris]"
+  },
+  "instant" : {
+    "string" : "2020-01-01T10:15:30.123456789Z"
+  },
+  "span" : {
+    "string" : "PT1H30M"
+  },
+  "period" : {
+    "string" : "P1Y2M3D"
+  },
+  "year" : {
+    "string" : "2020"
+  },
+  "year_month" : {
+    "string" : "2020-02"
+  },
+  "month_day" : {
+    "string" : "--12-03"
+  },
+  "unknownFields" : [ ]
+}

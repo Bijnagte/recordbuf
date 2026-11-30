@@ -92,14 +92,14 @@ class FormatFieldTest {
 
   @Test
   void unregistered_type_fails_loud_before_any_parsing() throws IOException {
-    // Field 4 is dur (java.time.Duration): no format is registered for it, so decode fails on the
+    // Field 4 is dur (an AtomicInteger): no format is registered for it, so decode fails on the
     // registry miss even for a well-formed wire string.
     byte[] present = stringFieldBytes(4, "PT0S");
     IllegalStateException e =
         assertThrows(IllegalStateException.class, () -> FormatFieldsCodec.decode(present));
     String msg = e.getMessage();
     assertNotNull(msg);
-    assertTrue(msg.contains("java.time.Duration"), msg);
+    assertTrue(msg.contains("java.util.concurrent.atomic.AtomicInteger"), msg);
   }
 
   @Test

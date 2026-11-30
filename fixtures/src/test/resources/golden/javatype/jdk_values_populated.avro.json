@@ -1,0 +1,43 @@
+{
+  "amount" : {
+    "string" : "12345678901234567890.50"
+  },
+  "serial" : {
+    "string" : "-98765432109876543210"
+  },
+  "language" : {
+    "string" : "zh-Hant-TW"
+  },
+  "currency" : {
+    "string" : "EUR"
+  },
+  "charset" : {
+    "string" : "UTF-8"
+  },
+  "zone" : {
+    "string" : "Europe/Amsterdam"
+  },
+  "offset" : {
+    "string" : "+05:30"
+  },
+  "legacy_zone" : {
+    "string" : "America/New_York"
+  },
+  "weekday" : {
+    "string" : "MONDAY"
+  },
+  "month" : {
+    "string" : "DECEMBER"
+  },
+  "months" : [ "JANUARY", "JULY" ],
+  "zones" : [ "UTC", "+01:00" ],
+  "anchor" : {
+    "bijnagte.recordbuf.fixture.javatype.RecordbufOneofValue" : {
+      "tag" : 11,
+      "value" : {
+        "string" : "FRIDAY"
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

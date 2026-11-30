@@ -2,7 +2,7 @@
 // holds a NAMED Java type (uuid / uri / a custom Ulid discovered from the test classpath's
 // services file), the wire bytes unchanged plain strings. Absent maps to null on decode; a
 // present but unparseable value fails the decode (FormatFieldTest). `dur` names a type with NO
-// registered format: the golden keeps it absent, and FormatFieldTest exercises the registry-miss
+// registered format (an AtomicInteger: not a built-in, not an enum): the golden keeps it absent, and FormatFieldTest exercises the registry-miss
 // failure directly. The format fields are declared `optional`: the message opts into the
 // protobuf-java reference (recordbuf.protobuf_java), where a bare proto3 string would have no
 // presence getter for the Interop converter to read presence from.
@@ -31,7 +31,7 @@ message FormatFields {
   // Custom format: Ulid via the test-classpath UlidFormat (ServiceLoader discovery).
   optional string token = 3 [(.recordbuf.java_type) = "com.github.f4b6a3.ulid.Ulid"];
   // A named type with no registered format: always absent in the golden cases.
-  optional string dur = 4 [(.recordbuf.java_type) = "java.time.Duration"];
+  optional string dur = 4 [(.recordbuf.java_type) = "java.util.concurrent.atomic.AtomicInteger"];
   // A plain-string control: no option, never converted.
   string label = 5;
 
@@ -82,4 +82,58 @@ message MapValue {
   option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   string name = 1;
+}
+
+// The built-in JDK formats (numbers, text, locale, zones, enums): every field is an `optional`
+// string on the wire and in every other surface, its record component the named JDK type. No
+// registration anywhere: the runtime seeds these formats, and any enum resolves by constant name.
+message JdkValueFields {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
+
+  optional string amount = 1 [(.recordbuf.java_type) = "java.math.BigDecimal"];
+  optional string serial = 2 [(.recordbuf.java_type) = "java.math.BigInteger"];
+  optional string language = 3 [(.recordbuf.java_type) = "java.util.Locale"];
+  optional string currency = 4 [(.recordbuf.java_type) = "java.util.Currency"];
+  optional string charset = 5 [(.recordbuf.java_type) = "java.nio.charset.Charset"];
+  optional string zone = 6 [(.recordbuf.java_type) = "java.time.ZoneId"];
+  optional string offset = 7 [(.recordbuf.java_type) = "java.time.ZoneOffset"];
+  optional string legacy_zone = 8 [(.recordbuf.java_type) = "java.util.TimeZone"];
+  // Enums resolve through the registry's by-name fallback.
+  optional string weekday = 9 [(.recordbuf.java_type) = "java.time.DayOfWeek"];
+  optional string month = 10 [(.recordbuf.java_type) = "java.time.Month"];
+
+  // An enum format as a oneof member next to a plain member.
+  oneof anchor {
+    string anchor_day = 11 [(.recordbuf.java_type) = "java.time.DayOfWeek"];
+    string anchor_note = 12;
+  }
+
+  // Repeated enum and zone elements.
+  repeated string months = 13 [(.recordbuf.java_type) = "java.time.Month"];
+  repeated string zones = 14 [(.recordbuf.java_type) = "java.time.ZoneId"];
+}
+
+// The built-in java.time formats.
+message JdkTemporalFields {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
+
+  optional string date = 1 [(.recordbuf.java_type) = "java.time.LocalDate"];
+  optional string time = 2 [(.recordbuf.java_type) = "java.time.LocalTime"];
+  optional string date_time = 3 [(.recordbuf.java_type) = "java.time.LocalDateTime"];
+  optional string offset_date_time = 4 [(.recordbuf.java_type) = "java.time.OffsetDateTime"];
+  optional string zoned_date_time = 5 [(.recordbuf.java_type) = "java.time.ZonedDateTime"];
+  optional string instant = 6 [(.recordbuf.java_type) = "java.time.Instant"];
+  optional string span = 7 [(.recordbuf.java_type) = "java.time.Duration"];
+  optional string period = 8 [(.recordbuf.java_type) = "java.time.Period"];
+  optional string year = 9 [(.recordbuf.java_type) = "java.time.Year"];
+  optional string year_month = 10 [(.recordbuf.java_type) = "java.time.YearMonth"];
+  optional string month_day = 11 [(.recordbuf.java_type) = "java.time.MonthDay"];
+}
+
+// java.util.regex.Pattern has identity equality, so it cannot ride the golden matrix (a decoded
+// record would never equal the built one); FormatFieldTest round-trips it structurally.
+message JdkPatternField {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
+
+  optional string expression = 1 [(.recordbuf.java_type) = "java.util.regex.Pattern"];
 }

@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.net.URI;
-import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
@@ -46,7 +46,7 @@ class FormatSerdeTest {
           @JsonDeserialize(
               using = FormatDeserializer.class,
               contentUsing = FormatDeserializer.class)
-          @Nullable Duration dur) {}
+          @Nullable AtomicInteger dur) {}
 
   private static final JsonMapper MAPPER = new JsonMapper();
 
@@ -101,12 +101,15 @@ class FormatSerdeTest {
     Throwable e =
         assertThrows(
             DatabindException.class,
-            () -> MAPPER.writeValueAsString(new DurHolder(Duration.ofSeconds(1))));
+            () -> MAPPER.writeValueAsString(new DurHolder(new AtomicInteger(1))));
 
     Throwable cause = e;
-    while (cause != null && !String.valueOf(cause.getMessage()).contains("java.time.Duration")) {
+    while (cause != null
+        && !String.valueOf(cause.getMessage())
+            .contains("java.util.concurrent.atomic.AtomicInteger")) {
       cause = cause.getCause();
     }
-    assertNotNull(cause, "the registry failure names java.time.Duration: " + e);
+    assertNotNull(
+        cause, "the registry failure names java.util.concurrent.atomic.AtomicInteger: " + e);
   }
 }

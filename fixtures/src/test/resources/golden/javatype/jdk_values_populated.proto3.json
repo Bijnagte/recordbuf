@@ -1,0 +1,15 @@
+{
+  "amount": "12345678901234567890.50",
+  "serial": "-98765432109876543210",
+  "language": "zh-Hant-TW",
+  "currency": "EUR",
+  "charset": "UTF-8",
+  "zone": "Europe/Amsterdam",
+  "offset": "+05:30",
+  "legacyZone": "America/New_York",
+  "weekday": "MONDAY",
+  "month": "DECEMBER",
+  "anchorDay": "FRIDAY",
+  "months": ["JANUARY", "JULY"],
+  "zones": ["UTC", "+01:00"]
+}

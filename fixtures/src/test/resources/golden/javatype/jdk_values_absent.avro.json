@@ -1,0 +1,16 @@
+{
+  "amount" : null,
+  "serial" : null,
+  "language" : null,
+  "currency" : null,
+  "charset" : null,
+  "zone" : null,
+  "offset" : null,
+  "legacy_zone" : null,
+  "weekday" : null,
+  "month" : null,
+  "months" : [ ],
+  "zones" : [ ],
+  "anchor" : null,
+  "unknownFields" : [ ]
+}
