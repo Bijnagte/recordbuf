@@ -58,10 +58,17 @@ import tools.jackson.databind.json.JsonMapper;
  * java_type} {@code OffsetDateTime} field keeps it.
  *
  * <p>A value the record cannot hold is never defaulted: it fails with a {@link
- * GraphqlErrorException}, which a data fetcher lets propagate and graphql-java reports as a field
- * error (with the field's path and location). Its message names the input path from the argument
- * name, such as {@code input.ownerId} or {@code input.pets[1].ownerId}, and its {@code inputPaths}
- * extension lists those paths.
+ * GraphqlErrorException}. Its message names the input path from the argument name, such as {@code
+ * input.ownerId} or {@code input.pets[1].ownerId}, and its {@code inputPaths} extension lists those
+ * paths. With plain graphql-java, a data fetcher lets it propagate and it is reported as a field
+ * error with the field's path and location. Spring for GraphQL instead hides unhandled exceptions
+ * behind an internal error, so a Spring app maps {@code GraphqlErrorException} in its exception
+ * resolver (match the outer exception: its cause is the underlying violation, without the input
+ * path).
+ *
+ * <p>Only what Jackson enforces is checked here ({@code not_null} and anything a value cannot be
+ * read as). Bean Validation constraints such as {@code not_empty} need the application's {@code
+ * Validator}, as on every other surface.
  */
 public final class Inputs {
 
