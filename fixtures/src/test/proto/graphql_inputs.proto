@@ -1,0 +1,67 @@
+// GraphQL input types fixture: an input-only request holding a message used both ways, an
+// undeclared message of another file (reached through a field and a map value), a oneof with a
+// message and a scalar member, a recursive message reached from the request, and a service whose
+// rpc request type is not declared. Same `.rec` java_package layout as the other test protos.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.graphqlinputs;
+
+option java_package = "bijnagte.recordbuf.fixture.graphqlinputs.rec";
+option java_multiple_files = true;
+
+import "google/protobuf/timestamp.proto";
+import "graphql_inputs_parts.proto";
+import "recordbuf_options.proto";
+
+enum Species {
+  SPECIES_UNSPECIFIED = 0;
+  SPECIES_DOG = 1;
+  SPECIES_CAT = 2;
+}
+
+message Phone {
+  string number = 1;
+}
+
+// A message that nothing reaches by itself: it is a root only through the request below.
+message Category {
+  string name = 1;
+  Category parent = 2;
+}
+
+// Used both as an output type and as an input type.
+message Pet {
+  option (.recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_BOTH;
+
+  string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
+  string name = 2 [(.recordbuf.constraints) = { not_null: true }];
+  google.protobuf.Timestamp added_at = 3;
+  string born_on = 4 [(.recordbuf.java_type) = "java.time.LocalDate"];
+  Species species = 5;
+  repeated string tags = 6;
+  map<string, string> labels = 7;
+  map<string, parts.Location> locations = 8;
+  parts.Location home = 9;
+  oneof contact {
+    Phone phone = 10;
+    string email = 11;
+  }
+}
+
+// Input only: the schema has CreatePetRequestInput and no CreatePetRequest type.
+message CreatePetRequest {
+  option (.recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+
+  Pet pet = 1;
+  Category category = 2;
+}
+
+// Undeclared: an input root only because Rename takes it.
+message RenamePetRequest {
+  string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
+  string name = 2;
+}
+
+service PetService {
+  rpc Rename(RenamePetRequest) returns (Pet);
+}
