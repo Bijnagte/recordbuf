@@ -151,9 +151,6 @@ The setting of the file that declares a root message applies to that message's w
 `avro_logical_types=off` to turn it off for the whole run. A format field is then a plain nullable string
 in Avro again. A file option overrides the plugin parameter either way.
 
-**Upgrading.** Logical types change the Avro schema of these fields, so Avro data written with the string
-form does not read back with the new schema. If you have such data, opt the file out until it is migrated.
-
 **Map keys and values.** A map field takes `key_java_type` and/or `value_java_type`, each naming a
 format type for that side; the map is then `Map<UUID, String>`, `Map<String, URI>` or
 `Map<UUID, URI>`:
