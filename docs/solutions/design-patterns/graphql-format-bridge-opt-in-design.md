@@ -11,6 +11,7 @@ applies_when:
   - "Adding a proto-to-GraphQL mapping (oneof, map, well-known type, federation entity, ref edge)"
   - "Deciding whether a new generator surface should be opt-in or default-on"
   - "Emitting Java or SDL from the generator for code that must pass NullAway and -Werror"
+  - "Changing how a message reaches input types, or how an argument is read with `Inputs`"
 tags:
   - graphql
   - format-bridge
@@ -25,7 +26,7 @@ tags:
 
 ## Context
 
-The `feat/graphql-bridge` branch (PR #27, open and not yet merged to `main` as of this writing) adds an opt-in GraphQL `FormatBridge` to recordbuf. For each enabled `.proto` file it emits a `graphql/<java pkg path>/<stem>.graphqls` (output types only) and a `<Stem>GraphQlWiring` class next to the records. The wiring implements `bijnagte.recordbuf.graphql.GraphQlFileWiring` from the new `:recordbuf-graphql` runtime module (`graphql/`). The entry point is `generator/src/main/java/bijnagte/recordbuf/plugin/bridge/GraphQlBridge.java`. The pieces are `GraphQlModel` (proto to GraphQL model), `GraphQlSchemaGenerator` (SDL) and `GraphQlWiringSourceMapping` (Java), all in `generator/src/main/java/bijnagte/recordbuf/plugin/writer/`. Relationship validation lives in `generator/src/main/java/bijnagte/recordbuf/plugin/model/Relations.java`. The options are `graphql` (file, 50014), `entity` (message, 50015) and `ref` (field, 50016), in `options/src/main/proto/recordbuf_options.proto`. Read this before adding another bridge or changing this one. The decisions below were each paid for by a failed or rejected attempt.
+The `feat/graphql-bridge` branch (PR #27, open and not yet merged to `main` as of this writing) adds an opt-in GraphQL `FormatBridge` to recordbuf. For each enabled `.proto` file it emits a `graphql/<java pkg path>/<stem>.graphqls` (object types, plus input types for input roots) and a `<Stem>GraphQlWiring` class next to the records. The wiring implements `bijnagte.recordbuf.graphql.GraphQlFileWiring` from the new `:recordbuf-graphql` runtime module (`graphql/`). The entry point is `generator/src/main/java/bijnagte/recordbuf/plugin/bridge/GraphQlBridge.java`. The pieces are `GraphQlModel` (proto to GraphQL model), `GraphQlSchemaGenerator` (SDL) and `GraphQlWiringSourceMapping` (Java), all in `generator/src/main/java/bijnagte/recordbuf/plugin/writer/`. Relationship validation lives in `generator/src/main/java/bijnagte/recordbuf/plugin/model/Relations.java`. The options are `graphql` (file, 50014), `entity` (message, 50015), `ref` (field, 50016) and `graphql_usage` (message, 50019), in `options/src/main/proto/recordbuf_options.proto`. Read this before adding another bridge or changing this one. The decisions below were each paid for by a failed or rejected attempt.
 
 ## Guidance
 
@@ -76,6 +77,7 @@ The `feat/graphql-bridge` branch (PR #27, open and not yet merged to `main` as o
 - A oneof becomes a union. Scalar and enum cases, well-known-type message cases, and message cases that appear more than once get wrapper object types with one `value` field (named `<Union><Case>`, `GraphQlModel.java:447-468`). The union field name follows `json_oneof` when set (`:286`).
 - Two cases of the same message in one oneof, where one is an identity subtype, fail generation loudly. The Java records cannot tell them apart (`GraphQlModel.java:447-457`; also logged in `docs/known-findings.md`).
 - Maps become entry lists.
+- Input names (`<Name>Input`, `<Owner><Oneof>Input`, `<Owner><Field>EntryInput`) are claimed in the same name registry as object types, so a clash fails generation.
 - Empty messages get a `_: Boolean` placeholder field that resolves to null (`GraphQlModel.java:146`; fetcher at `GraphQlWiringSourceMapping.java:211`).
 - Reserved type names fail generation: the built-in scalars, the runtime's shared scalars (`Long`, `DateTime`, `Duration`, `Bytes`, `JSON`), the root types (`Query`, `Mutation`, `Subscription`) and anything starting with `_`; so do enum values `true`/`false`/`null` (`GraphQlNames.java:30-47,113,128`).
 
@@ -86,6 +88,28 @@ The `feat/graphql-bridge` branch (PR #27, open and not yet merged to `main` as o
 - Result assertions use Jackson `JsonNode` and JSON Pointer. An untyped Map/List walker was rejected in review.
 - The JaCoCo gate was kept (line about 0.81 against the 0.8 minimum, as reported by the fixtures run in this work) after adding the runtime module to scope.
 
+**9. Input types: one request-wide index, built before any file is written.**
+- `GraphQlInputs` is built once per request in `CodeGenerator`, next to `IdentityCases`, from the models of every generated file. It reaches the bridge through `BridgeContext`, and each file asks it which of its own messages emit an input type.
+- Input reach crosses files: a root in one file reaches a message in another, and no single file's model can see that. This is the same reason the identity-subtype index is built first.
+- Its conflicts are collected into one `IllegalStateException` that lists every pair, so one pass fixes them all.
+
+**10. The same-run rule (KTD4): everything an input root reaches is generated in this run, with the bridge on.**
+- A split build, with a dependency generated in another run or with the bridge off, would reference a `<Message>Input` that no schema defines.
+- The check runs at generation, where the file names are known. At schema build time the same gap would show only as an undefined type.
+
+**11. Read the argument through Jackson, after a schema-driven reshape (KTD7).**
+- Not generated converters: a second mapping per record would repeat `json_name`, the format types, the temporal forms, oneof selection and constraint reporting, and it would drift from the Jackson surface.
+- Not Spring's binder: it is Spring-only and cannot build sealed oneofs, format types or maps.
+- graphql-java has no object mapping. An argument reaches a fetcher as a map of already-parsed values. `Inputs` walks that value along its GraphQL input type, rewrites the two places where the shapes differ (a `@oneOf` member set flat; a list of map entries keyed by `key`), renders scalars through their own serialize, then calls `convertValue`. The walk follows the schema, so it reads nested inputs from any file and the generated wiring does not change.
+
+**12. `@recordbufMapEntry` is an explicit marker.**
+- A map and a hand-written list of `{key, value}` inputs have the same GraphQL shape. The runtime must not guess from a name, so the generated entry input carries `@recordbufMapEntry`, declared once in the shared `scalars.graphqls`.
+- `@oneOf` needs no declaration: graphql-java ships it as a built-in.
+
+**13. Spring error-mapping gotcha.**
+- `Inputs.argument` throws `GraphqlErrorException` with the input path. Spring for GraphQL turns an unhandled exception into an internal error, so the app maps `GraphqlErrorException` and keeps its message and `inputPaths` extension (the pet store's `GraphQlErrorAdvice.unreadableInput`).
+- Match the outer exception, not its cause. The cause is the underlying violation, such as a `ConstraintViolationException`, and it has no input path; a handler for the cause answers without the path.
+
 ## Why This Matters
 
 - Each decision above was reached after a wrong turn that compiled or looked plausible: string-built Java, per-file scalars, shared files under a scanned path, an ignored key override. Repeating them costs a review round or a runtime failure. Several only show up as a mismatch between graphql-java, Spring and Apollo behaviour, not as a generator error.
@@ -95,7 +119,7 @@ The `feat/graphql-bridge` branch (PR #27, open and not yet merged to `main` as o
 ## When to Apply
 
 - Adding another `FormatBridge` (gRPC, OpenAPI, ...): copy the shape. Gate it off by default if generated code needs a new dependency, build the textual artifact from the target library's AST, build Java through the codegen AST, and ship shared definitions once in a runtime resource.
-- Touching GraphQL generation: oneof/union rules, relationship or entity options, reserved names, or the loader names.
+- Touching GraphQL generation: oneof/union rules, input roots, relationship or entity options, reserved names, or the loader names.
 - Changing resource locations in `:recordbuf-graphql` (mind Spring's `classpath:graphql/**` scan) or upgrading graphql-java, Spring for GraphQL or Apollo (revisit the AstPrinter and spacing assumptions).
 
 ## Examples
