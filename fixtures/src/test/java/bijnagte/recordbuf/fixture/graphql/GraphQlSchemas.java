@@ -66,7 +66,12 @@ final class GraphQlSchemas {
           "DateTime",
           "Duration",
           "Bytes",
-          "JSON");
+          "JSON",
+          "Date",
+          "LocalTime",
+          "LocalDateTime",
+          "BigDecimal",
+          "BigInteger");
 
   private static final Pattern UNDERSCORE = Pattern.compile("_");
 

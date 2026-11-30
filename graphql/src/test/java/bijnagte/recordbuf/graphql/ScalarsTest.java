@@ -14,8 +14,15 @@ import graphql.schema.CoercingParseLiteralException;
 import graphql.schema.CoercingParseValueException;
 import graphql.schema.CoercingSerializeException;
 import graphql.schema.GraphQLScalarType;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -113,9 +120,39 @@ class ScalarsTest {
   }
 
   @Test
-  void allListsTheFiveSharedScalarNames() {
+  void allListsTheSharedScalarNames() {
     assertEquals(
-        List.of("Long", "DateTime", "Duration", "Bytes", "JSON"),
+        List.of(
+            "Long",
+            "DateTime",
+            "Duration",
+            "Bytes",
+            "JSON",
+            "Date",
+            "LocalTime",
+            "LocalDateTime",
+            "BigDecimal",
+            "BigInteger"),
         Scalars.all().stream().map(GraphQLScalarType::getName).toList());
+  }
+
+  @Test
+  void formatScalarsRenderTheTypedValueAndPassAnAlreadyRenderedStringThrough() {
+    assertEquals("2020-02-29", serialize(Scalars.DATE, LocalDate.of(2020, 2, 29)));
+    assertEquals("10:15:00", serialize(Scalars.LOCAL_TIME, LocalTime.of(10, 15)));
+    assertEquals(
+        "2020-01-01T10:15:00",
+        serialize(Scalars.LOCAL_DATE_TIME, LocalDateTime.of(2020, 1, 1, 10, 15)));
+    assertEquals("12.50", serialize(Scalars.BIG_DECIMAL, new BigDecimal("12.50")));
+    assertEquals("-7", serialize(Scalars.BIG_INTEGER, BigInteger.valueOf(-7)));
+    assertEquals("2020-02-29", serialize(Scalars.DATE, "2020-02-29"));
+    assertEquals(
+        "2020-01-01T10:15:00+01:00", serialize(Scalars.DATE_TIME, "2020-01-01T10:15:00+01:00"));
+    assertEquals(
+        "2020-01-01T10:15:00+01:00",
+        serialize(
+            Scalars.DATE_TIME, OffsetDateTime.of(2020, 1, 1, 10, 15, 0, 0, ZoneOffset.ofHours(1))));
+    assertEquals("PT1H", serialize(Scalars.DURATION, "PT1H"));
+    assertThrows(CoercingSerializeException.class, () -> serialize(Scalars.DATE, 5));
   }
 }

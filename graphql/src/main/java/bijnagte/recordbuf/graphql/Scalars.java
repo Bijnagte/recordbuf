@@ -12,19 +12,27 @@ import graphql.schema.CoercingParseValueException;
 import graphql.schema.CoercingSerializeException;
 import graphql.schema.GraphQLScalarType;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
  * The scalars the generated GraphQL schemas use: {@code Long}, {@code DateTime}, {@code Duration},
- * {@code Bytes} and {@code JSON}. Each renders a value the way the recordbuf Jackson surface
- * renders it.
+ * {@code Bytes}, {@code JSON}, and the format-field scalars {@code Date}, {@code LocalTime}, {@code
+ * LocalDateTime}, {@code BigDecimal} and {@code BigInteger}. Each renders a value the way the
+ * recordbuf Jackson surface renders it.
  *
  * <p>The scalars are output only: they serialize record values into a response. Parsing a variable
  * or a literal is not supported and throws {@link CoercingParseValueException} or {@link
@@ -56,8 +64,55 @@ public final class Scalars {
   public static final GraphQLScalarType JSON =
       scalar("JSON", "An arbitrary JSON value.", new JsonCoercing());
 
+  /** The {@code Date} scalar: a {@link LocalDate} as an ISO-8601 string, such as 2020-02-29. */
+  public static final GraphQLScalarType DATE =
+      scalar(
+          "Date",
+          "A calendar date, serialized as an ISO-8601 string.",
+          new TextCoercing<>("Date", LocalDate.class, DateTimeFormatter.ISO_LOCAL_DATE::format));
+
+  /** The {@code LocalTime} scalar: a {@link LocalTime} as an ISO-8601 string with seconds. */
+  public static final GraphQLScalarType LOCAL_TIME =
+      scalar(
+          "LocalTime",
+          "A time of day without an offset, serialized as an ISO-8601 string.",
+          new TextCoercing<>(
+              "LocalTime", LocalTime.class, DateTimeFormatter.ISO_LOCAL_TIME::format));
+
+  /** The {@code LocalDateTime} scalar: a {@link LocalDateTime} as an ISO-8601 string. */
+  public static final GraphQLScalarType LOCAL_DATE_TIME =
+      scalar(
+          "LocalDateTime",
+          "A date and time without an offset, serialized as an ISO-8601 string.",
+          new TextCoercing<>(
+              "LocalDateTime", LocalDateTime.class, DateTimeFormatter.ISO_LOCAL_DATE_TIME::format));
+
+  /** The {@code BigDecimal} scalar: a {@link BigDecimal} as a string, so its scale survives. */
+  public static final GraphQLScalarType BIG_DECIMAL =
+      scalar(
+          "BigDecimal",
+          "An arbitrary-precision decimal, serialized as a string.",
+          new TextCoercing<>("BigDecimal", BigDecimal.class, BigDecimal::toString));
+
+  /** The {@code BigInteger} scalar: a {@link BigInteger} as a string. */
+  public static final GraphQLScalarType BIG_INTEGER =
+      scalar(
+          "BigInteger",
+          "An arbitrary-precision integer, serialized as a string.",
+          new TextCoercing<>("BigInteger", BigInteger.class, BigInteger::toString));
+
   private static final List<GraphQLScalarType> ALL =
-      List.of(LONG, DATE_TIME, DURATION, BYTES, JSON);
+      List.of(
+          LONG,
+          DATE_TIME,
+          DURATION,
+          BYTES,
+          JSON,
+          DATE,
+          LOCAL_TIME,
+          LOCAL_DATE_TIME,
+          BIG_DECIMAL,
+          BIG_INTEGER);
 
   private Scalars() {}
 
@@ -146,6 +201,13 @@ public final class Scalars {
       if (dataFetcherResult instanceof Instant instant) {
         return instant.toString();
       }
+      if (dataFetcherResult instanceof OffsetDateTime offset) {
+        return DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(offset);
+      }
+      if (dataFetcherResult instanceof String text) {
+        // A java_type format field arrives already rendered through its format.
+        return text;
+      }
       throw unsupported(dataFetcherResult);
     }
   }
@@ -160,6 +222,37 @@ public final class Scalars {
         Object dataFetcherResult, GraphQLContext graphQLContext, Locale locale) {
       if (dataFetcherResult instanceof Duration duration) {
         return duration.toString();
+      }
+      if (dataFetcherResult instanceof String text) {
+        // A java_type format field arrives already rendered through its format.
+        return text;
+      }
+      throw unsupported(dataFetcherResult);
+    }
+  }
+
+  /**
+   * A scalar whose value is a string: the typed value is rendered with {@code render}, and a string
+   * (a {@code java_type} format field arrives already rendered through its format) passes through.
+   */
+  private static final class TextCoercing<T> extends OutputOnlyCoercing<String> {
+    private final Class<T> type;
+    private final Function<T, String> render;
+
+    TextCoercing(String name, Class<T> type, Function<T, String> render) {
+      super(name);
+      this.type = type;
+      this.render = render;
+    }
+
+    @Override
+    public String serialize(
+        Object dataFetcherResult, GraphQLContext graphQLContext, Locale locale) {
+      if (dataFetcherResult instanceof String text) {
+        return text;
+      }
+      if (type.isInstance(dataFetcherResult)) {
+        return render.apply(type.cast(dataFetcherResult));
       }
       throw unsupported(dataFetcherResult);
     }

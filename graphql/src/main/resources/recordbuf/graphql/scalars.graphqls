@@ -12,3 +12,18 @@ scalar Bytes
 
 "An arbitrary JSON value: an object, list, string, number, boolean or null."
 scalar JSON
+
+"A calendar date, serialized as an ISO-8601 string (for example 2020-02-29)."
+scalar Date
+
+"A time of day without an offset, serialized as an ISO-8601 string with seconds (for example 10:15:00)."
+scalar LocalTime
+
+"A date and time without an offset, serialized as an ISO-8601 string (for example 2020-01-01T10:15:00)."
+scalar LocalDateTime
+
+"An arbitrary-precision decimal, serialized as a string so its scale survives (for example 12.50)."
+scalar BigDecimal
+
+"An arbitrary-precision integer, serialized as a string."
+scalar BigInteger

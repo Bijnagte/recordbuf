@@ -325,13 +325,18 @@ final class GraphQlModel {
     return switch (kind) {
       case SCALAR ->
           javaType != null
-              ? new Leaf("String", TypeRef.of(javaType), false)
+              ? new Leaf(formatScalar(javaType), TypeRef.of(javaType), false)
               : Leaf.plain(GraphQlNames.scalarOf(typeUrl));
       case ENUM -> Leaf.plain(GraphQlNames.typeNameOf(table, typeUrl));
       case MESSAGE -> messageLeaf(typeUrl);
       case MAP ->
           throw new IllegalStateException("GraphQL: no GraphQL type for a " + kind + " element");
     };
+  }
+
+  private static String formatScalar(String javaType) {
+    String scalar = GraphQlNames.scalarOfJavaType(javaType);
+    return scalar != null ? scalar : "String";
   }
 
   private Leaf messageLeaf(String typeUrl) {

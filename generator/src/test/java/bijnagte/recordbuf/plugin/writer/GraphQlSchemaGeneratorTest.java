@@ -565,6 +565,42 @@ class GraphQlSchemaGeneratorTest {
   }
 
   @Test
+  void formatFieldsOfKnownJdkTypesGetPreciseScalarsAndOthersStayStrings() {
+    DescriptorProto.Builder m = message("Sample");
+    String[][] fields = {
+      {"day", "java.time.LocalDate"},
+      {"at", "java.time.LocalTime"},
+      {"local", "java.time.LocalDateTime"},
+      {"instant", "java.time.Instant"},
+      {"offset", "java.time.OffsetDateTime"},
+      {"span", "java.time.Duration"},
+      {"amount", "java.math.BigDecimal"},
+      {"serial", "java.math.BigInteger"},
+      {"zone", "java.time.ZoneId"},
+      {"mine", "com.acme.Ulid"}
+    };
+    int number = 1;
+    for (String[] f : fields) {
+      m.addField(withJavaType(stringField(f[0], number++), f[1]));
+    }
+    m.addField(withJavaType(repeated("days", number, Type.TYPE_STRING), "java.time.LocalDate"));
+
+    ObjectTypeDefinition sample = object(parse(sdl(shopFile(List.of(), m))), "Sample");
+
+    assertEquals("Date", fieldType(sample, "day"));
+    assertEquals("LocalTime", fieldType(sample, "at"));
+    assertEquals("LocalDateTime", fieldType(sample, "local"));
+    assertEquals("DateTime", fieldType(sample, "instant"));
+    assertEquals("DateTime", fieldType(sample, "offset"));
+    assertEquals("Duration", fieldType(sample, "span"));
+    assertEquals("BigDecimal", fieldType(sample, "amount"));
+    assertEquals("BigInteger", fieldType(sample, "serial"));
+    assertEquals("String", fieldType(sample, "zone"));
+    assertEquals("String", fieldType(sample, "mine"));
+    assertEquals("[Date!]!", fieldType(sample, "days"));
+  }
+
+  @Test
   void aMapFieldIsRegisteredEvenWhenItsKeyIsAnInteger() {
     DescriptorProto.Builder m = message("Sample");
     withMap(m, "counts", 1, Type.TYPE_INT32, Type.TYPE_INT64, null);
