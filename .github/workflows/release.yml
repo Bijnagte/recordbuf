@@ -111,6 +111,18 @@ jobs:
             exit 1
           fi
 
+      # The assemble log and the zip, for diagnosing a leg that failed after building it.
+      - name: Upload assemble diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-${{ matrix.platform }}
+          path: |
+            generator/build/jreleaser/trace.log
+            generator/build/jreleaser/assemble/**/*.zip
+          if-no-files-found: ignore
+          retention-days: 3
+
       - uses: actions/upload-artifact@v7
         with:
           name: zip-${{ matrix.platform }}
