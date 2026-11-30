@@ -28,7 +28,17 @@ that turns `.proto` files into Java records + protobuf codecs.
     - **`site/`** — the adopter docs site (MkDocs + Material, published to GitHub Pages by `.github/workflows/docs.yml`). It is not a Gradle module. Pages use Jinja macros from `site/main.py` for the Maven version and download links, which are read from Maven Central and the latest GitHub release at build time: never hard-code a version in a page. User-facing reference lives here, not in the README. The setup recipes and the tutorial are verified against a released version; re-run them when you change one. `docs/` stays internal (plans and solutions).
   There is **no top-level `src/`**; each module has its own `src/`.
 - Main class: `bijnagte.recordbuf.plugin.Main` (in `:recordbuf-generator`);
-  application name `protoc-gen-recordbuf`.
+  application name `protoc-gen-recordbuf`. **The one executable is both the protoc plugin and a CLI**
+  (`generate`, `verify`, picocli; code in `plugin.cli`). `Main` is a logger-free dispatcher: no arguments
+  with piped stdin is the plugin protocol (`PluginMain`, unchanged byte for byte), any argument is the CLI,
+  no arguments on a terminal prints help. `Main` must stay logger-free so `--verbose` can set slf4j-simple
+  before its first logger exists. The CLI gets descriptors by running a protoc **bundled in the fat jar only**
+  (five binaries via the `stageProtoc` task, extracted on first use to a per-user cache; `--protoc` and the
+  PATH are fallbacks), builds the `CodeGeneratorRequest` in-process and calls `CodeGenerator`. CLI user output
+  goes through picocli's writers, never `System.out`/`System.err`. `verify` is `CodeGenerator(Formatter.IDENTITY)`
+  and writes nothing. `CliParityTest` (fixtures) runs the real fat jar and diffs it against protoc plus the
+  plugin launcher: keep it green and byte-exact, and never hand-edit a golden to make it pass. Tests set
+  `-Drecordbuf.cache.dir` so they never touch the user's cache.
 - The plugin's own source lives under
   `generator/src/main/java/bijnagte/recordbuf/plugin` (subpackages
   `plugin.model`, `plugin.types`, `plugin.writer`). A `com.google.protobuf.compiler`
@@ -223,7 +233,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   `-Dorg.slf4j.simpleLogger.defaultLogLevel=debug`). That replaces the old pattern of
   temporary `System.err` debug dumps left in formatter/writer code and stripped by hand. No
   other module gets a logging framework, and no generated code (`.rec` surface) depends on one (R22).
-  `Main.java`'s `System.in`/`System.out` remain the sanctioned protoc-plugin stdio protocol
+  `PluginMain.java`'s `System.in`/`System.out` remain the sanctioned protoc-plugin stdio protocol
   I/O, not application logging.
 - **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures` only).** `fixtures/build.gradle`
   applies `jacoco` (`jacoco = "0.8.14"` in the catalog) and wires `jacocoTestReport` and

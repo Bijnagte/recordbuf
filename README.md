@@ -45,6 +45,17 @@ The `recordbuf-bom` platform aligns the versions of the recordbuf modules and of
 
 The plugin is not on Maven Central. It comes as a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux, macOS and Windows). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
 
+### Try it from the command line
+
+The platform zip is also a command line tool with its own `protoc`, so you can try recordbuf with no toolchain:
+
+```bash
+bin/protoc-gen-recordbuf generate path/to/protos --out src/main/java   # same files as protoc --recordbuf_out
+bin/protoc-gen-recordbuf verify path/to/protos                         # validate through generation, write nothing
+```
+
+See [Command line](https://bijnagte.github.io/recordbuf/setup/cli/) for options, which `protoc` is used and exit codes.
+
 ## Example
 
 ```proto

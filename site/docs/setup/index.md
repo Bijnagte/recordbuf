@@ -5,6 +5,7 @@ Pick the recipe for your build tool. Each one gets the libraries from Maven Cent
 - [Gradle](gradle.md), Kotlin or Groovy DSL, with the protobuf Gradle plugin.
 - [Maven](maven.md), with `protobuf-maven-plugin`.
 - [protoc directly](protoc.md), for scripts and other build tools.
+- [Command line](cli.md), to try recordbuf with no `protoc` and no build at all.
 
 ## What every setup needs
 
