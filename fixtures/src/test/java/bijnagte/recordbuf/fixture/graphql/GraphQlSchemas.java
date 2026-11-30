@@ -70,8 +70,8 @@ final class GraphQlSchemas {
           "Date",
           "LocalTime",
           "LocalDateTime",
-          "BigDecimal",
-          "BigInteger");
+          "DecimalString",
+          "IntegerString");
 
   private static final Pattern UNDERSCORE = Pattern.compile("_");
 

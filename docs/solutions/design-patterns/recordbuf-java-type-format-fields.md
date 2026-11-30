@@ -174,12 +174,14 @@ Plan: `docs/plans/2026-11-29-003-feat-jdk-type-formats-plan.md`.
 ## GraphQL scalars and Avro logical types for format fields (2026-11-29)
 
 - **GraphQL.** `GraphQlNames.scalarOfJavaType` maps `LocalDate` to `Date`, `LocalTime`, `LocalDateTime`,
-  `Instant` and `OffsetDateTime` to `DateTime`, `Duration`, `BigDecimal` and `BigInteger`; everything
+  `Instant` and `OffsetDateTime` to `DateTime`, `Duration`, `BigDecimal` to `DecimalString` and `BigInteger` to `IntegerString`; everything
   else stays `String`. Only the leaf's declared type changes: the wiring still renders the value
   through the format registry, so the new scalars (`recordbuf/graphql/scalars.graphqls`, `Scalars`)
   pass an already-rendered string through and also render a typed value. They are output only.
-  Names such as `Date` and `BigDecimal` collide with graphql-java extended-scalars; the docs say to
-  drop the app's own declaration.
+  `Date`, `DateTime` and `LocalTime` match graphql-java extended-scalars' formats (and carry
+  `@specifiedBy`), so a declaration of the same name in an app should be dropped in favor of ours.
+  The decimal and integer scalars are named `DecimalString` / `IntegerString` because extended-scalars'
+  `BigDecimal` / `BigInteger` serialize as JSON numbers and ours are strings.
 - **Avro.** Opt-in per file (`recordbuf.avro_logical_types`, tag 50018) or by the `avro_logical_types`
   plugin parameter, never global in the fixtures: `UUID` would change the frozen Avro goldens of
   `format.proto`, so the logical cases live in `format_logical.proto`. `AvroRegistry.logicalOf` is the

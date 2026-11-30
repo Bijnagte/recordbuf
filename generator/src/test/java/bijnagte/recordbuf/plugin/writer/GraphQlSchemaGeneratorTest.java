@@ -593,8 +593,8 @@ class GraphQlSchemaGeneratorTest {
     assertEquals("DateTime", fieldType(sample, "instant"));
     assertEquals("DateTime", fieldType(sample, "offset"));
     assertEquals("Duration", fieldType(sample, "span"));
-    assertEquals("BigDecimal", fieldType(sample, "amount"));
-    assertEquals("BigInteger", fieldType(sample, "serial"));
+    assertEquals("DecimalString", fieldType(sample, "amount"));
+    assertEquals("IntegerString", fieldType(sample, "serial"));
     assertEquals("String", fieldType(sample, "zone"));
     assertEquals("String", fieldType(sample, "mine"));
     assertEquals("[Date!]!", fieldType(sample, "days"));

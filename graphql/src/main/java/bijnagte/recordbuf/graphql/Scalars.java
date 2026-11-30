@@ -31,7 +31,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * The scalars the generated GraphQL schemas use: {@code Long}, {@code DateTime}, {@code Duration},
  * {@code Bytes}, {@code JSON}, and the format-field scalars {@code Date}, {@code LocalTime}, {@code
- * LocalDateTime}, {@code BigDecimal} and {@code BigInteger}. Each renders a value the way the
+ * LocalDateTime}, {@code DecimalString} and {@code IntegerString}. Each renders a value the way the
  * recordbuf Jackson surface renders it.
  *
  * <p>The scalars are output only: they serialize record values into a response. Parsing a variable
@@ -87,19 +87,26 @@ public final class Scalars {
           new TextCoercing<>(
               "LocalDateTime", LocalDateTime.class, DateTimeFormatter.ISO_LOCAL_DATE_TIME::format));
 
-  /** The {@code BigDecimal} scalar: a {@link BigDecimal} as a string, so its scale survives. */
-  public static final GraphQLScalarType BIG_DECIMAL =
+  /**
+   * The {@code DecimalString} scalar: a {@link BigDecimal} as a string, so its scale and size
+   * survive a JSON client. Not named {@code BigDecimal}: graphql-java extended-scalars use that
+   * name for a JSON number.
+   */
+  public static final GraphQLScalarType DECIMAL_STRING =
       scalar(
-          "BigDecimal",
+          "DecimalString",
           "An arbitrary-precision decimal, serialized as a string.",
-          new TextCoercing<>("BigDecimal", BigDecimal.class, BigDecimal::toString));
+          new TextCoercing<>("DecimalString", BigDecimal.class, BigDecimal::toString));
 
-  /** The {@code BigInteger} scalar: a {@link BigInteger} as a string. */
-  public static final GraphQLScalarType BIG_INTEGER =
+  /**
+   * The {@code IntegerString} scalar: a {@link BigInteger} as a string (see {@link
+   * #DECIMAL_STRING}).
+   */
+  public static final GraphQLScalarType INTEGER_STRING =
       scalar(
-          "BigInteger",
+          "IntegerString",
           "An arbitrary-precision integer, serialized as a string.",
-          new TextCoercing<>("BigInteger", BigInteger.class, BigInteger::toString));
+          new TextCoercing<>("IntegerString", BigInteger.class, BigInteger::toString));
 
   private static final List<GraphQLScalarType> ALL =
       List.of(
@@ -111,8 +118,8 @@ public final class Scalars {
           DATE,
           LOCAL_TIME,
           LOCAL_DATE_TIME,
-          BIG_DECIMAL,
-          BIG_INTEGER);
+          DECIMAL_STRING,
+          INTEGER_STRING);
 
   private Scalars() {}
 

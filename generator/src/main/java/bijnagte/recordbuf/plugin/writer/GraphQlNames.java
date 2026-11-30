@@ -161,7 +161,7 @@ public final class GraphQlNames {
    * {@code null} when the type stays a {@code String}. The value still travels as the string the
    * format renders, so the scalars only give clients a more precise type: {@code Date}, {@code
    * LocalTime}, {@code LocalDateTime}, {@code DateTime} (an instant or an offset date-time, both
-   * RFC 3339), {@code Duration}, {@code BigDecimal} and {@code BigInteger}.
+   * RFC 3339), {@code Duration}, {@code DecimalString} and {@code IntegerString}.
    */
   static @Nullable String scalarOfJavaType(String javaType) {
     return switch (javaType) {
@@ -170,8 +170,8 @@ public final class GraphQlNames {
       case "java.time.LocalDateTime" -> "LocalDateTime";
       case "java.time.Instant", "java.time.OffsetDateTime" -> "DateTime";
       case "java.time.Duration" -> "Duration";
-      case "java.math.BigDecimal" -> "BigDecimal";
-      case "java.math.BigInteger" -> "BigInteger";
+      case "java.math.BigDecimal" -> "DecimalString";
+      case "java.math.BigInteger" -> "IntegerString";
       default -> null;
     };
   }

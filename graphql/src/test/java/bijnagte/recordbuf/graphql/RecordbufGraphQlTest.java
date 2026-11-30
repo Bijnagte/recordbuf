@@ -93,8 +93,8 @@ class RecordbufGraphQlTest {
             "Date",
             "LocalTime",
             "LocalDateTime",
-            "BigDecimal",
-            "BigInteger"),
+            "DecimalString",
+            "IntegerString"),
         declared);
   }
 

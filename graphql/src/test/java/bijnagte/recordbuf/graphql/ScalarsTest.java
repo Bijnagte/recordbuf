@@ -131,8 +131,8 @@ class ScalarsTest {
             "Date",
             "LocalTime",
             "LocalDateTime",
-            "BigDecimal",
-            "BigInteger"),
+            "DecimalString",
+            "IntegerString"),
         Scalars.all().stream().map(GraphQLScalarType::getName).toList());
   }
 
@@ -143,8 +143,8 @@ class ScalarsTest {
     assertEquals(
         "2020-01-01T10:15:00",
         serialize(Scalars.LOCAL_DATE_TIME, LocalDateTime.of(2020, 1, 1, 10, 15)));
-    assertEquals("12.50", serialize(Scalars.BIG_DECIMAL, new BigDecimal("12.50")));
-    assertEquals("-7", serialize(Scalars.BIG_INTEGER, BigInteger.valueOf(-7)));
+    assertEquals("12.50", serialize(Scalars.DECIMAL_STRING, new BigDecimal("12.50")));
+    assertEquals("-7", serialize(Scalars.INTEGER_STRING, BigInteger.valueOf(-7)));
     assertEquals("2020-02-29", serialize(Scalars.DATE, "2020-02-29"));
     assertEquals(
         "2020-01-01T10:15:00+01:00", serialize(Scalars.DATE_TIME, "2020-01-01T10:15:00+01:00"));
