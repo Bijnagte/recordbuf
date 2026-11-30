@@ -18,6 +18,9 @@ package bijnagte.recordbuf.fixture.javatype;
 
 option java_package = "bijnagte.recordbuf.fixture.javatype";
 option java_multiple_files = true;
+// Avro logical types are on by default; this family opts out so its Avro goldens keep the plain
+// string form of a format field (format_logical.proto covers the logical types).
+option (.recordbuf.avro_logical_types) = false;
 
 import "recordbuf_options.proto";
 

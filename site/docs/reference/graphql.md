@@ -13,11 +13,11 @@ The schema renders the proto the way the Jackson surface does:
 
 - A oneof becomes a union. A scalar or enum case is wrapped in a small object type, because union members must be objects.
 - A `map<K, V>` field becomes a list of key/value entry objects.
-- `int64` is the `Long` scalar, serialized as a JSON number. Other leaves render as Jackson renders them, and `json_name` and `json_ignored` apply.
+- `int64` is the `Long` scalar, serialized as a JSON number. A [format field](options.md#format-fields) of a known JDK type gets a precise scalar, and is still serialized as the string its format renders: `LocalDate` is `Date`, `LocalTime` is `LocalTime`, `LocalDateTime` is `LocalDateTime`, `Instant` and `OffsetDateTime` are `DateTime`, `Duration` is `Duration`, `BigDecimal` is `DecimalString` and `BigInteger` is `IntegerString`. `Date`, `DateTime` and `LocalTime` follow the same formats as graphql-java extended-scalars and carry `@specifiedBy` links. The two string scalars are named apart on purpose: extended-scalars' `BigDecimal` and `BigInteger` serialize as JSON numbers, while these keep scale and size in a string. Every other format type, such as `UUID` or `ZoneId`, stays `String`. The scalars also parse input, so your own queries can take them as arguments: see below. Other leaves render as Jackson renders them, and `json_name` and `json_ignored` apply.
 - A oneof's union field takes the name `json_oneof` gives it when that is set, else the oneof's own name. So `oneof choice { option (recordbuf.json_oneof) = "pick"; ... }` is the field `pick` in GraphQL, the same as the Jackson discriminator property.
 - A type named `Int`, `Float`, `String`, `Boolean`, `ID`, `Long`, `DateTime`, `Duration`, `Bytes`, `JSON`, `Query`, `Mutation` or `Subscription` (or starting with `_`) would clash with a built-in or shared GraphQL name, so generation fails and asks you to rename the message or enum.
 
-The app depends on `io.github.bijnagte.recordbuf:recordbuf-graphql`, which brings graphql-java. It loads the generated `.graphqls` files and `RecordbufGraphQl.scalarsSchemaUrl()`, the declarations of the `Long`, `DateTime`, `Duration`, `Bytes` and `JSON` scalars that every generated file shares. The runtime keeps that file (and the federation one) under `recordbuf/graphql/`, outside the `graphql/` directory Spring for GraphQL scans by default, so you add them by URL. A build copies the `.graphqls` files into classpath resources, as [fixtures/build.gradle](https://github.com/Bijnagte/recordbuf/blob/main/fixtures/build.gradle) does. `RecordbufGraphQl.configure(wiring, ...)` registers the scalars and the generated wirings on a `RuntimeWiring.Builder`.
+The app depends on `io.github.bijnagte.recordbuf:recordbuf-graphql`, which brings graphql-java. It loads the generated `.graphqls` files and `RecordbufGraphQl.scalarsSchemaUrl()`, the declarations of the `Long`, `DateTime`, `Duration`, `Bytes`, `JSON`, `Date`, `LocalTime`, `LocalDateTime`, `DecimalString` and `IntegerString` scalars that every generated file shares. If your app declares a scalar with one of those names itself, drop your declaration and use these, or the merged schema rejects the redefinition. The runtime keeps that file (and the federation one) under `recordbuf/graphql/`, outside the `graphql/` directory Spring for GraphQL scans by default, so you add them by URL. A build copies the `.graphqls` files into classpath resources, as [fixtures/build.gradle](https://github.com/Bijnagte/recordbuf/blob/main/fixtures/build.gradle) does. `RecordbufGraphQl.configure(wiring, ...)` registers the scalars and the generated wirings on a `RuntimeWiring.Builder`.
 
 Relationships are declared on the id field with `(recordbuf.ref)`. Each one adds an edge next to the raw id:
 
@@ -61,3 +61,27 @@ flowchart TB
 ```
 
 The [pet store sample](https://github.com/Bijnagte/recordbuf/blob/main/samples/petstore/README.md#how-the-graphql-side-works) runs all of this: edges, federation entities and a `watchOrder` subscription.
+
+## Scalars as arguments
+
+The shared scalars parse variables and literals as well as serialize, so an app can use them as argument and input-field types. Text scalars parse through the same strict formats as the rest of recordbuf, so malformed input is a GraphQL error, never a default value.
+
+| Scalar | Accepts | Parses to |
+|---|---|---|
+| `Date`, `LocalTime`, `LocalDateTime` | an ISO-8601 string (`10:15` is accepted for `LocalTime`) | `LocalDate`, `LocalTime`, `LocalDateTime` |
+| `DateTime` | an RFC 3339 string with an offset or `Z` | `OffsetDateTime`, keeping the offset sent |
+| `Duration` | an ISO-8601 duration string | `Duration` |
+| `DecimalString`, `IntegerString` | a string, or a number | `BigDecimal`, `BigInteger` |
+| `Long` | an integer, or an integral string | `Long` |
+| `Bytes` | a standard base64 string | `Bytes` |
+| `JSON` | any JSON value or GraphQL literal | maps, lists and primitives |
+
+## Opting out of a scalar
+
+A format field of a known JDK type gets its scalar by default. To keep some types as `String`, list them in the `graphql_plain_types` plugin parameter, joined with `+` (a comma separates plugin parameters):
+
+```
+--recordbuf_out=graphql=on,graphql_plain_types=java.time.LocalDate+java.math.BigDecimal:src/main/java
+```
+
+Only the types that have a scalar can be named: `java.time.LocalDate`, `LocalTime`, `LocalDateTime`, `Instant`, `OffsetDateTime`, `Duration`, `java.math.BigDecimal` and `BigInteger`. Any other name fails generation, so a typo is not silently ignored. The wiring is unchanged, because the value was already the string its format renders.

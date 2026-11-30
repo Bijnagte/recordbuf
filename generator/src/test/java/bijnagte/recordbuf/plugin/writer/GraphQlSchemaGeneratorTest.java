@@ -47,6 +47,7 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -562,6 +563,62 @@ class GraphQlSchemaGeneratorTest {
     assertEquals("Grade!", fieldType(sample, "grade"));
     assertEquals("[Grade!]!", fieldType(sample, "grades"));
     assertEquals("String", fieldType(sample, "note"));
+  }
+
+  @Test
+  void formatFieldsOfKnownJdkTypesGetPreciseScalarsAndOthersStayStrings() {
+    DescriptorProto.Builder m = message("Sample");
+    String[][] fields = {
+      {"day", "java.time.LocalDate"},
+      {"at", "java.time.LocalTime"},
+      {"local", "java.time.LocalDateTime"},
+      {"instant", "java.time.Instant"},
+      {"offset", "java.time.OffsetDateTime"},
+      {"span", "java.time.Duration"},
+      {"amount", "java.math.BigDecimal"},
+      {"serial", "java.math.BigInteger"},
+      {"zone", "java.time.ZoneId"},
+      {"mine", "com.acme.Ulid"}
+    };
+    int number = 1;
+    for (String[] f : fields) {
+      m.addField(withJavaType(stringField(f[0], number++), f[1]));
+    }
+    m.addField(withJavaType(repeated("days", number, Type.TYPE_STRING), "java.time.LocalDate"));
+
+    ObjectTypeDefinition sample = object(parse(sdl(shopFile(List.of(), m))), "Sample");
+
+    assertEquals("Date", fieldType(sample, "day"));
+    assertEquals("LocalTime", fieldType(sample, "at"));
+    assertEquals("LocalDateTime", fieldType(sample, "local"));
+    assertEquals("DateTime", fieldType(sample, "instant"));
+    assertEquals("DateTime", fieldType(sample, "offset"));
+    assertEquals("Duration", fieldType(sample, "span"));
+    assertEquals("DecimalString", fieldType(sample, "amount"));
+    assertEquals("IntegerString", fieldType(sample, "serial"));
+    assertEquals("String", fieldType(sample, "zone"));
+    assertEquals("String", fieldType(sample, "mine"));
+    assertEquals("[Date!]!", fieldType(sample, "days"));
+  }
+
+  @Test
+  void typesInThePlainListStayStringsAndTheRestKeepTheirScalars() {
+    DescriptorProto.Builder m = message("Sample");
+    m.addField(withJavaType(stringField("day", 1), "java.time.LocalDate"));
+    m.addField(withJavaType(stringField("amount", 2), "java.math.BigDecimal"));
+    m.addField(withJavaType(stringField("instant", 3), "java.time.Instant"));
+    FileDescriptorProto file = shopFile(List.of(), m);
+
+    String sdl =
+        GraphQlSchemaGenerator.generate(
+            GraphQlFixtures.load(file, file),
+            GraphQlFixtures.table(file),
+            Set.of("java.time.LocalDate", "java.math.BigDecimal"));
+    ObjectTypeDefinition sample = object(parse(sdl), "Sample");
+
+    assertEquals("String", fieldType(sample, "day"));
+    assertEquals("String", fieldType(sample, "amount"));
+    assertEquals("DateTime", fieldType(sample, "instant"));
   }
 
   @Test

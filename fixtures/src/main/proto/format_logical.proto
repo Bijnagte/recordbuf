@@ -1,0 +1,34 @@
+// Avro logical types for format fields (recordbuf.avro_logical_types, on by default). So the
+// singular `java_type` fields of LocalDate, LocalTime, LocalDateTime, Instant and UUID are Avro
+// date / time-micros / local-timestamp-micros / timestamp-micros / uuid instead of plain strings.
+// The wire, proto3 JSON and Jackson are unchanged: still the format's string. The controls stay
+// strings in Avro: an OffsetDateTime (an offset has no logical type), a repeated field and a oneof
+// member (logical types apply to singular fields only), and a plain string. The file is separate
+// from format.proto so the existing Avro goldens of that family are untouched.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.avrologicaltypes;
+
+option java_package = "bijnagte.recordbuf.fixture.avrologicaltypes";
+option java_multiple_files = true;
+
+import "recordbuf_options.proto";
+
+message LogicalFields {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.avrologicaltypes";
+
+  optional string day = 1 [(.recordbuf.java_type) = "java.time.LocalDate"];
+  optional string time = 2 [(.recordbuf.java_type) = "java.time.LocalTime"];
+  optional string date_time = 3 [(.recordbuf.java_type) = "java.time.LocalDateTime"];
+  optional string instant = 4 [(.recordbuf.java_type) = "java.time.Instant"];
+  optional string uid = 5 [(.recordbuf.java_type) = "java.util.UUID"];
+
+  // Controls: these stay plain strings in Avro.
+  optional string offset = 6 [(.recordbuf.java_type) = "java.time.OffsetDateTime"];
+  repeated string days = 7 [(.recordbuf.java_type) = "java.time.LocalDate"];
+  string label = 8;
+  oneof owner {
+    string owner_uid = 9 [(.recordbuf.java_type) = "java.util.UUID"];
+    string owner_name = 10;
+  }
+}

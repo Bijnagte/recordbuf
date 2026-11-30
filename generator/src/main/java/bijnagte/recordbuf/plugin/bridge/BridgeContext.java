@@ -2,9 +2,13 @@ package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.plugin.model.AvroToggle;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.writer.GraphQlNames;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,8 +28,14 @@ public final class BridgeContext {
   // The plugin-parameter key the Avro bridge reads its global flag from.
   static final String AVRO_KEY = "avro";
 
+  // The plugin-parameter key that switches Avro logical types for format fields (default on).
+  static final String AVRO_LOGICAL_TYPES_KEY = "avro_logical_types";
+
   // The plugin-parameter key the GraphQL bridge reads its global flag from.
   static final String GRAPHQL_KEY = "graphql";
+
+  // The Java types the GraphQL bridge leaves as String instead of a scalar, joined with `+`.
+  static final String GRAPHQL_PLAIN_TYPES_KEY = "graphql_plain_types";
 
   // The plugin-parameter keys the JSON Schema bridge reads: its global flag and its spec version.
   static final String JSON_SCHEMA_KEY = "jsonschema";
@@ -84,7 +94,7 @@ public final class BridgeContext {
   }
 
   /**
-   * The GraphQL bridge's per-file enablement, resolving {@code file > flag > default(off)}: an
+   * The GraphQL bridge's per-file enablement, resolving {@code file > flag > default(on)}: an
    * explicit {@code recordbuf.graphql} option on the file ({@link ProtoFile#graphqlToggle()}, true
    * or false) wins; otherwise the plugin's {@code graphql} flag decides if present, else the bridge
    * is off. Unlike Avro the default is off, because the generated wiring references graphql-java.
@@ -98,7 +108,54 @@ public final class BridgeContext {
   }
 
   /**
-   * The JSON Schema bridge's per-file enablement, resolving {@code file > flag > default(off)}: an
+   * The Java types the {@code graphql_plain_types} parameter keeps as {@code String} in the GraphQL
+   * schema instead of a scalar, joined with {@code +} (a comma separates parameters): {@code
+   * graphql_plain_types=java.time.LocalDate+java.math.BigDecimal}. Empty when absent.
+   *
+   * @throws IllegalStateException when a name is not a type that has a GraphQL scalar
+   */
+  // Empty segments are skipped below, so split()'s drop-trailing-empty behavior is intended.
+  @SuppressWarnings("StringSplitter")
+  public Set<String> graphqlPlainTypes() {
+    String value = params.get(GRAPHQL_PLAIN_TYPES_KEY);
+    if (value == null || value.isBlank()) {
+      return Set.of();
+    }
+    Set<String> types = new LinkedHashSet<>();
+    for (String type : value.split("\\+")) {
+      String name = type.trim();
+      if (name.isEmpty()) continue;
+      if (!GraphQlNames.SCALAR_JAVA_TYPES.contains(name)) {
+        throw new IllegalStateException(
+            "graphql_plain_types names \""
+                + name
+                + "\", which has no GraphQL scalar to opt out of; the types that do are "
+                + new TreeSet<>(GraphQlNames.SCALAR_JAVA_TYPES));
+      }
+      types.add(name);
+    }
+    return Set.copyOf(types);
+  }
+
+  /**
+   * Whether format fields map to Avro logical types, resolving {@code file > flag > default(on)}:
+   * an explicit {@code recordbuf.avro_logical_types} option on the file wins, then the {@code
+   * avro_logical_types} plugin flag. When on, it maps singular {@code recordbuf.java_type} format
+   * fields of {@code LocalDate}, {@code LocalTime}, {@code LocalDateTime}, {@code Instant} and
+   * {@code UUID} to Avro logical types instead of plain strings. On by default; opt out with {@code
+   * avro_logical_types = false} on a file or {@code avro_logical_types=off} for the run. The micros
+   * types reject sub-microsecond values.
+   */
+  public boolean avroLogicalTypes(ProtoFile file) {
+    Boolean toggle = file.avroLogicalTypesToggle();
+    if (toggle != null) {
+      return toggle;
+    }
+    return bridgeFlagOn(AVRO_LOGICAL_TYPES_KEY, true);
+  }
+
+  /**
+   * The JSON Schema bridge's per-file enablement, resolving {@code file > flag > default(on)}: an
    * explicit {@code recordbuf.json_schema} option on the file ({@link
    * ProtoFile#jsonSchemaToggle()}) wins; otherwise the plugin's {@code jsonschema} flag decides if
    * present, else the bridge is off.

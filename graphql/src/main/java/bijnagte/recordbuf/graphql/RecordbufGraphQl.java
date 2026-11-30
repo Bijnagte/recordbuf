@@ -47,7 +47,8 @@ public final class RecordbufGraphQl {
 
   /**
    * Returns the shared scalar declarations ({@code Long}, {@code DateTime}, {@code Duration},
-   * {@code Bytes}, {@code JSON}), declared once here rather than in each generated file.
+   * {@code Bytes}, {@code JSON}, {@code Date}, {@code LocalTime}, {@code LocalDateTime}, {@code
+   * DecimalString}, {@code IntegerString}), declared once here rather than in each generated file.
    *
    * @return the {@code recordbuf/graphql/scalars.graphqls} classpath resource
    */

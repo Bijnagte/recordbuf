@@ -9,6 +9,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `java_enum_interface` (repeated) | enum | Adds `implements <fqn>` to the enum |
 | `protobuf_java = "<java_package>"` | message | Generates a nested `Interop` with `from(X)` / `to(R)` to the protobuf-java class `X` in that package |
 | `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
+| `avro_logical_types = true\|false` | file | Switches Avro logical types for the file's [format fields](#format-fields) (default: the `avro_logical_types` plugin parameter, else **on**). `false` opts out. See [Avro logical types](#avro-logical-types) |
 | `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
 | `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |
 | `json_schema = true\|false` | file | Opts the file into the JSON Schema bridge (default: the `jsonschema` plugin parameter, else **off**). Needs the Jackson surface. See [JSON Schema bridge](json-schema.md) |
@@ -123,6 +124,32 @@ resolution), `Path` and `File` (platform-dependent), and the legacy `Date`, `Cal
 ```java
 FormatRegistry.register(Ulid.class, Format.of(Ulid.class, Ulid::from, Ulid::toString));
 ```
+
+### Avro logical types
+
+A singular format field of these types becomes the matching Avro logical type, and the Avro
+`SpecificRecord` holds the Java type itself. This is on by default:
+
+| Java type | Avro |
+|---|---|
+| `LocalDate` | `int`, `date` |
+| `LocalTime` | `long`, `time-micros` |
+| `LocalDateTime` | `long`, `local-timestamp-micros` |
+| `Instant` | `long`, `timestamp-micros` |
+| `UUID` | `string`, `uuid` |
+
+Everything else stays a plain nullable string: `OffsetDateTime` and `ZonedDateTime` would lose their
+offset or zone, `Duration` and `Period` have no matching logical type, and `decimal` needs a fixed
+precision and scale that a `BigDecimal` does not have. Repeated fields, oneof members and map keys and
+values stay strings too. The wire, proto3 JSON and Jackson are unchanged.
+
+The micros types hold whole microseconds and the Java types hold nanoseconds, so a value with
+sub-microsecond digits fails the conversion with an `IllegalArgumentException` instead of being rounded.
+The setting of the file that declares a root message applies to that message's whole Avro document.
+
+**Opting out.** Put `option (recordbuf.avro_logical_types) = false;` in a file, or pass
+`avro_logical_types=off` to turn it off for the whole run. A format field is then a plain nullable string
+in Avro again. A file option overrides the plugin parameter either way.
 
 **Map keys and values.** A map field takes `key_java_type` and/or `value_java_type`, each naming a
 format type for that side; the map is then `Map<UUID, String>`, `Map<String, URI>` or

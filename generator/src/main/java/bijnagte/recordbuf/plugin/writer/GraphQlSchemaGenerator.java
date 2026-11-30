@@ -20,6 +20,7 @@ import graphql.language.Type;
 import graphql.language.TypeName;
 import graphql.language.UnionTypeDefinition;
 import graphql.language.Value;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -48,7 +49,15 @@ public final class GraphQlSchemaGenerator {
    * @throws IllegalStateException when the file cannot be expressed as a valid GraphQL schema
    */
   public static String generate(ProtoFile file, FileTable table) {
-    return render(file, GraphQlModel.of(file, table));
+    return generate(file, table, Set.of());
+  }
+
+  /**
+   * As {@link #generate(ProtoFile, FileTable)}, leaving the Java types in {@code plainTypes} as
+   * {@code String}.
+   */
+  public static String generate(ProtoFile file, FileTable table, Set<String> plainTypes) {
+    return render(file, GraphQlModel.of(file, table, plainTypes));
   }
 
   static String render(ProtoFile file, GraphQlModel model) {

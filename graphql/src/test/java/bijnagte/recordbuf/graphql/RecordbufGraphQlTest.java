@@ -83,7 +83,19 @@ class RecordbufGraphQlTest {
             .map(ScalarTypeDefinition::getName)
             .filter(name -> !Set.of("Int", "Float", "String", "Boolean", "ID").contains(name))
             .collect(Collectors.toSet());
-    assertEquals(Set.of("Long", "DateTime", "Duration", "Bytes", "JSON"), declared);
+    assertEquals(
+        Set.of(
+            "Long",
+            "DateTime",
+            "Duration",
+            "Bytes",
+            "JSON",
+            "Date",
+            "LocalTime",
+            "LocalDateTime",
+            "DecimalString",
+            "IntegerString"),
+        declared);
   }
 
   @Test

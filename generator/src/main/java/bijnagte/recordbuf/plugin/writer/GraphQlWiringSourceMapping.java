@@ -24,6 +24,7 @@ import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Maps one proto file's GraphQL schema to its generated wiring class, {@code
@@ -70,7 +71,16 @@ public final class GraphQlWiringSourceMapping {
    * @throws IllegalStateException when the file cannot be expressed as a valid GraphQL schema
    */
   public static String generate(ProtoFile file, FileTable table, Formatter formatter) {
-    return render(file, GraphQlModel.of(file, table), formatter);
+    return generate(file, table, Set.of(), formatter);
+  }
+
+  /**
+   * As {@link #generate(ProtoFile, FileTable, Formatter)}, leaving the Java types in {@code
+   * plainTypes} as {@code String}.
+   */
+  public static String generate(
+      ProtoFile file, FileTable table, Set<String> plainTypes, Formatter formatter) {
+    return render(file, GraphQlModel.of(file, table, plainTypes), formatter);
   }
 
   static String render(ProtoFile file, GraphQlModel model, Formatter formatter) {

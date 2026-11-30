@@ -1,0 +1,19 @@
+{
+  "day" : null,
+  "time" : null,
+  "date_time" : null,
+  "instant" : null,
+  "uid" : null,
+  "offset" : null,
+  "days" : [ ],
+  "label" : "",
+  "owner" : {
+    "bijnagte.recordbuf.fixture.avrologicaltypes.RecordbufOneofValue" : {
+      "tag" : 9,
+      "value" : {
+        "string" : "0f8fad5b-d9cb-469f-a165-70867728950e"
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

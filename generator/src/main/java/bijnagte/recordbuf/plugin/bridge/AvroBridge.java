@@ -66,7 +66,8 @@ public final class AvroBridge implements FormatBridge {
     for (Message root : file.messages()) {
       List<CodeGeneratorResponse.File> rootFiles = new ArrayList<>();
       Set<String> rootFqns = new HashSet<>();
-      emitRoot(file, root, table, formatter, rootFiles, rootFqns, seenFqns);
+      emitRoot(
+          file, root, table, formatter, rootFiles, rootFqns, seenFqns, ctx.avroLogicalTypes(file));
       seenFqns.addAll(rootFqns);
       for (CodeGeneratorResponse.File f : rootFiles) {
         // The shared records (unknown-field entry, oneof value) come out of every root's document.
@@ -92,7 +93,8 @@ public final class AvroBridge implements FormatBridge {
       Formatter formatter,
       List<CodeGeneratorResponse.File> out,
       Set<String> reached,
-      Set<String> alreadyEmitted) {
+      Set<String> alreadyEmitted,
+      boolean logicalTypes) {
 
     // The structural twin: the reachable type graph (the registry) drives the whole .avsc
     // document; a mapping failure aborts the bridge for this file (R3 fail-loud: the mapping
@@ -100,7 +102,7 @@ public final class AvroBridge implements FormatBridge {
     final String schema;
     final AvroRegistry registry;
     try {
-      registry = AvroRegistry.build(file, root, table);
+      registry = AvroRegistry.build(file, root, table, logicalTypes);
       schema = AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, root, registry));
     } catch (AvroUnsupportedException notYetSupported) {
       // Fail-loud at the mapping unit (unit-tested); at the file level v1 skips so an existing

@@ -217,6 +217,11 @@ public final class AvroConverterSourceMapping {
           TypeRefs.BYTES,
           TypeRefs.ARRAYS);
     }
+    if (registry.logicalOf(f) != null) {
+      // An Avro logical type holds the named type itself (the specific record's getter returns
+      // the java.time value or UUID), and a null union branch is the null component.
+      return Element.expr("@0(@1())", var, getter);
+    }
     if (f.javaType() != null) {
       if (f.isRepeated()) {
         // A repeated format field: each avsc string element is parsed into the named type.
@@ -843,6 +848,13 @@ public final class AvroConverterSourceMapping {
             accessor);
       }
       return Element.expr("@0(@1.wrap(@2.toByteArray()))", setter, TypeRefs.BYTE_BUFFER, accessor);
+    }
+    AvroLogicalTypes.Mapping logical = registry.logicalOf(f);
+    if (logical != null) {
+      String guard = logical.exactMicros();
+      return guard == null
+          ? Element.expr("@0(@1)", setter, accessor)
+          : Element.expr("@0(@2." + guard + "(@1))", setter, accessor, TypeRefs.EXACT_MICROS);
     }
     if (f.javaType() != null) {
       if (f.isRepeated()) {

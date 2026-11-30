@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The GraphQL names of a file's generated schema: type names (KTD6), their validity and collisions,
@@ -152,6 +153,41 @@ public final class GraphQlNames {
       default ->
           throw new IllegalStateException(
               "GraphQL: no GraphQL type for proto scalar \"" + protoScalar + "\"");
+    };
+  }
+
+  /**
+   * The Java types {@link #scalarOfJavaType} gives a scalar, and so the only valid names for the
+   * {@code graphql_plain_types} opt-out. Keep it in step with the switch below.
+   */
+  public static final Set<String> SCALAR_JAVA_TYPES =
+      Set.of(
+          "java.time.LocalDate",
+          "java.time.LocalTime",
+          "java.time.LocalDateTime",
+          "java.time.Instant",
+          "java.time.OffsetDateTime",
+          "java.time.Duration",
+          "java.math.BigDecimal",
+          "java.math.BigInteger");
+
+  /**
+   * The GraphQL scalar for a {@code recordbuf.java_type} format field of the given Java type, or
+   * {@code null} when the type stays a {@code String}. The value still travels as the string the
+   * format renders, so the scalars only give clients a more precise type: {@code Date}, {@code
+   * LocalTime}, {@code LocalDateTime}, {@code DateTime} (an instant or an offset date-time, both
+   * RFC 3339), {@code Duration}, {@code DecimalString} and {@code IntegerString}.
+   */
+  static @Nullable String scalarOfJavaType(String javaType) {
+    return switch (javaType) {
+      case "java.time.LocalDate" -> "Date";
+      case "java.time.LocalTime" -> "LocalTime";
+      case "java.time.LocalDateTime" -> "LocalDateTime";
+      case "java.time.Instant", "java.time.OffsetDateTime" -> "DateTime";
+      case "java.time.Duration" -> "Duration";
+      case "java.math.BigDecimal" -> "DecimalString";
+      case "java.math.BigInteger" -> "IntegerString";
+      default -> null;
     };
   }
 
