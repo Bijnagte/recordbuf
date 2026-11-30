@@ -319,7 +319,7 @@ details. Rules:
 
 ## Publishing (Maven Central)
 
-- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `codegen`, `generator`, `options`. `fixtures` is never published.
+- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `codegen`, `generator`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures` is never published.
   Coordinates are `io.github.bijnagte.recordbuf:<module>:<version>`.
 - **Version comes from one place:** the `releaseVersion` Gradle property, read in the root `build.gradle.kts` and
   inherited by every subproject. Do not hard-code a version in a module's build file.

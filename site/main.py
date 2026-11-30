@@ -36,6 +36,7 @@ MODULES = [
     "recordbuf-options",
     "recordbuf-generator",
     "recordbuf-codegen",
+    "recordbuf-bom",
 ]
 
 

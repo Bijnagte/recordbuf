@@ -4,9 +4,14 @@
 
 # recordbuf
 
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.bijnagte.recordbuf/recordbuf-runtime?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.bijnagte.recordbuf/recordbuf-runtime)
+[![build](https://github.com/Bijnagte/recordbuf/actions/workflows/build.yml/badge.svg)](https://github.com/Bijnagte/recordbuf/actions/workflows/build.yml)
+[![GitHub release](https://img.shields.io/github/v/release/Bijnagte/recordbuf)](https://github.com/Bijnagte/recordbuf/releases)
+[![License: MIT](https://img.shields.io/github/license/Bijnagte/recordbuf)](LICENSE)
+
 > A `protoc` plugin that turns `.proto` files into idiomatic Java records that act as
 > your domain model, with deterministic, generated bindings to the protobuf wire format,
-> protobuf-java, Avro, and JSON, so there is no hand-written adapter left to drift.
+> protobuf-java, Avro, JSON, GraphQL, and JSON Schema, so there is no hand-written adapter left to drift.
 
 `recordbuf` builds **`protoc-gen-recordbuf`**, a [protoc plugin](https://protobuf.dev/develop/plugins/)
 written in Java. Point `protoc` at it with `--recordbuf_out=…`. For every message and enum
@@ -29,11 +34,14 @@ Latest release and coordinates are always current on the [install page](https://
 
 ```kotlin
 dependencies {
-    implementation("io.github.bijnagte.recordbuf:recordbuf-runtime:<version>")
-    implementation("io.github.bijnagte.recordbuf:recordbuf-json:<version>")   // JSON surface, on by default
-    implementation("io.github.bijnagte.recordbuf:recordbuf-avro:<version>")   // Avro bridge, on by default
+    implementation(platform("io.github.bijnagte.recordbuf:recordbuf-bom:<version>"))  // one version for every recordbuf jar and its shared libraries
+    implementation("io.github.bijnagte.recordbuf:recordbuf-runtime")
+    implementation("io.github.bijnagte.recordbuf:recordbuf-json")   // JSON surface, on by default
+    implementation("io.github.bijnagte.recordbuf:recordbuf-avro")   // Avro bridge, on by default
 }
 ```
+
+The `recordbuf-bom` platform aligns the versions of the recordbuf modules and of the third-party libraries they share (protobuf-java, Jackson, Avro, graphql-java, and others), so you declare each jar without a version. Without it, pin every recordbuf module to the same version yourself.
 
 The plugin comes from Maven Central as an executable jar, or as a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
 
@@ -328,7 +336,8 @@ plugin's debug logs, set `-Dorg.slf4j.simpleLogger.defaultLogLevel=debug` (they 
 ## Publishing
 
 The consumer modules publish to Maven Central through the Central Portal under `io.github.bijnagte.recordbuf`:
-`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-codegen`, `recordbuf-generator` and `recordbuf-options`.
+`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-codegen`, `recordbuf-generator` and `recordbuf-options`,
+plus the `recordbuf-bom` platform (a POM that lists the modules and the aligned third-party versions, with no jars of its own).
 `fixtures/` is never published.
 `recordbuf-options` is a jar whose only content is `recordbuf_options.proto` at its root. Consumers who import
 `recordbuf_options.proto` get it by adding the jar's contents to their `protoc -I` path (for example, unzip it into
@@ -346,7 +355,7 @@ git push origin v0.0.2
 ```
 
 The `publish` workflow (`.github/workflows/publish.yml`) runs on every `v*` tag. It rejects tags that are not
-`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads all seven modules to the Central Portal as one
+`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads all eight artifacts to the Central Portal as one
 deployment. Then, in the [Central Portal](https://central.sonatype.com/publishing/deployments), open the new deployment,
 check it, and click **Publish**. Nothing reaches Central until you do (the deployer runs with `stage = UPLOAD`).
 Central never overwrites a version, so a tag that published something wrong needs a new version, not a re-push of the

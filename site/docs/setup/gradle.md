@@ -94,4 +94,5 @@ Run `./gradlew build`. The generated records are under `build/generated/sources/
 - **Keep protobuf-java classes too.** Drop the `builtins { remove … }` line. This is needed for the `protobuf_java` [interop](../guides/protobuf-java.md). Add `com.google.protobuf:protobuf-java` as an `implementation` dependency if you do not already get it from `recordbuf-runtime`.
 - **GraphQL.** Add `recordbuf-graphql` and pass the plugin parameter `graphql=on`.
 - **JSON Schema.** Pass the plugin parameter `jsonschema=on` (and optionally `jsonschema_version=2020-12`). It needs no extra dependency: the output is a `.schema.json` file. See [JSON Schema bridge](../reference/json-schema.md).
+- **Align versions with the BOM.** Add `implementation(platform("{{ group }}:recordbuf-bom:$recordbuf"))` and drop the version from the `recordbuf-*` and `jspecify` dependencies. See [recordbuf-bom](../modules/bom.md).
 - **The `-all` jar needs a `java` on the `PATH`.** The Gradle plugin runs it with the same JDK that launches `protoc`.
