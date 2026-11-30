@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
  *     {@code recordbuf.protobuf_java}.
  * @param entity the resolved {@code recordbuf.entity} option — this message is an Apollo Federation
  *     entity with a single-field key — or {@code null} when absent
+ * @param graphqlUsage the declared {@code recordbuf.graphql_usage} option (never {@code null});
+ *     {@link GraphQlUsage#DEFAULT} when the message does not declare one
  */
 @RecordBuilder
 public record Message(
@@ -49,7 +51,8 @@ public record Message(
     @Nullable String comment,
     List<TypeRef> interfaces,
     @Nullable String protobufJava,
-    @Nullable EntityKey entity) {
+    @Nullable EntityKey entity,
+    GraphQlUsage graphqlUsage) {
   /**
    * Returns a new {@code MessageBuilder} for {@code Message}; set each component on it, then call
    * {@code build()}.
@@ -65,7 +68,7 @@ public record Message(
   /**
    * Take defensive copies of the list components so a caller's list cannot change the record. A
    * {@code null} list (a caller or the record-builder's default initialization omitting it) becomes
-   * empty.
+   * empty, and a {@code null} {@link #graphqlUsage} becomes {@link GraphQlUsage#DEFAULT}.
    */
   public Message {
     fields = (fields == null) ? List.of() : List.copyOf(fields);
@@ -74,5 +77,6 @@ public record Message(
     interfaces = (interfaces == null) ? List.of() : List.copyOf(interfaces);
     oneofs = (oneofs == null) ? List.of() : List.copyOf(oneofs);
     if (protobufJava != null && protobufJava.isEmpty()) protobufJava = null;
+    graphqlUsage = (graphqlUsage == null) ? GraphQlUsage.DEFAULT : graphqlUsage;
   }
 }

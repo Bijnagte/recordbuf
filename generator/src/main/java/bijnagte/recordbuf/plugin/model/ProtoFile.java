@@ -26,6 +26,11 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code avroLogicalTypesToggle} is the raw per-file {@code recordbuf.avro_logical_types}
  * option: {@code null} defers to the {@code avro_logical_types} plugin flag, then on; see {@code
  * BridgeContext#avroLogicalTypes}.
+ *
+ * <p>{@code serviceRequestTypes} holds the proto FQN (no leading dot) of the request type of every
+ * rpc in the file's {@code service} declarations, in declaration order and de-duplicated; a
+ * well-known request type such as {@code google.protobuf.Empty} is left out. Each is a GraphQL
+ * input root.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -40,15 +45,18 @@ public record ProtoFile(
     boolean jackson,
     @Nullable Boolean graphqlToggle,
     @Nullable Boolean jsonSchemaToggle,
-    @Nullable Boolean avroLogicalTypesToggle) {
+    @Nullable Boolean avroLogicalTypesToggle,
+    List<String> serviceRequestTypes) {
 
   /**
-   * Take defensive copies of {@link #messages} and {@link #enums}; a {@code null} list becomes
-   * empty.
+   * Take defensive copies of {@link #messages}, {@link #enums} and {@link #serviceRequestTypes}; a
+   * {@code null} list becomes empty.
    */
   public ProtoFile {
     messages = (messages == null) ? List.of() : List.copyOf(messages);
     enums = (enums == null) ? List.of() : List.copyOf(enums);
+    serviceRequestTypes =
+        (serviceRequestTypes == null) ? List.of() : List.copyOf(serviceRequestTypes);
   }
 
   /**

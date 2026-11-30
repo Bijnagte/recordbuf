@@ -10,6 +10,9 @@ import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumValueDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.MessageOptions;
+import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
+import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
 import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
@@ -17,6 +20,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -126,6 +130,9 @@ public final class ModelLoader {
   private static final int FIELD_REF_TAG = 50016;
   private static final String FIELD_REF_NAME = "recordbuf.ref";
   private static final String MESSAGE_ENTITY_NAME = "recordbuf.entity";
+  // (recordbuf.graphql_usage) -- per-message GraphQL usage, a GraphQlUsage enum message option.
+  private static final int MESSAGE_GRAPHQL_USAGE_TAG = 50019;
+  private static final String MESSAGE_GRAPHQL_USAGE_NAME = "recordbuf.graphql_usage";
   private static final String EMPTY_PROTOBUF_JAVA = "";
 
   public ModelLoader(FileTable table, String javaPackageForThisFile) {
@@ -186,7 +193,25 @@ public final class ModelLoader {
                 fdp.getOptions().getUninterpretedOptionList(),
                 FILE_AVRO_LOGICAL_TYPES_TAG,
                 FILE_AVRO_LOGICAL_TYPES_NAME))
+        .serviceRequestTypes(serviceRequestTypes(fdp))
         .build();
+  }
+
+  /**
+   * The proto FQN (no leading dot) of the request type of every rpc in the file's services, in
+   * declaration order and de-duplicated. A well-known request type maps to a scalar, not an input
+   * object, so it is skipped.
+   */
+  private static List<String> serviceRequestTypes(FileDescriptorProto fdp) {
+    Set<String> requestTypes = new LinkedHashSet<>();
+    for (ServiceDescriptorProto service : fdp.getServiceList()) {
+      for (MethodDescriptorProto method : service.getMethodList()) {
+        String raw = method.getInputType();
+        String fqn = raw.startsWith(".") ? raw.substring(1) : raw;
+        if (WellKnownTypes.resolve(fqn) == null) requestTypes.add(fqn);
+      }
+    }
+    return List.copyOf(requestTypes);
   }
 
   /** The two-element source_code_info path to a top-level message/enum by (fieldNumber, index). */
@@ -376,6 +401,7 @@ public final class ModelLoader {
             protobufJavaFor(
                 m.getOptions().getUnknownFields(), m.getOptions().getUninterpretedOptionList()))
         .entity(entity)
+        .graphqlUsage(graphqlUsageFor(m.getName(), m.getOptions()))
         .build();
   }
 
@@ -1502,6 +1528,49 @@ public final class ModelLoader {
   private static @Nullable String lastString(UnknownFieldSet set, int number) {
     List<ByteString> values = set.getField(number).getLengthDelimitedList();
     return values.isEmpty() ? null : values.get(values.size() - 1).toStringUtf8();
+  }
+
+  /**
+   * Read the message's {@code recordbuf.graphql_usage} option, or {@link GraphQlUsage#DEFAULT} when
+   * neither path carries it. The compiled path is a varint unknown field at {@link
+   * #MESSAGE_GRAPHQL_USAGE_TAG}; the uninterpreted path is an identifier value naming a {@code
+   * GraphQlUsage} constant. A value that is not one of the four fails loading.
+   */
+  private static GraphQlUsage graphqlUsageFor(String messageName, MessageOptions options) {
+    List<Long> varints =
+        options.getUnknownFields().getField(MESSAGE_GRAPHQL_USAGE_TAG).getVarintList();
+    if (!varints.isEmpty()) {
+      long number = varints.get(varints.size() - 1);
+      return switch ((int) number) {
+        case 0 -> GraphQlUsage.DEFAULT;
+        case 1 -> GraphQlUsage.OUTPUT;
+        case 2 -> GraphQlUsage.INPUT;
+        case 3 -> GraphQlUsage.BOTH;
+        default -> throw badGraphqlUsage(messageName, Long.toString(number));
+      };
+    }
+    for (UninterpretedOption opt : options.getUninterpretedOptionList()) {
+      if (optionName(opt).equals(MESSAGE_GRAPHQL_USAGE_NAME)) {
+        return switch (opt.getIdentifierValue()) {
+          case "RECORDBUF_GRAPHQL_DEFAULT" -> GraphQlUsage.DEFAULT;
+          case "RECORDBUF_GRAPHQL_OUTPUT" -> GraphQlUsage.OUTPUT;
+          case "RECORDBUF_GRAPHQL_INPUT" -> GraphQlUsage.INPUT;
+          case "RECORDBUF_GRAPHQL_BOTH" -> GraphQlUsage.BOTH;
+          default -> throw badGraphqlUsage(messageName, "\"" + opt.getIdentifierValue() + "\"");
+        };
+      }
+    }
+    return GraphQlUsage.DEFAULT;
+  }
+
+  private static IllegalStateException badGraphqlUsage(String messageName, String value) {
+    return new IllegalStateException(
+        MESSAGE_GRAPHQL_USAGE_NAME
+            + " on message \""
+            + messageName
+            + "\" has the unknown value "
+            + value
+            + "; expected RECORDBUF_GRAPHQL_DEFAULT, _OUTPUT, _INPUT or _BOTH");
   }
 
   /** Map an {@code AvroControl} wire value to the model's {@link AvroToggle}. */
