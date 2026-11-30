@@ -19,6 +19,7 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -80,7 +81,20 @@ public final class GraphQlWiringSourceMapping {
    */
   public static String generate(
       ProtoFile file, FileTable table, Set<String> plainTypes, Formatter formatter) {
-    return render(file, GraphQlModel.of(file, table, plainTypes), formatter);
+    return generate(file, table, plainTypes, GraphQlInputs.none(), formatter);
+  }
+
+  /**
+   * As {@link #generate(ProtoFile, FileTable, Set, Formatter)}, with the request's input index: a
+   * message that emits no regular type gets no object wiring.
+   */
+  public static String generate(
+      ProtoFile file,
+      FileTable table,
+      Set<String> plainTypes,
+      GraphQlInputs graphqlInputs,
+      Formatter formatter) {
+    return render(file, GraphQlModel.of(file, table, plainTypes, graphqlInputs), formatter);
   }
 
   static String render(ProtoFile file, GraphQlModel model, Formatter formatter) {

@@ -5,6 +5,7 @@ import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
@@ -164,8 +165,68 @@ final class GraphQlModel {
       List<Slot> slots,
       @Nullable EntityDecl entity) {}
 
+  /**
+   * A member of an input type: one GraphQL input field. Every input field is nullable unless it
+   * carries {@code not_null}.
+   */
+  sealed interface InputSlot
+      permits InputPlainSlot, InputMapSlot, InputOneofSlot, InputPlaceholderSlot {
+    String name();
+
+    @Nullable String comment();
+  }
+
+  /** A scalar, enum or message field of an input type; a message's leaf is its input type. */
+  record InputPlainSlot(Field field, String name, Leaf leaf) implements InputSlot {
+    @Override
+    public @Nullable String comment() {
+      return field.comment();
+    }
+  }
+
+  /** A map field of an input type, a list of entry input objects. */
+  record InputMapSlot(Field field, String name, EntryDecl entry) implements InputSlot {
+    @Override
+    public @Nullable String comment() {
+      return field.comment();
+    }
+  }
+
+  /** A oneof's field of an input type, of the oneof's {@code @oneOf} input object. */
+  record InputOneofSlot(String name, InputOneofDecl oneof) implements InputSlot {
+    @Override
+    public @Nullable String comment() {
+      return null;
+    }
+  }
+
+  /** The {@code _: Boolean} field of an input type without fields. */
+  record InputPlaceholderSlot() implements InputSlot {
+    @Override
+    public String name() {
+      return "_";
+    }
+
+    @Override
+    public @Nullable String comment() {
+      return null;
+    }
+  }
+
+  /** One member of a oneof's input object. */
+  record InputOneofMember(Field field, String name, Leaf leaf) {}
+
+  /** A oneof's {@code @oneOf} input object. */
+  record InputOneofDecl(String name, List<InputOneofMember> members) {}
+
+  /** A message's GraphQL input type. */
+  record InputDecl(Message message, String name, List<InputSlot> slots) {}
+
   /** The key a relationship matches when it names none and its target is not an entity. */
   private static final String DEFAULT_REF_KEY = "id";
+
+  /** The suffix of an input type's name: {@code <OutputName>Input}. */
+  private static final String INPUT_SUFFIX = "Input";
 
   private final ProtoFile file;
   private final FileTable table;
@@ -175,13 +236,19 @@ final class GraphQlModel {
   private final List<ObjectDecl> objects = new ArrayList<>();
   private final List<UnionDecl> unions = new ArrayList<>();
   private final List<EntryDecl> entries = new ArrayList<>();
+  private final List<InputDecl> inputs = new ArrayList<>();
+  private final List<InputOneofDecl> inputOneofs = new ArrayList<>();
+  private final List<EntryDecl> inputEntries = new ArrayList<>();
 
   private final Set<String> plainTypes;
+  private final GraphQlInputs graphqlInputs;
 
-  private GraphQlModel(ProtoFile file, FileTable table, Set<String> plainTypes) {
+  private GraphQlModel(
+      ProtoFile file, FileTable table, Set<String> plainTypes, GraphQlInputs graphqlInputs) {
     this.file = file;
     this.table = table;
     this.plainTypes = plainTypes;
+    this.graphqlInputs = graphqlInputs;
   }
 
   /**
@@ -199,7 +266,16 @@ final class GraphQlModel {
    * String} instead of getting a scalar (the {@code graphql_plain_types} plugin parameter).
    */
   static GraphQlModel of(ProtoFile file, FileTable table, Set<String> plainTypes) {
-    GraphQlModel model = new GraphQlModel(file, table, plainTypes);
+    return of(file, table, plainTypes, GraphQlInputs.none());
+  }
+
+  /**
+   * As {@link #of(ProtoFile, FileTable, Set)}, with the request's input index: a message that emits
+   * an input type gets one, and a message that emits no regular type gets no object type.
+   */
+  static GraphQlModel of(
+      ProtoFile file, FileTable table, Set<String> plainTypes, GraphQlInputs graphqlInputs) {
+    GraphQlModel model = new GraphQlModel(file, table, plainTypes, graphqlInputs);
     model.build();
     return model;
   }
@@ -224,9 +300,24 @@ final class GraphQlModel {
     return entries;
   }
 
+  /** The file's input types, each message before its nested messages. */
+  List<InputDecl> inputs() {
+    return inputs;
+  }
+
+  /** The file's oneof input objects in input order. */
+  List<InputOneofDecl> inputOneofs() {
+    return inputOneofs;
+  }
+
+  /** The file's map entry input types in input order. */
+  List<EntryDecl> inputEntries() {
+    return inputEntries;
+  }
+
   /** Whether the file has anything to put in a schema. */
   boolean isEmpty() {
-    return enums.isEmpty() && objects.isEmpty();
+    return enums.isEmpty() && objects.isEmpty() && inputs.isEmpty();
   }
 
   /** Whether any object type of the file is a federation entity. */
@@ -270,6 +361,24 @@ final class GraphQlModel {
   private void addMessage(Message m, List<String> path) {
     String where = "message " + String.join(".", path);
     String name = GraphQlNames.typeName(path);
+    String protoFqn = protoFqn(path);
+    if (graphqlInputs.emitsOutput(protoFqn)) {
+      addObject(m, name, where);
+    }
+    if (graphqlInputs.emitsInput(protoFqn)) {
+      addInput(m, name, where);
+    }
+    for (Message nested : m.nestedMessages()) {
+      addMessage(nested, append(path, nested.name()));
+    }
+  }
+
+  private String protoFqn(List<String> path) {
+    String relative = String.join(".", path);
+    return file.protoPackage().isEmpty() ? relative : file.protoPackage() + "." + relative;
+  }
+
+  private void addObject(Message m, String name, String where) {
     typeNames.claim(name, where);
 
     List<Slot> slots = new ArrayList<>();
@@ -279,7 +388,7 @@ final class GraphQlModel {
         continue;
       }
       if (f.isMap()) {
-        EntryDecl entry = entryOf(name, f);
+        EntryDecl entry = entryOf(name, f, "Entry", false);
         typeNames.claim(entry.name(), "the map entry of field " + where + "." + f.name());
         entries.add(entry);
         slots.add(new MapSlot(f, f.jsonName(), entry));
@@ -292,9 +401,7 @@ final class GraphQlModel {
     for (Oneof oneof : m.oneofs()) {
       UnionDecl union = unionOf(name, oneof, where);
       if (union == null) continue;
-      slots.add(
-          new UnionSlot(
-              oneof, oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName(), union));
+      slots.add(new UnionSlot(oneof, oneofFieldName(oneof), union));
     }
     if (slots.isEmpty()) {
       slots.add(new PlaceholderSlot());
@@ -307,9 +414,98 @@ final class GraphQlModel {
     for (Slot s : slots) {
       if (s instanceof UnionSlot u) unions.add(u.union());
     }
-    for (Message nested : m.nestedMessages()) {
-      addMessage(nested, append(path, nested.name()));
+  }
+
+  private static String oneofFieldName(Oneof oneof) {
+    return oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName();
+  }
+
+  // --- inputs ---
+
+  /** Adds the input type {@code <name>Input} of {@code m}; {@code name} is its output name. */
+  private void addInput(Message m, String name, String where) {
+    String inputName = name + INPUT_SUFFIX;
+    typeNames.claim(inputName, "the input of " + where);
+
+    List<InputSlot> slots = new ArrayList<>();
+    for (Field f : m.fields()) {
+      if (f.jsonIgnored()) continue;
+      if (f.isMap()) {
+        EntryDecl entry = entryOf(name, f, "EntryInput", true);
+        typeNames.claim(entry.name(), "the map entry input of field " + where + "." + f.name());
+        inputEntries.add(entry);
+        slots.add(new InputMapSlot(f, f.jsonName(), entry));
+      } else {
+        slots.add(
+            new InputPlainSlot(f, f.jsonName(), inputLeafOf(f.kind(), f.typeUrl(), f.javaType())));
+      }
     }
+    List<InputOneofDecl> oneofInputs = new ArrayList<>();
+    for (Oneof oneof : m.oneofs()) {
+      InputOneofDecl decl = inputOneofOf(name, oneof, where);
+      if (decl == null) continue;
+      oneofInputs.add(decl);
+      slots.add(new InputOneofSlot(oneofFieldName(oneof), decl));
+    }
+    if (slots.isEmpty()) {
+      slots.add(new InputPlaceholderSlot());
+    }
+    requireInputSlotNames(where, slots);
+
+    inputs.add(new InputDecl(m, inputName, List.copyOf(slots)));
+    inputOneofs.addAll(oneofInputs);
+  }
+
+  private @Nullable InputOneofDecl inputOneofOf(String ownerName, Oneof oneof, String where) {
+    List<InputOneofMember> members = new ArrayList<>();
+    for (Field member : oneof.members()) {
+      if (member.jsonIgnored()) continue;
+      members.add(
+          new InputOneofMember(
+              member,
+              member.jsonName(),
+              inputLeafOf(member.kind(), member.typeUrl(), member.javaType())));
+    }
+    if (members.isEmpty()) return null;
+    String inputName = ownerName + oneof.ifaceName() + INPUT_SUFFIX;
+    typeNames.claim(inputName, "the input of oneof " + where + "." + oneof.name());
+    Set<String> seen = new HashSet<>();
+    for (InputOneofMember member : members) {
+      GraphQlNames.requireName(member.name(), "field name in the input of oneof " + where);
+      if (!seen.add(member.name())) {
+        throw new IllegalStateException(
+            "GraphQL: the input of oneof "
+                + where
+                + "."
+                + oneof.name()
+                + " has two fields named \""
+                + member.name()
+                + "\"");
+      }
+    }
+    return new InputOneofDecl(inputName, List.copyOf(members));
+  }
+
+  private void requireInputSlotNames(String where, List<InputSlot> slots) {
+    Set<String> seen = new HashSet<>();
+    for (InputSlot s : slots) {
+      GraphQlNames.requireName(s.name(), "field name in the input of " + where);
+      if (!seen.add(s.name())) {
+        throw new IllegalStateException(
+            "GraphQL: the input of " + where + " has two fields named \"" + s.name() + "\"");
+      }
+    }
+  }
+
+  /**
+   * The leaf of one input element: as {@link #leafOf}, except that a generated message is its input
+   * type. A well-known type keeps its scalar.
+   */
+  private Leaf inputLeafOf(FieldKind kind, String typeUrl, @Nullable String javaType) {
+    if (kind == FieldKind.MESSAGE && WellKnownTypes.resolve(typeUrl) == null) {
+      return Leaf.plain(GraphQlNames.typeNameOf(table, typeUrl) + INPUT_SUFFIX);
+    }
+    return leafOf(kind, typeUrl, javaType);
   }
 
   private static List<String> append(List<String> path, String name) {
@@ -386,8 +582,12 @@ final class GraphQlModel {
     };
   }
 
-  private EntryDecl entryOf(String ownerName, Field f) {
-    String entryName = ownerName + GraphQlNames.pascal(f.name()) + "Entry";
+  /**
+   * The entry type of a map field: {@code <Owner><Field><suffix>}. On input its message values are
+   * input types.
+   */
+  private EntryDecl entryOf(String ownerName, Field f, String suffix, boolean input) {
+    String entryName = ownerName + GraphQlNames.pascal(f.name()) + suffix;
     FieldKind valueKind = f.mapValueKind();
     String mapKey = f.mapKey();
     String mapValue = f.mapValue();
@@ -395,7 +595,10 @@ final class GraphQlModel {
       throw new IllegalStateException("GraphQL: map field " + f.name() + " has no entry types");
     }
     Leaf key = leafOf(FieldKind.SCALAR, mapKey, f.mapKeyJavaType());
-    Leaf value = leafOf(valueKind, mapValue, f.mapValueJavaType());
+    Leaf value =
+        input
+            ? inputLeafOf(valueKind, mapValue, f.mapValueJavaType())
+            : leafOf(valueKind, mapValue, f.mapValueJavaType());
     return new EntryDecl(entryName, f, key, value, valueKind != FieldKind.MESSAGE);
   }
 

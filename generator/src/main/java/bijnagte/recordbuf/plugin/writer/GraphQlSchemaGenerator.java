@@ -1,7 +1,9 @@
 package bijnagte.recordbuf.plugin.writer;
 
+import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import graphql.language.Argument;
 import graphql.language.AstPrinter;
@@ -12,6 +14,8 @@ import graphql.language.Document;
 import graphql.language.EnumTypeDefinition;
 import graphql.language.EnumValueDefinition;
 import graphql.language.FieldDefinition;
+import graphql.language.InputObjectTypeDefinition;
+import graphql.language.InputValueDefinition;
 import graphql.language.ListType;
 import graphql.language.NonNullType;
 import graphql.language.ObjectTypeDefinition;
@@ -26,16 +30,18 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Writes the {@code .graphqls} schema of one proto file: object types for its messages, enum types
- * for its enums, and the unions, wrapper types and map entry types its oneofs and maps introduce.
- * The SDL is built as a graphql-java language AST ({@link Document} of type definitions) from the
- * {@link GraphQlModel} and printed with {@link AstPrinter}; it is not Java, so it does not go
- * through the codegen AST. A {@code GraphQLSchema} and {@code SchemaPrinter} are not used: a
- * per-file schema has no {@code Query} root and names types that other files define.
+ * for its enums, and the unions, wrapper types and map entry types its oneofs and maps introduce,
+ * plus the input types of the messages that emit one. The SDL is built as a graphql-java language
+ * AST ({@link Document} of type definitions) from the {@link GraphQlModel} and printed with {@link
+ * AstPrinter}; it is not Java, so it does not go through the codegen AST. A {@code GraphQLSchema}
+ * and {@code SchemaPrinter} are not used: a per-file schema has no {@code Query} root and names
+ * types that other files define.
  *
  * <p>The order is deterministic: enums, then messages in declaration order with each nested message
- * after its parent, then each union followed by its wrapper types, then the map entry types. The
- * shared scalar definitions and the federation {@code @link} are not repeated per file; they ship
- * once in the {@code :recordbuf-graphql} resources.
+ * after its parent, then each union followed by its wrapper types, then the map entry types, then
+ * the input types, the oneof input objects and the map entry input types. The shared scalar
+ * definitions and the federation {@code @link} are not repeated per file; they ship once in the
+ * {@code :recordbuf-graphql} resources.
  */
 public final class GraphQlSchemaGenerator {
 
@@ -57,7 +63,17 @@ public final class GraphQlSchemaGenerator {
    * {@code String}.
    */
   public static String generate(ProtoFile file, FileTable table, Set<String> plainTypes) {
-    return render(file, GraphQlModel.of(file, table, plainTypes));
+    return generate(file, table, plainTypes, GraphQlInputs.none());
+  }
+
+  /**
+   * As {@link #generate(ProtoFile, FileTable, Set)}, with the request's input index: the file also
+   * defines the input types of its messages that emit one, and no object type for a message that
+   * does not emit a regular type.
+   */
+  public static String generate(
+      ProtoFile file, FileTable table, Set<String> plainTypes, GraphQlInputs graphqlInputs) {
+    return render(file, GraphQlModel.of(file, table, plainTypes, graphqlInputs));
   }
 
   static String render(ProtoFile file, GraphQlModel model) {
@@ -86,6 +102,15 @@ public final class GraphQlSchemaGenerator {
     }
     for (GraphQlModel.EntryDecl e : model.entries()) {
       document.definition(entryType(e));
+    }
+    for (GraphQlModel.InputDecl i : model.inputs()) {
+      document.definition(inputType(i));
+    }
+    for (GraphQlModel.InputOneofDecl o : model.inputOneofs()) {
+      document.definition(oneofInputType(o));
+    }
+    for (GraphQlModel.EntryDecl e : model.inputEntries()) {
+      document.definition(entryInputType(e));
     }
     return document.build();
   }
@@ -181,6 +206,66 @@ public final class GraphQlSchemaGenerator {
         .name(e.name())
         .fieldDefinition(field("key", nonNull(leafType(e.keyLeaf())), null))
         .fieldDefinition(field("value", e.valueNonNull() ? nonNull(value) : value, null))
+        .build();
+  }
+
+  // --- input types ---
+
+  private static InputObjectTypeDefinition inputType(GraphQlModel.InputDecl i) {
+    InputObjectTypeDefinition.Builder type =
+        InputObjectTypeDefinition.newInputObjectDefinition()
+            .name(i.name())
+            .description(description(i.message().comment()));
+    for (GraphQlModel.InputSlot slot : i.slots()) {
+      type.inputValueDefinition(inputField(slot.name(), inputSlotType(slot), slot.comment()));
+    }
+    return type.build();
+  }
+
+  /** Every input field is nullable, so it can be omitted, unless it is {@code not_null}. */
+  private static Type<?> inputSlotType(GraphQlModel.InputSlot slot) {
+    return switch (slot) {
+      case GraphQlModel.InputPlainSlot p -> inputPlainType(p);
+      case GraphQlModel.InputMapSlot m -> list(nonNull(named(m.entry().name())));
+      case GraphQlModel.InputOneofSlot o -> named(o.oneof().name());
+      case GraphQlModel.InputPlaceholderSlot p -> named("Boolean");
+    };
+  }
+
+  private static Type<?> inputPlainType(GraphQlModel.InputPlainSlot p) {
+    Type<?> leaf = leafType(p.leaf());
+    Type<?> type = p.field().isRepeated() ? list(nonNull(leaf)) : leaf;
+    Constraints constraints = p.field().constraints();
+    return constraints != null && constraints.notNull() ? nonNull(type) : type;
+  }
+
+  private static InputObjectTypeDefinition oneofInputType(GraphQlModel.InputOneofDecl o) {
+    InputObjectTypeDefinition.Builder type =
+        InputObjectTypeDefinition.newInputObjectDefinition()
+            .name(o.name())
+            .directive(Directive.newDirective().name("oneOf").build());
+    for (GraphQlModel.InputOneofMember m : o.members()) {
+      type.inputValueDefinition(inputField(m.name(), leafType(m.leaf()), m.field().comment()));
+    }
+    return type.build();
+  }
+
+  private static InputObjectTypeDefinition entryInputType(GraphQlModel.EntryDecl e) {
+    Type<?> value = leafType(e.valueLeaf());
+    return InputObjectTypeDefinition.newInputObjectDefinition()
+        .name(e.name())
+        .directive(Directive.newDirective().name("recordbufMapEntry").build())
+        .inputValueDefinition(inputField("key", nonNull(leafType(e.keyLeaf())), null))
+        .inputValueDefinition(inputField("value", e.valueNonNull() ? nonNull(value) : value, null))
+        .build();
+  }
+
+  private static InputValueDefinition inputField(
+      String name, Type<?> type, @Nullable String comment) {
+    return InputValueDefinition.newInputValueDefinition()
+        .name(name)
+        .type(type)
+        .description(description(comment))
         .build();
   }
 
