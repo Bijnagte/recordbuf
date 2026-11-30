@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="site/docs/assets/logo-wordmark.svg" alt="recordbuf" height="72">
+</p>
+
 # recordbuf
 
 > A `protoc` plugin that turns `.proto` files into idiomatic Java records that act as

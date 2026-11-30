@@ -9,6 +9,8 @@ site_dir: ../build/site
 
 theme:
   name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
   features:
     - navigation.sections
     - navigation.top
@@ -17,12 +19,12 @@ theme:
     - search.highlight
   palette:
     - scheme: default
-      primary: indigo
+      primary: teal
       toggle:
         icon: material/weather-night
         name: Dark mode
     - scheme: slate
-      primary: indigo
+      primary: teal
       toggle:
         icon: material/weather-sunny
         name: Light mode
