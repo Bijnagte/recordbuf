@@ -55,6 +55,10 @@ jackson           = "3.1.8"
 # coordinate has no patch suffix; the handoff's "2.21.0" 404s on Central) to match jackson-bom
 # 3.1.8, which manages the same artifact at 2.21, so the two never diverge.
 jackson-annotations = "2.21"
+# The version the BOM aligns jackson-annotations to. avro 1.12.2 brings jackson-databind 2.22.1, which needs
+# annotations 2.22, so the BOM pins 2.22 (the highest, which Gradle already resolves when avro is present)
+# rather than the 2.21 above: a 2.21 pin would downgrade the annotations under databind 2.22.
+jackson-annotations-aligned = "2.22"
 json-schema-validator = "3.0.9"   # com.networknt -- test-only: validates the generated JSON Schemas (needs the Jackson 3 line, like the fixtures)
 slf4j             = "2.0.20"   # org.slf4j -- latest GA (2.1.x is still alpha); generator and fixtures-test logging only
 jmh               = "0.7.4"    # me.champeau.jmh -- JMH benchmark plugin
@@ -98,8 +102,10 @@ avro-compiler       = { group = "org.apache.avro", name = "avro-compiler", versi
 # JSON tree (see the `jackson` version above). Transitive of avro-compiler (the 2.x line); declared
 # direct to name the generator's direct dependency rather than lean on a transitive.
 jackson-databind    = { group = "tools.jackson.core", name = "jackson-databind", version.ref = "jackson" }
+jackson-core        = { group = "tools.jackson.core", name = "jackson-core", version.ref = "jackson" }
 jackson-bom         = { group = "tools.jackson", name = "jackson-bom", version.ref = "jackson" }
 jackson-annotations = { group = "com.fasterxml.jackson.core", name = "jackson-annotations", version.ref = "jackson-annotations" }
+jackson-annotations-aligned = { group = "com.fasterxml.jackson.core", name = "jackson-annotations", version.ref = "jackson-annotations-aligned" }
 # (the Formatter SPI's GJF-backed impl, U2). Pinned to the same 2.0.0 the Spotless gate uses,
 # so first-party `src/` and the generated output share one formatting standard. generator-only:
 # it is a Generation/build-time concern (R22 keeps the generated .rec surface dependency-free).

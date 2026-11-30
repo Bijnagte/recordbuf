@@ -1,6 +1,6 @@
 # recordbuf
 
-A `protoc` plugin that turns `.proto` files into idiomatic Java records. The records are your domain model, with generated bindings to the protobuf wire format, protobuf-java, Avro and JSON, so there is no hand-written adapter left to drift.
+A `protoc` plugin that turns `.proto` files into idiomatic Java records. The records are your domain model, with generated bindings to the protobuf wire format, protobuf-java, Avro, JSON, GraphQL and JSON Schema, so there is no hand-written adapter left to drift.
 
 **Latest release: `{{ release_version }}`** on [GitHub]({{ release_url }}). **Latest on Maven Central: `{{ maven_version }}`.**
 

@@ -25,5 +25,8 @@ project(":recordbuf-json").projectDir = File(rootDir, "json")
 include(":recordbuf-graphql")
 project(":recordbuf-graphql").projectDir = File(rootDir, "graphql")
 
+include(":recordbuf-bom")
+project(":recordbuf-bom").projectDir = File(rootDir, "bom")
+
 include(":recordbuf-benchmarks")
 project(":recordbuf-benchmarks").projectDir = File(rootDir, "benchmarks")

@@ -8,6 +8,68 @@ Latest on Maven Central: **`{{ maven_version }}`**. Latest GitHub release: **`{{
 
 All artifacts are published under the group `{{ group }}`. Add the ones your enabled bindings need. See [Modules](modules/index.md) for what each one does.
 
+To keep every recordbuf jar and the libraries they share on one version, import the [bill of materials](modules/bom.md) and leave the versions off the modules:
+
+=== "Gradle (Kotlin)"
+
+    ```kotlin
+    dependencies {
+        implementation(platform("{{ group }}:recordbuf-bom:{{ maven_version }}"))
+        implementation("{{ group }}:recordbuf-runtime")
+        implementation("{{ group }}:recordbuf-json")   // JSON surface, on by default
+        implementation("{{ group }}:recordbuf-avro")   // Avro bridge, on by default
+        implementation("org.jspecify:jspecify")
+    }
+    ```
+
+=== "Gradle (Groovy)"
+
+    ```groovy
+    dependencies {
+        implementation platform('{{ group }}:recordbuf-bom:{{ maven_version }}')
+        implementation '{{ group }}:recordbuf-runtime'
+        implementation '{{ group }}:recordbuf-json'   // JSON surface, on by default
+        implementation '{{ group }}:recordbuf-avro'   // Avro bridge, on by default
+        implementation 'org.jspecify:jspecify'
+    }
+    ```
+
+=== "Maven"
+
+    ```xml
+    <dependencyManagement>
+      <dependencies>
+        <dependency>
+          <groupId>{{ group }}</groupId>
+          <artifactId>recordbuf-bom</artifactId>
+          <version>{{ maven_version }}</version>
+          <type>pom</type>
+          <scope>import</scope>
+        </dependency>
+      </dependencies>
+    </dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>{{ group }}</groupId>
+        <artifactId>recordbuf-runtime</artifactId>
+      </dependency>
+      <dependency>
+        <groupId>{{ group }}</groupId>
+        <artifactId>recordbuf-json</artifactId>
+      </dependency>
+      <dependency>
+        <groupId>{{ group }}</groupId>
+        <artifactId>recordbuf-avro</artifactId>
+      </dependency>
+      <dependency>
+        <groupId>org.jspecify</groupId>
+        <artifactId>jspecify</artifactId>
+      </dependency>
+    </dependencies>
+    ```
+
+Without the BOM, use the versioned coordinates below.
+
 === "Gradle (Kotlin)"
 
     ```kotlin

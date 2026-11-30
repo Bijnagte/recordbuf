@@ -52,8 +52,8 @@ subprojects {
 //
 // Only the modules that ship to consumers are published: `fixtures` (the compatibility suite) is never
 // released. `options` ships recordbuf_options.proto as a resource in a plain jar (see
-// options/build.gradle.kts). Coordinates are the inherited group/version above, i.e.
-// io.github.bijnagte.recordbuf:<module>:<version>.
+// options/build.gradle.kts). `bom` is a java-platform (pom packaging, no jars of its own). Coordinates are
+// the inherited group/version above, i.e. io.github.bijnagte.recordbuf:<module>:<version>.
 val publishedModules =
     setOf(
         ":recordbuf-runtime",
@@ -63,14 +63,54 @@ val publishedModules =
         ":recordbuf-graphql",
         ":recordbuf-generator",
         ":recordbuf-options",
+        ":recordbuf-bom",
     )
 
 // Shared with generator/build.gradle.kts, which points JReleaser at it.
 val stagingDeployDir: File = layout.buildDirectory.dir("staging-deploy").get().asFile
 
+// POM metadata shared by every published module, jar or platform.
+fun MavenPublication.recordbufPom(pomName: String, pomDescription: String) {
+    pom {
+        name.set(pomName)
+        description.set(pomDescription)
+        url.set("https://github.com/Bijnagte/recordbuf")
+        inceptionYear.set("2026")
+        licenses {
+            license {
+                name.set("MIT License")
+                url.set("https://opensource.org/license/mit")
+                distribution.set("repo")
+            }
+        }
+        developers {
+            developer {
+                id.set("Bijnagte")
+                name.set("Dylan Bijnagte")
+                url.set("https://github.com/Bijnagte")
+            }
+        }
+        scm {
+            url.set("https://github.com/Bijnagte/recordbuf")
+            connection.set("scm:git:https://github.com/Bijnagte/recordbuf.git")
+            developerConnection.set("scm:git:ssh://git@github.com/Bijnagte/recordbuf.git")
+        }
+    }
+}
+
+fun PublishingExtension.recordbufStagingRepository() {
+    repositories {
+        maven {
+            name = "staging"
+            url = uri(stagingDeployDir)
+        }
+    }
+}
+
+// The version and group are set once above; the published modules inherit them (no per-module version).
 subprojects {
     if (path !in publishedModules) return@subprojects
-    // Waits for the module's own `java`/`java-library` plugin, which is applied after this root script.
+    // Waits for the module's own plugin (`java`/`java-library` or `java-platform`), which is applied after this root script.
     pluginManager.withPlugin("java") {
         apply(plugin = "maven-publish")
         // Central requires a -sources.jar and a -javadoc.jar next to every jar.
@@ -89,41 +129,30 @@ subprojects {
             publications {
                 create<MavenPublication>("maven") {
                     from(components["java"])
-                    pom {
-                        name.set(project.name)
-                        description.set(
-                            "recordbuf: Protobuf-to-Java records and protobuf-compatible codecs (${project.name})."
-                        )
-                        url.set("https://github.com/Bijnagte/recordbuf")
-                        inceptionYear.set("2026")
-                        licenses {
-                            license {
-                                name.set("MIT License")
-                                url.set("https://opensource.org/license/mit")
-                                distribution.set("repo")
-                            }
-                        }
-                        developers {
-                            developer {
-                                id.set("Bijnagte")
-                                name.set("Dylan Bijnagte")
-                                url.set("https://github.com/Bijnagte")
-                            }
-                        }
-                        scm {
-                            url.set("https://github.com/Bijnagte/recordbuf")
-                            connection.set("scm:git:https://github.com/Bijnagte/recordbuf.git")
-                            developerConnection.set("scm:git:ssh://git@github.com/Bijnagte/recordbuf.git")
-                        }
-                    }
+                    recordbufPom(
+                        project.name,
+                        "recordbuf: Protobuf-to-Java records and protobuf-compatible codecs (${project.name})."
+                    )
                 }
             }
-            repositories {
-                maven {
-                    name = "staging"
-                    url = uri(stagingDeployDir)
+            recordbufStagingRepository()
+        }
+    }
+    // The BOM is a platform: it has no jars, so no sources or javadoc jars are attached (Central requires
+    // those only for jar packaging). Its POM lists the recordbuf modules and the aligned third-party versions.
+    pluginManager.withPlugin("java-platform") {
+        apply(plugin = "maven-publish")
+        configure<PublishingExtension> {
+            publications {
+                create<MavenPublication>("maven") {
+                    from(components["javaPlatform"])
+                    recordbufPom(
+                        project.name,
+                        "recordbuf: bill of materials aligning the recordbuf modules and their shared third-party libraries."
+                    )
                 }
             }
+            recordbufStagingRepository()
         }
     }
 }

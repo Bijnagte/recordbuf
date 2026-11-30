@@ -67,6 +67,7 @@ nav:
       - avro: modules/avro.md
       - graphql: modules/graphql.md
       - options: modules/options.md
+      - bom: modules/bom.md
       - generator: modules/generator.md
   - Reference:
       - Generated output: reference/generated-output.md
