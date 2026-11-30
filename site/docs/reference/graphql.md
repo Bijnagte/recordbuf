@@ -194,7 +194,7 @@ class PetGraphQlController {
 
 A `DateTime` read into an `Instant` keeps the instant, and the offset it was sent with is dropped.
 
-A value the record cannot hold fails with a `GraphqlErrorException`. It is never defaulted. Its message names the input path, such as `input.id`, and its `inputPaths` extension lists the paths.
+A value the record cannot hold fails with a `GraphqlErrorException`. It is never defaulted. Its message names the input path, such as `input.id`, and its `inputPaths` extension lists the paths. The path follows the record's JSON shape: a oneof member appears directly under its parent, without the oneof field's own segment (`input.phone.number`, not `input.contact.phone.number`), and a map value appears by key (`input.labels[k].street`), not by entry index.
 
 Only what Jackson enforces is checked there: `not_null`, and values that cannot be read, such as a `java_type` UUID that does not parse. Constraints such as `not_empty` or `not_blank` are not run. Validate the record with the app's `Validator`, as the REST and gRPC services do. The pet store's `GraphQlValidation.validated` runs it and throws a `ConstraintViolationException` on any violation.
 

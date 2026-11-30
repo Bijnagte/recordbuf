@@ -60,11 +60,15 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>A value the record cannot hold is never defaulted: it fails with a {@link
  * GraphqlErrorException}. Its message names the input path from the argument name, such as {@code
  * input.ownerId} or {@code input.pets[1].ownerId}, and its {@code inputPaths} extension lists those
- * paths. With plain graphql-java, a data fetcher lets it propagate and it is reported as a field
- * error with the field's path and location. Spring for GraphQL instead hides unhandled exceptions
- * behind an internal error, so a Spring app maps {@code GraphqlErrorException} in its exception
- * resolver (match the outer exception: its cause is the underlying violation, without the input
- * path).
+ * paths. A path is where Jackson finds the problem in the record's JSON shape, so it follows that
+ * shape rather than the input's: a {@code @oneOf} member appears directly under its parent (without
+ * the oneof field's own segment, as in {@code input.phone.number}) and a map value appears by key
+ * (as in {@code input.labels[k].street}) instead of by entry index. A problem found while the value
+ * is walked, before the record is read, keeps the input's own shape, with the entry index. With
+ * plain graphql-java, a data fetcher lets it propagate and it is reported as a field error with the
+ * field's path and location. Spring for GraphQL instead hides unhandled exceptions behind an
+ * internal error, so a Spring app maps {@code GraphqlErrorException} in its exception resolver
+ * (match the outer exception: its cause is the underlying violation, without the input path).
  *
  * <p>Only what Jackson enforces is checked here ({@code not_null} and anything a value cannot be
  * read as). Bean Validation constraints such as {@code not_empty} need the application's {@code
@@ -244,7 +248,7 @@ public final class Inputs {
       return out;
     }
 
-    private Map<String, @Nullable Object> reshapeMap(
+    private Map<String, Object> reshapeMap(
         String path, Collection<?> entries, GraphQLInputObjectType entryType) {
       GraphQLInputObjectField keyField = entryType.getField("key");
       GraphQLInputObjectField valueField = entryType.getField("value");
@@ -257,7 +261,7 @@ public final class Inputs {
             List.of(path),
             null);
       }
-      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      Map<String, Object> out = new LinkedHashMap<>();
       int index = 0;
       for (Object entry : entries) {
         String entryPath = path + "[" + index + "]";
@@ -269,9 +273,12 @@ public final class Inputs {
         if (key == null) {
           throw error(entryPath + ".key: a map key is required", List.of(entryPath + ".key"), null);
         }
-        out.put(
-            String.valueOf(key),
-            reshape(entryPath + ".value", fields.get("value"), valueField.getType()));
+        Object value = reshape(entryPath + ".value", fields.get("value"), valueField.getType());
+        if (value == null) {
+          throw error(
+              entryPath + ".value: a map value is required", List.of(entryPath + ".value"), null);
+        }
+        out.put(String.valueOf(key), value);
       }
       return out;
     }

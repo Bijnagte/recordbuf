@@ -12,6 +12,8 @@ import bijnagte.recordbuf.plugin.bridge.BridgeRegistry;
 import bijnagte.recordbuf.plugin.writer.GraphQlFixtures;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
+import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
+import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.util.Arrays;
 import java.util.List;
@@ -179,6 +181,43 @@ class GraphQlBridgeTest {
     Map<String, String> files = generate("avro=off,graphql=on", first, second);
 
     assertTrue(files.containsKey("graphql/shop/batch.graphqls"), files.keySet().toString());
+  }
+
+  @Test
+  void aServiceRequestTypeOfAFileThatIsNotGeneratedFailsGenerationNamingMessageAndFile() {
+    FileDescriptorProto search =
+        GraphQlFixtures.file("search/search.proto", "search", null, null)
+            .addMessageType(message("Query", stringField("text", 1)))
+            .build();
+    FileDescriptorProto service =
+        GraphQlFixtures.file("service/service.proto", "service", null, null)
+            .addMessageType(message("Reply", stringField("id", 1)))
+            .addService(
+                ServiceDescriptorProto.newBuilder()
+                    .setName("Finder")
+                    .addMethod(
+                        MethodDescriptorProto.newBuilder()
+                            .setName("Find")
+                            .setInputType(".search.Query")
+                            .setOutputType(".service.Reply")))
+            .build();
+
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                new CodeGenerator()
+                    .generate(
+                        GraphQlFixtures.request(
+                            "avro=off,graphql=on",
+                            List.of("service/service.proto"),
+                            search,
+                            service)));
+
+    String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
+    assertTrue(message.contains("search.Query"), message);
+    assertTrue(message.contains("search/search.proto"), message);
+    assertTrue(message.contains("not generated"), message);
   }
 
   /** A file in package {@code shop} with a single message named after its path. */

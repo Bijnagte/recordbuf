@@ -17,9 +17,11 @@ import bijnagte.recordbuf.fixture.graphqlinputs.rec.Phone;
 import bijnagte.recordbuf.fixture.graphqlinputs.rec.RenamePetRequest;
 import bijnagte.recordbuf.fixture.graphqlinputs.rec.Species;
 import bijnagte.recordbuf.graphql.Inputs;
+import bijnagte.recordbuf.runtime.Bytes;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import graphql.schema.GraphQLSchema;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -122,6 +124,8 @@ class GraphQlInputTest {
         locations: [{ key: "work", value: { street: "Main 1", city: "Oslo" } }]
         home: { street: "Elm 2", city: "Bergen" }
         contact: { phone: { number: "555" } }
+        lifespan: "PT1H30M"
+        avatar: "AQID"
       }
       """;
 
@@ -149,7 +153,7 @@ class GraphQlInputTest {
         run(
             """
             mutation { createPet(input: { pet: %s }) {
-              id name addedAt bornOn species tags
+              id name addedAt bornOn species tags lifespan avatar
               labels { key value }
               locations { key value { street city } }
               home { street city }
@@ -164,6 +168,8 @@ class GraphQlInputTest {
     assertEquals("Rex", pet.at("/name").asString());
     assertEquals("2019-06-01", pet.at("/bornOn").asString());
     assertEquals("SPECIES_DOG", pet.at("/species").asString());
+    assertEquals("PT1H30M", pet.at("/lifespan").asString());
+    assertEquals("AQID", pet.at("/avatar").asString());
     assertEquals(json("[\"a\",\"b\"]"), pet.at("/tags"));
     assertEquals(
         json("[{\"key\":\"color\",\"value\":\"brown\"},{\"key\":\"size\",\"value\":\"large\"}]"),
@@ -196,6 +202,8 @@ class GraphQlInputTest {
             .locations(Map.of("work", Location.builder().street("Main 1").city("Oslo").build()))
             .home(Location.builder().street("Elm 2").city("Bergen").build())
             .contact(Phone.builder().number("555").build())
+            .lifespan(Duration.ofMinutes(90))
+            .avatar(Bytes.of(new byte[] {1, 2, 3}))
             .build();
     assertEquals(CreatePetRequest.builder().pet(expected).build(), created.get());
   }

@@ -32,7 +32,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>a root reaches a message declared {@link GraphQlUsage#OUTPUT}, or a service request type is
  *       declared that way;
  *   <li>a message that emits a regular type, in a generated file with GraphQL on, references a
- *       message declared {@link GraphQlUsage#INPUT};
+ *       message declared {@link GraphQlUsage#INPUT}, as a message field, map value or oneof member
+ *       or as the target of a {@code ref} field (its regular type would carry an edge to it);
  *   <li>a root reaches a message in a file that is not generated in this request, or whose GraphQL
  *       bridge is off, so no schema of this run would define its input type;
  *   <li>a service request type is no message of the request.
@@ -150,7 +151,14 @@ public final class GraphQlInputs {
 
     /** (b): a message that emits a regular type must not reference an input-only message. */
     private void checkOutputReferences(ProtoFile file, Located source) {
-      for (Edge edge : edgesOf(source.message())) {
+      List<Edge> references = new ArrayList<>(edgesOf(source.message()));
+      for (Field field : allFields(source.message())) {
+        Ref ref = field.ref();
+        if (!field.jsonIgnored() && ref != null) {
+          references.add(new Edge(field, ref.target()));
+        }
+      }
+      for (Edge edge : references) {
         Located target = locate(edge.targetFqn());
         if (target != null && target.message().graphqlUsage() == GraphQlUsage.INPUT) {
           conflicts.add(
@@ -237,11 +245,15 @@ public final class GraphQlInputs {
     /** The message-typed references of a message that an input type of it would carry. */
     private static List<Edge> edgesOf(Message message) {
       List<Edge> edges = new ArrayList<>();
-      for (Field field : message.fields()) addEdge(field, edges);
-      for (Oneof oneof : message.oneofs()) {
-        for (Field member : oneof.members()) addEdge(member, edges);
-      }
+      for (Field field : allFields(message)) addEdge(field, edges);
       return edges;
+    }
+
+    /** The fields of a message, including the members of its oneofs. */
+    private static List<Field> allFields(Message message) {
+      List<Field> fields = new ArrayList<>(message.fields());
+      for (Oneof oneof : message.oneofs()) fields.addAll(oneof.members());
+      return fields;
     }
 
     private static void addEdge(Field field, List<Edge> edges) {

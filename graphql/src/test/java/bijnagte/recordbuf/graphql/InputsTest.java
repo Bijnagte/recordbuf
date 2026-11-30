@@ -56,11 +56,15 @@ class InputsTest {
 
   private static final String SDL =
       """
-      type Query { ping(input: PingInput): String }
+      type Query {
+        ping(input: PingInput): String
+        probe: String
+      }
       type Mutation {
         savePet(input: PetInput!): String
         maybePet(input: PetInput): String
         strict(input: StrictInput!): String
+        register(input: RegistryInput): String
       }
       enum Kind { KIND_UNSPECIFIED DOG CAT }
       input PetInput {
@@ -80,13 +84,24 @@ class InputsTest {
       input PetLabelsEntryInput @recordbufMapEntry { key: String! value: Int }
       input PetContactInput @oneOf { email: String address: AddressInput }
       input AddressInput { street: String city: String }
+      input RegistryInput {
+        byCode: [RegistryByCodeEntryInput!]
+        byKind: [RegistryByKindEntryInput!]
+      }
+      input RegistryByCodeEntryInput @recordbufMapEntry { key: Int! value: AddressInput }
+      input RegistryByKindEntryInput @recordbufMapEntry { key: Kind! value: AddressInput }
       input StrictInput { code: String! }
       input PingInput { _: Boolean }
       """;
 
+  private static final String REGISTER =
+      "mutation($input: RegistryInput) { register(input: $input) }";
+
   private static final String SAVE = "mutation($input: PetInput!) { savePet(input: $input) }";
 
   private static final AtomicReference<@Nullable Object> SEEN = new AtomicReference<>();
+
+  private static final AtomicReference<@Nullable RuntimeException> PROBED = new AtomicReference<>();
 
   private static final GraphQLSchema SCHEMA =
       new SchemaGenerator()
@@ -96,13 +111,17 @@ class InputsTest {
                   .type("Kind", type -> type.enumValues(name -> Kind.valueOf(name)))
                   .type(
                       "Query",
-                      type -> type.dataFetcher("ping", env -> remember(env, "input", Ping.class)))
+                      type ->
+                          type.dataFetcher("ping", env -> remember(env, "input", Ping.class))
+                              .dataFetcher("probe", InputsTest::probeAnUndeclaredArgument))
                   .type(
                       "Mutation",
                       type ->
                           type.dataFetcher("savePet", env -> remember(env, "input", Pet.class))
                               .dataFetcher("maybePet", env -> remember(env, "input", Pet.class))
-                              .dataFetcher("strict", env -> "strict"))
+                              .dataFetcher("strict", env -> "strict")
+                              .dataFetcher(
+                                  "register", env -> remember(env, "input", Registry.class)))
                   .build());
 
   private static final GraphQL GRAPHQL = GraphQL.newGraphQL(SCHEMA).build();
@@ -112,6 +131,16 @@ class InputsTest {
   @BeforeEach
   void forgetTheLastRead() {
     SEEN.set(null);
+    PROBED.set(null);
+  }
+
+  private static String probeAnUndeclaredArgument(DataFetchingEnvironment env) {
+    try {
+      Inputs.argument(env, "missing", Ping.class);
+    } catch (RuntimeException e) {
+      PROBED.set(e);
+    }
+    return "probed";
   }
 
   private static String remember(DataFetchingEnvironment env, String name, Class<?> type) {
@@ -335,12 +364,86 @@ class InputsTest {
   }
 
   @Test
-  void aConstraintTheSchemaCannotExpressFailsTheReadNamingItsPath() {
+  void aFailureInsideAOneofMemberIsPathedFromTheRecordsJsonShapeWithoutTheOneofSegment() {
     ExecutionResult result = save(Map.of("contact", Map.of("address", Map.of("city", "Oslo"))));
 
+    // The path comes from Jackson after the oneof was flattened: the member sits directly under
+    // the parent, so the input's own "contact" segment is not in it.
     GraphQLError error = onlyError(result);
     assertTrue(error.getMessage().contains("input.address.street:"), error.getMessage());
     assertNull(SEEN.get());
+  }
+
+  @Test
+  void aMapWithAnIntKeyAndAnEnumKeyReadsMessageValuesIntoAnEqualRecord() {
+    ExecutionResult result =
+        run(
+            REGISTER,
+            Map.of(
+                "input",
+                mapOf(
+                    "byCode",
+                    List.of(
+                        mapOf("key", 1, "value", mapOf("street", "1 Main")),
+                        mapOf("key", 2, "value", mapOf("street", "2 Side", "city", "Bergen"))),
+                    "byKind",
+                    List.of(mapOf("key", "CAT", "value", mapOf("street", "3 Park"))))));
+
+    assertTrue(result.getErrors().isEmpty(), () -> result.getErrors().toString());
+    assertEquals(
+        new Registry(
+            Map.of(1, new Address("1 Main", ""), 2, new Address("2 Side", "Bergen")),
+            Map.of(Kind.CAT, new Address("3 Park", ""))),
+        SEEN.get());
+  }
+
+  @Test
+  void aMapEntryWithoutAValueFailsNamingTheEntryValuePath() {
+    ExecutionResult result =
+        run(REGISTER, Map.of("input", Map.of("byCode", List.of(Map.of("key", 1)))));
+
+    GraphQLError error = onlyError(result);
+    assertTrue(error.getMessage().contains("input.byCode[0].value:"), error.getMessage());
+    assertEquals(
+        List.of("input.byCode[0].value"),
+        Objects.requireNonNull(error.getExtensions()).get("inputPaths"));
+    assertNull(SEEN.get());
+  }
+
+  @Test
+  void aMapEntryWithANullValueFailsInsteadOfStoringANull() {
+    Map<String, Object> entry = new HashMap<>();
+    entry.put("key", 1);
+    entry.put("value", null);
+
+    ExecutionResult result = run(REGISTER, Map.of("input", Map.of("byCode", List.of(entry))));
+
+    assertTrue(
+        onlyError(result).getMessage().contains("input.byCode[0].value: a map value is required"),
+        result.getErrors().toString());
+    assertNull(SEEN.get());
+  }
+
+  @Test
+  void aReadFailureWithoutAPropertyPathNamesTheInputRoot() {
+    GraphQLInputObjectType type = (GraphQLInputObjectType) SCHEMA.getType("PetInput");
+
+    GraphqlErrorException e =
+        assertThrows(
+            GraphqlErrorException.class,
+            () -> Inputs.read(Map.of("name", "rex"), Objects.requireNonNull(type), Integer.class));
+
+    assertTrue(Objects.requireNonNull(e.getMessage()).startsWith("input: "), e.getMessage());
+    assertEquals(List.of("input"), Objects.requireNonNull(e.getExtensions()).get("inputPaths"));
+  }
+
+  @Test
+  void anUndeclaredArgumentNameIsAnIllegalArgument() {
+    ExecutionResult result = run("{ probe }", Map.of());
+
+    assertTrue(result.getErrors().isEmpty(), () -> result.getErrors().toString());
+    IllegalArgumentException e = assertInstanceOf(IllegalArgumentException.class, PROBED.get());
+    assertEquals("field probe declares no argument missing", e.getMessage());
   }
 
   @Test
@@ -495,6 +598,18 @@ class InputsTest {
         @JsonProperty("street") @Nullable String street,
         @JsonProperty("city") @Nullable String city) {
       return new Address(street, city);
+    }
+  }
+
+  /** Maps of message values under a number key and an enum key. */
+  @NullUnmarked
+  record Registry(
+      @JsonProperty("byCode") Map<Integer, Address> byCode,
+      @JsonProperty("byKind") Map<Kind, Address> byKind) {
+
+    Registry {
+      byCode = byCode == null ? Map.of() : byCode;
+      byKind = byKind == null ? Map.of() : byKind;
     }
   }
 

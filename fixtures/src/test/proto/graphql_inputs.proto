@@ -9,6 +9,7 @@ package bijnagte.recordbuf.fixture.graphqlinputs;
 option java_package = "bijnagte.recordbuf.fixture.graphqlinputs.rec";
 option java_multiple_files = true;
 
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "graphql_inputs_parts.proto";
 import "recordbuf_options.proto";
@@ -46,6 +47,8 @@ message Pet {
     Phone phone = 10;
     string email = 11;
   }
+  google.protobuf.Duration lifespan = 12;
+  bytes avatar = 13;
 }
 
 // Input only: the schema has CreatePetRequestInput and no CreatePetRequest type.

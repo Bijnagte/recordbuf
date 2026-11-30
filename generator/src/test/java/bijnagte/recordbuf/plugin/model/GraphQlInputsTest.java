@@ -5,6 +5,7 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.file;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.message;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonIgnored;
+import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -345,6 +346,38 @@ class GraphQlInputsTest {
 
     assertTrue(
         m.contains("reply.proto") && m.contains("shop.Reply") && m.contains("shop.Order"), m);
+  }
+
+  @Test
+  void regularTypeWhoseRefEdgeNamesAnInputMessageFails() {
+    FileDescriptorProto shop =
+        on(
+            "shop.proto",
+            message("Reply", withRef(stringField("order_id", 1), "Order", "order", null)),
+            declared(message("Order", stringField("id", 1)), INPUT));
+
+    String m = failure(() -> index(shop));
+
+    assertTrue(
+        m.contains("shop.Reply")
+            && m.contains("shop.Order")
+            && m.contains("order_id")
+            && m.contains("INPUT"),
+        m);
+  }
+
+  @Test
+  void aJsonIgnoredRefFieldMayNameAnInputMessage() {
+    GraphQlInputs inputs =
+        index(
+            on(
+                "shop.proto",
+                message(
+                    "Reply",
+                    withJsonIgnored(withRef(stringField("order_id", 1), "Order", "order", null))),
+                declared(message("Order", stringField("id", 1)), INPUT)));
+
+    assertTrue(inputs.emitsInput("shop.Order"));
   }
 
   @Test
