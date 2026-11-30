@@ -1,0 +1,7 @@
+{
+  "weekday" : "SUNDAY",
+  "months" : [ ],
+  "zones" : [ ],
+  "anchor" : "anchorNote",
+  "anchorNote" : "a note"
+}

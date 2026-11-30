@@ -1,0 +1,13 @@
+{
+  "date": "2020-02-29",
+  "time": "10:15:00",
+  "dateTime": "2020-01-01T10:15:30.25",
+  "offsetDateTime": "2020-01-01T10:15:00+01:00",
+  "zonedDateTime": "2020-07-01T12:00:00+02:00[Europe/Paris]",
+  "instant": "2020-01-01T10:15:30.123456789Z",
+  "span": "PT1H30M",
+  "period": "P1Y2M3D",
+  "year": "2020",
+  "yearMonth": "2020-02",
+  "monthDay": "--12-03"
+}
