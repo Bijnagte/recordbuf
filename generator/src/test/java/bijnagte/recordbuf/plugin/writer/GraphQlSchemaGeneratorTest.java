@@ -15,12 +15,15 @@ import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.scalar;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.shopFile;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withJsonOneof;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withMap;
+import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withNotNull;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOneof;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOptional;
+import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withUsage;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,9 +37,12 @@ import com.google.protobuf.DescriptorProtos.SourceCodeInfo.Location;
 import graphql.language.AstPrinter;
 import graphql.language.EnumTypeDefinition;
 import graphql.language.FieldDefinition;
+import graphql.language.InputObjectTypeDefinition;
+import graphql.language.InputValueDefinition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.language.TypeName;
 import graphql.language.UnionTypeDefinition;
+import graphql.schema.GraphQLSchema;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.SchemaGenerator;
 import graphql.schema.idl.SchemaParser;
@@ -631,5 +637,377 @@ class GraphQlSchemaGeneratorTest {
 
     assertEquals("Int!", fieldType(object(registry, "SampleCountsEntry"), "key"));
     assertEquals("Long!", fieldType(object(registry, "SampleCountsEntry"), "value"));
+  }
+
+  // --- input types ---
+
+  private static final long INPUT = 2;
+  private static final long BOTH = 3;
+
+  /** The schema of {@code target} in a request that generates {@code files}, inputs included. */
+  private static String sdlWithInputs(FileDescriptorProto target, FileDescriptorProto... files) {
+    return GraphQlSchemaGenerator.generate(
+        GraphQlFixtures.load(target, files),
+        GraphQlFixtures.table(files),
+        Set.of(),
+        GraphQlFixtures.inputs(files));
+  }
+
+  private static String sdlWithInputs(FileDescriptorProto file) {
+    return sdlWithInputs(file, file);
+  }
+
+  private static InputObjectTypeDefinition input(TypeDefinitionRegistry registry, String name) {
+    return Objects.requireNonNull(
+        registry.getTypeOrNull(name, InputObjectTypeDefinition.class),
+        name + " is not an input type");
+  }
+
+  private static String inputFieldType(InputObjectTypeDefinition type, String field) {
+    return type.getInputValueDefinitions().stream()
+        .filter(f -> f.getName().equals(field))
+        .map(f -> AstPrinter.printAst(f.getType()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError(type.getName() + " has no field " + field));
+  }
+
+  private static List<String> inputFieldNames(InputObjectTypeDefinition type) {
+    return type.getInputValueDefinitions().stream().map(InputValueDefinition::getName).toList();
+  }
+
+  /**
+   * Builds the schema (scalars included) with a Query that takes {@code argType} as an argument.
+   */
+  private static GraphQLSchema build(String sdl, String queryField) {
+    String all = scalars() + "\n" + sdl + "\ntype Query { " + queryField + " }\n";
+    TypeDefinitionRegistry registry = new SchemaParser().parse(new StringReader(all));
+    return new SchemaGenerator().makeExecutableSchema(registry, RuntimeWiring.MOCKED_WIRING);
+  }
+
+  @Test
+  void anInputOnlyMessageRendersItsInputTypeAndNoObjectType() {
+    FileDescriptorProto file =
+        shopFile(List.of(), withUsage(message("CreatePetRequest", stringField("name", 1)), INPUT));
+
+    TypeDefinitionRegistry registry = parse(sdlWithInputs(file));
+
+    assertEquals(List.of("name"), inputFieldNames(input(registry, "CreatePetRequestInput")));
+    assertNull(registry.getTypeOrNull("CreatePetRequest"), "no object type");
+  }
+
+  @Test
+  void anInputOnlyMessageDropsItsUnionWrappersAndEntryTypesButKeepsTheirInputs() {
+    DescriptorProto.Builder m =
+        withOneof(
+            message("Create", stringField("name", 1)),
+            "kind",
+            scalar("sku", 2, Type.TYPE_STRING),
+            scalar("code", 3, Type.TYPE_INT32));
+    withMap(m, "labels", 4, Type.TYPE_STRING, Type.TYPE_STRING, null);
+    FileDescriptorProto file = shopFile(List.of(), withUsage(m, INPUT));
+
+    String sdl = sdlWithInputs(file);
+
+    assertFalse(sdl.contains("type "), sdl);
+    assertFalse(sdl.contains("union "), sdl);
+    assertTrue(sdl.contains("input CreateInput"), sdl);
+    assertTrue(sdl.contains("input CreateKindInput @oneOf"), sdl);
+    assertTrue(sdl.contains("input CreateLabelsEntryInput"), sdl);
+  }
+
+  @Test
+  void aBothMessageRendersBothTypesWithTheSameFieldNames() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            withUsage(
+                message(
+                    "Pet",
+                    withJsonName(stringField("name", 1), "displayName"),
+                    scalar("age", 2, Type.TYPE_INT32)),
+                BOTH));
+
+    TypeDefinitionRegistry registry = parse(sdlWithInputs(file));
+
+    assertEquals(fieldNames(object(registry, "Pet")), inputFieldNames(input(registry, "PetInput")));
+    assertEquals(List.of("displayName", "age"), inputFieldNames(input(registry, "PetInput")));
+  }
+
+  @Test
+  void anOutputOnlyMessageHasNoInputType() {
+    FileDescriptorProto file = shopFile(List.of(), message("Plain", stringField("name", 1)));
+
+    String sdl = sdlWithInputs(file);
+
+    assertFalse(sdl.contains("input "), sdl);
+  }
+
+  @Test
+  void inputFieldsAreNullableUnlessNotNullAndListsAreOptionalListsOfNonNull() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(enumType("Color", "RED", "BLUE")),
+            withUsage(
+                message(
+                    "Sample",
+                    stringField("name", 1),
+                    withNotNull(stringField("required", 2)),
+                    repeated("tags", 3, Type.TYPE_STRING),
+                    enumField("color", 5, ".shop.Color"),
+                    scalar("count", 6, Type.TYPE_INT64),
+                    messageField("when", 7, GraphQlFixtures.TIMESTAMP),
+                    messageField("mask", 8, ".google.protobuf.FieldMask")),
+                INPUT));
+
+    InputObjectTypeDefinition sample = input(parse(sdlWithInputs(file)), "SampleInput");
+
+    assertEquals("String", inputFieldType(sample, "name"));
+    assertEquals("String!", inputFieldType(sample, "required"));
+    assertEquals("[String!]", inputFieldType(sample, "tags"));
+    assertEquals("Color", inputFieldType(sample, "color"));
+    assertEquals("Long", inputFieldType(sample, "count"));
+    assertEquals("DateTime", inputFieldType(sample, "when"));
+    assertEquals("[String!]", inputFieldType(sample, "mask"));
+  }
+
+  @Test
+  void aMessageFieldIsTheTargetsInputTypeAcrossFiles() {
+    FileDescriptorProto lib =
+        GraphQlFixtures.file("lib/lib.proto", "lib", null, null)
+            .addMessageType(message("Address", stringField("street", 1)))
+            .build();
+    FileDescriptorProto shop =
+        shopFile(
+            List.of(),
+            withUsage(
+                withMap(
+                    message(
+                        "Create",
+                        messageField("home", 1, ".lib.Address"),
+                        repeated("tags", 2, Type.TYPE_STRING)),
+                    "by_name",
+                    3,
+                    Type.TYPE_STRING,
+                    Type.TYPE_MESSAGE,
+                    ".lib.Address"),
+                INPUT));
+
+    TypeDefinitionRegistry registry =
+        parse(sdlWithInputs(shop, shop, lib), sdlWithInputs(lib, shop, lib));
+
+    assertEquals("AddressInput", inputFieldType(input(registry, "CreateInput"), "home"));
+    assertEquals(
+        "AddressInput", inputFieldType(input(registry, "CreateByNameEntryInput"), "value"));
+    assertEquals(List.of("street"), inputFieldNames(input(registry, "AddressInput")));
+    assertNotNull(registry.getTypeOrNull("Address"), "its object type stays");
+  }
+
+  @Test
+  void aMapFieldIsAnOptionalListOfEntryInputsMarkedAsMapEntries() {
+    DescriptorProto.Builder m = message("Sample");
+    withMap(m, "attributes", 1, Type.TYPE_STRING, Type.TYPE_STRING, null);
+    withMap(m, "counts", 2, Type.TYPE_STRING, Type.TYPE_MESSAGE, ".shop.Sample");
+    FileDescriptorProto file = shopFile(List.of(), withUsage(m, INPUT));
+
+    String sdl = sdlWithInputs(file);
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    InputObjectTypeDefinition sample = input(registry, "SampleInput");
+    assertEquals("[SampleAttributesEntryInput!]", inputFieldType(sample, "attributes"));
+    InputObjectTypeDefinition entry = input(registry, "SampleAttributesEntryInput");
+    assertEquals("String!", inputFieldType(entry, "key"));
+    assertEquals("String!", inputFieldType(entry, "value"));
+    assertEquals("SampleInput", inputFieldType(input(registry, "SampleCountsEntryInput"), "value"));
+    assertTrue(sdl.contains("input SampleAttributesEntryInput @recordbufMapEntry {"), sdl);
+    assertTrue(sdl.contains("input SampleCountsEntryInput @recordbufMapEntry {"), sdl);
+  }
+
+  @Test
+  void aOneofIsAOneOfInputObjectWithOneNullableFieldPerMember() {
+    DescriptorProto.Builder m =
+        withOneof(
+            message("Owner"),
+            "kind",
+            messageField("dog", 1, ".shop.Dog"),
+            scalar("sku", 2, Type.TYPE_STRING),
+            withJsonName(scalar("code", 3, Type.TYPE_INT32), "serial"),
+            messageField("when", 4, GraphQlFixtures.TIMESTAMP));
+    FileDescriptorProto file =
+        shopFile(List.of(), message("Dog", stringField("breed", 1)), withUsage(m, INPUT));
+
+    String sdl = sdlWithInputs(file);
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    InputObjectTypeDefinition owner = input(registry, "OwnerInput");
+    assertEquals("OwnerKindInput", inputFieldType(owner, "kind"));
+    InputObjectTypeDefinition kind = input(registry, "OwnerKindInput");
+    assertEquals(List.of("dog", "sku", "serial", "when"), inputFieldNames(kind));
+    assertEquals("DogInput", inputFieldType(kind, "dog"));
+    assertEquals("String", inputFieldType(kind, "sku"));
+    assertEquals("Int", inputFieldType(kind, "serial"));
+    assertEquals("DateTime", inputFieldType(kind, "when"));
+    assertTrue(sdl.contains("input OwnerKindInput @oneOf {"), sdl);
+    assertFalse(sdl.contains("type Owner"), sdl);
+  }
+
+  @Test
+  void aJsonOneofNamesTheInputField() {
+    DescriptorProto.Builder m =
+        withJsonOneof(
+            withOneof(message("Owner"), "kind", scalar("sku", 1, Type.TYPE_STRING)),
+            "kind",
+            "variant");
+    FileDescriptorProto file = shopFile(List.of(), withUsage(m, INPUT));
+
+    InputObjectTypeDefinition owner = input(parse(sdlWithInputs(file)), "OwnerInput");
+
+    assertEquals(List.of("variant"), inputFieldNames(owner));
+    assertEquals("OwnerKindInput", inputFieldType(owner, "variant"));
+  }
+
+  @Test
+  void anInputOmitsRefEdgesIgnoredFieldsAndTheEntityKey() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            withUsage(
+                withEntity(
+                    message(
+                        "Order",
+                        stringField("id", 1),
+                        withRef(stringField("customer_id", 2), "Customer", "customer", null),
+                        withJsonIgnored(stringField("secret", 3)),
+                        stringField("note", 4)),
+                    "id",
+                    null),
+                BOTH),
+            withEntity(message("Customer", stringField("id", 1)), "id", false));
+
+    String sdl = sdlWithInputs(file);
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    assertEquals(
+        List.of("id", "customerId", "note"), inputFieldNames(input(registry, "OrderInput")));
+    assertTrue(fieldNames(object(registry, "Order")).contains("customer"), sdl);
+    assertFalse(sdl.contains("input OrderInput @key"), sdl);
+    assertFalse(sdl.contains("input CustomerInput"), sdl);
+  }
+
+  @Test
+  void aJavaTypeFieldIsItsScalarOnInputAndAStringWhenPlain() {
+    DescriptorProto.Builder m =
+        withUsage(
+            message("Sample", withJavaType(stringField("day", 1), "java.time.LocalDate")), INPUT);
+    FileDescriptorProto file = shopFile(List.of(), m);
+
+    String sdl = sdlWithInputs(file);
+    String plain =
+        GraphQlSchemaGenerator.generate(
+            GraphQlFixtures.load(file, file),
+            GraphQlFixtures.table(file),
+            Set.of("java.time.LocalDate"),
+            GraphQlFixtures.inputs(file));
+
+    assertEquals("Date", inputFieldType(input(parse(sdl), "SampleInput"), "day"));
+    assertEquals("String", inputFieldType(input(parse(plain), "SampleInput"), "day"));
+  }
+
+  @Test
+  void anInputNameThatAnotherMessageHoldsFailsGeneration() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            withUsage(message("Pet", stringField("name", 1)), BOTH),
+            message("PetInput", stringField("name", 1)));
+
+    IllegalStateException e = assertThrows(IllegalStateException.class, () -> sdlWithInputs(file));
+
+    String failure = Objects.requireNonNull(e.getMessage());
+    assertTrue(failure.contains("PetInput"), failure);
+    assertTrue(failure.contains("both map to the GraphQL type name"), failure);
+  }
+
+  @Test
+  void anInputMessageWithoutFieldsGetsThePlaceholder() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            withUsage(message("ListPetsRequest"), INPUT),
+            withUsage(message("Hidden", withJsonIgnored(stringField("secret", 1))), INPUT));
+
+    String sdl = sdlWithInputs(file);
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    assertEquals(List.of("_"), inputFieldNames(input(registry, "ListPetsRequestInput")));
+    assertEquals("Boolean", inputFieldType(input(registry, "ListPetsRequestInput"), "_"));
+    assertEquals(List.of("_"), inputFieldNames(input(registry, "HiddenInput")));
+    assertDoesNotThrow(() -> build(sdl, "x(a: ListPetsRequestInput, b: HiddenInput): Boolean"));
+  }
+
+  @Test
+  void aRecursiveInputReferencesItselfAndTheSchemaBuilds() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            withUsage(
+                message(
+                    "Node",
+                    stringField("name", 1),
+                    messageField("next", 2, ".shop.Node"),
+                    repeated("children", 3, Type.TYPE_MESSAGE).setTypeName(".shop.Node")),
+                INPUT));
+
+    String sdl = sdlWithInputs(file);
+    InputObjectTypeDefinition node = input(parse(sdl), "NodeInput");
+
+    assertEquals("NodeInput", inputFieldType(node, "next"));
+    assertEquals("[NodeInput!]", inputFieldType(node, "children"));
+    assertDoesNotThrow(() -> build(sdl, "x(node: NodeInput): Boolean"));
+  }
+
+  @Test
+  void aNestedMessageGetsAnInputNamedAfterItsOutputName() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            withUsage(
+                message("Outer", messageField("inner", 1, ".shop.Outer.Inner"))
+                    .addNestedType(message("Inner", stringField("a", 1))),
+                INPUT));
+
+    TypeDefinitionRegistry registry = parse(sdlWithInputs(file));
+
+    assertEquals("OuterInnerInput", inputFieldType(input(registry, "OuterInput"), "inner"));
+    assertEquals(List.of("a"), inputFieldNames(input(registry, "OuterInnerInput")));
+  }
+
+  @Test
+  void aSchemaWithEveryInputShapeParsesAndBuildsWithTheSharedScalars() {
+    DescriptorProto.Builder everything =
+        withOneof(
+            message(
+                "Everything",
+                stringField("name", 1),
+                withNotNull(scalar("count", 2, Type.TYPE_INT32)),
+                repeated("tags", 3, Type.TYPE_STRING),
+                messageField("home", 4, ".shop.Dog"),
+                messageField("when", 5, GraphQlFixtures.TIMESTAMP),
+                messageField("mask", 6, ".google.protobuf.FieldMask"),
+                enumField("color", 7, ".shop.Color"),
+                withJavaType(stringField("day", 8), "java.time.LocalDate")),
+            "kind",
+            messageField("dog", 9, ".shop.Dog"),
+            scalar("sku", 10, Type.TYPE_STRING));
+    withMap(everything, "labels", 11, Type.TYPE_STRING, Type.TYPE_STRING, null);
+    withMap(everything, "dogs", 12, Type.TYPE_STRING, Type.TYPE_MESSAGE, ".shop.Dog");
+    FileDescriptorProto file =
+        shopFile(
+            List.of(enumType("Color", "RED", "BLUE")),
+            message("Dog", stringField("breed", 1)),
+            withUsage(everything, BOTH));
+
+    String sdl = sdlWithInputs(file);
+
+    assertDoesNotThrow(() -> build(sdl, "find(filter: EverythingInput): Everything"));
   }
 }

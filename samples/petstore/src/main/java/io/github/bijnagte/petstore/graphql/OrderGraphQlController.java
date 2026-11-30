@@ -1,33 +1,50 @@
 package io.github.bijnagte.petstore.graphql;
 
+import bijnagte.recordbuf.graphql.Inputs;
+import graphql.schema.DataFetchingEnvironment;
 import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
+import io.github.bijnagte.petstore.model.PlaceOrderRequest;
+import jakarta.validation.Validator;
 import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.stereotype.Controller;
 import reactor.core.publisher.Flux;
 
 /**
- * GraphQL access to orders: the {@code order} query and {@code watchOrder}, the subscription that
- * mirrors the gRPC {@code WatchOrder} stream. {@code Order.pets} is not written here: it is
- * generated from the {@code ref} option on {@code Order.pet_ids}.
+ * GraphQL access to orders: the {@code order} query, the {@code placeOrder} mutation and {@code
+ * watchOrder}, the subscription that mirrors the gRPC {@code WatchOrder} stream. {@code Order.pets}
+ * is not written here: it is generated from the {@code ref} option on {@code Order.pet_ids}.
  */
 @Controller
 class OrderGraphQlController {
 
   private final OrderService orders;
+  private final Validator validator;
 
-  OrderGraphQlController(OrderService orders) {
+  OrderGraphQlController(OrderService orders, Validator validator) {
     this.orders = orders;
+    this.validator = validator;
   }
 
   @QueryMapping
   Order order(@Argument UUID id) {
     return orders.get(id);
+  }
+
+  /**
+   * Reads {@code PlaceOrderRequestInput} into the {@code PlaceOrderRequest} record, then validates
+   * it: the {@code not_empty} constraint on {@code petIds} is enforced here, not by the read.
+   */
+  @MutationMapping
+  Order placeOrder(DataFetchingEnvironment env) {
+    PlaceOrderRequest request = Inputs.argument(env, "input", PlaceOrderRequest.class);
+    return orders.place(GraphQlValidation.validated(validator, request));
   }
 
   /**

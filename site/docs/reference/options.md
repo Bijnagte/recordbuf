@@ -14,7 +14,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |
 | `json_schema = true\|false` | file | Opts the file into the JSON Schema bridge (default: the `jsonschema` plugin parameter, else **off**). Needs the Jackson surface. See [JSON Schema bridge](json-schema.md) |
 | `jackson_format = "json"\|"canonical"` | field | Renders a `Timestamp` / `Duration` as ISO-8601 (default) or in the proto3 JSON mapping |
-| `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field |
+| `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field and its input field |
 | `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
 | `json_ignored = true` | field | Keeps the field out of the JSON output on a jackson-enabled file; it stays on the wire. Not enforced on read: see [known findings](https://github.com/Bijnagte/recordbuf/blob/main/docs/known-findings.md) |
 | `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
@@ -22,6 +22,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `constraints = {...}` | field | Jakarta Bean Validation constraints: the record component carries the matching `jakarta.validation` annotations, and `not_null` is enforced at construction and decode. See [Validation](#validation) |
 | `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. See [GraphQL bridge](graphql.md) |
 | `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
+| `graphql_usage = RECORDBUF_GRAPHQL_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
 

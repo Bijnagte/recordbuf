@@ -33,9 +33,11 @@ flowchart TB
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
 | GraphQL schema and wiring generated from the same proto | `(recordbuf.graphql)` in the proto, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids`, `graphql/GraphQlConfig` |
+| GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `graphql/GraphQlApiTest` |
+| `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto; `grpc/PetStoreMethods` stays hand-written |
 | Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `graphql/GraphQlApiTest` |
 | GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController` |
-| Validation constraints, enforced by Spring on REST and by the app on gRPC | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService` |
+| Validation constraints, enforced by Spring on REST and by the app on gRPC and GraphQL mutations | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService`, `graphql/GraphQlValidation` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
 | Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest` |
 
@@ -67,6 +69,21 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
 curl localhost:8080/graphql -H 'content-type: application/json' \
   -d '{"query":"{ order(id: \"<an order id>\") { status pets { name } } }"}'
 ```
+
+A mutation takes a generated input type. `PetInput` has the `kind` oneof as a `@oneOf` input, so set
+exactly one of `dog`, `cat` or `bird`. The controller reads the argument into a `Pet` record,
+validates it, and calls the same `PetService` as REST and gRPC:
+
+```bash
+curl localhost:8080/graphql -H 'content-type: application/json' \
+  -d '{"query":"mutation { createPet(input: {name: \"Polly\", kind: {bird: {species: \"Parrot\", canTalk: true}}, priceCents: 4000}) { id name } }"}'
+curl localhost:8080/graphql -H 'content-type: application/json' \
+  -d '{"query":"mutation { placeOrder(input: {petIds: [\"<a pet id>\"], attributes: [{key: \"gift\", value: \"yes\"}]}) { id pets { name } } }"}'
+```
+
+Reading an argument enforces only `not_null`, so the controllers run the app's Jakarta `Validator`
+on the record, as the gRPC services do; a violated constraint (an empty `petIds`) is a
+`BAD_REQUEST` error from `GraphQlErrorAdvice`.
 
 A subscription is the same endpoint with `Accept: text/event-stream`. The response stays open and
 each status change of the order arrives as an event. It ends when the order is delivered:

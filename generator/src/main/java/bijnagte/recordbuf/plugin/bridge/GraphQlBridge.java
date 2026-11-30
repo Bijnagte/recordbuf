@@ -61,10 +61,14 @@ public final class GraphQlBridge implements FormatBridge {
     claim(schemaPath, file);
     claim(wiringPath, file);
     return List.of(
-        file(schemaPath, GraphQlSchemaGenerator.generate(file, table, ctx.graphqlPlainTypes())),
+        file(
+            schemaPath,
+            GraphQlSchemaGenerator.generate(
+                file, table, ctx.graphqlPlainTypes(), ctx.graphqlInputs())),
         file(
             wiringPath,
-            GraphQlWiringSourceMapping.generate(file, table, ctx.graphqlPlainTypes(), formatter)));
+            GraphQlWiringSourceMapping.generate(
+                file, table, ctx.graphqlPlainTypes(), ctx.graphqlInputs(), formatter)));
   }
 
   private void claim(String outputPath, ProtoFile file) {

@@ -4,7 +4,7 @@ The GraphQL bridge is opt-in, because its generated wiring references graphql-ja
 
 For each enabled file, `pet.proto` gives two outputs:
 
-- `graphql/<java package path>/pet.graphqls`, under the plugin's output directory: the schema. It holds an object type per message, the enums, the unions and the map entry types. Only output types are generated, so input types and mutations are not. The `Query` and `Subscription` roots are written by the app.
+- `graphql/<java package path>/pet.graphqls`, under the plugin's output directory: the schema. It holds an object type for each message (except one declared as input only), an input type for each message that an input root reaches (see [Input types](#input-types)), the enums, the unions and the map entry types. The `Query`, `Mutation` and `Subscription` roots are written by the app.
 - `PetGraphQlWiring`, next to the records: a `GraphQlFileWiring` with the data fetchers, the union type resolvers and the edge and entity lookups. It never builds or embeds the schema.
 
 Two enabled files of one request that would write the same outputs (the same file name in the same Java package, such as `a/pet.proto` and `b/pet.proto`) fail generation instead of one silently replacing the other.
@@ -14,8 +14,8 @@ The schema renders the proto the way the Jackson surface does:
 - A oneof becomes a union. A scalar or enum case is wrapped in a small object type, because union members must be objects.
 - A `map<K, V>` field becomes a list of key/value entry objects.
 - `int64` is the `Long` scalar, serialized as a JSON number. A [format field](options.md#format-fields) of a known JDK type gets a precise scalar, and is still serialized as the string its format renders: `LocalDate` is `Date`, `LocalTime` is `LocalTime`, `LocalDateTime` is `LocalDateTime`, `Instant` and `OffsetDateTime` are `DateTime`, `Duration` is `Duration`, `BigDecimal` is `DecimalString` and `BigInteger` is `IntegerString`. `Date`, `DateTime` and `LocalTime` follow the same formats as graphql-java extended-scalars and carry `@specifiedBy` links. The two string scalars are named apart on purpose: extended-scalars' `BigDecimal` and `BigInteger` serialize as JSON numbers, while these keep scale and size in a string. Every other format type, such as `UUID` or `ZoneId`, stays `String`. The scalars also parse input, so your own queries can take them as arguments: see below. Other leaves render as Jackson renders them, and `json_name` and `json_ignored` apply.
-- A oneof's union field takes the name `json_oneof` gives it when that is set, else the oneof's own name. So `oneof choice { option (recordbuf.json_oneof) = "pick"; ... }` is the field `pick` in GraphQL, the same as the Jackson discriminator property.
-- A type named `Int`, `Float`, `String`, `Boolean`, `ID`, `Long`, `DateTime`, `Duration`, `Bytes`, `JSON`, `Query`, `Mutation` or `Subscription` (or starting with `_`) would clash with a built-in or shared GraphQL name, so generation fails and asks you to rename the message or enum.
+- A oneof's union field takes the name `json_oneof` gives it when that is set, else the oneof's own name. So `oneof choice { option (recordbuf.json_oneof) = "pick"; ... }` is the field `pick` in GraphQL, the same as the Jackson discriminator property. The oneof's field in an input type takes the same name.
+- A type named `Int`, `Float`, `String`, `Boolean`, `ID`, `Long`, `DateTime`, `Duration`, `Bytes`, `JSON`, `Query`, `Mutation` or `Subscription` (or starting with `_`) would clash with a built-in or shared GraphQL name, so generation fails and asks you to rename the message or enum. A generated name that another type already holds fails the same way: a message named `PetInput` next to a `Pet` with an input type clashes (see [Input types](#input-types)).
 
 The app depends on `io.github.bijnagte.recordbuf:recordbuf-graphql`, which brings graphql-java. It loads the generated `.graphqls` files and `RecordbufGraphQl.scalarsSchemaUrl()`, the declarations of the `Long`, `DateTime`, `Duration`, `Bytes`, `JSON`, `Date`, `LocalTime`, `LocalDateTime`, `DecimalString` and `IntegerString` scalars that every generated file shares. If your app declares a scalar with one of those names itself, drop your declaration and use these, or the merged schema rejects the redefinition. The runtime keeps that file (and the federation one) under `recordbuf/graphql/`, outside the `graphql/` directory Spring for GraphQL scans by default, so you add them by URL. A build copies the `.graphqls` files into classpath resources, as [fixtures/build.gradle](https://github.com/Bijnagte/recordbuf/blob/main/fixtures/build.gradle) does. `RecordbufGraphQl.configure(wiring, ...)` registers the scalars and the generated wirings on a `RuntimeWiring.Builder`.
 
@@ -46,7 +46,7 @@ A singular id without presence (a plain `string`, integer or `bool` field, not `
 
 ```mermaid
 flowchart TB
-  proto["pet.proto<br/>(recordbuf.graphql, ref and entity options)"] -->|"generator, graphql on"| sdl["pet.graphqls<br/>(output types, unions, edges, @key)"]
+  proto["pet.proto<br/>(recordbuf.graphql, ref and entity options)"] -->|"generator, graphql on"| sdl["pet.graphqls<br/>(object and input types, unions, edges, @key)"]
   proto --> wiring["PetGraphQlWiring<br/>(fetchers, type resolvers, edge and entity lookups)"]
   wiring --> rt["recordbuf-graphql runtime<br/>(RecordbufGraphQl, shared scalars, edge and entity helpers)"]
   app["App<br/>Query and Subscription SDL, one batch loader per referenced type"] --> rt
@@ -85,3 +85,130 @@ A format field of a known JDK type gets its scalar by default. To keep some type
 ```
 
 Only the types that have a scalar can be named: `java.time.LocalDate`, `LocalTime`, `LocalDateTime`, `Instant`, `OffsetDateTime`, `Duration`, `java.math.BigDecimal` and `BigInteger`. Any other name fails generation, so a typo is not silently ignored. The wiring is unchanged, because the value was already the string its format renders.
+
+## Input types
+
+A message gets an input type when an input root reaches it. An input type is named `<Name>Input`: the input of `Pet` is `PetInput`. A mutation takes it as an argument, and the app reads the argument into the same `Pet` record, so there are no separate input classes.
+
+An input root is a message declared as one, or the request type of an rpc in a `service` of a generated file. Declare the message's use with `(recordbuf.graphql_usage)`:
+
+| Declaration | Object type | Input type |
+|---|---|---|
+| none, or `RECORDBUF_GRAPHQL_DEFAULT` | yes | only when an input root reaches it |
+| `RECORDBUF_GRAPHQL_OUTPUT` | yes | no; an input root that reaches it fails generation |
+| `RECORDBUF_GRAPHQL_INPUT` | no | yes |
+| `RECORDBUF_GRAPHQL_BOTH` | yes | yes |
+
+```proto
+message PlaceOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  repeated string pet_ids = 1 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.constraints) = {not_empty: true}
+  ];
+  map<string, string> attributes = 2;
+}
+```
+
+Every request type of an rpc is an input root without any declaration. `CreatePet(Pet)` makes `Pet` an input root, and `PetInput` is generated next to `Pet`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The `service` declaration is read for its request types only; the generator writes no service code.
+
+```proto
+service PetService {
+  rpc CreatePet(Pet) returns (Pet);
+  rpc ListPets(ListPetsRequest) returns (ListPetsResponse);
+}
+```
+
+The rules:
+
+- **Reach.** An input root gives an input type to every message it reaches through message fields, map values and oneof members. A reached message keeps its object type unless it is declared `RECORDBUF_GRAPHQL_INPUT`. The walk does not follow `json_ignored` fields or well-known types.
+- **Breaking.** Declaring a message `RECORDBUF_GRAPHQL_INPUT` removes its object type. A regular type that names it then fails generation, so an existing schema changes wherever such a declaration applies.
+- **Same run.** Everything an input root reaches must be generated in the same protoc run, with the GraphQL bridge on. Otherwise generation fails, naming the message and its file, so a schema never refers to an input type it does not define. Every such conflict is reported in one error.
+- **Names.** A nested message joins its outer names, as on the object type (`Order.Line` is `OrderLineInput`). A oneof's input is `<Owner><Oneof>Input` and a map's entry input is `<Owner><Field>EntryInput`. Object and input types share one name space.
+- **Nullability.** Every field is nullable, so a client can omit it. A field with `(recordbuf.constraints) = {not_null: true}` is `!`. A repeated field is `[T!]`. A map is a list of entry inputs, each with a non-null `key`; the `value` is non-null for a scalar or enum and nullable for a message.
+- **Oneofs.** A oneof is one field of type `<Owner><Oneof>Input`, an input object marked `@oneOf` with one nullable field per member. The client sets exactly one member.
+- **Omitted.** An input has no `ref` edge fields (the raw ids stay), no federation `@key`, and no `json_ignored` fields. A message with no input fields gets a `_: Boolean` placeholder, which the argument reader drops.
+
+The pet store generates these inputs (abridged):
+
+```graphql
+input PetInput {
+  id: String
+  name: String
+  status: PetStatus
+  addedAt: DateTime
+  tags: [String!]
+  priceCents: Long
+  kind: PetKindInput
+}
+
+input PetKindInput @oneOf {
+  dog: DogInput
+  cat: CatInput
+  bird: BirdInput
+}
+
+input PlaceOrderRequestInput {
+  petIds: [String!]
+  attributes: [PlaceOrderRequestAttributesEntryInput!]
+}
+
+input PlaceOrderRequestAttributesEntryInput @recordbufMapEntry {
+  key: String!
+  value: String!
+}
+```
+
+The `@recordbufMapEntry` directive comes from the shared runtime schema, so load it with the scalars.
+
+### Reading an argument
+
+The app writes the `Mutation` root. The pet store's `createPet` takes the `PetInput` from the list above:
+
+```graphql
+type Mutation {
+  createPet(input: PetInput!): Pet!
+}
+```
+
+```java
+@Controller
+class PetGraphQlController {
+
+  private final PetService pets;
+  private final Validator validator;
+
+  @MutationMapping
+  Pet createPet(DataFetchingEnvironment env) {
+    Pet pet = Inputs.argument(env, "input", Pet.class);
+    return pets.create(GraphQlValidation.validated(validator, pet));
+  }
+}
+```
+
+`Inputs.argument` reads the argument into the record that the input type was generated from. It returns `null` only when a nullable argument is omitted or `null`. It walks the value along its GraphQL type and rewrites the two places where the GraphQL shape differs from the Jackson shape, then reads the record through its own Jackson surface:
+
+- a `@oneOf` input becomes its one set member, placed beside the other fields;
+- a list of `@recordbufMapEntry` inputs becomes a map keyed by `key`;
+- a scalar is rendered as the text its format reads, so a `Date` becomes `2020-02-29`, and an enum goes by name.
+
+A `DateTime` read into an `Instant` keeps the instant, and the offset it was sent with is dropped.
+
+A value the record cannot hold fails with a `GraphqlErrorException`. It is never defaulted. Its message names the input path, such as `input.id`, and its `inputPaths` extension lists the paths. The path follows the record's JSON shape: a oneof member appears directly under its parent, without the oneof field's own segment (`input.phone.number`, not `input.contact.phone.number`), and a map value appears by key (`input.labels[k].street`), not by entry index.
+
+Only what Jackson enforces is checked there: `not_null`, and values that cannot be read, such as a `java_type` UUID that does not parse. Constraints such as `not_empty` or `not_blank` are not run. Validate the record with the app's `Validator`, as the REST and gRPC services do. The pet store's `GraphQlValidation.validated` runs it and throws a `ConstraintViolationException` on any violation.
+
+With Spring for GraphQL, an exception that no handler maps becomes an internal error. Map `GraphqlErrorException` in a `@GraphQlExceptionHandler`, as the pet store's `GraphQlErrorAdvice` does:
+
+```java
+@GraphQlExceptionHandler
+GraphQLError unreadableInput(GraphqlErrorException e, DataFetchingEnvironment environment) {
+  return GraphqlErrorBuilder.newError(environment)
+      .errorType(ErrorType.BAD_REQUEST)
+      .message(e.getMessage())
+      .extensions(e.getExtensions())
+      .build();
+}
+```
+
+Match the outer exception, not its cause. The cause is the underlying violation, and a handler for it answers without the input path. Plain graphql-java reports the exception as a field error with the field's path, so it needs no mapping.

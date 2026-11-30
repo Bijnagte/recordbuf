@@ -111,6 +111,9 @@ The `(recordbuf.entity)` key of a message: the singular scalar field that makes 
 ### Stub entity
 An entity owned by another subgraph, declared with `(recordbuf.entity) = {key: "id", resolvable: false}` on a proto message in this service's own package that holds only its key field. The generator never synthesizes one. The schema marks it `resolvable: false`, the wiring never loads it, and an edge to it resolves to a key-only record built from the id. *Avoid:* "external entity" (the stub is local code standing in for a remote entity, and this service never resolves it).
 
+### GraphQL input root
+A message that the GraphQL bridge gives an input type, because it is declared `RECORDBUF_GRAPHQL_INPUT` or `RECORDBUF_GRAPHQL_BOTH`, or because it is the request type of an rpc in a `service` of a generated file (a well-known request type is skipped). Its closure is the root and every message it reaches through message fields, map values and oneof members, not following `json_ignored` fields or well-known types; each message in the closure emits an input type named `<Name>Input`. The closure is computed once per run, and every message in it must be generated in the same run with the GraphQL bridge on. The record stays the input: an argument is read into the record itself, so there is no separate input class. *Avoid:* "DTO" or "input message" (the message is still the record; a root only decides which GraphQL types exist).
+
 ## Validation
 
 ### Field violation

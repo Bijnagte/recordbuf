@@ -10,6 +10,7 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonName;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -48,6 +49,8 @@ public final class GraphQlFixtures {
   private static final int FIELD_KEY_JAVA_TYPE_TAG = 50011;
   private static final int ONEOF_JSON_ONEOF_TAG = 50008;
   private static final int FILE_JACKSON_TAG = 50004;
+  private static final int FIELD_CONSTRAINTS_TAG = 50013;
+  private static final int MESSAGE_GRAPHQL_USAGE_TAG = 50019;
   private static final int FILE_GRAPHQL_TAG = 50014;
 
   private GraphQlFixtures() {}
@@ -82,6 +85,34 @@ public final class GraphQlFixtures {
     int index = m.getOneofDeclCount();
     m.addOneofDecl(OneofDescriptorProto.newBuilder().setName("_" + f.getName()));
     return m.addField(f.setProto3Optional(true).setOneofIndex(index));
+  }
+
+  /** Sets {@code recordbuf.graphql_usage} on {@code m}: 1 OUTPUT, 2 INPUT, 3 BOTH. */
+  public static DescriptorProto.Builder withUsage(DescriptorProto.Builder m, long usage) {
+    UnknownFieldSet option =
+        UnknownFieldSet.newBuilder(m.getOptions().getUnknownFields())
+            .addField(
+                MESSAGE_GRAPHQL_USAGE_TAG,
+                UnknownFieldSet.Field.newBuilder().addVarint(usage).build())
+            .build();
+    return m.setOptions(m.getOptions().toBuilder().setUnknownFields(option));
+  }
+
+  /** Sets {@code recordbuf.constraints = {not_null: true}} on {@code f}. */
+  public static FieldDescriptorProto.Builder withNotNull(FieldDescriptorProto.Builder f) {
+    UnknownFieldSet constraints =
+        UnknownFieldSet.newBuilder()
+            .addField(1, UnknownFieldSet.Field.newBuilder().addVarint(1).build())
+            .build();
+    UnknownFieldSet option =
+        UnknownFieldSet.newBuilder(f.getOptions().getUnknownFields())
+            .addField(
+                FIELD_CONSTRAINTS_TAG,
+                UnknownFieldSet.Field.newBuilder()
+                    .addLengthDelimited(constraints.toByteString())
+                    .build())
+            .build();
+    return f.setOptions(f.getOptions().toBuilder().setUnknownFields(option));
   }
 
   /** Declares a real oneof on {@code m} holding {@code members}. */
@@ -294,6 +325,16 @@ public final class GraphQlFixtures {
     }
     IdentityCases identity = IdentityCases.of(table, plain);
     return new ModelLoader(table, table.javaPackage(target), identity).load(target);
+  }
+
+  /** The input index of a request that generates every file of {@code files} with the bridge on. */
+  public static GraphQlInputs inputs(FileDescriptorProto... files) {
+    FileTable table = table(files);
+    Map<String, ProtoFile> models = new LinkedHashMap<>();
+    for (FileDescriptorProto f : files) {
+      models.put(f.getName(), load(f, files));
+    }
+    return GraphQlInputs.of(table, models, f -> true);
   }
 
   /** A generation request for {@code toGenerate}, with every file of {@code all} in scope. */

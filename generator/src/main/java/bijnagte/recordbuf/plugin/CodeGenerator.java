@@ -12,6 +12,7 @@ import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.BridgeRegistry;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -110,6 +111,10 @@ public final class CodeGenerator {
       plainModels.put(fileName, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
     }
     this.identityCases = IdentityCases.of(table, plainModels);
+    // The GraphQL input types are indexed the same way: an input root's closure crosses files, so
+    // it is computed over every generated file before any is written, and fails on a conflict.
+    this.bridgeContext =
+        ctx.withGraphQlInputs(GraphQlInputs.of(table, plainModels, ctx::graphqlEnabled));
 
     List<CodeGeneratorResponse.File> outFiles = new ArrayList<>();
     for (String fileName : files) {

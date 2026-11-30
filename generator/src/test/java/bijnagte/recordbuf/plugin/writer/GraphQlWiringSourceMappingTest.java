@@ -12,6 +12,7 @@ import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withMap;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withMapKeyJavaType;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOneof;
 import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withOptional;
+import static bijnagte.recordbuf.plugin.writer.GraphQlFixtures.withUsage;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,6 +22,7 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,6 +43,16 @@ class GraphQlWiringSourceMappingTest {
     return GraphQlWiringSourceMapping.generate(
         GraphQlFixtures.load(target, all),
         GraphQlFixtures.table(all),
+        GoogleJavaFormatter.getInstance());
+  }
+
+  /** The wiring of {@code target} in a request whose input index is built from {@code files}. */
+  private static String wiringWithInputs(FileDescriptorProto target, FileDescriptorProto... files) {
+    return GraphQlWiringSourceMapping.generate(
+        GraphQlFixtures.load(target, files),
+        GraphQlFixtures.table(files),
+        Set.of(),
+        GraphQlFixtures.inputs(files),
         GoogleJavaFormatter.getInstance());
   }
 
@@ -445,5 +457,41 @@ class GraphQlWiringSourceMappingTest {
     String source = squashed(wiring(file));
 
     assertTrue(source.contains(".dataFetcher(\"_\", env -> null)"), source);
+  }
+
+  // --- input-only messages ---
+
+  @Test
+  void anInputOnlyMessageHasNoObjectWiringAndABothMessageKeepsIt() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            withUsage(message("CreateThing", stringField("name", 1)), 2),
+            withUsage(message("Both", stringField("name", 1)), 3));
+
+    String source = squashed(wiringWithInputs(file, file));
+
+    assertFalse(source.contains("wireCreateThing("), source);
+    assertFalse(source.contains("\"CreateThing\""), source);
+    assertTrue(source.contains("wireBoth(wiring)"), source);
+  }
+
+  @Test
+  void anInputOnlyMessageDropsItsUnionsAndEntryWiring() {
+    DescriptorProto.Builder input =
+        withUsage(
+            withOneof(
+                message("CreateThing", stringField("name", 1)),
+                "kind",
+                scalar("sku", 2, Type.TYPE_STRING),
+                scalar("code", 3, Type.TYPE_INT32)),
+            2);
+    withMap(input, "labels", 4, Type.TYPE_STRING, Type.TYPE_STRING, null);
+    FileDescriptorProto file = shopFile(List.of(), input);
+
+    String source = wiringWithInputs(file, file);
+
+    assertFalse(source.contains("CreateThing"), source);
+    assertFalse(source.contains("LabelsEntry"), source);
   }
 }

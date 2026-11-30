@@ -1,0 +1,14 @@
+// GraphQL input types fixture: a message in another package, which graphql_inputs.proto reaches
+// through a field and a map value without declaring it -- the cross-file dependency of the
+// schema build, and the case of an undeclared message getting an input type in its own file.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.graphqlinputs.parts;
+
+option java_package = "bijnagte.recordbuf.fixture.graphqlinputs.parts.rec";
+option java_multiple_files = true;
+
+message Location {
+  string street = 1;
+  string city = 2;
+}

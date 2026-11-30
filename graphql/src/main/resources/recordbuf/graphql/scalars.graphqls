@@ -27,3 +27,6 @@ scalar DecimalString
 
 "An arbitrary-precision integer, serialized as a string."
 scalar IntegerString
+
+"Marks a recordbuf map entry input type ({key, value}): the runtime reads a list of these as a map, keyed by key."
+directive @recordbufMapEntry on INPUT_OBJECT

@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.json.DynamicWkt;
 import bijnagte.recordbuf.runtime.Bytes;
 import graphql.ExecutionResult;
+import graphql.language.DirectiveDefinition;
+import graphql.language.DirectiveLocation;
 import graphql.language.ScalarTypeDefinition;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.SchemaParser;
@@ -96,6 +98,21 @@ class RecordbufGraphQlTest {
             "DecimalString",
             "IntegerString"),
         declared);
+  }
+
+  @Test
+  void scalarsResourceDeclaresTheMapEntryDirectiveForInputObjects() throws IOException {
+    TypeDefinitionRegistry registry =
+        new SchemaParser().parse(text(RecordbufGraphQl.scalarsSchemaUrl()));
+
+    DirectiveDefinition directive =
+        registry.getDirectiveDefinition("recordbufMapEntry").orElseThrow();
+
+    assertEquals(
+        Set.of("INPUT_OBJECT"),
+        directive.getDirectiveLocations().stream()
+            .map(DirectiveLocation::getName)
+            .collect(Collectors.toSet()));
   }
 
   @Test

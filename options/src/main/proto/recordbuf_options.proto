@@ -116,6 +116,9 @@ extend google.protobuf.FieldOptions {
 // (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity with a single-field key.
 extend google.protobuf.MessageOptions {
     optional recordbuf.EntityKey entity = 50015;
+    // (recordbuf.graphql_usage) -- how the GraphQL bridge uses the message: as an output type, an
+    // input type, or both. It affects only the GraphQL bridge. See GraphQlUsage.
+    optional recordbuf.GraphQlUsage graphql_usage = 50019;
 };
 // The members of (recordbuf.entity).
 message EntityKey {
@@ -191,4 +194,15 @@ enum AvroControl {
     RECORDBUF_AVRO_NONE = 0;
     RECORDBUF_AVRO_ON = 1;
     RECORDBUF_AVRO_OFF = 2;
+}
+// The values of (recordbuf.graphql_usage). RECORDBUF_GRAPHQL_DEFAULT (or no option) leaves the usage
+// undeclared: the message is an output type only, unless a GraphQL input root reaches it, and then
+// it is both. RECORDBUF_GRAPHQL_OUTPUT forbids input use. RECORDBUF_GRAPHQL_INPUT makes it an input
+// type only, with no regular type. RECORDBUF_GRAPHQL_BOTH makes it both. A message is also an input
+// root when it is the request type of an rpc in a `service` of a generated file.
+enum GraphQlUsage {
+    RECORDBUF_GRAPHQL_DEFAULT = 0;
+    RECORDBUF_GRAPHQL_OUTPUT = 1;
+    RECORDBUF_GRAPHQL_INPUT = 2;
+    RECORDBUF_GRAPHQL_BOTH = 3;
 }

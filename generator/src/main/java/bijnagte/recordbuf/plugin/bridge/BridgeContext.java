@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.plugin.model.AvroToggle;
+import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.writer.GraphQlNames;
 import java.util.LinkedHashMap;
@@ -42,14 +43,16 @@ public final class BridgeContext {
   static final String JSON_SCHEMA_VERSION_KEY = "jsonschema_version";
 
   private final Map<String, String> params;
+  private final GraphQlInputs graphqlInputs;
 
-  private BridgeContext(Map<String, String> params) {
+  private BridgeContext(Map<String, String> params, GraphQlInputs graphqlInputs) {
     this.params = params;
+    this.graphqlInputs = graphqlInputs;
   }
 
   /** An empty context (no plugin parameters): every bridge resolves to its built-in default. */
   public static BridgeContext empty() {
-    return new BridgeContext(Map.of());
+    return new BridgeContext(Map.of(), GraphQlInputs.none());
   }
 
   /**
@@ -62,7 +65,8 @@ public final class BridgeContext {
   @SuppressWarnings("StringSplitter")
   public static BridgeContext parse(@Nullable String parameter) {
     Map<String, String> params = new LinkedHashMap<>();
-    if (parameter == null || parameter.isBlank()) return new BridgeContext(params);
+    if (parameter == null || parameter.isBlank())
+      return new BridgeContext(params, GraphQlInputs.none());
     for (String pair : parameter.split(",")) {
       int eq = pair.indexOf('=');
       String key = (eq < 0 ? pair : pair.substring(0, eq)).trim();
@@ -70,7 +74,21 @@ public final class BridgeContext {
       if (key.isEmpty()) continue;
       params.put(key, value);
     }
-    return new BridgeContext(params);
+    return new BridgeContext(params, GraphQlInputs.none());
+  }
+
+  /**
+   * A copy of this context carrying the request-wide GraphQL input index, which the generator
+   * builds once the request's files are known. Contexts from {@link #empty()} and {@link #parse}
+   * carry {@link GraphQlInputs#none()}.
+   */
+  public BridgeContext withGraphQlInputs(GraphQlInputs inputs) {
+    return new BridgeContext(params, inputs);
+  }
+
+  /** The request-wide GraphQL input index: which messages emit an input type. */
+  public GraphQlInputs graphqlInputs() {
+    return graphqlInputs;
   }
 
   /** The raw value of a plugin-parameter key, or {@code null} when the key is absent. */
