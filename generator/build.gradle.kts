@@ -254,9 +254,9 @@ tasks.named<Jar>("jar") {
 }
 
 // The executable fat jar: `java -jar protoc-gen-recordbuf-<version>-all.jar` runs the plugin with every
-// dependency inside. It is a separate artifact from the `jar` above, which stays the plain library jar
-// that the published POM's dependencies resolve against, so what consumers get from Maven Central is
-// unchanged.
+// dependency inside. It is not published: this module is not on Maven Central, and the fat jar is the input of
+// the jlink zips that the GitHub release ships (see the end of this file). The plain `jar` above is the library
+// jar `installDist` and the tests use.
 //
 // `Add-Exports` is the manifest equivalent of the `--add-exports` flags in `gjfJvmArgs`: google-java-format
 // reaches into com.sun.tools.javac.*, and `java -jar` cannot take JVM flags from the jar, but the JVM does
@@ -291,17 +291,28 @@ tasks.assemble {
 
 // JReleaser does two independent jobs for a version tag, each run by its own workflow:
 //  - Maven Central (`signing` and `deploy` below, .github/workflows/publish.yml): signs the modules that
-//    `maven-publish` staged (see the root build) and uploads them as one Portal deployment.
+//    `maven-publish` staged (see the root build) and uploads them as one Portal deployment. This module and
+//    :recordbuf-codegen are not among them; the plugin reaches users only through the zips below.
 //  - GitHub release (`assemble` and `release` below, .github/workflows/release.yml): jlink runtime zips
-//    (Linux and macOS, built natively per platform). Each zip holds a trimmed Java runtime plus the plugin, so it runs with no JDK
-//    installed: unzip it and point protoc at `bin/protoc-gen-recordbuf`.
+//    (Linux, macOS and Windows, built natively per platform). Each zip holds a trimmed Java runtime plus the plugin, so it
+//    runs with no JDK installed: unzip it and point protoc at `bin/protoc-gen-recordbuf` (`.bat` on Windows).
 //
 // Each platform's zip is built on a runner of that platform (the `assemble` job of release.yml, a matrix):
 // jlink then links from the JDK running Gradle, with that platform's own native libraries, and the zip name
-// carries the platform (protoc-gen-recordbuf-<version>-<platform>.zip). The release job downloads the four
+// carries the platform (protoc-gen-recordbuf-<version>-<platform>.zip). The release job downloads the five
 // zips into `build/release-assets` and `files` below uploads and checksums them. `files` is off when that
 // directory does not exist, so the assemble jobs and local runs are unaffected.
 val releaseAssetsDir = layout.buildDirectory.dir("release-assets")
+
+// The `--add-exports` flags as a JVM argument file, one per line: `java @conf/jvm.args`. Written from `gjfJvmArgs`
+// so the launcher script, the fat jar manifest and this file stay one list.
+val jvmArgsDir = layout.buildDirectory.dir("jreleaser-extra")
+val writeJvmArgs by tasks.registering {
+    val file = jvmArgsDir.map { it.file("jvm.args") }
+    inputs.property("jvmArgs", gjfJvmArgs)
+    outputs.file(file)
+    doLast { file.get().asFile.writeText(gjfJvmArgs.joinToString("\n", postfix = "\n")) }
+}
 
 jreleaser {
     // The git repository root is the parent of this module.
@@ -329,6 +340,12 @@ jreleaser {
 
                 // The fat jar is the input; its Main-Class and every dependency are inside it.
                 mainJar { path.set(tasks.shadowJar.flatMap { it.archiveFile }) }
+                // `conf/jvm.args`, the JVM argument file the Windows launcher reads (see below). Added to
+                // every zip so the layout is the same everywhere.
+                fileSet {
+                    input.set(jvmArgsDir.map { it.asFile.absolutePath })
+                    output.set("conf")
+                }
                 java {
                     mainClass.set("bijnagte.recordbuf.plugin.Main")
                     // The jlink image runs the jar on the classpath, where the manifest `Add-Exports`
@@ -339,8 +356,17 @@ jreleaser {
                     // JReleaser forwards `jvmOptions` to jlink as one quoted `--add-options="..."`
                     // string, which jlink bakes into the runtime as a single garbled option and the JVM
                     // then warns "Unknown module: ALL-UNNAMED --add-exports=..." on every run.
+                    //
+                    // Windows differs: its stock .bat template HTML-escapes the value and wraps it in
+                    // quotes, and JReleaser does not apply a custom template over the stock one on a
+                    // Windows host (it resolves the file as `bin\launcher.bat.tpl` next to the stock
+                    // `bin/launcher.bat.tpl` and writes both). So the Windows launcher is left stock and
+                    // given a value that survives it: a JVM argument file, `@conf\jvm.args`, which has
+                    // no `=` to escape and is one token. The file holds the same `gjfJvmArgs` and is added
+                    // to every zip by the `fileSet` below.
                     environmentVariables {
                         universal.put("DEFAULT_JAVA_OPTS", gjfJvmArgs.joinToString(" "))
+                        windows.put("DEFAULT_JAVA_OPTS", "@%BASEDIR%\\conf\\jvm.args")
                     }
                 }
 
@@ -440,5 +466,5 @@ jreleaser {
 // The mainJar above is a plain path, so Gradle does not know the assemble step needs the fat jar built
 // first. Without this a stale jar from an earlier build would be bundled.
 tasks.withType<org.jreleaser.gradle.plugin.tasks.AbstractJReleaserTask>().configureEach {
-    dependsOn(tasks.shadowJar)
+    dependsOn(tasks.shadowJar, writeJvmArgs)
 }

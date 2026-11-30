@@ -15,13 +15,11 @@ plugins {
 
 dependencies {
     constraints {
-        // Every published recordbuf module, co-versioned with this BOM.
+        // Every published recordbuf module, co-versioned with this BOM (the generator is not one: it ships as a GitHub release zip).
         api(project(":recordbuf-runtime"))
-        api(project(":recordbuf-codegen"))
         api(project(":recordbuf-json"))
         api(project(":recordbuf-avro"))
         api(project(":recordbuf-graphql"))
-        api(project(":recordbuf-generator"))
         api(project(":recordbuf-options"))
 
         // Libraries the recordbuf modules depend on at compile or run time.

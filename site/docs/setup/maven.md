@@ -2,7 +2,7 @@
 
 Uses [`protobuf-maven-plugin`](https://ascopes.github.io/protobuf-maven-plugin/) (`io.github.ascopes`), which downloads `protoc` from Maven Central and runs plugins on your `.proto` files in `src/main/protobuf` (or `src/main/proto`).
 
-`protoc` can only run an executable file as a plugin, so the build copies the executable jar from Central and runs it through a two-line wrapper script.
+`protoc` can only run an executable file as a plugin, and the generator is a per-platform zip on the GitHub release, not on Maven Central. The build downloads and unpacks the zip for the build machine's platform, and runs its launcher through a two-line wrapper script.
 
 ## 1. Add the wrapper script
 
@@ -10,10 +10,10 @@ Create `tools/protoc-gen-recordbuf` and make it executable (`chmod +x tools/prot
 
 ```sh
 #!/bin/sh
-exec java -jar "$RECORDBUF_GENERATOR_JAR" "$@"
+exec "$RECORDBUF_HOME/bin/protoc-gen-recordbuf" "$@"
 ```
 
-The `pom.xml` below passes the jar's location in `RECORDBUF_GENERATOR_JAR`. The path goes through the environment, because `protobuf-maven-plugin` copies the script before it runs and a path relative to the script would break.
+The `pom.xml` below passes the unpacked zip's location in `RECORDBUF_HOME`. The path goes through the environment, because `protobuf-maven-plugin` copies the script before it runs, and the launcher needs the `lib/` directory next to it.
 
 ## 2. Configure the build
 
@@ -21,6 +21,8 @@ The `pom.xml` below passes the jar's location in `RECORDBUF_GENERATOR_JAR`. The 
 <properties>
   <maven.compiler.release>25</maven.compiler.release>
   <recordbuf.version>{{ maven_version }}</recordbuf.version>
+  <!-- Where the release zip is unpacked; its top directory is named for the platform. -->
+  <recordbuf.home>${project.build.directory}/recordbuf/protoc-gen-recordbuf-${recordbuf.version}-${os.detected.classifier}</recordbuf.home>
 </properties>
 
 <dependencies>
@@ -47,29 +49,29 @@ The `pom.xml` below passes the jar's location in `RECORDBUF_GENERATOR_JAR`. The 
 </dependencies>
 
 <build>
+  <extensions>
+    <!-- Sets ${os.detected.classifier} (osx-aarch_64, linux-x86_64, ...), the zip's platform name. -->
+    <extension>
+      <groupId>kr.motd.maven</groupId>
+      <artifactId>os-maven-plugin</artifactId>
+      <version>1.7.1</version>
+    </extension>
+  </extensions>
   <plugins>
-    <!-- Copies the executable generator jar from Maven Central into target/. -->
+    <!-- Downloads the generator's release zip from GitHub and unpacks it into target/. -->
     <plugin>
-      <groupId>org.apache.maven.plugins</groupId>
-      <artifactId>maven-dependency-plugin</artifactId>
-      <version>3.8.1</version>
+      <groupId>com.googlecode.maven-download-plugin</groupId>
+      <artifactId>download-maven-plugin</artifactId>
+      <version>1.13.0</version>
       <executions>
         <execution>
           <id>fetch-recordbuf-generator</id>
           <phase>initialize</phase>
-          <goals><goal>copy</goal></goals>
+          <goals><goal>wget</goal></goals>
           <configuration>
-            <artifactItems>
-              <artifactItem>
-                <groupId>{{ group }}</groupId>
-                <artifactId>recordbuf-generator</artifactId>
-                <version>${recordbuf.version}</version>
-                <classifier>all</classifier>
-                <type>jar</type>
-                <destFileName>recordbuf-generator-all.jar</destFileName>
-                <outputDirectory>${project.build.directory}/recordbuf</outputDirectory>
-              </artifactItem>
-            </artifactItems>
+            <url>https://github.com/Bijnagte/recordbuf/releases/download/v${recordbuf.version}/protoc-gen-recordbuf-${recordbuf.version}-${os.detected.classifier}.zip</url>
+            <unpack>true</unpack>
+            <outputDirectory>${project.build.directory}/recordbuf</outputDirectory>
           </configuration>
         </execution>
       </executions>
@@ -91,7 +93,7 @@ The `pom.xml` below passes the jar's location in `RECORDBUF_GENERATOR_JAR`. The 
           </plugin>
         </plugins>
         <environmentVariables>
-          <RECORDBUF_GENERATOR_JAR>${project.build.directory}/recordbuf/recordbuf-generator-all.jar</RECORDBUF_GENERATOR_JAR>
+          <RECORDBUF_HOME>${recordbuf.home}</RECORDBUF_HOME>
         </environmentVariables>
         <!-- Puts recordbuf_options.proto on protoc's include path. -->
         <importDependencies>
@@ -114,8 +116,8 @@ The `pom.xml` below passes the jar's location in `RECORDBUF_GENERATOR_JAR`. The 
 
 Run `mvn compile`. The generated records are in `target/generated-sources/protobuf` and are compiled with your code.
 
-!!! warning "Do not use the `jvm-maven` plugin kind"
-    `protobuf-maven-plugin` can run a Maven artifact as a pure-Java plugin (`kind="jvm-maven"`). With the recordbuf generator that fails at startup, because the plugin puts the modular jars on the module path next to the executable jar, and the JVM rejects the split packages. The wrapper script above avoids it.
+!!! note "Platforms and the JDK"
+    {% if has_windows %}The release has zips for Linux, macOS and Windows. This recipe was run on macOS and Linux: its wrapper is a shell script, and on Windows the zip's launcher is `protoc-gen-recordbuf.bat`, so use WSL or write a `.bat` wrapper (not tried here).{% else %}This release has zips for Linux and macOS, Intel and ARM, and none for Windows, so on Windows run the build under WSL.{% endif %} The zip bundles its own Java runtime, so the generator needs no JDK. The build still needs a JDK 25 to compile the generated records.
 
 ## Variations
 

@@ -43,7 +43,7 @@ dependencies {
 
 The `recordbuf-bom` platform aligns the versions of the recordbuf modules and of the third-party libraries they share (protobuf-java, Jackson, Avro, graphql-java, and others), so you declare each jar without a version. Without it, pin every recordbuf module to the same version yourself.
 
-The plugin comes from Maven Central as an executable jar, or as a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
+The plugin is not on Maven Central. It comes as a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux, macOS and Windows). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
 
 ## Example
 
@@ -335,10 +335,10 @@ plugin's debug logs, set `-Dorg.slf4j.simpleLogger.defaultLogLevel=debug` (they 
 
 ## Publishing
 
-The consumer modules publish to Maven Central through the Central Portal under `io.github.bijnagte.recordbuf`:
-`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-codegen`, `recordbuf-generator` and `recordbuf-options`,
+The modules a consumer puts on a classpath publish to Maven Central through the Central Portal under `io.github.bijnagte.recordbuf`:
+`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql` and `recordbuf-options`,
 plus the `recordbuf-bom` platform (a POM that lists the modules and the aligned third-party versions, with no jars of its own).
-`fixtures/` is never published.
+`fixtures/` is never published. Neither are `recordbuf-generator` and `recordbuf-codegen`: the plugin is only run by `protoc`, so it ships as the per-platform zips of the GitHub release, which keeps its large jars (the executable fat jar alone is about 20 MB) off Central.
 `recordbuf-options` is a jar whose only content is `recordbuf_options.proto` at its root. Consumers who import
 `recordbuf_options.proto` get it by adding the jar's contents to their `protoc -I` path (for example, unzip it into
 a directory and pass that directory with `-I`). It imports `google/protobuf/descriptor.proto`, which protoc provides itself.
@@ -355,7 +355,7 @@ git push origin v0.0.2
 ```
 
 The `publish` workflow (`.github/workflows/publish.yml`) runs on every `v*` tag. It rejects tags that are not
-`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads all eight artifacts to the Central Portal as one
+`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads all six artifacts to the Central Portal as one
 deployment. Then, in the [Central Portal](https://central.sonatype.com/publishing/deployments), open the new deployment,
 check it, and click **Publish**. Nothing reaches Central until you do (the deployer runs with `stage = UPLOAD`).
 Central never overwrites a version, so a tag that published something wrong needs a new version, not a re-push of the
@@ -368,7 +368,7 @@ in one does not stop the other. The release workflow needs no secrets beyond the
 The zips are built by [JReleaser](https://jreleaser.org/guide/latest/reference/assemble/jlink.html) (its jlink
 assembler), configured at the end of `generator/build.gradle.kts`. Each platform's zip is built on a runner of that
 platform (a matrix in `release.yml`), so the runtime inside it is that platform's own Temurin build, and each zip is
-smoke-tested there. A final job attaches the four zips to the release. To build the zip for your own platform locally,
+smoke-tested there. A final job attaches the five zips to the release (Linux and macOS on Intel and ARM, Windows on Intel). Running the `release` workflow by hand (`workflow_dispatch`) builds and smoke-tests every zip without creating a release. To build the zip for your own platform locally,
 run `./gradlew :recordbuf-generator:jreleaserAssemble`.
 
 After a release, the [docs site](#docs-site) refreshes itself: the `docs` workflow runs when `release` or `publish` finishes, and daily (which catches the manual Publish click in the Central Portal), and reads the new version from Central and the GitHub release. There is no version to bump by hand.

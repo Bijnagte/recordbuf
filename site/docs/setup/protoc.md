@@ -2,9 +2,9 @@
 
 For shell scripts, Bazel-style setups and anything else that calls `protoc` itself. You need a current `protoc` on the `PATH` ([releases](https://github.com/protocolbuffers/protobuf/releases)).
 
-## With a platform zip
+## With the platform zip
 
-The zip bundles its own Java runtime. Download the one for your platform from [Install and downloads](../install.md#platform-zips), then:
+The generator is only distributed as a per-platform zip on the GitHub release, with its own Java runtime. Download the one for your platform from [Install and downloads](../install.md#platform-zips), then:
 
 ```bash
 unzip protoc-gen-recordbuf-{{ release_version }}-osx-aarch_64.zip
@@ -14,10 +14,6 @@ protoc --plugin=protoc-gen-recordbuf="$PWD/protoc-gen-recordbuf-{{ release_versi
        -I path/to/protos \
        path/to/protos/your.proto
 ```
-
-## With the executable jar
-
-Needs a JDK 25 on the `PATH`. See [Executable jar](../install.md#executable-jar) for the wrapper script, then run the same `protoc` command with `--plugin=protoc-gen-recordbuf=./protoc-gen-recordbuf`.
 
 ## Using `recordbuf.*` options
 

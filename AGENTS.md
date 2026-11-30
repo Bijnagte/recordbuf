@@ -319,7 +319,7 @@ details. Rules:
 
 ## Publishing (Maven Central)
 
-- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `codegen`, `generator`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures` is never published.
+- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures`, `generator` and `codegen` are never published: the plugin is only run by protoc, so it ships as the GitHub release zips, which keeps its large jars (the fat jar is ~20 MB) under Central's size limit.
   Coordinates are `io.github.bijnagte.recordbuf:<module>:<version>`.
 - **Version comes from one place:** the `releaseVersion` Gradle property, read in the root `build.gradle.kts` and
   inherited by every subproject. Do not hard-code a version in a module's build file.
@@ -337,18 +337,16 @@ details. Rules:
   publishing plugin; do not reintroduce it.)
 - **`options` publishes a resource-only jar:** `java-library` with `src/main/proto` as a resource root, so the jar
   holds `recordbuf_options.proto` at its root.
-- **The generator also ships an executable fat jar** (`shadowJar`, `com.gradleup.shadow`, catalog alias `shadow`),
-  published with each release as the signed `recordbuf-generator-<version>-all.jar` (Shadow adds it to the publication
-  on its own). The plain `jar` stays the library artifact, so the POM and default Gradle resolution are unchanged.
-  Its manifest `Add-Exports` is derived from `javacPackages`, the same list as the launcher's `--add-exports` flags,
+- **The generator builds an executable fat jar** (`shadowJar`, `com.gradleup.shadow`, catalog alias `shadow`). It is not
+  published anywhere: it is the input of the jlink zips below. Its manifest `Add-Exports` is derived from `javacPackages`, the same list as the launcher's `--add-exports` flags,
   because `java -jar` cannot take JVM flags. `mergeServiceFiles()` keeps the slf4j binding working.
 - **GitHub releases are a second, independent channel** (`.github/workflows/release.yml`, same `v*` tag as the Central
   publish): JReleaser (`org.jreleaser`, catalog alias `jreleaser`, configured at the end of `generator/build.gradle.kts`)
-  builds jlink runtime zips for linux/osx x86_64+aarch_64 (no Windows) and uploads them with a checksum file.
+  builds jlink runtime zips for linux/osx x86_64+aarch_64 and windows x86_64 and uploads them with a checksum file.
   Non-obvious points, each learned the hard way:
   - Each platform's zip is built on its own runner (matrix in `release.yml`: `ubuntu-latest`, `ubuntu-24.04-arm` (public
-    repos only), `macos-latest`, `macos-15-intel`), so jlink links from the runner's Temurin 25 (no `jmods` needed,
-    JEP 493) and the zip is named `protoc-gen-recordbuf-<version>-<platform>.zip`. The release job downloads the four
+    repos only), `macos-latest`, `macos-15-intel`, `windows-latest`), so jlink links from the runner's Temurin 25 (no `jmods` needed,
+    JEP 493) and the zip is named `protoc-gen-recordbuf-<version>-<platform>.zip`. The release job downloads the five
     zips into `generator/build/release-assets` and runs `jreleaserRelease` (NOT `FullRelease`, which would assemble
     again). That directory's existence switches the build: `files` (upload + checksum the zips) goes on and the jlink
     assembler goes off, because the release step otherwise demands the host's own zip. Local assembles are unaffected.
@@ -360,6 +358,17 @@ details. Rules:
     with one change (`{{{value}}}`, unescaped) because the stock one HTML-escapes `=` to `&#61;`. Regenerate it with
     `jreleaserTemplateGenerate` when bumping JReleaser and re-apply that change.
   - `jdeps` needs `multiRelease = base` because the fat jar is multi-release.
+  - The Windows zip's `.bat` launcher has the same two problems as the shell one (HTML-escaped `=`, and the value wrapped
+    in quotes), and a custom `launcher.bat.tpl` cannot fix it: on a Windows host JReleaser resolves custom templates as
+    `bin\launcher.bat.tpl` beside the stock `bin/launcher.bat.tpl` and renders both, so the stock one still produces the
+    launcher (found by the `workflow_dispatch` dry run; the trace log shows both). The Windows launcher therefore stays
+    stock and gets `windows.put("DEFAULT_JAVA_OPTS", "@%BASEDIR%\\conf\\jvm.args")`, a JVM argument file with no `=`
+    to escape; `conf/jvm.args` is written from `gjfJvmArgs` and added to every zip by a `fileSet`.
+  - The release smoke test sends a real minimal CodeGeneratorRequest (not an empty one) and checks for `p/M.java`: only a
+    JVM that has the `--add-exports` flags can format the output, so it proves the flags on every platform.
+  - `jreleaserTemplateGenerate` overwrites `launcher.tpl`; restore it from git after running it.
+  - The release workflow also has a `workflow_dispatch` trigger: run by hand it builds and smoke-tests every platform's zip
+    and creates no release. Use it to check a zip change before tagging.
   - CI needs `fetch-depth: 0` (changelog) and `branch = main` (the tag checkout is a detached HEAD).
 - **Javadoc must pass doclint** (the javadoc jar is part of publishing). Write `{@code X}` for classes that are not
   imported into the file. A `{@link}` to a missing class fails the publish.

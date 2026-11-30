@@ -1,6 +1,6 @@
 # Tutorial
 
-This takes about ten minutes. You write one `.proto`, generate Java records from it with the released plugin, and check a protobuf round trip, a JSON round trip, and schema evolution. It uses release `{{ maven_version }}` from Maven Central and needs a JDK 25 and Gradle (the wrapper is fine).
+This takes about ten minutes. You write one `.proto`, generate Java records from it with the released plugin, and check a protobuf round trip, a JSON round trip, and schema evolution. It uses release `{{ maven_version }}` (libraries from Maven Central, the plugin zip from the GitHub release) and needs a JDK 25 and Gradle (the wrapper is fine).{% if not has_windows %} There is no Windows plugin zip in this release, so on Windows use WSL.{% endif %}
 
 ## 1. Create the project
 
@@ -32,9 +32,34 @@ java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
 }
 
-repositories { mavenCentral() }
-
 val recordbuf = "{{ maven_version }}"
+
+repositories {
+    mavenCentral()
+    // The generator is a per-platform zip on the GitHub release, not on Maven Central.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = "recordbuf releases"
+                url = uri("https://github.com/Bijnagte/recordbuf/releases/download")
+                patternLayout { artifact("v[revision]/[module]-[revision]-[classifier].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule("{{ group }}", "protoc-gen-recordbuf") }
+    }
+}
+
+// The zip for the build machine's platform (the protobuf plugin provides `osdetector`).
+val recordbufPlugin by configurations.creating
+dependencies {
+    recordbufPlugin("{{ group }}:protoc-gen-recordbuf:$recordbuf:${osdetector.classifier}@zip")
+}
+
+val unpackRecordbuf by tasks.registering(Sync::class) {
+    from(recordbufPlugin.elements.map { files -> files.map { zipTree(it) } })
+    into(layout.buildDirectory.dir("recordbuf"))
+}
 
 dependencies {
     implementation("{{ group }}:recordbuf-runtime:$recordbuf")
@@ -48,11 +73,14 @@ protobuf {
     protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
     plugins {
         create("recordbuf") {
-            artifact = "{{ group }}:recordbuf-generator:$recordbuf:all@jar"
+            path = layout.buildDirectory
+                .file("recordbuf/protoc-gen-recordbuf-$recordbuf-${osdetector.classifier}/bin/protoc-gen-recordbuf")
+                .get().asFile.path
         }
     }
     generateProtoTasks {
         all().configureEach {
+            dependsOn(unpackRecordbuf)
             builtins { remove("java") }
             plugins { create("recordbuf") }
         }

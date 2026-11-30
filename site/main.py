@@ -26,6 +26,7 @@ PLATFORMS = [
     ("osx-x86_64", "macOS, Intel"),
     ("linux-x86_64", "Linux, Intel/AMD"),
     ("linux-aarch_64", "Linux, ARM"),
+    ("windows-x86_64", "Windows, Intel/AMD"),
 ]
 
 MODULES = [
@@ -34,8 +35,6 @@ MODULES = [
     "recordbuf-avro",
     "recordbuf-graphql",
     "recordbuf-options",
-    "recordbuf-generator",
-    "recordbuf-codegen",
     "recordbuf-bom",
 ]
 
@@ -100,10 +99,9 @@ def define_env(env):
     env.variables["repo_url"] = f"https://github.com/{REPO}"
     env.variables["release_url"] = f"https://github.com/{REPO}/releases/tag/{tag}"
     env.variables["downloads"] = downloads
+    # Whether the latest release has a Windows zip: pages that mention Windows say so only when it does.
+    env.variables["has_windows"] = any(d["platform"].startswith("windows") for d in downloads)
     env.variables["checksums_url"] = f"{download_base}/checksums_sha256.txt"
-    env.variables["fat_jar_url"] = (
-        f"{CENTRAL}/recordbuf-generator/{maven_version}/recordbuf-generator-{maven_version}-all.jar"
-    )
     env.variables["modules"] = MODULES
 
     @env.macro
