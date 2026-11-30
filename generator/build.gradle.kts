@@ -382,7 +382,8 @@ jreleaser {
     // Maven Central, through the Central Portal publisher API. The modules are staged into one directory
     // by `maven-publish` (see the root build), so this uploads them as a SINGLE deployment.
     //   applyMavenCentralRules: signs and checksums what is staged and checks each POM and that every
-    //     module has its sources and javadoc jars, before anything is uploaded.
+    //     module has its sources and javadoc jars, before anything is uploaded. The one exception is the
+    //     pom-only recordbuf-bom, which is overridden below (artifactOverride) and has no jars to check.
     //   stage UPLOAD: upload and stop. The deployment waits in the Portal until someone clicks Publish
     //     (FULL would also publish it), keeping the review step the Central releases have always had.
     //   namespace: the namespace registered in the Portal, which is shorter than the groupId.
@@ -402,6 +403,14 @@ jreleaser {
                     url.set("https://central.sonatype.com/api/v1/publisher")
                     namespace.set("io.github.bijnagte")
                     applyMavenCentralRules.set(true)
+                    // The BOM is a platform: a POM with no jar, so it has no -sources.jar or -javadoc.jar to
+                    // stage or verify. Without this override the rules expect both and the BOM is not verified.
+                    artifactOverride {
+                        artifactId.set("recordbuf-bom")
+                        jar.set(false)
+                        sourceJar.set(false)
+                        javadocJar.set(false)
+                    }
                     stage.set(MavenCentralMavenDeployer.Stage.UPLOAD)
                     stagingRepository(rootProject.layout.buildDirectory.dir("staging-deploy").get().asFile.absolutePath)
                 }
