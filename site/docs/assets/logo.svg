@@ -1,19 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="recordbuf">
   <title>recordbuf</title>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3f51b5"/>
-      <stop offset="1" stop-color="#283593"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <!-- the record: braces around its fields -->
-  <g fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M36 26C28 26 28 32 28 40V54C28 60 24 64 20 64C24 64 28 68 28 74V88C28 96 28 102 36 102"/>
-    <path d="M92 26C100 26 100 32 100 40V54C100 60 104 64 108 64C104 64 100 68 100 74V88C100 96 100 102 92 102"/>
-  </g>
-  <!-- the fields, as they sit on the wire -->
-  <rect x="44" y="38" width="40" height="10" rx="5" fill="#ffca28"/>
-  <rect x="44" y="59" width="26" height="10" rx="5" fill="#ffffff"/>
-  <rect x="44" y="80" width="34" height="10" rx="5" fill="#c5cae9"/>
+  <defs><linearGradient id="bgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00897b"/><stop offset="1" stop-color="#004d40"/></linearGradient></defs>
+  <rect width="128" height="128" rx="28" fill="url(#bgB)"/>
+  <!-- a hub: one record, one binding per format -->
+  <g stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".6"><line x1="64" y1="64" x2="64.0" y2="22.0"/><line x1="64" y1="64" x2="103.9" y2="51.0"/><line x1="64" y1="64" x2="88.7" y2="98.0"/><line x1="64" y1="64" x2="39.3" y2="98.0"/><line x1="64" y1="64" x2="24.1" y2="51.0"/></g>
+  <circle cx="64.0" cy="22.0" r="10" fill="#ffca28"/><circle cx="103.9" cy="51.0" r="10" fill="#ffffff"/><circle cx="88.7" cy="98.0" r="10" fill="#c5cae9"/><circle cx="39.3" cy="98.0" r="10" fill="#ffab91"/><circle cx="24.1" cy="51.0" r="10" fill="#80cbc4"/>
+  <rect x="46" y="46" width="36" height="36" rx="10" fill="#ffffff"/>
+  <rect x="53" y="55" width="22" height="5" rx="2.5" fill="#00695c"/>
+  <rect x="53" y="64" width="14" height="5" rx="2.5" fill="#26a69a"/>
+  <rect x="53" y="73" width="19" height="5" rx="2.5" fill="#80cbc4"/>
 </svg>

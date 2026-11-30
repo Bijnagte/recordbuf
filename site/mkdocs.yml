@@ -19,12 +19,12 @@ theme:
     - search.highlight
   palette:
     - scheme: default
-      primary: indigo
+      primary: teal
       toggle:
         icon: material/weather-night
         name: Dark mode
     - scheme: slate
-      primary: indigo
+      primary: teal
       toggle:
         icon: material/weather-sunny
         name: Light mode
