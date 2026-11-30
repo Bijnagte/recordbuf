@@ -1,6 +1,6 @@
 # Tutorial
 
-This takes about ten minutes. You write one `.proto`, generate Java records from it with the released plugin, and check a protobuf round trip, a JSON round trip, and schema evolution. It uses release `{{ maven_version }}` (libraries from Maven Central, the plugin zip from the GitHub release) and needs a JDK 25 and Gradle (the wrapper is fine). There is no Windows plugin zip, so on Windows use WSL.
+This takes about ten minutes. You write one `.proto`, generate Java records from it with the released plugin, and check a protobuf round trip, a JSON round trip, and schema evolution. It uses release `{{ maven_version }}` (libraries from Maven Central, the plugin zip from the GitHub release) and needs a JDK 25 and Gradle (the wrapper is fine).{% if not has_windows %} There is no Windows plugin zip in this release, so on Windows use WSL.{% endif %}
 
 ## 1. Create the project
 

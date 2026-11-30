@@ -342,11 +342,11 @@ details. Rules:
   because `java -jar` cannot take JVM flags. `mergeServiceFiles()` keeps the slf4j binding working.
 - **GitHub releases are a second, independent channel** (`.github/workflows/release.yml`, same `v*` tag as the Central
   publish): JReleaser (`org.jreleaser`, catalog alias `jreleaser`, configured at the end of `generator/build.gradle.kts`)
-  builds jlink runtime zips for linux/osx x86_64+aarch_64 (no Windows) and uploads them with a checksum file.
+  builds jlink runtime zips for linux/osx x86_64+aarch_64 and windows x86_64 and uploads them with a checksum file.
   Non-obvious points, each learned the hard way:
   - Each platform's zip is built on its own runner (matrix in `release.yml`: `ubuntu-latest`, `ubuntu-24.04-arm` (public
-    repos only), `macos-latest`, `macos-15-intel`), so jlink links from the runner's Temurin 25 (no `jmods` needed,
-    JEP 493) and the zip is named `protoc-gen-recordbuf-<version>-<platform>.zip`. The release job downloads the four
+    repos only), `macos-latest`, `macos-15-intel`, `windows-latest`), so jlink links from the runner's Temurin 25 (no `jmods` needed,
+    JEP 493) and the zip is named `protoc-gen-recordbuf-<version>-<platform>.zip`. The release job downloads the five
     zips into `generator/build/release-assets` and runs `jreleaserRelease` (NOT `FullRelease`, which would assemble
     again). That directory's existence switches the build: `files` (upload + checksum the zips) goes on and the jlink
     assembler goes off, because the release step otherwise demands the host's own zip. Local assembles are unaffected.
@@ -358,6 +358,12 @@ details. Rules:
     with one change (`{{{value}}}`, unescaped) because the stock one HTML-escapes `=` to `&#61;`. Regenerate it with
     `jreleaserTemplateGenerate` when bumping JReleaser and re-apply that change.
   - `jdeps` needs `multiRelease = base` because the fat jar is multi-release.
+  - The Windows zip runs the `.bat` launcher, which has the same two problems as the shell one (HTML-escaped `=` and the
+    value wrapped in quotes), so `src/jreleaser/.../bin/launcher.bat.tpl` is the stock template with the env values
+    rendered unescaped and unquoted. Re-apply it with `launcher.tpl` when bumping JReleaser (`jreleaserTemplateGenerate`
+    overwrites BOTH: restore `launcher.tpl` from git afterwards).
+  - The release workflow also has a `workflow_dispatch` trigger: run by hand it builds and smoke-tests every platform's zip
+    and creates no release. Use it to check a zip change before tagging.
   - CI needs `fetch-depth: 0` (changelog) and `branch = main` (the tag checkout is a detached HEAD).
 - **Javadoc must pass doclint** (the javadoc jar is part of publishing). Write `{@code X}` for classes that are not
   imported into the file. A `{@link}` to a missing class fails the publish.

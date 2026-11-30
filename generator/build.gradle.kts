@@ -294,12 +294,12 @@ tasks.assemble {
 //    `maven-publish` staged (see the root build) and uploads them as one Portal deployment. This module and
 //    :recordbuf-codegen are not among them; the plugin reaches users only through the zips below.
 //  - GitHub release (`assemble` and `release` below, .github/workflows/release.yml): jlink runtime zips
-//    (Linux and macOS, built natively per platform). Each zip holds a trimmed Java runtime plus the plugin, so it runs with no JDK
-//    installed: unzip it and point protoc at `bin/protoc-gen-recordbuf`.
+//    (Linux, macOS and Windows, built natively per platform). Each zip holds a trimmed Java runtime plus the plugin, so it
+//    runs with no JDK installed: unzip it and point protoc at `bin/protoc-gen-recordbuf` (`.bat` on Windows).
 //
 // Each platform's zip is built on a runner of that platform (the `assemble` job of release.yml, a matrix):
 // jlink then links from the JDK running Gradle, with that platform's own native libraries, and the zip name
-// carries the platform (protoc-gen-recordbuf-<version>-<platform>.zip). The release job downloads the four
+// carries the platform (protoc-gen-recordbuf-<version>-<platform>.zip). The release job downloads the five
 // zips into `build/release-assets` and `files` below uploads and checksums them. `files` is off when that
 // directory does not exist, so the assemble jobs and local runs are unaffected.
 val releaseAssetsDir = layout.buildDirectory.dir("release-assets")

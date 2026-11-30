@@ -117,7 +117,7 @@ The `pom.xml` below passes the unpacked zip's location in `RECORDBUF_HOME`. The 
 Run `mvn compile`. The generated records are in `target/generated-sources/protobuf` and are compiled with your code.
 
 !!! note "Platforms and the JDK"
-    The release has zips for Linux and macOS, Intel and ARM, and no Windows zip, so on Windows run the build under WSL. The zip bundles its own Java runtime, so the generator needs no JDK. The build still needs a JDK 25 to compile the generated records.
+    {% if has_windows %}The release has zips for Linux, macOS and Windows. This recipe was run on macOS and Linux: its wrapper is a shell script, and on Windows the zip's launcher is `protoc-gen-recordbuf.bat`, so use WSL or write a `.bat` wrapper (not tried here).{% else %}This release has zips for Linux and macOS, Intel and ARM, and none for Windows, so on Windows run the build under WSL.{% endif %} The zip bundles its own Java runtime, so the generator needs no JDK. The build still needs a JDK 25 to compile the generated records.
 
 ## Variations
 

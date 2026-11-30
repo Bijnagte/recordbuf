@@ -1,18 +1,21 @@
 name: release
 
 # Creates the GitHub release for a version tag and attaches the generator's jlink runtime zips
-# (Linux and macOS, x86_64 and arm64), each with a bundled Java runtime so it runs without a JDK.
-# Each zip is built on a runner of its own platform (a matrix), so its runtime is that platform's own
-# Temurin build, and a final job attaches the four zips to the release:
+# (Linux and macOS on x86_64 and arm64, and Windows on x86_64), each with a bundled Java runtime so it
+# runs without a JDK. Each zip is built on a runner of its own platform (a matrix), so its runtime is that
+# platform's own Temurin build, and a final job attaches the zips to the release:
 #
 #   git tag v0.1.1 && git push origin v0.1.1
 #
+# Run by hand from the Actions tab (workflow_dispatch), it builds and smoke-tests every platform's zip
+# and stops there: it creates no release. Use that to check a change to the zips before tagging.
 # This runs next to publish.yml on the same tag. That workflow publishes the libraries to Maven
 # Central; this one is independent of it, and a failure in one does not stop the other.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write # JReleaser creates the release and uploads the assets
@@ -28,7 +31,13 @@ jobs:
         id: version
         env:
           TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
         run: |
+          # A manual run is a dry run on a branch, not a tag: it builds the zips under a throwaway version.
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "version=0.0.0-dispatch" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$ ]]; then
             echo "Tag '$TAG' is not of the form v<major>.<minor>.<patch>[-qualifier]" >&2
             exit 1
@@ -51,7 +60,13 @@ jobs:
             os: macos-latest
           - platform: osx-x86_64
             os: macos-15-intel
+          - platform: windows-x86_64
+            os: windows-latest
     runs-on: ${{ matrix.os }}
+    # The steps below are bash on every platform, including Windows (Git Bash).
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
 
@@ -82,8 +97,15 @@ jobs:
       # answer with a CodeGeneratorResponse, which is never empty (it declares the features it supports).
       - name: Smoke test the runtime
         run: |
-          unzip -q "${{ steps.zip.outputs.path }}" -d smoke
-          out="$(: | smoke/protoc-gen-recordbuf-*/bin/protoc-gen-recordbuf | wc -c | tr -d ' ')"
+          launcher=protoc-gen-recordbuf
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # The Windows zip has the .bat launcher; 7-Zip is on the runner, unzip is not.
+            launcher=protoc-gen-recordbuf.bat
+            7z x -y -osmoke "${{ steps.zip.outputs.path }}" > /dev/null
+          else
+            unzip -q "${{ steps.zip.outputs.path }}" -d smoke
+          fi
+          out="$(: | smoke/protoc-gen-recordbuf-*/bin/$launcher | wc -c | tr -d ' ')"
           if [ "$out" -eq 0 ]; then
             echo "The launcher produced no response" >&2
             exit 1
@@ -98,6 +120,8 @@ jobs:
 
   release:
     needs: [version, assemble]
+    # Only a tag creates a release; a manual run stops after assembling the zips.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       # JReleaser builds the changelog from the commits since the previous tag, so it needs full history.
@@ -124,8 +148,8 @@ jobs:
         run: |
           ls -l generator/build/release-assets
           count="$(find generator/build/release-assets -name '*.zip' | wc -l | tr -d ' ')"
-          if [ "$count" -ne 4 ]; then
-            echo "Expected 4 platform zips, found $count" >&2
+          if [ "$count" -ne 5 ]; then
+            echo "Expected 5 platform zips, found $count" >&2
             exit 1
           fi
 

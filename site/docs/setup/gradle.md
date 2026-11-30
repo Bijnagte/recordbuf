@@ -154,5 +154,9 @@ Run `./gradlew build`. The generated records are under `build/generated/sources/
 - **JSON Schema.** Pass the plugin parameter `jsonschema=on` (and optionally `jsonschema_version=2020-12`). It needs no extra dependency: the output is a `.schema.json` file. See [JSON Schema bridge](../reference/json-schema.md).
 - **Align versions with the BOM.** Add `implementation(platform("{{ group }}:recordbuf-bom:$recordbuf"))` and drop the version from the `recordbuf-*` and `jspecify` dependencies. See [recordbuf-bom](../modules/bom.md).
 - **No JDK is needed to run the generator.** The zip bundles its own Java runtime. Your build still needs a JDK 25 to compile the generated records.
-- **Platforms.** The release has zips for Linux and macOS, Intel and ARM. There is no Windows zip, so on Windows run the build under WSL.
+{% if has_windows -%}
+- **Platforms.** The release has zips for Linux, macOS and Windows. These recipes were run on macOS and Linux. On Windows the zip's launcher is `protoc-gen-recordbuf.bat`, so the plugin `path` must end in `.bat`; that variation has not been tried here.
+{%- else -%}
+- **Platforms.** This release has zips for Linux and macOS, Intel and ARM, and none for Windows, so on Windows run the build under WSL.
+{%- endif %}
 - **Offline or behind a proxy.** Upload the zips to your own artifact repository, keeping the file names, and point the `ivy` repository's `url` there. Each machine downloads only the zip for its own platform.
