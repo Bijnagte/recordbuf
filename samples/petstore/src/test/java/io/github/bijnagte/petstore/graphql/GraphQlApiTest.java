@@ -1,6 +1,7 @@
 package io.github.bijnagte.petstore.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,16 +9,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Bird;
+import io.github.bijnagte.petstore.model.Dog;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.Pet;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,12 +35,15 @@ import org.springframework.boot.graphql.test.autoconfigure.tester.AutoConfigureG
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import reactor.core.Disposable;
 
 /**
  * The GraphQL transport over the same services as REST and gRPC: the generated schema and wiring,
- * the {@code Order.pets} edge, the federation entities and the {@code watchOrder} subscription.
+ * the {@code Order.pets} edge, the federation entities, the mutations that read generated input
+ * types into the records, and the {@code watchOrder} subscription.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -180,6 +188,259 @@ class GraphQlApiTest {
             .get();
     assertTrue(sdl.contains("type Pet @key(fields : \"id\""), sdl);
     assertTrue(sdl.contains("type Order @key(fields : \"id\""), sdl);
+  }
+
+  private static final String CREATE_PET =
+      """
+      mutation($input: PetInput!) {
+        createPet(input: $input) {
+          id
+          name
+          status
+          priceCents
+          tags
+          addedAt
+          kind { __typename ... on Dog { breed goodBoy } }
+        }
+      }
+      """;
+
+  private static Map<String, Object> dogInput(String name) {
+    return Map.of(
+        "name",
+        name,
+        "kind",
+        Map.of("dog", Map.of("breed", "Beagle", "goodBoy", true)),
+        "priceCents",
+        12_000,
+        "tags",
+        List.of("friendly", "small"));
+  }
+
+  /**
+   * The stored record equals what the service (the same call the gRPC {@code CreatePet} makes)
+   * stores for the same data; only the id and the added-at time the service assigns differ.
+   */
+  @Test
+  void createPetReadsTheInputIntoTheRecordTheServiceStores() {
+    Map<String, Object> created =
+        graphQl
+            .document(CREATE_PET)
+            .variable("input", dogInput("Buddy"))
+            .execute()
+            .errors()
+            .verify()
+            .path("createPet")
+            .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+            .get();
+
+    assertEquals("Buddy", created.get("name"));
+    assertEquals("PET_STATUS_AVAILABLE", created.get("status"));
+    assertEquals(12_000L, assertInstanceOf(Number.class, created.get("priceCents")).longValue());
+    assertEquals(List.of("friendly", "small"), created.get("tags"));
+    assertEquals(
+        Map.of("__typename", "Dog", "breed", "Beagle", "goodBoy", true), created.get("kind"));
+    Pet stored = pets.get(UUID.fromString((String) created.get("id")));
+    Pet viaService =
+        pets.create(
+            Pet.builder()
+                .name("Buddy")
+                .kind(Dog.builder().breed("Beagle").goodBoy(true).build())
+                .priceCents(12_000)
+                .tags(List.of("friendly", "small"))
+                .build());
+    assertEquals(withoutAssignedFields(viaService), withoutAssignedFields(stored));
+  }
+
+  private static Pet withoutAssignedFields(Pet pet) {
+    return pet.toBuilder().id(null).addedAt(null).build();
+  }
+
+  @Test
+  void updatePetChangesASeededPetAndALaterQuerySeesIt() {
+    Pet seeded = newPet("Before");
+    Map<String, Object> input = new HashMap<>(dogInput("After"));
+    input.put("id", seeded.id().toString());
+
+    graphQl
+        .document(
+            """
+            mutation($input: PetInput!) {
+              updatePet(input: $input) { id name kind { __typename } }
+            }
+            """)
+        .variable("input", input)
+        .execute()
+        .errors()
+        .verify()
+        .path("updatePet.name")
+        .entity(String.class)
+        .isEqualTo("After")
+        .path("updatePet.kind.__typename")
+        .entity(String.class)
+        .isEqualTo("Dog");
+
+    graphQl
+        .document("query($id: ID!) { pet(id: $id) { name priceCents kind { __typename } } }")
+        .variable("id", seeded.id().toString())
+        .execute()
+        .path("pet.name")
+        .entity(String.class)
+        .isEqualTo("After")
+        .path("pet.priceCents")
+        .entity(Long.class)
+        .isEqualTo(12_000L)
+        .path("pet.kind.__typename")
+        .entity(String.class)
+        .isEqualTo("Dog");
+  }
+
+  @Test
+  void deletePetRemovesThePet() {
+    Pet doomed = newPet("Doomed");
+
+    graphQl
+        .document("mutation($id: ID!) { deletePet(id: $id) }")
+        .variable("id", doomed.id().toString())
+        .execute()
+        .errors()
+        .verify()
+        .path("deletePet")
+        .entity(Boolean.class)
+        .isEqualTo(true);
+
+    assertTrue(pets.list().stream().noneMatch(pet -> doomed.id().equals(pet.id())));
+  }
+
+  @Test
+  void placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge() {
+    Pet first = newPet("First");
+    Pet second = newPet("Second");
+
+    graphQl
+        .document(
+            """
+            mutation($input: PlaceOrderRequestInput!) {
+              placeOrder(input: $input) {
+                id
+                status
+                attributes { key value }
+                pets { name }
+              }
+            }
+            """)
+        .variable(
+            "input",
+            Map.of(
+                "petIds",
+                List.of(first.id().toString(), second.id().toString()),
+                "attributes",
+                List.of(Map.of("key", "gift", "value", "yes"))))
+        .execute()
+        .errors()
+        .verify()
+        .path("placeOrder.status")
+        .entity(String.class)
+        .isEqualTo("ORDER_STATUS_PLACED")
+        .path("placeOrder.attributes[0].key")
+        .entity(String.class)
+        .isEqualTo("gift")
+        .path("placeOrder.attributes[0].value")
+        .entity(String.class)
+        .isEqualTo("yes")
+        .path("placeOrder.pets[0].name")
+        .entity(String.class)
+        .isEqualTo("First")
+        .path("placeOrder.pets[1].name")
+        .entity(String.class)
+        .isEqualTo("Second")
+        .path("placeOrder.id")
+        .entity(String.class)
+        .satisfies(id ->
+            assertEquals(Map.of("gift", "yes"), orders.get(UUID.fromString(id)).attributes()));
+  }
+
+  /** The read enforces only not_null, so the app's Validator reports {@code not_empty}. */
+  @Test
+  void placeOrderWithNoPetIdsFailsTheNotEmptyConstraint() {
+    int ordersBefore = orders.events().size();
+
+    graphQl
+        .document(
+            """
+            mutation($input: PlaceOrderRequestInput!) {
+              placeOrder(input: $input) { id }
+            }
+            """)
+        .variable("input", Map.of("petIds", List.of()))
+        .execute()
+        .errors()
+        .satisfy(errors -> {
+          assertEquals(1, errors.size());
+          assertEquals("BAD_REQUEST", errors.get(0).getErrorType().toString());
+          assertTrue(errors.get(0).getMessage().contains("petIds"), errors.get(0).getMessage());
+        });
+    assertEquals(ordersBefore, orders.events().size());
+  }
+
+  @Test
+  void createPetWithAMalformedIdNamesTheInputPath() {
+    Map<String, Object> input = new HashMap<>(dogInput("Broken"));
+    input.put("id", "not-a-uuid");
+
+    graphQl
+        .document(CREATE_PET)
+        .variable("input", input)
+        .execute()
+        .errors()
+        .satisfy(errors -> {
+          assertEquals(1, errors.size());
+          assertEquals("BAD_REQUEST", errors.get(0).getErrorType().toString());
+          assertTrue(errors.get(0).getMessage().contains("input.id"), errors.get(0).getMessage());
+          assertEquals(List.of("input.id"), errors.get(0).getExtensions().get("inputPaths"));
+        });
+  }
+
+  @Test
+  void createPetWithTwoKindsSetIsRejectedByOneOf() {
+    int petsBefore = pets.list().size();
+    Map<String, Object> input =
+        Map.of(
+            "name",
+            "Both",
+            "kind",
+            Map.of(
+                "dog", Map.of("breed", "Beagle"),
+                "cat", Map.of("breed", "Siamese")));
+
+    graphQl
+        .document(CREATE_PET)
+        .variable("input", input)
+        .execute()
+        .errors()
+        .satisfy(errors -> {
+          assertEquals(1, errors.size());
+          assertTrue(
+              errors.get(0).getMessage().contains("Exactly one key must be specified"),
+              errors.get(0).getMessage());
+        });
+    assertEquals(petsBefore, pets.list().size());
+  }
+
+  @Test
+  void generatedSchemaHasInputTypesAndNoOutputTypeForInputOnlyRequests() throws IOException {
+    Resource[] files =
+        new PathMatchingResourcePatternResolver()
+            .getResources("classpath*:graphql/**/petstore.graphqls");
+    assertEquals(1, files.length);
+    String sdl = files[0].getContentAsString(StandardCharsets.UTF_8);
+
+    assertTrue(sdl.contains("input PetInput {"), sdl);
+    assertTrue(sdl.contains("input PetKindInput @oneOf {"), sdl);
+    assertTrue(sdl.contains("input PlaceOrderRequestInput {"), sdl);
+    assertFalse(sdl.contains("type GetPetRequest"), sdl);
+    assertFalse(sdl.contains("type PlaceOrderRequest"), sdl);
+    assertTrue(sdl.contains("type Pet @key"), sdl);
   }
 
   @Test

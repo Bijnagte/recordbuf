@@ -83,23 +83,32 @@ message Order {
 
 // ---- Requests and responses -----------------------------------------------
 
+// The request messages below are only ever sent in, so they are declared RECORDBUF_GRAPHQL_INPUT: the
+// GraphQL schema gets an input type for each (for example PlaceOrderRequestInput) and no output type.
+// Pet is not declared: CreatePet and UpdatePet take it, so it is both a Pet and a PetInput.
+
 message GetPetRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
   string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
 }
 
-message ListPetsRequest {}
+message ListPetsRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+}
 
 message ListPetsResponse {
   repeated Pet pets = 1;
 }
 
 message DeletePetRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
   string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
 }
 
 message DeletePetResponse {}
 
 message PlaceOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
   repeated string pet_ids = 1 [
     (recordbuf.java_type) = "java.util.UUID",
     (recordbuf.constraints) = {not_empty: true}
@@ -108,10 +117,12 @@ message PlaceOrderRequest {
 }
 
 message GetOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
   string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
 }
 
 message WatchOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
   string order_id = 1;
 }
 
@@ -127,4 +138,25 @@ message OrderEvent {
   OrderStatus status = 2;
   google.protobuf.Timestamp occurred_at = 3;
   Order order = 4;
+}
+
+// ---- Services -------------------------------------------------------------
+
+// These declarations document the API, and they make every rpc request type a GraphQL input type.
+// They do not generate any gRPC code: no gRPC code generator runs here (the protobuf-java builtin
+// is removed in build.gradle, so there are no stubs), and grpc/PetStoreMethods stays hand-written.
+// Keep the two in step: the same service names, rpc names, and message types.
+
+service PetService {
+  rpc CreatePet(Pet) returns (Pet);
+  rpc GetPet(GetPetRequest) returns (Pet);
+  rpc ListPets(ListPetsRequest) returns (ListPetsResponse);
+  rpc UpdatePet(Pet) returns (Pet);
+  rpc DeletePet(DeletePetRequest) returns (DeletePetResponse);
+}
+
+service OrderService {
+  rpc PlaceOrder(PlaceOrderRequest) returns (Order);
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc WatchOrder(WatchOrderRequest) returns (stream OrderStatusUpdate);
 }
