@@ -304,6 +304,16 @@ tasks.assemble {
 // directory does not exist, so the assemble jobs and local runs are unaffected.
 val releaseAssetsDir = layout.buildDirectory.dir("release-assets")
 
+// The `--add-exports` flags as a JVM argument file, one per line: `java @conf/jvm.args`. Written from `gjfJvmArgs`
+// so the launcher script, the fat jar manifest and this file stay one list.
+val jvmArgsDir = layout.buildDirectory.dir("jreleaser-extra")
+val writeJvmArgs by tasks.registering {
+    val file = jvmArgsDir.map { it.file("jvm.args") }
+    inputs.property("jvmArgs", gjfJvmArgs)
+    outputs.file(file)
+    doLast { file.get().asFile.writeText(gjfJvmArgs.joinToString("\n", postfix = "\n")) }
+}
+
 jreleaser {
     // The git repository root is the parent of this module.
     gitRootSearch.set(true)
@@ -330,6 +340,12 @@ jreleaser {
 
                 // The fat jar is the input; its Main-Class and every dependency are inside it.
                 mainJar { path.set(tasks.shadowJar.flatMap { it.archiveFile }) }
+                // `conf/jvm.args`, the JVM argument file the Windows launcher reads (see below). Added to
+                // every zip so the layout is the same everywhere.
+                fileSet {
+                    input.set(jvmArgsDir.map { it.asFile.absolutePath })
+                    output.set("conf")
+                }
                 java {
                     mainClass.set("bijnagte.recordbuf.plugin.Main")
                     // The jlink image runs the jar on the classpath, where the manifest `Add-Exports`
@@ -340,8 +356,17 @@ jreleaser {
                     // JReleaser forwards `jvmOptions` to jlink as one quoted `--add-options="..."`
                     // string, which jlink bakes into the runtime as a single garbled option and the JVM
                     // then warns "Unknown module: ALL-UNNAMED --add-exports=..." on every run.
+                    //
+                    // Windows differs: its stock .bat template HTML-escapes the value and wraps it in
+                    // quotes, and JReleaser does not apply a custom template over the stock one on a
+                    // Windows host (it resolves the file as `bin\launcher.bat.tpl` next to the stock
+                    // `bin/launcher.bat.tpl` and writes both). So the Windows launcher is left stock and
+                    // given a value that survives it: a JVM argument file, `@conf\jvm.args`, which has
+                    // no `=` to escape and is one token. The file holds the same `gjfJvmArgs` and is added
+                    // to every zip by the `fileSet` below.
                     environmentVariables {
                         universal.put("DEFAULT_JAVA_OPTS", gjfJvmArgs.joinToString(" "))
+                        windows.put("DEFAULT_JAVA_OPTS", "@%BASEDIR%\\conf\\jvm.args")
                     }
                 }
 
@@ -441,5 +466,5 @@ jreleaser {
 // The mainJar above is a plain path, so Gradle does not know the assemble step needs the fat jar built
 // first. Without this a stale jar from an earlier build would be bundled.
 tasks.withType<org.jreleaser.gradle.plugin.tasks.AbstractJReleaserTask>().configureEach {
-    dependsOn(tasks.shadowJar)
+    dependsOn(tasks.shadowJar, writeJvmArgs)
 }

@@ -358,10 +358,15 @@ details. Rules:
     with one change (`{{{value}}}`, unescaped) because the stock one HTML-escapes `=` to `&#61;`. Regenerate it with
     `jreleaserTemplateGenerate` when bumping JReleaser and re-apply that change.
   - `jdeps` needs `multiRelease = base` because the fat jar is multi-release.
-  - The Windows zip runs the `.bat` launcher, which has the same two problems as the shell one (HTML-escaped `=` and the
-    value wrapped in quotes), so `src/jreleaser/.../bin/launcher.bat.tpl` is the stock template with the env values
-    rendered unescaped and unquoted. Re-apply it with `launcher.tpl` when bumping JReleaser (`jreleaserTemplateGenerate`
-    overwrites BOTH: restore `launcher.tpl` from git afterwards).
+  - The Windows zip's `.bat` launcher has the same two problems as the shell one (HTML-escaped `=`, and the value wrapped
+    in quotes), and a custom `launcher.bat.tpl` cannot fix it: on a Windows host JReleaser resolves custom templates as
+    `bin\launcher.bat.tpl` beside the stock `bin/launcher.bat.tpl` and renders both, so the stock one still produces the
+    launcher (found by the `workflow_dispatch` dry run; the trace log shows both). The Windows launcher therefore stays
+    stock and gets `windows.put("DEFAULT_JAVA_OPTS", "@%BASEDIR%\\conf\\jvm.args")`, a JVM argument file with no `=`
+    to escape; `conf/jvm.args` is written from `gjfJvmArgs` and added to every zip by a `fileSet`.
+  - The release smoke test sends a real minimal CodeGeneratorRequest (not an empty one) and checks for `p/M.java`: only a
+    JVM that has the `--add-exports` flags can format the output, so it proves the flags on every platform.
+  - `jreleaserTemplateGenerate` overwrites `launcher.tpl`; restore it from git after running it.
   - The release workflow also has a `workflow_dispatch` trigger: run by hand it builds and smoke-tests every platform's zip
     and creates no release. Use it to check a zip change before tagging.
   - CI needs `fetch-depth: 0` (changelog) and `branch = main` (the tag checkout is a detached HEAD).

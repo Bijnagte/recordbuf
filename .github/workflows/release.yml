@@ -93,8 +93,10 @@ jobs:
           fi
           echo "path=$zip" >> "$GITHUB_OUTPUT"
 
-      # An empty request is a valid protoc plugin call: the launcher must start its bundled runtime and
-      # answer with a CodeGeneratorResponse, which is never empty (it declares the features it supports).
+      # A real, minimal request (the file t.proto with `message M {}` in package p): the launcher must start
+      # its bundled runtime and answer with the generated sources. The response names p/M.java only when the
+      # sources were formatted, which needs the --add-exports flags, so this also proves they reach the JVM
+      # (a failed run answers with an error message instead of files).
       - name: Smoke test the runtime
         run: |
           launcher=protoc-gen-recordbuf
@@ -105,9 +107,11 @@ jobs:
           else
             unzip -q "${{ steps.zip.outputs.path }}" -d smoke
           fi
-          out="$(: | smoke/protoc-gen-recordbuf-*/bin/$launcher | wc -c | tr -d ' ')"
-          if [ "$out" -eq 0 ]; then
-            echo "The launcher produced no response" >&2
+          printf '\x0a\x07t.proto\x7a\x19\x0a\x07t.proto\x12\x01p\x22\x03\x0a\x01M\x62\x06proto3' \
+            | smoke/protoc-gen-recordbuf-*/bin/$launcher > response.bin
+          if ! grep -a -q "p/M.java" response.bin; then
+            echo "The launcher did not generate p/M.java; its response was:" >&2
+            head -c 2000 response.bin >&2
             exit 1
           fi
 
