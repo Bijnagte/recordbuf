@@ -110,7 +110,11 @@ public final class AvroRegistry {
    */
   private final Set<Field> cycleClosingFields;
 
+  /** Whether format fields of the types {@link AvroLogicalTypes} knows map to logical types. */
+  private final boolean logicalTypes;
+
   private AvroRegistry(
+      boolean logicalTypes,
       String documentNamespace,
       String entryRecordName,
       Map<String, String> nameByFqn,
@@ -123,6 +127,7 @@ public final class AvroRegistry {
       boolean hasEnvelopeField,
       String dynamicWktEntryName,
       Set<Field> cycleClosingFields) {
+    this.logicalTypes = logicalTypes;
     this.documentNamespace = documentNamespace;
     this.entryRecordName = entryRecordName;
     this.nameByFqn = nameByFqn;
@@ -149,6 +154,15 @@ public final class AvroRegistry {
    * @throws AvroUnsupportedException when a message reference resolves to nothing generatable
    */
   public static AvroRegistry build(ProtoFile file, Message root, @Nullable FileTable table) {
+    return build(file, root, table, false);
+  }
+
+  /**
+   * As {@link #build(ProtoFile, Message, FileTable)}, with {@code logicalTypes} switching the
+   * opt-in Avro logical types for singular format fields (see {@link AvroLogicalTypes}).
+   */
+  public static AvroRegistry build(
+      ProtoFile file, Message root, @Nullable FileTable table, boolean logicalTypes) {
     String documentNamespace = AvroSchemaGenerator.avroNamespace(file.protoPackage());
     boolean jacksonOn = file.jackson();
 
@@ -279,6 +293,7 @@ public final class AvroRegistry {
     }
 
     return new AvroRegistry(
+        logicalTypes,
         documentNamespace,
         entryName,
         nameByFqn,
@@ -291,6 +306,18 @@ public final class AvroRegistry {
         hasEnvelopeField,
         dynamicName,
         cycleClosingFields(entries));
+  }
+
+  /**
+   * The Avro logical type of a singular format field, or {@code null} when the field stays a plain
+   * string: logical types are off, the field is not a format field, it is repeated or a map, or its
+   * Java type has no logical type.
+   */
+  AvroLogicalTypes.@Nullable Mapping logicalOf(Field f) {
+    if (!logicalTypes || f.javaType() == null || f.isRepeated() || f.isMap()) {
+      return null;
+    }
+    return AvroLogicalTypes.of(f.javaType());
   }
 
   // ---- cycles ----

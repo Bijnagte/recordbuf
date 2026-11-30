@@ -170,3 +170,21 @@ Plan: `docs/plans/2026-11-29-003-feat-jdk-type-formats-plan.md`.
   `ZonedDateTime` get none.
 - **String-only constraints were already rejected on format fields** (`plainStringValue` in
   `ModelLoader.requireApplicableConstraints`); `ConstraintOptionLoadTest` now pins it.
+
+## GraphQL scalars and Avro logical types for format fields (2026-11-29)
+
+- **GraphQL.** `GraphQlNames.scalarOfJavaType` maps `LocalDate` to `Date`, `LocalTime`, `LocalDateTime`,
+  `Instant` and `OffsetDateTime` to `DateTime`, `Duration`, `BigDecimal` and `BigInteger`; everything
+  else stays `String`. Only the leaf's declared type changes: the wiring still renders the value
+  through the format registry, so the new scalars (`recordbuf/graphql/scalars.graphqls`, `Scalars`)
+  pass an already-rendered string through and also render a typed value. They are output only.
+  Names such as `Date` and `BigDecimal` collide with graphql-java extended-scalars; the docs say to
+  drop the app's own declaration.
+- **Avro.** Opt-in per file (`recordbuf.avro_logical_types`, tag 50018) or by the `avro_logical_types`
+  plugin parameter, never global in the fixtures: `UUID` would change the frozen Avro goldens of
+  `format.proto`, so the logical cases live in `format_logical.proto`. `AvroRegistry.logicalOf` is the
+  single predicate (schema and both converter arms): singular format fields only, of the five types in
+  `AvroLogicalTypes`. SpecificCompiler then generates `LocalDate`, `LocalTime`, `LocalDateTime`, `Instant`
+  and `UUID` getters, so `toRecord` is a pass-through and `fromRecord` only adds the `ExactMicros` guard
+  (runtime, `:recordbuf-avro`), which throws on sub-microsecond digits rather than rounding. The
+  registry's setting is the root file's, because one `.avsc` document spans files.

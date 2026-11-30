@@ -2,6 +2,7 @@ package bijnagte.recordbuf.fixture.golden;
 
 import bijnagte.recordbuf.fixture.annotations.AnnotationsCases;
 import bijnagte.recordbuf.fixture.avroenum.AvroEnumCases;
+import bijnagte.recordbuf.fixture.avrologicaltypes.AvroLogicalCases;
 import bijnagte.recordbuf.fixture.avromapvalues.AvroMapValuesCases;
 import bijnagte.recordbuf.fixture.avrooneof.AvroOneofCases;
 import bijnagte.recordbuf.fixture.avrorecursive.AvroRecursiveCases;
@@ -99,6 +100,7 @@ public final class GoldenCaseRegistry {
         new AvroStructuredCases(),
         new AvroSingularCases(),
         new AvroRecursiveCases(),
-        new FormatCases());
+        new FormatCases(),
+        new AvroLogicalCases());
   }
 }

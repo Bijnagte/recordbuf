@@ -103,6 +103,7 @@ public final class TypeRefs {
   public static final TypeRef JSON_PAYLOAD = TypeRef.of("bijnagte.recordbuf.json.JsonPayload");
 
   // --- Avro interop bridge (bijnagte.recordbuf.avro.*) ---
+  public static final TypeRef EXACT_MICROS = TypeRef.of("bijnagte.recordbuf.avro.ExactMicros");
   public static final TypeRef WKT_AVRO_BRIDGE =
       TypeRef.of("bijnagte.recordbuf.avro.wkt.WktAvroBridge");
 

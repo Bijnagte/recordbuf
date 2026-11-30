@@ -570,6 +570,10 @@ public final class AvroSchemaGenerator {
     String wktFqn = typeUrlIfWkt(f);
     JsonNode wkt = wktFqn == null ? null : WKT_SCHEMA.get(wktFqn);
     if (wkt != null) return wkt;
+    AvroLogicalTypes.Mapping logical = registry == null ? null : registry.logicalOf(f);
+    if (logical != null) {
+      return nullFirst(tree(logical.schema()));
+    }
     return switch (f.kind()) {
       case SCALAR -> presenceTracked(f, text(scalarAvro(f.typeUrl())));
       case ENUM -> presenceTracked(f, text("string"));

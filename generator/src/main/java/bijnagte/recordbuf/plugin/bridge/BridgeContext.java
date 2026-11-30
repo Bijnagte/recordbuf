@@ -24,6 +24,9 @@ public final class BridgeContext {
   // The plugin-parameter key the Avro bridge reads its global flag from.
   static final String AVRO_KEY = "avro";
 
+  // The plugin-parameter key that opts format fields into Avro logical types (default off).
+  static final String AVRO_LOGICAL_TYPES_KEY = "avro_logical_types";
+
   // The plugin-parameter key the GraphQL bridge reads its global flag from.
   static final String GRAPHQL_KEY = "graphql";
 
@@ -95,6 +98,22 @@ public final class BridgeContext {
       return toggle;
     }
     return bridgeFlagOn(GRAPHQL_KEY, false);
+  }
+
+  /**
+   * Whether format fields map to Avro logical types, resolving {@code file > flag > default(off)}:
+   * an explicit {@code recordbuf.avro_logical_types} option on the file wins, then the {@code
+   * avro_logical_types} plugin flag. When on, it maps singular {@code recordbuf.java_type} format
+   * fields of {@code LocalDate}, {@code LocalTime}, {@code LocalDateTime}, {@code Instant} and
+   * {@code UUID} to Avro logical types instead of plain strings. Off by default: it changes the
+   * Avro schema of those fields, and the micros types reject sub-microsecond values.
+   */
+  public boolean avroLogicalTypes(ProtoFile file) {
+    Boolean toggle = file.avroLogicalTypesToggle();
+    if (toggle != null) {
+      return toggle;
+    }
+    return bridgeFlagOn(AVRO_LOGICAL_TYPES_KEY, false);
   }
 
   /**

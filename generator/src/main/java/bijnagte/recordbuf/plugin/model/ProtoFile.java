@@ -22,6 +22,10 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code jsonSchemaToggle} is the raw per-file {@code recordbuf.json_schema} option, resolved
  * the same way: {@code null} defers to the {@code jsonschema} plugin flag, then off; see {@code
  * BridgeContext#jsonSchemaEnabled}.
+ *
+ * <p>{@code avroLogicalTypesToggle} is the raw per-file {@code recordbuf.avro_logical_types}
+ * option: {@code null} defers to the {@code avro_logical_types} plugin flag, then off; see {@code
+ * BridgeContext#avroLogicalTypes}.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -35,7 +39,8 @@ public record ProtoFile(
     AvroToggle avroToggle,
     boolean jackson,
     @Nullable Boolean graphqlToggle,
-    @Nullable Boolean jsonSchemaToggle) {
+    @Nullable Boolean jsonSchemaToggle,
+    @Nullable Boolean avroLogicalTypesToggle) {
 
   /**
    * Take defensive copies of {@link #messages} and {@link #enums}; a {@code null} list becomes

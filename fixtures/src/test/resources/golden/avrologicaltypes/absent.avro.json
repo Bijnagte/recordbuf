@@ -1,0 +1,12 @@
+{
+  "day" : null,
+  "time" : null,
+  "date_time" : null,
+  "instant" : null,
+  "uid" : null,
+  "offset" : null,
+  "days" : [ ],
+  "label" : "",
+  "owner" : null,
+  "unknownFields" : [ ]
+}
