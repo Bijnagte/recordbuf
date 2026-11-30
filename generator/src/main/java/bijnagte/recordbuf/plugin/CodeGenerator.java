@@ -77,7 +77,20 @@ public final class CodeGenerator {
   // (bijnagte.recordbuf.codegen.source.Formatter) is pluggable (R3); today the plugin chooses
   // the GJF-backed GoogleJavaFormatter. GoogleJavaFormatter is stateless, so a single final
   // field is as correct as a per-request rebuild (one CodeGenerator per request).
-  private final Formatter formatter = GoogleJavaFormatter.getInstance();
+  private final Formatter formatter;
+
+  /** A generator whose output is formatted with google-java-format, as the protoc plugin's is. */
+  public CodeGenerator() {
+    this(GoogleJavaFormatter.getInstance());
+  }
+
+  /**
+   * A generator with a chosen formatter. {@code verify} passes {@link Formatter#IDENTITY}: it runs
+   * every validation and renders every file but skips the formatting pass.
+   */
+  public CodeGenerator(Formatter formatter) {
+    this.formatter = formatter;
+  }
 
   /** Run generation; returns a response ready to serialize to the client. */
   public CodeGeneratorResponse generate(CodeGeneratorRequest request) {
