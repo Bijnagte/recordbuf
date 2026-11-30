@@ -116,7 +116,7 @@ For the opt-in GraphQL bridge also add `recordbuf-graphql`. To get output that d
 {% for d in downloads -%}
 | [`{{ d.name }}`]({{ d.url }}) | {{ d.label }} |
 {% endfor %}
-SHA-256 sums for every zip: [`checksums_sha256.txt`]({{ checksums_url }}). There is no Windows build; on Windows use WSL.
+SHA-256 sums for every zip: [`checksums_sha256.txt`]({{ checksums_url }}).{% if has_windows %} On Windows the launcher is `bin\protoc-gen-recordbuf.bat`.{% else %} This release has no Windows build; on Windows use WSL.{% endif %}
 
 The [Gradle](setup/gradle.md) and [Maven](setup/maven.md) recipes download and unpack the right zip for you. To run `protoc` yourself:
 

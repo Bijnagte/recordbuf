@@ -43,7 +43,7 @@ dependencies {
 
 The `recordbuf-bom` platform aligns the versions of the recordbuf modules and of the third-party libraries they share (protobuf-java, Jackson, Avro, graphql-java, and others), so you declare each jar without a version. Without it, pin every recordbuf module to the same version yourself.
 
-The plugin is not on Maven Central. It comes as a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux and macOS). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
+The plugin is not on Maven Central. It comes as a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux, macOS and Windows). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
 
 ## Example
 
@@ -368,7 +368,7 @@ in one does not stop the other. The release workflow needs no secrets beyond the
 The zips are built by [JReleaser](https://jreleaser.org/guide/latest/reference/assemble/jlink.html) (its jlink
 assembler), configured at the end of `generator/build.gradle.kts`. Each platform's zip is built on a runner of that
 platform (a matrix in `release.yml`), so the runtime inside it is that platform's own Temurin build, and each zip is
-smoke-tested there. A final job attaches the four zips to the release. To build the zip for your own platform locally,
+smoke-tested there. A final job attaches the five zips to the release (Linux and macOS on Intel and ARM, Windows on Intel). Running the `release` workflow by hand (`workflow_dispatch`) builds and smoke-tests every zip without creating a release. To build the zip for your own platform locally,
 run `./gradlew :recordbuf-generator:jreleaserAssemble`.
 
 After a release, the [docs site](#docs-site) refreshes itself: the `docs` workflow runs when `release` or `publish` finishes, and daily (which catches the manual Publish click in the Central Portal), and reads the new version from Central and the GitHub release. There is no version to bump by hand.
