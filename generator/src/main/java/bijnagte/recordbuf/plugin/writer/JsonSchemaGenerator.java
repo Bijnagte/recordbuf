@@ -208,14 +208,16 @@ public final class JsonSchemaGenerator {
     if (f.isMap()) {
       schema = mapper.createObjectNode();
       schema.put("type", "object");
-      schema.set("additionalProperties", elementSchema(f.mapValueKind(), f.mapValue(), null, null));
+      schema.set(
+          "additionalProperties",
+          elementSchema(f.mapValueKind(), f.mapValue(), f.mapValueJavaType(), null));
       JsonSchemaConstraints.applyToMap(c, schema);
       return schema;
     }
     if (f.isRepeated()) {
       schema = mapper.createObjectNode();
       schema.put("type", "array");
-      schema.set("items", elementSchema(f.kind(), f.typeUrl(), null, null));
+      schema.set("items", elementSchema(f.kind(), f.typeUrl(), f.javaType(), null));
       JsonSchemaConstraints.applyToList(c, schema);
       return schema;
     }
@@ -239,19 +241,20 @@ public final class JsonSchemaGenerator {
       throw new IllegalStateException("JSON Schema: a field has no element type");
     }
     return switch (kind) {
-      case SCALAR -> scalar(typeUrl, javaType != null, constraints);
+      case SCALAR -> scalar(typeUrl, javaType, constraints);
       case ENUM -> enumRef(typeUrl);
       case MESSAGE -> messageSchema(typeUrl);
       case MAP -> throw new IllegalStateException("JSON Schema: a map is not an element type");
     };
   }
 
-  private ObjectNode scalar(String protoScalar, boolean format, @Nullable Constraints c) {
+  private ObjectNode scalar(String protoScalar, @Nullable String format, @Nullable Constraints c) {
     ObjectNode schema = mapper.createObjectNode();
-    if (format) {
+    if (format != null) {
       // A java_type format field travels as the string the type is parsed from.
       schema.put("type", "string");
       JsonSchemaConstraints.applyToString(c, schema);
+      JsonSchemaFormatHints.apply(format, schema);
       return schema;
     }
     switch (protoScalar) {

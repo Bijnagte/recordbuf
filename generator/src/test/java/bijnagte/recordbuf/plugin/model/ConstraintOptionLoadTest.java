@@ -343,6 +343,42 @@ class ConstraintOptionLoadTest {
     assertTrue(constraintsOf(loaded(f)).valid());
   }
 
+  // --- format fields (java_type) ---------------------------------------------------------
+
+  private static FieldDescriptorProto formatField(UnknownFieldSet.Builder constraints) {
+    UnknownFieldSet unknown =
+        UnknownFieldSet.newBuilder()
+            .addField(
+                CONSTRAINTS_TAG,
+                UnknownFieldSet.Field.newBuilder()
+                    .addLengthDelimited(constraints.build().toByteString())
+                    .build())
+            .addField(
+                50010,
+                UnknownFieldSet.Field.newBuilder()
+                    .addLengthDelimited(ByteString.copyFromUtf8("java.time.LocalDate"))
+                    .build())
+            .build();
+    return field("x", Type.TYPE_STRING, Label.LABEL_OPTIONAL).toBuilder()
+        .setProto3Optional(true)
+        .setOptions(FieldOptions.newBuilder().setUnknownFields(unknown))
+        .build();
+  }
+
+  @Test
+  void stringOnlyConstraintsAreRejectedOnAFormatField() {
+    rejected(formatField(flag(constraints(), NOT_BLANK)));
+    rejected(formatField(flag(constraints(), NOT_EMPTY)));
+    rejected(formatField(flag(constraints(), EMAIL)));
+    rejected(formatField(size(constraints(), 1, 2)));
+    rejected(formatField(pattern(constraints(), "a+")));
+  }
+
+  @Test
+  void notNullStillLoadsOnAFormatField() {
+    assertTrue(constraintsOf(loaded(formatField(flag(constraints(), NOT_NULL)))).notNull());
+  }
+
   // --- maps ----------------------------------------------------------------------------
 
   private static DescriptorProto mapOwner(Type valueType, String valueTypeName, UnknownFieldSet c) {
