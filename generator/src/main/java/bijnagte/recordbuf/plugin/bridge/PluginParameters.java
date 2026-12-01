@@ -1,4 +1,4 @@
-package bijnagte.recordbuf.plugin;
+package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.plugin.model.Feature;
 import java.util.Collections;

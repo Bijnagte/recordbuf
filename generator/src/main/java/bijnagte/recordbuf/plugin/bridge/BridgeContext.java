@@ -1,6 +1,5 @@
 package bijnagte.recordbuf.plugin.bridge;
 
-import bijnagte.recordbuf.plugin.PluginParameters;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;

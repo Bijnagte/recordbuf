@@ -12,6 +12,7 @@ import bijnagte.recordbuf.plugin.avro.AvroBridge;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.BridgeRegistry;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.core.EnumSourceMapping;
 import bijnagte.recordbuf.plugin.core.RecordSourceMapping;
 import bijnagte.recordbuf.plugin.graphql.GraphQlBridge;

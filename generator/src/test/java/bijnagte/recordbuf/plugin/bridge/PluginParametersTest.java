@@ -1,4 +1,4 @@
-package bijnagte.recordbuf.plugin;
+package bijnagte.recordbuf.plugin.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.plugin.CodeGenerator;
 import bijnagte.recordbuf.plugin.model.Feature;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import java.util.List;

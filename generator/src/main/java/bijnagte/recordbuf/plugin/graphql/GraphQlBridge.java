@@ -1,9 +1,9 @@
 package bijnagte.recordbuf.plugin.graphql;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
-import bijnagte.recordbuf.plugin.PluginParameters;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
