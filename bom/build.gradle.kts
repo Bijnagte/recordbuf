@@ -20,6 +20,7 @@ dependencies {
         api(project(":recordbuf-json"))
         api(project(":recordbuf-avro"))
         api(project(":recordbuf-graphql"))
+        api(project(":recordbuf-grpc"))
         api(project(":recordbuf-options"))
 
         // Libraries the recordbuf modules depend on at compile or run time.
@@ -33,5 +34,8 @@ dependencies {
         api(libs.avro)
         api(libs.graphql.java)
         api(libs.federation.graphql.java.support)
+        api(libs.grpc.api)
+        api(libs.grpc.stub)
+        api(libs.grpc.protobuf)
     }
 }
