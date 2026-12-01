@@ -1,6 +1,10 @@
 package bijnagte.recordbuf.plugin.model;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.model.FieldShape.ElementShape;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
+import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import io.soabase.recordbuilder.core.RecordBuilder;
 import org.jspecify.annotations.Nullable;
 
@@ -107,6 +111,45 @@ public record Field(
       return named.generics().get(index);
     }
     throw new IllegalStateException("field " + name + " is not a Map<K, V> field: " + type);
+  }
+
+  /**
+   * What one value of this field is, derived from the components. The label stays separate: a
+   * repeated field has the shape of one element, and a map is never repeated.
+   *
+   * <p>A message field whose type is a well-known type is a {@link FieldShape.Wkt}; every other
+   * message is a {@link FieldShape.Message}. An enum field is always a {@link FieldShape.Enum}.
+   *
+   * @throws IllegalStateException for a MAP field without a {@code Map<K, V>} type, a scalar key,
+   *     or a value kind and type
+   */
+  public FieldShape shape() {
+    return switch (kind) {
+      case SCALAR -> new FieldShape.Scalar(ProtoScalar.of(typeUrl), javaType);
+      case ENUM -> new FieldShape.Enum(typeUrl);
+      case MESSAGE -> messageShape(typeUrl);
+      case MAP -> mapShape();
+    };
+  }
+
+  private static ElementShape messageShape(String protoFqn) {
+    WellKnownType wkt = WellKnownTypes.resolve(protoFqn);
+    return wkt != null ? new FieldShape.Wkt(wkt) : new FieldShape.Message(protoFqn);
+  }
+
+  private FieldShape.Map mapShape() {
+    mapKeyType(); // fails loud when the type is not a Map<K, V>
+    if (mapKey == null || mapValue == null || mapValueKind == null) {
+      throw new IllegalStateException("field " + name + " is a map without a key or value type");
+    }
+    ElementShape value =
+        switch (mapValueKind) {
+          case SCALAR -> new FieldShape.Scalar(ProtoScalar.of(mapValue), mapValueJavaType);
+          case ENUM -> new FieldShape.Enum(mapValue);
+          case MESSAGE -> messageShape(mapValue);
+          case MAP -> throw new IllegalStateException("field " + name + " has a map as map value");
+        };
+    return new FieldShape.Map(new FieldShape.Scalar(ProtoScalar.of(mapKey), mapKeyJavaType), value);
   }
 
   public boolean isMap() {
