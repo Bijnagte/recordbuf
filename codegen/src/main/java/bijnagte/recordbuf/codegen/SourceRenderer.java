@@ -197,6 +197,7 @@ public final class SourceRenderer {
           r.methods().forEach(this::collectMethod);
         }
         case ClassSpec c -> {
+          c.extendsFqns().forEach(accumulated::add);
           c.implementsFqns().forEach(accumulated::add);
           c.annotations().forEach(this::collectAnnotation);
           c.fields()

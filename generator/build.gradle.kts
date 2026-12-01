@@ -139,6 +139,11 @@ dependencies {
     // types (Scalars, Edges, EntityHandler, ...) the generated wiring is compiled and run against.
     testImplementation(project(":recordbuf-graphql"))
 
+    // The gRPC bridge's generated <Service>Grpc classes are compiled and called in-process against
+    // the :recordbuf-grpc runtime they target.
+    testImplementation(project(":recordbuf-grpc"))
+    testImplementation(libs.grpc.inprocess)
+
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     // M4-C2d-1: optional scalar @Nullable support requires JSpecify on the test classpath

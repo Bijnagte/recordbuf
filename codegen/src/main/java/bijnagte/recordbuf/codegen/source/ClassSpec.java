@@ -204,6 +204,12 @@ public record ClassSpec(
       return this;
     }
 
+    /** Set the {@code abstract} flag. */
+    public Builder abstract_() {
+      mods.abstract_();
+      return this;
+    }
+
     /** Set the {@code default} flag. */
     public Builder default_() {
       mods.default_();
