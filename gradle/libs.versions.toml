@@ -66,6 +66,7 @@ jmh               = "0.7.4"    # me.champeau.jmh -- JMH benchmark plugin
 ulid-creator      = "5.2.4"    # com.github.f4b6a3 -- the format-field fixture's custom-format ULID value type (:recordbuf-fixtures only)
 graphql-java      = "26.1"     # com.graphql-java -- the GraphQL bridge's engine (:recordbuf-graphql api); the version Spring Boot 4.2 manages
 federation-jvm    = "7.1.1"    # com.apollographql.federation -- Apollo Federation v2 support for graphql-java (:recordbuf-graphql compileOnly + tests)
+grpc              = "1.84.1"   # io.grpc -- grpc-java, the generated gRPC stubs' runtime (:recordbuf-grpc api); the version Spring gRPC manages
 
 [libraries]
 # io.soabase.record-builder does not publish a Gradle plugin as of v53; wire
@@ -126,6 +127,15 @@ graphql-java        = { group = "com.graphql-java", name = "graphql-java", versi
 # Apollo's federation support for graphql-java (_entities/_service plumbing). compileOnly in
 # :recordbuf-graphql: only apps that serve federation entities add it.
 federation-graphql-java-support = { group = "com.apollographql.federation", name = "federation-graphql-java-support", version.ref = "federation-jvm" }
+# grpc-java -- the API the generated <Service>Grpc classes compile against (:recordbuf-grpc api). grpc-protobuf
+# carries the reflection descriptor-supplier interfaces; inprocess, services and the protoc-gen-grpc-java
+# plugin are test-only (the fixtures' interop and reflection tests).
+grpc-api          = { group = "io.grpc", name = "grpc-api", version.ref = "grpc" }
+grpc-stub         = { group = "io.grpc", name = "grpc-stub", version.ref = "grpc" }
+grpc-protobuf     = { group = "io.grpc", name = "grpc-protobuf", version.ref = "grpc" }
+grpc-inprocess    = { group = "io.grpc", name = "grpc-inprocess", version.ref = "grpc" }
+grpc-services     = { group = "io.grpc", name = "grpc-services", version.ref = "grpc" }
+grpc-bom          = { group = "io.grpc", name = "grpc-bom", version.ref = "grpc" }
 # networknt json-schema-validator 3.x runs on Jackson 3 (tools.jackson), the line this build already pins. TEST-ONLY in
 # :recordbuf-fixtures: it loads the generated *.schema.json and checks them and the Jackson output against them.
 json-schema-validator = { group = "com.networknt", name = "json-schema-validator", version.ref = "json-schema-validator" }

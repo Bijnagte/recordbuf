@@ -14,6 +14,10 @@ import "google/protobuf/timestamp.proto";
 import "graphql_inputs_parts.proto";
 import "recordbuf_options.proto";
 
+// The service below only makes its request types GraphQL input roots; it is not a gRPC fixture, so
+// no gRPC stubs are generated for it.
+option (.recordbuf.grpc) = false;
+
 enum Species {
   SPECIES_UNSPECIFIED = 0;
   SPECIES_DOG = 1;

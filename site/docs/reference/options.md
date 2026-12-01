@@ -12,6 +12,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `avro_logical_types = true\|false` | file | Switches Avro logical types for the file's [format fields](#format-fields) (default: the `avro_logical_types` plugin parameter, else **on**). `false` opts out. See [Avro logical types](#avro-logical-types) |
 | `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
 | `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |
+| `grpc = true\|false` | file | Generates gRPC stubs for the file's services (default: the `grpc` plugin parameter, else **on**). `false` opts out. See [gRPC stubs](grpc.md) |
 | `json_schema = true\|false` | file | Opts the file into the JSON Schema bridge (default: the `jsonschema` plugin parameter, else **off**). Needs the Jackson surface. See [JSON Schema bridge](json-schema.md) |
 | `jackson_format = "json"\|"canonical"` | field | Renders a `Timestamp` / `Duration` as ISO-8601 (default) or in the proto3 JSON mapping |
 | `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field and its input field |
@@ -229,6 +230,7 @@ Every one of these is a `jakarta.validation.ConstraintViolationException` (the r
 `RecordViolationException`), the type a `Validator` result is reported as, so one handler serves
 both. It carries no stack trace: it describes the input, not a fault in the program. The
 [pet store sample](https://github.com/Bijnagte/recordbuf/tree/main/samples/petstore) maps them to an HTTP 400 problem detail and a gRPC
-`INVALID_ARGUMENT`. On gRPC, decode the request in the handler rather than in the method's request
-marshaller: grpc-java (1.84) closes a call whose marshaller `parse` throws with `UNKNOWN`, whatever
-status the exception carries.
+`INVALID_ARGUMENT`. On gRPC, the [generated stubs](grpc.md) decode in the request marshaller, so
+interceptors see the record; grpc-java (1.84) closes a call whose request does not decode with
+`UNKNOWN`, whatever status the exception carries. A `Validator` violation found in the service
+method maps to whatever status the service picks.

@@ -1,6 +1,6 @@
 ---
 name: recordbuf
-last_updated: 2026-11-28
+last_updated: 2026-11-30
 ---
 
 # recordbuf Strategy
@@ -29,7 +29,7 @@ The `.proto` is the single source of truth, and the generated idiomatic Java rec
 
 ### Transport bindings
 
-Generating every wire from the one schema: protobuf codec, protobuf-java interop, the Avro bridge, and Jackson/JSON.
+Generating every wire from the one schema: protobuf codec, protobuf-java interop, the Avro bridge, Jackson/JSON, and gRPC stubs over the records.
 
 _Why it serves the approach:_ each binding the generator owns is one adapter users no longer hand-write.
 
@@ -56,4 +56,4 @@ _Why it serves the approach:_ users only drop the native classes if the generate
 ## Not working on
 
 - Target languages other than Java.
-- Direct integration with the systems that use these transports, or client/server generation. recordbuf stays limited to models.
+- Direct integration with the systems that use these transports, or client/server generation. recordbuf stays limited to models. The one exception is gRPC stubs: a `.proto` with services is already a gRPC contract, compiled by protoc for a single RPC ecosystem, so the stubs come from the same schema as the records. REST and other transports have many clients and servers, and stay out.

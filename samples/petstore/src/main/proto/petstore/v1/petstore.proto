@@ -142,10 +142,9 @@ message OrderEvent {
 
 // ---- Services -------------------------------------------------------------
 
-// These declarations document the API, and they make every rpc request type a GraphQL input type.
-// They do not generate any gRPC code: no gRPC code generator runs here (the protobuf-java builtin
-// is removed in build.gradle, so there are no stubs), and grpc/PetStoreMethods stays hand-written.
-// Keep the two in step: the same service names, rpc names, and message types.
+// recordbuf generates PetServiceGrpc and OrderServiceGrpc from these: the server base classes the
+// grpc/ services extend and the stubs the clients call, with the records as the messages. They also
+// make every rpc request type a GraphQL input type.
 
 service PetService {
   rpc CreatePet(Pet) returns (Pet);

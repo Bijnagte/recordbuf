@@ -2,6 +2,9 @@
 
 - **Protobuf wire.** Always on. The codec is byte-identical to protobuf-java 4.36.2, and
   `runtime.ProtobufMarshaller` adapts any record to a gRPC-style marshaller.
+- **gRPC.** Default on for files that declare a `service`. Each service gets a `<Service>Grpc`
+  class (server base class, blocking and async stubs) over the records, served by
+  `recordbuf-grpc`. See [gRPC stubs](grpc.md).
 - **protobuf-java interop.** Turned on per message with `protobuf_java`. `Sub.Interop.from(x)` / `Sub.Interop.to(r)`
   convert field by field, including oneofs.
 - **Avro.** Default on. For each message it emits a `.avsc` schema, an Avro `SpecificRecord`

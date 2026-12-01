@@ -2,15 +2,17 @@ package io.github.bijnagte.petstore.grpc;
 
 import io.github.bijnagte.petstore.model.ListPetsRequest;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.netty.NettyChannelBuilder;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Lists the pets of a running pet store over gRPC. Start the app, then {@code ./gradlew
- * runGrpcClient}. The generic gRPC tools such as grpcurl cannot call this server's methods by name
- * because recordbuf generates no service descriptors, so this client is the way to try it.
+ * Lists the pets of a running pet store over gRPC with the blocking stub recordbuf generates. Start
+ * the app, then {@code ./gradlew runGrpcClient}. The server also serves gRPC reflection, so generic
+ * tools such as grpcurl work too.
  */
 public final class ExampleClient {
 
@@ -29,12 +31,13 @@ public final class ExampleClient {
     ManagedChannel channel = NettyChannelBuilder.forTarget(target).usePlaintext().build();
     try {
       for (Pet pet :
-          GrpcClients.call(channel, PetStoreMethods.LIST_PETS, ListPetsRequest.builder().build())
+          PetServiceGrpc.newBlockingStub(channel)
+              .listPets(ListPetsRequest.builder().build())
               .pets()) {
         LOG.info("{}", pet);
       }
     } finally {
-      channel.shutdownNow().awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+      channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
     }
   }
 }

@@ -6,23 +6,37 @@ import java.util.List;
 /**
  * The leading modifier keywords for a declaration -- {@code public static final} for {@code static
  * final class GreeterCodec}, for example. The structured model (DEC-1) replaces the previous joined
- * string: a {@link Visibility} plus the orthogonal {@code static}/{@code final}/{@code sealed}/{
- * code default} flags. The renderer joins the set tokens in canonical Java keyword order via {@link
- * #render()}.
+ * string: a {@link Visibility} plus the orthogonal {@code abstract}/{@code static}/{@code final}/
+ * {@code sealed}/{@code default} flags. The renderer joins the set tokens in canonical Java keyword
+ * order via {@link #render()}.
  *
  * <p>Visibility is a single enum ({@link #visibility} = {@code null} means "no visibility keyword",
  * the package-private default). The orthogonal flags model the non-visibility modifier keywords. No
- * raw/escape modifier string exists -- the six tokens observed across all six generator mappings
- * ({@code public}/{@code private}/{@code static}/{@code final}/{@code sealed}/{@code default}) are
- * fully covered; a seventh token, if it ever appears, is added as a typed flag + a KTD, mirroring
- * the body AST's fragment escape.
+ * raw/escape modifier string exists -- every token the generator mappings use is a typed flag; a
+ * new token, if it ever appears, is added the same way ({@code abstract} was added for the gRPC
+ * server base class), mirroring the body AST's fragment escape.
  *
  * <p>Build via {@link #builder()}: the builder's toggles read as intent ({@code
  * Modifiers.builder().public_().static_().build()}). A node builder under {@link Type} exposes the
  * same toggles so a caller sets modifiers without ever naming a string.
  */
 public record Modifiers(
-    Visibility visibility, boolean isStatic, boolean isFinal, boolean isSealed, boolean isDefault) {
+    Visibility visibility,
+    boolean isStatic,
+    boolean isFinal,
+    boolean isSealed,
+    boolean isDefault,
+    boolean isAbstract) {
+
+  /** A modifier set without {@code abstract}, the shape every declaration but one uses. */
+  public Modifiers(
+      Visibility visibility,
+      boolean isStatic,
+      boolean isFinal,
+      boolean isSealed,
+      boolean isDefault) {
+    this(visibility, isStatic, isFinal, isSealed, isDefault, false);
+  }
 
   /** A declaration's four visibility keywords. */
   public enum Visibility {
@@ -55,17 +69,18 @@ public record Modifiers(
 
   /** Whether this modifier set renders nothing. */
   public boolean isEmpty() {
-    return visibility == null && !isStatic && !isFinal && !isSealed && !isDefault;
+    return visibility == null && !isStatic && !isFinal && !isSealed && !isDefault && !isAbstract;
   }
 
   /**
-   * Join the set tokens in canonical Java keyword order -- {@code [visibility] static final sealed
-   * default}. Package-private visibility (blank keyword) and absent flags are skipped; an all-empty
-   * set renders {@code ""}.
+   * Join the set tokens in canonical Java keyword order -- {@code [visibility] abstract static
+   * final sealed default}. Package-private visibility (blank keyword) and absent flags are skipped;
+   * an all-empty set renders {@code ""}.
    */
   public String render() {
     List<String> parts = new ArrayList<>();
     if (visibility != null && !visibility.keyword().isEmpty()) parts.add(visibility.keyword());
+    if (isAbstract) parts.add("abstract");
     if (isStatic) parts.add("static");
     if (isFinal) parts.add("final");
     if (isSealed) parts.add("sealed");
@@ -93,6 +108,7 @@ public record Modifiers(
     private boolean isFinal;
     private boolean isSealed;
     private boolean isDefault;
+    private boolean isAbstract;
 
     private Builder() {}
 
@@ -144,9 +160,15 @@ public record Modifiers(
       return this;
     }
 
+    /** Set the {@code abstract} flag. */
+    public Builder abstract_() {
+      this.isAbstract = true;
+      return this;
+    }
+
     /** Construct the {@link Modifiers}. */
     public Modifiers build() {
-      return new Modifiers(visibility, isStatic, isFinal, isSealed, isDefault);
+      return new Modifiers(visibility, isStatic, isFinal, isSealed, isDefault, isAbstract);
     }
   }
 }

@@ -133,6 +133,10 @@ public final class ModelLoader {
   // (recordbuf.graphql_usage) -- per-message GraphQL usage, a GraphQlUsage enum message option.
   private static final int MESSAGE_GRAPHQL_USAGE_TAG = 50019;
   private static final String MESSAGE_GRAPHQL_USAGE_NAME = "recordbuf.graphql_usage";
+  // (recordbuf.grpc) -- per-file switch for gRPC stub generation (a bool: absent falls through to
+  // the `grpc` plugin flag, then on).
+  private static final int FILE_GRPC_TAG = 50020;
+  private static final String FILE_GRPC_NAME = "recordbuf.grpc";
   private static final String EMPTY_PROTOBUF_JAVA = "";
 
   public ModelLoader(FileTable table, String javaPackageForThisFile) {
@@ -194,7 +198,60 @@ public final class ModelLoader {
                 FILE_AVRO_LOGICAL_TYPES_TAG,
                 FILE_AVRO_LOGICAL_TYPES_NAME))
         .serviceRequestTypes(serviceRequestTypes(fdp))
+        .grpcToggle(
+            fileBoolOption(
+                fdp.getOptions().getUnknownFields(),
+                fdp.getOptions().getUninterpretedOptionList(),
+                FILE_GRPC_TAG,
+                FILE_GRPC_NAME))
+        .services(loadServices(fdp))
         .build();
+  }
+
+  /**
+   * The file's {@code service} declarations for the gRPC bridge. A message type resolves to its
+   * generated record through the {@link FileTable}, a well-known type to its native type; a
+   * well-known type with no native type ({@code Any}, {@code Struct}, ...) has no Java type, and
+   * the bridge fails on it only when it generates stubs for the file.
+   */
+  private List<Service> loadServices(FileDescriptorProto fdp) {
+    List<Service> services = new ArrayList<>();
+    for (int i = 0; i < fdp.getServiceCount(); i++) {
+      ServiceDescriptorProto service = fdp.getService(i);
+      List<Integer> servicePath = path(6, i);
+      List<Service.Rpc> rpcs = new ArrayList<>();
+      for (int j = 0; j < service.getMethodCount(); j++) {
+        MethodDescriptorProto method = service.getMethod(j);
+        rpcs.add(
+            new Service.Rpc(
+                method.getName(),
+                Service.Kind.of(method.getClientStreaming(), method.getServerStreaming()),
+                rpcMessageType(method.getInputType()),
+                rpcMessageType(method.getOutputType()),
+                commentAtPath(child(servicePath, 2, j))));
+      }
+      String fullName =
+          fdp.getPackage().isEmpty()
+              ? service.getName()
+              : fdp.getPackage() + "." + service.getName();
+      services.add(
+          Service.builder()
+              .name(service.getName())
+              .fullName(fullName)
+              .comment(commentAtPath(servicePath))
+              .rpcs(rpcs)
+              .build());
+    }
+    return List.copyOf(services);
+  }
+
+  private Service.MessageType rpcMessageType(String rawType) {
+    String fqn = rawType.startsWith(".") ? rawType.substring(1) : rawType;
+    WellKnownTypes.Entry wkt = WellKnownTypes.resolve(fqn);
+    if (wkt != null) {
+      return new Service.MessageType(fqn, wkt.isDynamic() ? null : wkt.javaType(), wkt);
+    }
+    return new Service.MessageType(fqn, referenceType(fqn), null);
   }
 
   /**

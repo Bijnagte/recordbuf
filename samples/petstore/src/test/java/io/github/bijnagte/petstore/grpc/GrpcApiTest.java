@@ -12,9 +12,11 @@ import io.github.bijnagte.petstore.model.GetOrderRequest;
 import io.github.bijnagte.petstore.model.GetPetRequest;
 import io.github.bijnagte.petstore.model.ListPetsRequest;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderServiceGrpc;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetServiceGrpc;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import io.github.bijnagte.petstore.model.WatchOrderRequest;
 import io.grpc.CallOptions;
@@ -61,49 +63,43 @@ class GrpcApiTest {
     channel = InProcessChannelBuilder.forName("petstore-test").build();
   }
 
+  private PetServiceGrpc.PetServiceBlockingStub pets() {
+    return PetServiceGrpc.newBlockingStub(channel);
+  }
+
+  private OrderServiceGrpc.OrderServiceBlockingStub orders() {
+    return OrderServiceGrpc.newBlockingStub(channel);
+  }
+
   @AfterEach
   void disconnect() {
     channel.shutdownNow();
   }
 
   private Pet newPet(String name) {
-    return GrpcClients.call(
-        channel,
-        PetStoreMethods.CREATE_PET,
-        Pet.builder()
-            .name(name)
-            .kind(Bird.builder().species("Parrot").canTalk(true).build())
-            .build());
+    return pets()
+        .createPet(
+            Pet.builder()
+                .name(name)
+                .kind(Bird.builder().species("Parrot").canTalk(true).build())
+                .build());
   }
 
   @Test
   void unaryCrudOverGrpc() {
     Pet created = newPet("Polly");
 
-    assertEquals(
-        created,
-        GrpcClients.call(
-            channel, PetStoreMethods.GET_PET, GetPetRequest.builder().id(created.id()).build()));
-    assertTrue(
-        GrpcClients.call(channel, PetStoreMethods.LIST_PETS, ListPetsRequest.builder().build())
-            .pets()
-            .contains(created));
+    assertEquals(created, pets().getPet(GetPetRequest.builder().id(created.id()).build()));
+    assertTrue(pets().listPets(ListPetsRequest.builder().build()).pets().contains(created));
 
-    Pet updated =
-        GrpcClients.call(
-            channel, PetStoreMethods.UPDATE_PET, created.toBuilder().name("Pretty Polly").build());
+    Pet updated = pets().updatePet(created.toBuilder().name("Pretty Polly").build());
     assertEquals("Pretty Polly", updated.name());
 
-    GrpcClients.call(
-        channel, PetStoreMethods.DELETE_PET, DeletePetRequest.builder().id(created.id()).build());
+    pets().deletePet(DeletePetRequest.builder().id(created.id()).build());
     StatusRuntimeException gone =
         assertThrows(
             StatusRuntimeException.class,
-            () ->
-                GrpcClients.call(
-                    channel,
-                    PetStoreMethods.GET_PET,
-                    GetPetRequest.builder().id(created.id()).build()));
+            () -> pets().getPet(GetPetRequest.builder().id(created.id()).build()));
     assertEquals(Status.Code.NOT_FOUND, gone.getStatus().getCode());
   }
 
@@ -119,9 +115,7 @@ class GrpcApiTest {
             .retrieve()
             .body(Pet.class);
 
-    Pet viaGrpc =
-        GrpcClients.call(
-            channel, PetStoreMethods.GET_PET, GetPetRequest.builder().id(viaRest.id()).build());
+    Pet viaGrpc = pets().getPet(GetPetRequest.builder().id(viaRest.id()).build());
 
     assertEquals(viaRest, viaGrpc);
   }
@@ -131,11 +125,7 @@ class GrpcApiTest {
     StatusRuntimeException e =
         assertThrows(
             StatusRuntimeException.class,
-            () ->
-                GrpcClients.call(
-                    channel,
-                    PetStoreMethods.GET_ORDER,
-                    GetOrderRequest.builder().id(UUID.randomUUID()).build()));
+            () -> orders().getOrder(GetOrderRequest.builder().id(UUID.randomUUID()).build()));
     assertEquals(Status.Code.NOT_FOUND, e.getStatus().getCode());
   }
 
@@ -143,16 +133,10 @@ class GrpcApiTest {
   void watchOrderStreamsStatusChangesThenCompletes() throws InterruptedException {
     Pet pet = newPet("Streamy");
     Order order =
-        GrpcClients.call(
-            channel,
-            PetStoreMethods.PLACE_ORDER,
-            PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
 
     Iterator<OrderStatusUpdate> updates =
-        GrpcClients.stream(
-            channel,
-            PetStoreMethods.WATCH_ORDER,
-            WatchOrderRequest.builder().orderId(order.id().toString()).build());
+        orders().watchOrder(WatchOrderRequest.builder().orderId(order.id().toString()).build());
     // The watcher registers once the server handles the call; wait for that before advancing.
     awaitWatchers(order.id(), 1);
     orders.advance(order.id(), OrderStatus.ORDER_STATUS_PACKED);
@@ -173,13 +157,10 @@ class GrpcApiTest {
   void cancellingTheStreamReleasesTheWatcher() throws InterruptedException {
     Pet pet = newPet("Quitter");
     Order order =
-        GrpcClients.call(
-            channel,
-            PetStoreMethods.PLACE_ORDER,
-            PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
 
     ClientCall<WatchOrderRequest, OrderStatusUpdate> call =
-        channel.newCall(PetStoreMethods.WATCH_ORDER, CallOptions.DEFAULT);
+        channel.newCall(OrderServiceGrpc.getWatchOrderMethod(), CallOptions.DEFAULT);
     call.start(new ClientCall.Listener<>() {}, new Metadata());
     call.sendMessage(WatchOrderRequest.builder().orderId(order.id().toString()).build());
     call.halfClose();
@@ -207,28 +188,32 @@ class GrpcApiTest {
     assertTrue(e.getStatus().getDescription().contains("name"), e.getStatus().getDescription());
   }
 
-  /** The decode in the request marshaller reports the bad id before the handler runs. */
+  /**
+   * The request marshaller decodes before the handler and the interceptors run, so a request whose
+   * id is not a UUID never reaches the service. grpc-java answers a request it cannot parse with
+   * {@code UNKNOWN}, as it does for protobuf-java services.
+   */
   @Test
-  void unparseableIdOnTheWireIsInvalidArgumentNamingTheField() {
+  void unparseableIdOnTheWireFailsTheCall() {
     StatusRuntimeException e =
         assertThrows(
             StatusRuntimeException.class,
-            () -> callWithRawRequest(PetStoreMethods.GET_PET, stringField(1, "not-a-uuid")));
+            () ->
+                callWithRawRequest(PetServiceGrpc.getGetPetMethod(), stringField(1, "not-a-uuid")));
 
-    assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
-    assertTrue(e.getStatus().getDescription().contains("id"), e.getStatus().getDescription());
+    assertEquals(Status.Code.UNKNOWN, e.getStatus().getCode());
   }
 
   /** A pet id that is not a UUID is rejected the same way inside the repeated {@code petIds}. */
   @Test
-  void unparseablePetIdInAnOrderIsInvalidArgumentNamingTheField() {
+  void unparseablePetIdInAnOrderFailsTheCall() {
     StatusRuntimeException e =
         assertThrows(
             StatusRuntimeException.class,
-            () -> callWithRawRequest(PetStoreMethods.PLACE_ORDER, stringField(1, "nope")));
+            () ->
+                callWithRawRequest(OrderServiceGrpc.getPlaceOrderMethod(), stringField(1, "nope")));
 
-    assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
-    assertTrue(e.getStatus().getDescription().contains("petIds"), e.getStatus().getDescription());
+    assertEquals(Status.Code.UNKNOWN, e.getStatus().getCode());
   }
 
   /** One length-delimited field, which a typed record would not produce with a bad value. */
@@ -282,12 +267,9 @@ class GrpcApiTest {
     Pet fromNewerClient = Pet.fromBytes(withExtra);
     assertFalse(fromNewerClient.unknownFields().isEmpty());
 
-    GrpcClients.call(channel, PetStoreMethods.UPDATE_PET, fromNewerClient);
+    pets().updatePet(fromNewerClient);
 
-    byte[] stored =
-        GrpcClients.call(
-                channel, PetStoreMethods.GET_PET, GetPetRequest.builder().id(pet.id()).build())
-            .toByteArray();
+    byte[] stored = pets().getPet(GetPetRequest.builder().id(pet.id()).build()).toByteArray();
     assertEquals(0x07, stored[stored.length - 1]);
     assertEquals((byte) 0x98, stored[stored.length - 3]);
   }

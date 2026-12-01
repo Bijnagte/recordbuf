@@ -29,12 +29,13 @@ flowchart TB
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | Builders instead of constructors | every `*.builder()` and `toBuilder()` call in `domain/` |
 | REST with the records as bodies, via Jackson | `rest/` |
-| gRPC with the records on the protobuf wire | `grpc/` |
+| gRPC stubs generated from the proto's `service`s, with the records as the messages | `PetServiceGrpc` and `OrderServiceGrpc` (generated), extended in `grpc/` |
+| gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
 | GraphQL schema and wiring generated from the same proto | `(recordbuf.graphql)` in the proto, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids`, `graphql/GraphQlConfig` |
 | GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `graphql/GraphQlApiTest` |
-| `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto; `grpc/PetStoreMethods` stays hand-written |
+| `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
 | Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `graphql/GraphQlApiTest` |
 | GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController` |
 | Validation constraints, enforced by Spring on REST and by the app on gRPC and GraphQL mutations | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService`, `graphql/GraphQlValidation` |
@@ -97,26 +98,34 @@ Nothing in the sample moves an order past `PLACED` over a transport, so this str
 until `OrderService.advance` is called; `GraphQlApiTest` and `GrpcApiTest` call it. Like gRPC's
 `WatchOrder`, it reports changes from the moment you subscribe.
 
-For gRPC, `./gradlew runGrpcClient` lists the pets through `GrpcClients`. `grpcurl` cannot call these
-methods by name: recordbuf generates records, not gRPC service descriptors, so the server has none
-to reflect. The same `PetStoreMethods` descriptors that the server uses are what the client calls
-with:
+For gRPC, `./gradlew runGrpcClient` lists the pets with the generated blocking stub. The server
+serves gRPC reflection, so `grpcurl` works too:
+
+```bash
+grpcurl -plaintext localhost:9090 list
+grpcurl -plaintext localhost:9090 petstore.v1.PetService/ListPets
+```
+
+In Java, the generated stubs take and return the records:
 
 ```java
-Pet pet = GrpcClients.call(channel, PetStoreMethods.GET_PET,
-    GetPetRequest.builder().id(id).build());
-Iterator<OrderStatusUpdate> updates = GrpcClients.stream(channel, PetStoreMethods.WATCH_ORDER,
-    WatchOrderRequest.builder().orderId(orderId).build());
+Pet pet = PetServiceGrpc.newBlockingStub(channel).getPet(GetPetRequest.builder().id(id).build());
+Iterator<OrderStatusUpdate> updates = OrderServiceGrpc.newBlockingStub(channel)
+    .watchOrder(WatchOrderRequest.builder().orderId(orderId).build());
 ```
 
 Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting).
 
 ## How the gRPC side works
 
-recordbuf does not generate gRPC stubs. `grpc/ServiceDefinitions` is the small amount of plumbing the
-sample needs: it describes each method with recordbuf's `ProtobufMarshaller` and registers the
-handlers as a `BindableService`, which Spring Boot's gRPC server picks up. `PetStoreMethods` lists
-the methods once for both sides. If you copy this sample, those two classes are what you take.
+recordbuf generates a `<Service>Grpc` class for each `service` in the proto, the same shape
+protoc-gen-grpc-java generates, with the records as the messages: a server base class
+(`PetServiceImplBase`), a blocking and an async stub, and the method descriptors. `PetGrpcService`
+and `OrderGrpcService` extend the base classes and are Spring components, so Spring Boot's gRPC
+server binds them. The generated code needs `recordbuf-grpc` on the classpath.
+
+The application decides its own error policy. `grpc/GrpcCalls` maps a `NotFoundException` to
+`NOT_FOUND` and a constraint violation to `INVALID_ARGUMENT`, as REST and GraphQL do.
 
 ## How the GraphQL side works
 
@@ -196,11 +205,11 @@ recordbuf puts the matching Jakarta annotations on the generated record and neve
   the Validator. A value Jackson cannot bind (`"priceCents": "abc"`) never reaches it: recordbuf's
   JSON support raises it, and `RestExceptionHandler` turns it into the same violation through
   `JsonViolations.from`.
-- **gRPC:** `PetGrpcService` calls the injected `Validator` on create and update. Decode reports
-  what the wire cannot carry (an unparseable `id`), and `ServiceDefinitions` fails the call with
-  `INVALID_ARGUMENT` for either, listing `path: message` pairs in the status description.
-  grpc-java answers a request marshaller that throws with `UNKNOWN`, so the server decodes in the
-  handler rather than in `parse`.
+- **gRPC:** `PetGrpcService` calls the injected `Validator` on create and update, and
+  `GrpcCalls` fails the call with `INVALID_ARGUMENT`, listing `path: message` pairs in the status
+  description. A request the wire cannot carry (an unparseable `id`) fails in the generated
+  request marshaller, before interceptors or the service see it. grpc-java answers that with
+  `UNKNOWN`, as it does for protobuf-java services.
 
 REST answers every bad request with one shape: a 400 problem detail titled `Invalid request`:
 

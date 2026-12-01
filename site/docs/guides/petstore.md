@@ -47,7 +47,7 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
 | `Timestamp` as `java.time.Instant`, repeated and map fields | `Pet.addedAt`, `Pet.tags`, `Order.attributes` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | **REST** with the records as request and response bodies | `rest/` |
-| **gRPC** with the records on the protobuf wire | `grpc/`, and `WatchOrder` for server streaming |
+| **gRPC** stubs generated from the proto's services, with the records as the messages | `grpc/` extends the generated `PetServiceGrpc` and `OrderServiceGrpc`; `WatchOrder` for server streaming; reflection for grpcurl |
 | **GraphQL** schema and wiring generated from the same proto | `(recordbuf.graphql)` in the proto, `graphql/` |
 | A graph edge from a relationship (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids` |
 | Apollo Federation entities | `(recordbuf.entity)` in the proto |
@@ -55,7 +55,7 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
 | The **Avro** bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
 | **Schema evolution** without lockstep upgrades | `evolution/UnknownFieldsTest` |
 
-recordbuf generates records, not gRPC service descriptors, so the sample carries a small amount of plumbing (`grpc/ServiceDefinitions` and `PetStoreMethods`) that registers methods with `ProtobufMarshaller`. If you copy the sample, those two classes are what you take.
+recordbuf generates the [gRPC stubs](../reference/grpc.md) from the proto's `service`s. The sample's gRPC services extend the generated server base classes, its client calls the generated stubs, and `grpc/GrpcCalls` holds the app's own error policy.
 
 The sample's own [README]({{ repo_url }}/blob/main/samples/petstore/README.md) goes deeper on how the gRPC side, the GraphQL side, batch loaders, federation and validation work.
 

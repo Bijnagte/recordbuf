@@ -42,6 +42,9 @@ public final class BridgeContext {
   static final String JSON_SCHEMA_KEY = "jsonschema";
   static final String JSON_SCHEMA_VERSION_KEY = "jsonschema_version";
 
+  // The plugin-parameter key the gRPC bridge reads its global flag from.
+  static final String GRPC_KEY = "grpc";
+
   private final Map<String, String> params;
   private final GraphQlInputs graphqlInputs;
 
@@ -194,6 +197,20 @@ public final class BridgeContext {
    */
   public JsonSchemaVersion jsonSchemaVersion() {
     return JsonSchemaVersion.parse(params.get(JSON_SCHEMA_VERSION_KEY));
+  }
+
+  /**
+   * The gRPC bridge's per-file enablement, resolving {@code file > flag > default(on)}: an explicit
+   * {@code recordbuf.grpc} option on the file ({@link ProtoFile#grpcToggle()}) wins; otherwise the
+   * plugin's {@code grpc} flag decides if present, else the bridge is on. The bridge still emits
+   * nothing for a file without a {@code service}.
+   */
+  public boolean grpcEnabled(ProtoFile file) {
+    Boolean toggle = file.grpcToggle();
+    if (toggle != null) {
+      return toggle;
+    }
+    return bridgeFlagOn(GRPC_KEY, true);
   }
 
   /**

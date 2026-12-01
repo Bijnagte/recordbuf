@@ -13,6 +13,7 @@ recordbuf-runtime = { module = "io.github.bijnagte.recordbuf:recordbuf-runtime",
 recordbuf-json = { module = "io.github.bijnagte.recordbuf:recordbuf-json", version.ref = "recordbuf" }
 recordbuf-avro = { module = "io.github.bijnagte.recordbuf:recordbuf-avro", version.ref = "recordbuf" }
 recordbuf-graphql = { module = "io.github.bijnagte.recordbuf:recordbuf-graphql", version.ref = "recordbuf" }
+recordbuf-grpc = { module = "io.github.bijnagte.recordbuf:recordbuf-grpc", version.ref = "recordbuf" }
 federation-graphql-java-support = { module = "com.apollographql.federation:federation-graphql-java-support", version.ref = "federation-jvm" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }

@@ -1,0 +1,15 @@
+// gRPC stubs fixture (2026-11-30-002), the messages half: the Echo service in grpc_service.proto
+// takes and returns these, so its embedded descriptor has to carry this file too, and reflection
+// has to resolve a type declared outside the service's own file.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.grpc;
+
+option java_package = "bijnagte.recordbuf.fixture.grpc";
+option java_multiple_files = true;
+
+// One line of an echo conversation.
+message Note {
+  string text = 1;
+  int32 seq = 2;
+}

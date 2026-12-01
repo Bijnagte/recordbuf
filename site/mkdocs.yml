@@ -67,6 +67,7 @@ nav:
       - json: modules/json.md
       - avro: modules/avro.md
       - graphql: modules/graphql.md
+      - grpc: modules/grpc.md
       - options: modules/options.md
       - bom: modules/bom.md
       - generator: modules/generator.md
@@ -76,6 +77,7 @@ nav:
       - Options: reference/options.md
       - Bindings: reference/bindings.md
       - GraphQL bridge: reference/graphql.md
+      - gRPC stubs: reference/grpc.md
       - JSON Schema bridge: reference/json-schema.md
       - Decode limits: reference/decode-limits.md
   - Guides:

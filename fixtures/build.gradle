@@ -105,6 +105,12 @@ dependencies {
     // GraphQL bridge (KTD14): every fixture file is generated with graphql=on, so its
     // <FileStem>GraphQlWiring compiles against :recordbuf-graphql (which api-exposes graphql-java).
     implementation project(':recordbuf-graphql')
+    // gRPC stubs: every fixture file that declares a service gets its <Service>Grpc, which compiles
+    // against :recordbuf-grpc (it api-exposes grpc-api and grpc-stub). grpc-protobuf is for the
+    // protoc-gen-grpc-java reference stubs generated next to the protobuf-java reference, which
+    // the interop tests call the recordbuf stubs from and to.
+    implementation project(':recordbuf-grpc')
+    implementation libs.grpc.protobuf
     // Generated records annotate optional/presence fields with @org.jspecify.annotations.Nullable;
     // the annotation is on the compile classpath so the generated code compiles.
     implementation libs.jspecify
@@ -115,6 +121,10 @@ dependencies {
     // of the WKT .protos (descriptor.proto) needed to compile recordbuf_options.
     implementation protobufJava
     testImplementation libs.junit.jupiter
+    // The gRPC tests run servers and channels in-process; grpc-services has the reflection service
+    // and the reflection client stubs the reflection test uses.
+    testImplementation libs.grpc.inprocess
+    testImplementation libs.grpc.services
     // The federation tests build a federated schema (RecordbufGraphQl.federated); the runtime only
     // compiles against Apollo's library, so the test set supplies it.
     testImplementation libs.federation.graphql.java.support
@@ -166,6 +176,11 @@ protobuf {
         create('recordbuf') {
             path = recordbufLauncher
         }
+        // The protoc-gen-grpc-java reference stubs (main protos only, next to the protobuf-java
+        // reference): the other side of the gRPC interop tests. Same version as :recordbuf-grpc.
+        create('grpc') {
+            artifact = "io.grpc:protoc-gen-grpc-java:${libs.versions.grpc.get()}"
+        }
     }
     // R5/R9: two tasks. ofSourceSet('main') handles the byte-compat families
     // (record into .rec sibling + ref at natural pkg via the java builtin);
@@ -182,6 +197,7 @@ protobuf {
                 task.plugins.getByName('recordbuf').option('graphql=on')
                 // The JSON Schema bridge on for every fixture file (jackson_off.proto opts out).
                 task.plugins.getByName('recordbuf').option('jsonschema=on')
+                task.plugins.create('grpc')
                 // Layer B (feat-protobuf-interop): recordbuf_options.proto must be on the
                 // include path so a fixture's `import "recordbuf_options.proto"` + the
                 // `recordbuf.protobuf_java` option resolve at parse time. WKT is supplied
@@ -269,7 +285,7 @@ tasks.named("compileJava", JavaCompile).configure {
         // Note: excludedPaths is matched against the FULL file path, so a package prefix must end
         // in ".../" + a trailing ".*" to also match the files inside it ("avro/wkt/" alone only
         // matches the directory, never ".../avro/wkt/Duration.java").
-        excludedPaths = '.*/proto/main/java/.*|.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|.*RecordbufDynamicWkt.java|.*avro/wkt/.*'
+        excludedPaths = '.*/proto/main/java/.*|.*/proto/main/grpc/.*|.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|.*RecordbufDynamicWkt.java|.*avro/wkt/.*'
     }
 }
 
@@ -321,7 +337,7 @@ jacoco {
     toolVersion = libs.versions.jacoco.get()
 }
 
-def coveredModules = [':recordbuf-runtime', ':recordbuf-json', ':recordbuf-avro', ':recordbuf-graphql']
+def coveredModules = [':recordbuf-runtime', ':recordbuf-json', ':recordbuf-avro', ':recordbuf-graphql', ':recordbuf-grpc']
 
 // U2 (2026-11-23-001, KTD10): this one scope is a single FileCollection shared by jacocoTestReport and
 // jacocoTestCoverageVerification, so the gate measures exactly what the report shows.

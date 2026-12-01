@@ -13,6 +13,8 @@ and offline builds.
 
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -34,18 +36,35 @@ MODULES = [
     "recordbuf-json",
     "recordbuf-avro",
     "recordbuf-graphql",
+    "recordbuf-grpc",
     "recordbuf-options",
     "recordbuf-bom",
 ]
 
 
+# Central and the GitHub API throttle shared CI runners (HTTP 429) and sometimes answer 5xx; both clear
+# up within seconds, so they are retried. Anything else (a 404, a DNS failure) fails the build at once.
+ATTEMPTS = 5
+RETRYABLE = {429, 500, 502, 503, 504}
+
+
 def _get(url, headers=None):
     request = urllib.request.Request(url, headers=headers or {})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.read()
-    except OSError as error:
-        raise RuntimeError(f"docs build cannot read {url}: {error}") from error
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if error.code not in RETRYABLE or attempt == ATTEMPTS:
+                raise RuntimeError(f"docs build cannot read {url}: {error}") from error
+            status = error.code
+            retry_after = error.headers.get("Retry-After", "") if error.headers else ""
+            delay = min(int(retry_after), 60) if retry_after.isdigit() else 2**attempt
+        except OSError as error:
+            raise RuntimeError(f"docs build cannot read {url}: {error}") from error
+        print(f"docs build: {url} answered HTTP {status}; retrying in {delay}s ({attempt}/{ATTEMPTS})")
+        time.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 def _central_version():

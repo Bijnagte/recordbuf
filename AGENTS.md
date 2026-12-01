@@ -21,6 +21,7 @@ that turns `.proto` files into Java records + protobuf codecs.
     bytes / `FieldMask` / `Empty` (de)serializers, `RecordbufJsonModule`, `JsonOneof`,
     `DynamicWkt`, `JsonFieldMaskFilter`). Same Error Prone + NullAway wiring as the runtime.
   - `:recordbuf-graphql` → `graphql/` — the GraphQL runtime the generated `<FileStem>GraphQlWiring` classes call: shared scalars, the federation `@link` schema, the DataLoader edge and entity helpers, and `RecordbufGraphQl`. Same Error Prone + NullAway wiring as the runtime; graphql-java is its `api` dependency and it needs `:recordbuf-json`.
+  - `:recordbuf-grpc` → `grpc/` — the gRPC runtime the generated `<Service>Grpc` stubs call: `RecordbufGrpc` (marshallers for records and the mapped well-known types, method and service descriptors) and `FileDescriptors` (the embedded descriptors server reflection reads, built once per file name). Same Error Prone + NullAway wiring as the runtime; grpc-api and grpc-stub are its `api` dependencies. gRPC stubs are the one exception to "no client/server generation" (`STRATEGY.md`): the generator's `GrpcBridge` emits them by default for any file with a `service` (`grpc=off` / `recordbuf.grpc = false` to opt out), decoding in the marshaller so interceptors see typed records. The fixtures also run protoc-gen-grpc-java on the main protos as the interop reference.
   - `:recordbuf-benchmarks` → `benchmarks/` — JMH benchmarks (recordbuf vs protobuf-java; local
     tool, never published, results in `benchmarks/results/`).
   - `:recordbuf-fixtures` → `fixtures/` — the compatibility suite (golden matrix and conformance
@@ -329,7 +330,7 @@ details. Rules:
 
 ## Publishing (Maven Central)
 
-- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures`, `generator` and `codegen` are never published: the plugin is only run by protoc, so it ships as the GitHub release zips, which keeps its large jars (the fat jar is ~20 MB) under Central's size limit.
+- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `grpc`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures`, `generator` and `codegen` are never published: the plugin is only run by protoc, so it ships as the GitHub release zips, which keeps its large jars (the fat jar is ~20 MB) under Central's size limit.
   Coordinates are `io.github.bijnagte.recordbuf:<module>:<version>`.
 - **Version comes from one place:** the `releaseVersion` Gradle property, read in the root `build.gradle.kts` and
   inherited by every subproject. Do not hard-code a version in a module's build file.
