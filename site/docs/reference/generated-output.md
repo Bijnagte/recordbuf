@@ -25,6 +25,9 @@ String json = new ObjectMapper().writeValueAsString(s);   // Jackson surface (de
 SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (default on)
 ```
 
+A `service` in the file adds a `<Service>Grpc` class with the gRPC server base class and client
+stubs over the records; see [gRPC stubs](grpc.md).
+
 | Proto shape | Generated Java |
 |---|---|
 | message | `record` implementing `bijnagte.recordbuf.runtime.ProtobufMessage`, with a compact constructor that normalizes defaults and rejects a null for a non-`@Nullable` component, a nested `Builder`, and a nested `<Name>Codec` |

@@ -34,6 +34,7 @@ MODULES = [
     "recordbuf-json",
     "recordbuf-avro",
     "recordbuf-graphql",
+    "recordbuf-grpc",
     "recordbuf-options",
     "recordbuf-bom",
 ]

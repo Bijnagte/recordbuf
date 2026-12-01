@@ -293,15 +293,16 @@ branch 0.7 (raised from the pre-restructure baseline). Those minimums do not go 
 
 ## Project layout
 
-Nine co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
+Ten co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
 repo root. The root `build.gradle.kts` is an aggregator that also applies the shared quality gates.
 
 | Dir | Project | Role |
 |---|---|---|
-| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `writer/` (source mappings), `bridge/` (Avro, GraphQL and JSON Schema bridges). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
+| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `writer/` (source mappings), `bridge/` (Avro, GraphQL, JSON Schema and gRPC bridges). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
 | `codegen/` | `:recordbuf-codegen` | Generator-only, dependency-free Java source AST + `SourceRenderer` (import collection, Javadoc, formatting SPI). |
 | `runtime/` | `:recordbuf-runtime` | What generated code calls: `Decoder`/`Wire` framing, `UnknownFields`, `ProtobufMessage`, `ProtobufMarshaller`, `Bytes`, `FieldMask`, `Empty`, `wkt.Wkt`, `validation.ViolationCollector`. |
 | `json/` | `:recordbuf-json` | Jackson support: temporal / bytes / `FieldMask` / `Empty` (de)serializers, oneof reading, dynamic WKT bridging, the JSON envelope, `JsonViolations`. |
+| `grpc/` | `:recordbuf-grpc` | gRPC runtime for the generated `<Service>Grpc` stubs: grpc-java marshallers for records and well-known types, method and service descriptors, and the embedded file descriptors server reflection reads. |
 | `graphql/` | `:recordbuf-graphql` | GraphQL runtime for the generated wiring: the shared scalars and the federation `@link` schema, edge and entity lookups over DataLoaders, and `RecordbufGraphQl`. |
 | `avro/` | `:recordbuf-avro` | Avro runtime support: WKT ↔ Avro conversions (`WktAvroBridge`). |
 | `options/` | `:recordbuf-options` | `recordbuf_options.proto`, consumed as a protoc `-I` include, not as a Gradle dependency. |
@@ -347,7 +348,7 @@ plugin's debug logs, set `-Dorg.slf4j.simpleLogger.defaultLogLevel=debug` (they 
 ## Publishing
 
 The modules a consumer puts on a classpath publish to Maven Central through the Central Portal under `io.github.bijnagte.recordbuf`:
-`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql` and `recordbuf-options`,
+`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-grpc` and `recordbuf-options`,
 plus the `recordbuf-bom` platform (a POM that lists the modules and the aligned third-party versions, with no jars of its own).
 `fixtures/` is never published. Neither are `recordbuf-generator` and `recordbuf-codegen`: the plugin is only run by `protoc`, so it ships as the per-platform zips of the GitHub release, which keeps its large jars (the executable fat jar alone is about 20 MB) off Central.
 `recordbuf-options` is a jar whose only content is `recordbuf_options.proto` at its root. Consumers who import

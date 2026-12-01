@@ -35,6 +35,7 @@ Both commands take the same options. The bridge flags are three-valued: leave on
 | `--avro-logical-types[=false]` | `avro_logical_types` |
 | `--graphql[=false]` | `graphql` |
 | `--graphql-plain-types <Type+Type>` | `graphql_plain_types` |
+| `--grpc[=false]` | `grpc` |
 | `--jsonschema[=false]` | `jsonschema` |
 | `--jsonschema-version <version>` | `jsonschema_version` |
 | `--package-suffix <suffix>` | `package_suffix` |

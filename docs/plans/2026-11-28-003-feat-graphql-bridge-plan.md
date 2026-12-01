@@ -159,7 +159,7 @@ flowchart TB
 
 **Outside this product's identity**
 
-- Generating `Query`/`Mutation`/`Subscription` operations from proto `service` definitions. That is server generation, which STRATEGY excludes.
+- Generating `Query`/`Mutation`/`Subscription` operations from proto `service` definitions. That is server generation, which STRATEGY excludes (gRPC stubs are its one exception; see `docs/plans/2026-11-30-002-feat-grpc-stubs-plan.md`).
 - Integrations with GraphQL servers or frameworks. The wiring targets graphql-java, and the sample's Spring for GraphQL setup is hand-written app code.
 
 ### Dependencies / Assumptions
