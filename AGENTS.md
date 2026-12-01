@@ -228,7 +228,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   SLF4J via `slf4j-simple.** The generator carries `org.slf4j:slf4j-api` (`implementation`) +
   `org.slf4j:slf4j-simple` (`runtimeOnly`; `slf4j = "2.0.20"` in the catalog — latest GA, 2.1.x
   still alpha). The plugin's internal diagnostics log through it: `Main`'s fatal malformed-request
-  path at `ERROR`, `Main`'s reported generation failure and `CodeGenerator`'s per-file progress at
+  path at `ERROR`, `Main`'s reported generation failure and `GenerationRun`'s per-file progress at
   `DEBUG`. `:recordbuf-fixtures` carries the same pair as `testImplementation` /
   `testRuntimeOnly`: `GoldenSeeder` logs its report at `INFO` through them, so `seedGoldens`
   shows it on stderr. Why slf4j-simple specifically: its ONLY output channel is stderr, so it can
