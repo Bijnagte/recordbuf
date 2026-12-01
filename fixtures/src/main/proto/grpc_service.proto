@@ -1,0 +1,32 @@
+// gRPC stubs fixture (2026-11-30-002): one service with an rpc of each gRPC method type, plus rpcs
+// whose messages are well-known types recordbuf maps to native Java types. recordbuf generates
+// EchoGrpc into the `.rec` sibling package; protoc-gen-grpc-java generates the standard EchoGrpc over
+// the protobuf-java reference in the natural package, so the interop tests can call one from the
+// other in both directions.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.grpc;
+
+option java_package = "bijnagte.recordbuf.fixture.grpc";
+option java_multiple_files = true;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+import "grpc_messages.proto";
+
+// Echoes notes back, one rpc per gRPC method type.
+service Echo {
+  // Answers one note with one note.
+  rpc Say(Note) returns (Note);
+  // Answers one note with a stream of notes.
+  rpc Listen(Note) returns (stream Note);
+  // Answers a stream of notes with one note.
+  rpc Collect(stream Note) returns (Note);
+  // Answers each note of a stream as it arrives.
+  rpc Talk(stream Note) returns (stream Note);
+  // Well-known types on both sides: an Empty in, a Timestamp out.
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Timestamp);
+  // Scalar wrappers on both sides.
+  rpc Count(google.protobuf.StringValue) returns (google.protobuf.Int64Value);
+}
