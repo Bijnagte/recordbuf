@@ -7,8 +7,8 @@ import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -35,8 +35,7 @@ class AvroConverterSourceMappingTest {
         .javaName(name)
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .kind(FieldKind.SCALAR)
-        .typeUrl(typeUrl)
+        .shape(FieldTestShapes.scalar(typeUrl))
         .type(type)
         .jsonName("jsonName")
         .build();
@@ -52,8 +51,7 @@ class AvroConverterSourceMappingTest {
         .javaName(name)
         .number(2)
         .label(FieldLabel.OPTIONAL)
-        .kind(FieldKind.MESSAGE)
-        .typeUrl("google.protobuf.Timestamp")
+        .shape(FieldTestShapes.message("google.protobuf.Timestamp"))
         .type(TypeRef.OBJECT)
         .proto3Optional(true)
         .jsonName("jsonName")
@@ -66,8 +64,7 @@ class AvroConverterSourceMappingTest {
         .javaName(name)
         .number(3)
         .label(FieldLabel.REPEATED)
-        .kind(FieldKind.MESSAGE)
-        .typeUrl(typeUrl)
+        .shape(FieldTestShapes.message(typeUrl))
         .type(TypeRefs.LIST.withGenerics(TypeRef.OBJECT))
         .proto3Optional(true)
         .jsonName("jsonName")
@@ -152,8 +149,7 @@ class AvroConverterSourceMappingTest {
             .javaName("a")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("bytes")
+            .shape(FieldTestShapes.scalar("bytes"))
             .type(TypeRefs.BYTES)
             .jsonName("jsonName")
             .build();
@@ -189,8 +185,7 @@ class AvroConverterSourceMappingTest {
         .javaName(name)
         .number(number)
         .label(label)
-        .kind(FieldKind.MESSAGE)
-        .typeUrl(typeUrl)
+        .shape(FieldTestShapes.message(typeUrl))
         .type(TypeRef.OBJECT)
         .proto3Optional(true)
         .jsonName("jsonName")
@@ -262,8 +257,7 @@ class AvroConverterSourceMappingTest {
         .javaName(name)
         .number(number)
         .label(label)
-        .kind(FieldKind.ENUM)
-        .typeUrl("bijnagte.recordbuf.fixture.Sample.Kind")
+        .shape(FieldTestShapes.enumOf("bijnagte.recordbuf.fixture.Sample.Kind"))
         .type(label == FieldLabel.REPEATED ? TypeRefs.LIST.withGenerics(enumType) : enumType)
         .jsonName("jsonName")
         .build();
@@ -423,8 +417,7 @@ class AvroConverterSourceMappingTest {
             .javaName("ints")
             .number(4)
             .label(FieldLabel.REPEATED)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("int32")
+            .shape(FieldTestShapes.scalar("int32"))
             .type(TypeRefs.LIST.withGenerics(TypeRef.OBJECT))
             .jsonName("jsonName")
             .build();
@@ -457,8 +450,7 @@ class AvroConverterSourceMappingTest {
             .javaName("child")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl("p.Node")
+            .shape(FieldTestShapes.message("p.Node"))
             .type(TypeRef.OBJECT)
             .jsonName("child")
             .build();

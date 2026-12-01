@@ -10,8 +10,8 @@ import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
@@ -43,11 +43,9 @@ class JavaTypeRecordSurfaceTest {
         .javaName(name)
         .number(number)
         .label(FieldLabel.OPTIONAL)
-        .kind(FieldKind.SCALAR)
-        .typeUrl("string")
+        .shape(FieldTestShapes.formatString(javaType))
         .type(TypeRef.of(javaType))
         .jsonName(name)
-        .javaType(javaType)
         .build();
   }
 

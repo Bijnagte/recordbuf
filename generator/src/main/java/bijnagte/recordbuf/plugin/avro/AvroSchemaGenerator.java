@@ -1,13 +1,13 @@
 package bijnagte.recordbuf.plugin.avro;
 
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -104,12 +104,11 @@ public final class AvroSchemaGenerator {
   private static final Map<WellKnownType, JsonNode> WKT_SCHEMA = wktSchema();
 
   /**
-   * The Avro-mapped WKT a type reference names, or null: a user type, a dynamic WKT (no static Avro
-   * fragment, so it fails loud at registry/field level) or anything that is not a WKT.
+   * Whether the Avro bridge maps a WKT to a static fragment. A dynamic WKT has none, so it fails
+   * loud at registry/field level.
    */
-  static @Nullable WellKnownType avroWktOf(@Nullable String ref) {
-    WellKnownType wkt = WellKnownTypes.resolve(ref);
-    return wkt != null && WKT_SCHEMA.containsKey(wkt) ? wkt : null;
+  static boolean isAvroMapped(WellKnownType wkt) {
+    return WKT_SCHEMA.containsKey(wkt);
   }
 
   private AvroSchemaGenerator() {}
@@ -216,7 +215,7 @@ public final class AvroSchemaGenerator {
       Message m = registry.messageOf(fqn);
       if (m == null) continue;
       for (Field f : m.fields()) {
-        if (f.isMap() && f.mapKey() != null && !"string".equals(f.mapKey())) {
+        if (f.shape() instanceof FieldShape.Map map && map.key().proto() != ProtoScalar.STRING) {
           String name = mapEntryRecordName(f);
           if (!addedNames.add(name)) {
             throw new AvroUnsupportedException(
@@ -224,7 +223,7 @@ public final class AvroSchemaGenerator {
                 "two map pair-entry records share a name in the same Avro namespace; the Avro "
                     + "bridge cannot disambiguate");
           }
-          JsonNode pair = pairNode(f, name, registry);
+          JsonNode pair = pairNode(f, map, name, registry);
           // A named record with no namespace of its own compiles into the DEFAULT package;
           // inherit the document namespace so the specific class lands with the rest.
           if (pair.path("namespace").asString("").isEmpty()) {
@@ -309,9 +308,11 @@ public final class AvroSchemaGenerator {
    * Avro value in the union), and dynamic well-known types on a jackson file (the JSON envelope).
    */
   static boolean ridesValueWrapper(Field member, AvroRegistry registry) {
-    return member.kind() != FieldKind.MESSAGE
-        || typeUrlIfWkt(member) != null
-        || registry.isEnvelopeField(member);
+    return switch (member.shape()) {
+      case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Map _ -> true;
+      case FieldShape.Message _ -> false;
+      case FieldShape.Wkt _ -> typeUrlIfWkt(member) != null || registry.isEnvelopeField(member);
+    };
   }
 
   /** The reachable oneof members, across every reachable message. */
@@ -474,10 +475,11 @@ public final class AvroSchemaGenerator {
     for (Field member : oneof.members()) {
       JsonNode branch;
       if (!ridesValueWrapper(member, registry)) {
-        String refName = registry.nameOf(member.typeUrl());
+        String protoFqn = referencedFqn(member);
+        String refName = registry.nameOf(protoFqn);
         if (refName == null) {
           throw new AvroUnsupportedException(
-              member.typeUrl(), "oneof message member not in the reachable graph");
+              protoFqn, "oneof message member not in the reachable graph");
         }
         branch = text(refName);
       } else {
@@ -573,11 +575,11 @@ public final class AvroSchemaGenerator {
     if (logical != null) {
       return nullFirst(tree(logical.schema()));
     }
-    return switch (f.kind()) {
-      case SCALAR -> presenceTracked(f, text(scalarAvro(f.typeUrl())));
-      case ENUM -> presenceTracked(f, text("string"));
-      case MESSAGE -> nullFirst(namedMessageNode(f, registry));
-      case MAP -> mapTypeNode(f, registry);
+    return switch (f.shape()) {
+      case FieldShape.Scalar scalar -> presenceTracked(f, text(scalarAvro(scalar.proto())));
+      case FieldShape.Enum _ -> presenceTracked(f, text("string"));
+      case FieldShape.Message _, FieldShape.Wkt _ -> nullFirst(namedMessageNode(f, registry));
+      case FieldShape.Map map -> mapTypeNode(f, map, registry);
     };
   }
 
@@ -630,11 +632,11 @@ public final class AvroSchemaGenerator {
     WellKnownType wktType = typeUrlIfWkt(f);
     JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
     if (wkt != null) return wkt;
-    return switch (f.kind()) {
-      case SCALAR -> text(scalarAvro(f.typeUrl()));
-      case ENUM -> text("string");
-      case MESSAGE -> namedMessageNode(f, registry);
-      case MAP ->
+    return switch (f.shape()) {
+      case FieldShape.Scalar scalar -> text(scalarAvro(scalar.proto()));
+      case FieldShape.Enum _ -> text("string");
+      case FieldShape.Message _, FieldShape.Wkt _ -> namedMessageNode(f, registry);
+      case FieldShape.Map _ ->
           throw new AvroUnsupportedException(
               f.name(), "a map field cannot be an element of a repeated field in Avro");
     };
@@ -651,10 +653,11 @@ public final class AvroSchemaGenerator {
           f.name(),
           "a message-typed field requires the bridged registry to resolve its record reference");
     }
-    String ref = normalizeRef(f.typeUrl());
-    WellKnownType wktType = avroWktOf(ref);
-    JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
-    if (wkt != null) return wkt;
+    String ref = normalizeRef(referencedFqn(f));
+    if (f.shape() instanceof FieldShape.Wkt(WellKnownType wktType)) {
+      JsonNode wkt = WKT_SCHEMA.get(wktType);
+      if (wkt != null) return wkt;
+    }
     String name = registry.nameOf(ref);
     if (name == null) {
       throw new AvroUnsupportedException(
@@ -673,17 +676,11 @@ public final class AvroSchemaGenerator {
    *
    * @throws AvroUnsupportedException when the map's value type cannot be mapped
    */
-  static JsonNode mapTypeNode(Field f, AvroRegistry registry) {
-    String key = f.mapKey();
-    String value = f.mapValue();
-    if (key == null || value == null) {
-      throw new AvroUnsupportedException(
-          f.name(), "a map field without a declared key/value cannot be mapped to Avro");
-    }
-    if ("string".equals(key)) {
+  static JsonNode mapTypeNode(Field f, FieldShape.Map shape, AvroRegistry registry) {
+    if (shape.key().proto() == ProtoScalar.STRING) {
       ObjectNode map = MAPPER.createObjectNode();
       map.put("type", "map");
-      map.set("values", mapValueNode(value, registry));
+      map.set("values", mapValueNode(shape.value(), registry));
       return map;
     }
     ObjectNode array = MAPPER.createObjectNode();
@@ -705,40 +702,42 @@ public final class AvroSchemaGenerator {
    *
    * @throws AvroUnsupportedException when the key or value type cannot be mapped
    */
-  static ObjectNode pairNode(Field f, String entryName, AvroRegistry registry) {
+  static ObjectNode pairNode(
+      Field f, FieldShape.Map shape, String entryName, AvroRegistry registry) {
     ObjectNode rec = MAPPER.createObjectNode();
     rec.put("type", "record");
     rec.put("name", entryName);
     ArrayNode fields = MAPPER.createArrayNode();
-    String key = f.mapKey();
-    String value = f.mapValue();
-    if (key == null || value == null) {
-      throw new AvroUnsupportedException(
-          f.name(), "a map field is missing its key or value type; the Avro bridge fails loud");
-    }
-    fields.add(fieldNodeRaw("key", text(scalarAvro(key))));
-    fields.add(fieldNodeRaw("value", mapValueNode(value, registry)));
+    fields.add(fieldNodeRaw("key", text(scalarAvro(shape.key().proto()))));
+    fields.add(fieldNodeRaw("value", mapValueNode(shape.value(), registry)));
     rec.set("fields", fields);
     return rec;
   }
 
   /**
-   * The value side of a map: the map's value token is either a scalar name or a resolved proto FQN
-   * (a message/enum). WKTs are inlined, scalars mapped, enums to string, and messages resolved to
-   * their reachable record name.
+   * The value side of a map. WKTs are inlined, scalars mapped, enums to string, and messages
+   * resolved to their reachable record name.
    *
-   * @throws AvroUnsupportedException when the value token cannot be mapped
+   * @throws AvroUnsupportedException when the value cannot be mapped
    */
-  static JsonNode mapValueNode(String token, AvroRegistry registry) {
-    String ref = normalizeRef(token);
-    WellKnownType wktType = avroWktOf(ref);
-    JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
-    if (wkt != null) return wkt;
-    if (scalarTokens().contains(ref)) {
-      return text(scalarAvro(ref));
-    }
-    if (registry != null && registry.isEnum(ref)) {
-      return text("string");
+  static JsonNode mapValueNode(FieldShape.ElementShape value, AvroRegistry registry) {
+    String ref;
+    switch (value) {
+      case FieldShape.Scalar scalar -> {
+        return text(scalarAvro(scalar.proto()));
+      }
+      case FieldShape.Wkt(WellKnownType wktType) -> {
+        JsonNode wkt = WKT_SCHEMA.get(wktType);
+        if (wkt != null) return wkt;
+        ref = wktType.fqn();
+      }
+      case FieldShape.Enum(String protoFqn) -> {
+        ref = normalizeRef(protoFqn);
+        if (registry != null && registry.isEnum(ref)) {
+          return text("string");
+        }
+      }
+      case FieldShape.Message(String protoFqn) -> ref = normalizeRef(protoFqn);
     }
     if (registry != null) {
       String name = registry.nameOf(ref);
@@ -752,53 +751,34 @@ public final class AvroSchemaGenerator {
             + " map");
   }
 
-  static final Set<String> SCALARS =
-      Set.of(
-          "int32",
-          "uint32",
-          "sint32",
-          "fixed32",
-          "sfixed32",
-          "int64",
-          "uint64",
-          "sint64",
-          "fixed64",
-          "sfixed64",
-          "float",
-          "double",
-          "bool",
-          "string",
-          "bytes");
-
   /**
-   * The proto scalar type names that map directly to Avro primitives and need no type definition:
-   * the closed scalar set shared with the registry's graph walk.
+   * The proto FQN a message or well-known-type field references.
+   *
+   * @throws IllegalStateException for a scalar, enum or map field, which references no message
    */
-  static Set<String> scalarTokens() {
-    return SCALARS;
+  static String referencedFqn(Field f) {
+    return switch (f.shape()) {
+      case FieldShape.Message(String protoFqn) -> protoFqn;
+      case FieldShape.Wkt(WellKnownType wkt) -> wkt.fqn();
+      case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Map _ ->
+          throw new IllegalStateException("field " + f.name() + " references no message");
+    };
   }
 
   /**
    * Map a scalar proto type to its Avro scalar. {@code uint64} maps to {@code long} — bit-exact
    * (two's complement): values &ge; 2^63 round-trip as their negative reading, then back to the
    * original on decode (the documented, accepted behavior; Avro has no unsigned 64-bit type).
-   *
-   * @throws AvroUnsupportedException for a scalar name the Avro mapping does not know — the closed
-   *     proto scalar set makes this reachable only for a malformed field, in which case failing
-   *     loud is right
    */
-  public static String scalarAvro(String protoScalar) {
+  public static String scalarAvro(ProtoScalar protoScalar) {
     return switch (protoScalar) {
-      case "int32", "uint32", "sint32", "fixed32", "sfixed32" -> "int";
-      case "int64", "uint64", "sint64", "fixed64", "sfixed64" -> "long";
-      case "float" -> "float";
-      case "double" -> "double";
-      case "bool" -> "boolean";
-      case "string" -> "string";
-      case "bytes" -> "bytes";
-      default ->
-          throw new AvroUnsupportedException(
-              protoScalar, "no Avro mapping for this proto scalar type");
+      case INT32, UINT32, SINT32, FIXED32, SFIXED32 -> "int";
+      case INT64, UINT64, SINT64, FIXED64, SFIXED64 -> "long";
+      case FLOAT -> "float";
+      case DOUBLE -> "double";
+      case BOOL -> "boolean";
+      case STRING -> "string";
+      case BYTES -> "bytes";
     };
   }
 
@@ -808,8 +788,7 @@ public final class AvroSchemaGenerator {
    * registry/field level.
    */
   public static @Nullable WellKnownType typeUrlIfWkt(Field f) {
-    if (f.kind() != FieldKind.MESSAGE) return null;
-    return avroWktOf(f.typeUrl());
+    return f.shape() instanceof FieldShape.Wkt(WellKnownType wkt) && isAvroMapped(wkt) ? wkt : null;
   }
 
   /**

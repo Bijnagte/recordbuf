@@ -4,6 +4,7 @@ import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.HashMap;
 import java.util.List;
@@ -140,20 +141,15 @@ public final class GraphQlNames {
   /**
    * The GraphQL scalar of a proto scalar, as the Jackson surface renders it: the int32 family is
    * {@code Int} and the int64 family {@code Long}, both as the signed bit pattern.
-   *
-   * @throws IllegalStateException for a token that is not a proto scalar
    */
-  static String scalarOf(String protoScalar) {
+  static String scalarOf(ProtoScalar protoScalar) {
     return switch (protoScalar) {
-      case "int32", "uint32", "fixed32", "sfixed32", "sint32" -> "Int";
-      case "int64", "uint64", "fixed64", "sfixed64", "sint64" -> "Long";
-      case "float", "double" -> "Float";
-      case "bool" -> "Boolean";
-      case "string" -> "String";
-      case "bytes" -> "Bytes";
-      default ->
-          throw new IllegalStateException(
-              "GraphQL: no GraphQL type for proto scalar \"" + protoScalar + "\"");
+      case INT32, UINT32, FIXED32, SFIXED32, SINT32 -> "Int";
+      case INT64, UINT64, FIXED64, SFIXED64, SINT64 -> "Long";
+      case FLOAT, DOUBLE -> "Float";
+      case BOOL -> "Boolean";
+      case STRING -> "String";
+      case BYTES -> "Bytes";
     };
   }
 

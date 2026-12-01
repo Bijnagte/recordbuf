@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -88,17 +89,16 @@ class GraphQlNamesTest {
   @Test
   void protoScalarsMapPerKtd7() {
     for (String intLike : List.of("int32", "uint32", "sint32", "fixed32", "sfixed32")) {
-      assertEquals("Int", GraphQlNames.scalarOf(intLike));
+      assertEquals("Int", GraphQlNames.scalarOf(ProtoScalar.of(intLike)));
     }
     for (String longLike : List.of("int64", "uint64", "sint64", "fixed64", "sfixed64")) {
-      assertEquals("Long", GraphQlNames.scalarOf(longLike));
+      assertEquals("Long", GraphQlNames.scalarOf(ProtoScalar.of(longLike)));
     }
-    assertEquals("Float", GraphQlNames.scalarOf("float"));
-    assertEquals("Float", GraphQlNames.scalarOf("double"));
-    assertEquals("Boolean", GraphQlNames.scalarOf("bool"));
-    assertEquals("String", GraphQlNames.scalarOf("string"));
-    assertEquals("Bytes", GraphQlNames.scalarOf("bytes"));
-    assertTrue(failureOf(() -> GraphQlNames.scalarOf("group")).contains("group"));
+    assertEquals("Float", GraphQlNames.scalarOf(ProtoScalar.FLOAT));
+    assertEquals("Float", GraphQlNames.scalarOf(ProtoScalar.DOUBLE));
+    assertEquals("Boolean", GraphQlNames.scalarOf(ProtoScalar.BOOL));
+    assertEquals("String", GraphQlNames.scalarOf(ProtoScalar.STRING));
+    assertEquals("Bytes", GraphQlNames.scalarOf(ProtoScalar.BYTES));
   }
 
   @Test

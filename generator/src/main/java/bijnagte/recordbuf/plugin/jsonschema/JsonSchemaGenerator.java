@@ -4,7 +4,7 @@ import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
@@ -206,23 +206,22 @@ public final class JsonSchemaGenerator {
   private ObjectNode fieldSchema(Field f, boolean presence) {
     Constraints c = f.constraints();
     ObjectNode schema;
-    if (f.isMap()) {
+    FieldShape shape = f.shape();
+    if (shape instanceof FieldShape.Map map) {
       schema = mapper.createObjectNode();
       schema.put("type", "object");
-      schema.set(
-          "additionalProperties",
-          elementSchema(f.mapValueKind(), f.mapValue(), f.mapValueJavaType(), null));
+      schema.set("additionalProperties", elementSchema(map.value(), null));
       JsonSchemaConstraints.applyToMap(c, schema);
       return schema;
     }
     if (f.isRepeated()) {
       schema = mapper.createObjectNode();
       schema.put("type", "array");
-      schema.set("items", elementSchema(f.kind(), f.typeUrl(), f.javaType(), null));
+      schema.set("items", elementSchema(shape, null));
       JsonSchemaConstraints.applyToList(c, schema);
       return schema;
     }
-    ObjectNode leaf = elementSchema(f.kind(), f.typeUrl(), f.javaType(), c);
+    ObjectNode leaf = elementSchema(shape, c);
     if (presence && !JsonSchemaConstraints.requiresValue(c)) {
       return nullable(leaf);
     }
@@ -233,24 +232,20 @@ public final class JsonSchemaGenerator {
    * The schema of one value. {@code constraints} are applied only when the element is a plain
    * scalar, the one place a recordbuf constraint can hold.
    */
-  private ObjectNode elementSchema(
-      @Nullable FieldKind kind,
-      @Nullable String typeUrl,
-      @Nullable String javaType,
-      @Nullable Constraints constraints) {
-    if (kind == null || typeUrl == null) {
-      throw new IllegalStateException("JSON Schema: a field has no element type");
-    }
-    return switch (kind) {
-      case SCALAR -> scalar(typeUrl, javaType, constraints);
-      case ENUM -> enumRef(typeUrl);
-      case MESSAGE -> messageSchema(typeUrl);
-      case MAP -> throw new IllegalStateException("JSON Schema: a map is not an element type");
+  private ObjectNode elementSchema(FieldShape shape, @Nullable Constraints constraints) {
+    return switch (shape) {
+      case FieldShape.Scalar scalar -> scalar(scalar, constraints);
+      case FieldShape.Enum(String protoFqn) -> enumRef(protoFqn);
+      case FieldShape.Message(String protoFqn) -> ref(protoFqn);
+      case FieldShape.Wkt(WellKnownType wkt) -> wktSchema(wkt);
+      case FieldShape.Map _ ->
+          throw new IllegalStateException("JSON Schema: a map is not an element type");
     };
   }
 
-  private ObjectNode scalar(String protoScalar, @Nullable String format, @Nullable Constraints c) {
+  private ObjectNode scalar(FieldShape.Scalar scalar, @Nullable Constraints c) {
     ObjectNode schema = mapper.createObjectNode();
+    String format = scalar.formatJavaType();
     if (format != null) {
       // A java_type format field travels as the string the type is parsed from.
       schema.put("type", "string");
@@ -258,17 +253,17 @@ public final class JsonSchemaGenerator {
       JsonSchemaFormatHints.apply(format, schema);
       return schema;
     }
-    switch (protoScalar) {
-      case "string" -> {
+    switch (scalar.proto()) {
+      case STRING -> {
         schema.put("type", "string");
         JsonSchemaConstraints.applyToString(c, schema);
       }
-      case "bool" -> schema.put("type", "boolean");
-      case "bytes" -> {
+      case BOOL -> schema.put("type", "boolean");
+      case BYTES -> {
         schema.put("type", "string");
         schema.put("contentEncoding", "base64");
       }
-      case "float", "double" -> {
+      case FLOAT, DOUBLE -> {
         // Jackson writes NaN and the infinities as quoted names, and reads them back.
         ArrayNode any = schema.putArray("anyOf");
         ObjectNode number = any.addObject();
@@ -278,18 +273,15 @@ public final class JsonSchemaGenerator {
         special.put("type", "string");
         special.putArray("enum").add("NaN").add("Infinity").add("-Infinity");
       }
-      case "int32", "sint32", "sfixed32", "uint32", "fixed32" -> {
+      case INT32, SINT32, SFIXED32, UINT32, FIXED32 -> {
         // The unsigned 32-bit types render as their signed bit pattern.
         schema.put("type", "integer");
         JsonSchemaConstraints.applyToNumber(c, schema, INT32_MIN, INT32_MAX);
       }
-      case "int64", "sint64", "sfixed64", "uint64", "fixed64" -> {
+      case INT64, SINT64, SFIXED64, UINT64, FIXED64 -> {
         schema.put("type", "integer");
         JsonSchemaConstraints.applyToNumber(c, schema, null, null);
       }
-      default ->
-          throw new IllegalStateException(
-              "JSON Schema: no schema for proto scalar \"" + protoScalar + "\"");
     }
     return schema;
   }
@@ -304,9 +296,7 @@ public final class JsonSchemaGenerator {
     return ref(typeUrl);
   }
 
-  private ObjectNode messageSchema(String typeUrl) {
-    WellKnownType wkt = WellKnownTypes.resolve(typeUrl);
-    if (wkt == null) return ref(typeUrl);
+  private ObjectNode wktSchema(WellKnownType wkt) {
     ObjectNode schema = mapper.createObjectNode();
     switch (wkt) {
       case TIMESTAMP -> {

@@ -16,7 +16,7 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -238,7 +238,7 @@ public final class GraphQlWiringSourceMapping {
     Field f = p.field();
     RawExpr read = accessor(source, f);
     GraphQlModel.Leaf leaf = p.leaf();
-    if (f.kind() == FieldKind.ENUM && !f.isRepeated() && !f.isNullable()) {
+    if (f.shape() instanceof FieldShape.Enum && !f.isRepeated() && !f.isNullable()) {
       // An unset proto3 enum is a null component; the schema promises the zero value.
       return fetcherOf(
           LocalVar.builder(f.type(), "value").assigned(read),
@@ -334,11 +334,27 @@ public final class GraphQlWiringSourceMapping {
 
   /** Whether the local {@code id} holds the proto default of {@code idField}'s scalar. */
   private static RawExpr unsetCheck(Field idField) {
-    return switch (idField.typeUrl()) {
-      case "string" -> RawExpr.of("id.isEmpty()");
-      case "bool" -> RawExpr.of("!id");
-      case "bytes" -> RawExpr.of("id.length == 0");
-      default -> RawExpr.of("id == 0");
+    if (!(idField.shape() instanceof FieldShape.Scalar scalar)) {
+      throw new IllegalStateException(
+          "GraphQL: the id field " + idField.name() + " is not a scalar");
+    }
+    return switch (scalar.proto()) {
+      case STRING -> RawExpr.of("id.isEmpty()");
+      case BOOL -> RawExpr.of("!id");
+      case BYTES -> RawExpr.of("id.length == 0");
+      case INT32,
+          UINT32,
+          SINT32,
+          FIXED32,
+          SFIXED32,
+          INT64,
+          UINT64,
+          SINT64,
+          FIXED64,
+          SFIXED64,
+          FLOAT,
+          DOUBLE ->
+          RawExpr.of("id == 0");
     };
   }
 

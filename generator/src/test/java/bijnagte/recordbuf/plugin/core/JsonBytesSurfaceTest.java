@@ -13,6 +13,7 @@ import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.List;
@@ -43,12 +44,11 @@ final class JsonBytesSurfaceTest {
         .javaName(name)
         .number(number)
         .label(label)
-        .kind(kind)
-        .typeUrl(typeUrl)
+        .shape(
+            kind == FieldKind.MAP && mapValue != null
+                ? FieldTestShapes.map("string", FieldTestShapes.scalar(mapValue))
+                : FieldTestShapes.ofToken(kind, typeUrl))
         .type(type)
-        .mapKey(mapValue == null ? null : "string")
-        .mapValue(mapValue)
-        .mapValueKind(mapValue == null ? null : FieldKind.SCALAR)
         .jsonName(name)
         .build();
   }
@@ -80,7 +80,7 @@ final class JsonBytesSurfaceTest {
                 field(
                     "byKey",
                     4,
-                    FieldLabel.REPEATED,
+                    FieldLabel.OPTIONAL,
                     FieldKind.MAP,
                     "com.example.Blob.ByKeyEntry",
                     TypeRef.named("java.util", "Map", List.of(TypeRef.STRING, TypeRefs.BYTES)),

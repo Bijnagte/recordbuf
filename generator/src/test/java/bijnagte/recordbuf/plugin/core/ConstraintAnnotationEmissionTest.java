@@ -16,6 +16,7 @@ import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import java.io.File;
 import java.net.URI;
@@ -202,8 +203,7 @@ final class ConstraintAnnotationEmissionTest {
         .javaName(name)
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .kind(kind)
-        .typeUrl(typeUrl)
+        .shape(FieldTestShapes.ofToken(kind, typeUrl))
         .type(type)
         .proto3Optional(kind == FieldKind.MESSAGE)
         .jsonName(name)

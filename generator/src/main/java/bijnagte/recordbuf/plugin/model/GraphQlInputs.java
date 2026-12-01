@@ -1,6 +1,5 @@
 package bijnagte.recordbuf.plugin.model;
 
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -258,16 +257,14 @@ public final class GraphQlInputs {
 
     private static void addEdge(Field field, List<Edge> edges) {
       if (field.jsonIgnored()) return;
-      String target;
-      if (field.isMap()) {
-        if (field.mapValueKind() != FieldKind.MESSAGE || field.mapValue() == null) return;
-        target = field.mapValue();
-      } else if (field.isMessage()) {
-        target = field.typeUrl();
-      } else {
-        return;
-      }
-      if (WellKnownTypes.resolve(target) != null) return;
+      String target =
+          switch (field.shape()) {
+            case FieldShape.Message message -> message.protoFqn();
+            case FieldShape.Map(var _, FieldShape.Message value) -> value.protoFqn();
+            // A well-known type is a leaf scalar or a JSON value, never a nested input type.
+            case FieldShape.Wkt _, FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Map _ -> null;
+          };
+      if (target == null) return;
       edges.add(new Edge(field, target));
     }
 

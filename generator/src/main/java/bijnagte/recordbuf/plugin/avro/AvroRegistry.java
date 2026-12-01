@@ -2,14 +2,14 @@ package bijnagte.recordbuf.plugin.avro;
 
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -177,18 +177,20 @@ public final class AvroRegistry {
               f, entry, entries, queue, table, loadedFiles, messageIndexes, enumIndexes);
         }
         // A map's value is itself a type reference (a message/enum value resolves to an FQN).
-        if (f.isMap() && f.mapValue() != null) {
+        if (f.shape() instanceof FieldShape.Map map) {
           // A dynamic WKT as a map value has no Avro mapping (the envelope covers regular
           // singular/repeated fields only): fail loud rather than emit an unconvertible map.
-          if (jacksonOn && WellKnownTypes.nodeType(f.mapValue()) != null) {
+          if (jacksonOn
+              && map.value() instanceof FieldShape.Wkt(WellKnownType wkt)
+              && wkt.nodeType() != null) {
             throw new AvroUnsupportedException(
                 f.name(),
                 "a map value of a dynamic well-known type ("
-                    + normalize(f.mapValue())
+                    + wkt.fqn()
                     + ") has no Avro mapping (the JSON envelope covers regular fields only)");
           }
-          resolveTokenReference(
-              f.mapValue(), entry, entries, queue, table, loadedFiles, messageIndexes, enumIndexes);
+          resolveValueReference(
+              map.value(), entry, entries, queue, table, loadedFiles, messageIndexes, enumIndexes);
         }
       }
       for (Oneof oneof : entry.message().oneofs()) {
@@ -300,10 +302,11 @@ public final class AvroRegistry {
    * Java type has no logical type.
    */
   AvroLogicalTypes.@Nullable Mapping logicalOf(Field f) {
-    if (!logicalTypes || f.javaType() == null || f.isRepeated() || f.isMap()) {
+    if (!logicalTypes || f.isRepeated() || !(f.shape() instanceof FieldShape.Scalar scalar)) {
       return null;
     }
-    return AvroLogicalTypes.of(f.javaType());
+    String javaType = scalar.formatJavaType();
+    return javaType == null ? null : AvroLogicalTypes.of(javaType);
   }
 
   // ---- cycles ----
@@ -333,7 +336,8 @@ public final class AvroRegistry {
     Set<Field> closing = Collections.newSetFromMap(new IdentityHashMap<>());
     for (Entry entry : entries.values()) {
       for (Field f : entry.message().fields()) {
-        if (f.isRepeated() || f.isMap() || f.kind() != FieldKind.MESSAGE) continue;
+        // A singular message field only: a Wkt never references a reachable message.
+        if (f.isRepeated() || !(f.shape() instanceof FieldShape.Message)) continue;
         String target = referencedEntry(f, entries);
         if (target != null && reaches(target, entry.fqn(), edges)) closing.add(f);
       }
@@ -343,13 +347,13 @@ public final class AvroRegistry {
 
   /** The reachable message a field references (a map's value counts), or null if none is. */
   private static @Nullable String referencedEntry(Field f, Map<String, Entry> entries) {
-    String token = null;
-    if (f.isMap()) {
-      token = f.mapValue();
-    } else if (f.kind() == FieldKind.MESSAGE) {
-      token = f.typeUrl();
+    FieldShape shape = f.shape();
+    if (shape instanceof FieldShape.Map map) {
+      shape = map.value();
     }
-    String ref = normalize(token);
+    // A scalar, enum or well-known type references no reachable message.
+    if (!(shape instanceof FieldShape.Message(String protoFqn))) return null;
+    String ref = normalize(protoFqn);
     return entries.containsKey(ref) ? ref : null;
   }
 
@@ -396,18 +400,27 @@ public final class AvroRegistry {
       Map<String, ProtoFile> loadedFiles,
       Map<ProtoFile, Map<String, Message>> messageIndexes,
       Map<ProtoFile, Set<String>> enumIndexes) {
-    String ref = normalize(f.typeUrl());
-    if (f.kind() == FieldKind.ENUM) {
-      enumIndexes.computeIfAbsent(owner.file(), AvroRegistry::indexEnums).add(ref);
-      return;
+    switch (f.shape()) {
+      case FieldShape.Scalar _, FieldShape.Map _ -> {}
+      case FieldShape.Enum(String protoFqn) ->
+          enumIndexes
+              .computeIfAbsent(owner.file(), AvroRegistry::indexEnums)
+              .add(normalize(protoFqn));
+      case FieldShape.Message message ->
+          resolveValueReference(
+              message, owner, entries, queue, table, loadedFiles, messageIndexes, enumIndexes);
+      case FieldShape.Wkt wkt ->
+          resolveValueReference(
+              wkt, owner, entries, queue, table, loadedFiles, messageIndexes, enumIndexes);
     }
-    if (f.kind() != FieldKind.MESSAGE) return;
-    resolveTokenReference(
-        ref, owner, entries, queue, table, loadedFiles, messageIndexes, enumIndexes);
   }
 
-  private static void resolveTokenReference(
-      String token,
+  /**
+   * Resolve a map value's reference, or a message or well-known-type field's: the same walk, where
+   * a scalar needs no definition and an enum value maps to string.
+   */
+  private static void resolveValueReference(
+      FieldShape.ElementShape value,
       Entry owner,
       Map<String, Entry> entries,
       Deque<Entry> queue,
@@ -415,28 +428,34 @@ public final class AvroRegistry {
       Map<String, ProtoFile> loadedFiles,
       Map<ProtoFile, Map<String, Message>> messageIndexes,
       Map<ProtoFile, Set<String>> enumIndexes) {
+    String token;
+    switch (value) {
+      case FieldShape.Scalar _ -> {
+        // A scalar map value (int32, string, ...): the Avro map carries its value directly,
+        // nothing to walk.
+        return;
+      }
+      case FieldShape.Wkt(WellKnownType wkt) -> {
+        if (AvroSchemaGenerator.isAvroMapped(wkt)) return; // avro-mapped WKT: inline fragment
+        // Defensive: a jackson-enabled file envelopes a dynamic WKT before the bridge sees it and
+        // a jackson-disabled file fails loud in the loader, so reaching this means something is
+        // off.
+        throw new AvroUnsupportedException(
+            wkt.fqn(),
+            "a dynamic well-known type has no static Avro schema; jackson-enabled files envelope"
+                + " it before the bridge and jackson-disabled files are rejected by the loader;"
+                + " the Avro bridge fails loud");
+      }
+      case FieldShape.Enum(String protoFqn) -> token = protoFqn;
+      case FieldShape.Message(String protoFqn) -> token = protoFqn;
+    }
     String ref = normalize(token);
     if (ref.isEmpty()) {
       throw new AvroUnsupportedException(
           token, "unresolvable type reference; the Avro bridge fails loud rather than dangle");
     }
-    if (AvroSchemaGenerator.scalarTokens().contains(ref)) {
-      // A scalar map value (int32, string, ...): the Avro map carries its value directly —
-      // nothing to walk.
-      return;
-    }
-    if (AvroSchemaGenerator.avroWktOf(ref) != null) return; // avro-mapped WKT: inline fragment
     if (enumIndexes.getOrDefault(owner.file(), Set.of()).contains(ref)) {
       return; // an enum map value maps to string — the enum is already indexed for its file
-    }
-    if (WellKnownTypes.resolve(ref) != null) {
-      // Defensive: a jackson-enabled file envelopes a dynamic WKT before the bridge sees it and a
-      // jackson-disabled file fails loud in the loader, so reaching this means something is off.
-      throw new AvroUnsupportedException(
-          ref,
-          "a dynamic well-known type has no static Avro schema; jackson-enabled files envelope it "
-              + "before the bridge and jackson-disabled files are rejected by the loader; the "
-              + "Avro bridge fails loud");
     }
     String fqn = ref;
     Message target = messageIndexes.getOrDefault(owner.file(), Map.of()).get(fqn);
@@ -626,12 +645,16 @@ public final class AvroRegistry {
    * ({@code Struct}/{@code Value}/{@code ListValue}/{@code Any}) on a jackson-enabled file.
    */
   public boolean isEnvelopeField(Field f) {
-    return jacksonOn && WellKnownTypes.nodeType(f.typeUrl()) != null;
+    return jacksonOn
+        && f.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
+        && wkt.nodeType() != null;
   }
 
   /** The {@link #isEnvelopeField(Field)} rule with an explicit jackson flag (the graph walk). */
   private static boolean isEnvelopeField(Field f, boolean jacksonOn) {
-    return jacksonOn && WellKnownTypes.nodeType(f.typeUrl()) != null;
+    return jacksonOn
+        && f.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
+        && wkt.nodeType() != null;
   }
 
   /**
@@ -641,7 +664,7 @@ public final class AvroRegistry {
   private static boolean needsEnvelope(Map<String, Entry> entries, boolean jacksonOn) {
     for (Entry e : entries.values()) {
       for (Field f : e.message().fields()) {
-        if (!f.isMap() && isEnvelopeField(f, jacksonOn)) return true;
+        if (isEnvelopeField(f, jacksonOn)) return true;
       }
       for (Oneof oneof : e.message().oneofs()) {
         for (Field member : oneof.members()) {
