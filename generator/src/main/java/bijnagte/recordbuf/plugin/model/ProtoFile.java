@@ -28,9 +28,12 @@ import org.jspecify.annotations.Nullable;
  * BridgeContext#avroLogicalTypes}.
  *
  * <p>{@code serviceRequestTypes} holds the proto FQN (no leading dot) of the request type of every
- * rpc in the file's {@code service} declarations, in declaration order and de-duplicated; a
- * well-known request type such as {@code google.protobuf.Empty} is left out. Each is a GraphQL
- * input root.
+ * rpc in the file's service declarations, in declaration order and de-duplicated; a well-known
+ * request type such as {@code google.protobuf.Empty} is left out. Each is a GraphQL input root.
+ *
+ * <p>{@code grpcToggle} is the raw per-file {@code recordbuf.grpc} option: {@code null} defers to
+ * the {@code grpc} plugin flag, then on; see {@code BridgeContext#grpcEnabled}. {@code services}
+ * holds the file's service declarations, in declaration order, for the gRPC bridge.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -46,17 +49,20 @@ public record ProtoFile(
     @Nullable Boolean graphqlToggle,
     @Nullable Boolean jsonSchemaToggle,
     @Nullable Boolean avroLogicalTypesToggle,
-    List<String> serviceRequestTypes) {
+    List<String> serviceRequestTypes,
+    @Nullable Boolean grpcToggle,
+    List<Service> services) {
 
   /**
-   * Take defensive copies of {@link #messages}, {@link #enums} and {@link #serviceRequestTypes}; a
-   * {@code null} list becomes empty.
+   * Take defensive copies of {@link #messages}, {@link #enums}, {@link #serviceRequestTypes} and
+   * {@link #services}; a {@code null} list becomes empty.
    */
   public ProtoFile {
     messages = (messages == null) ? List.of() : List.copyOf(messages);
     enums = (enums == null) ? List.of() : List.copyOf(enums);
     serviceRequestTypes =
         (serviceRequestTypes == null) ? List.of() : List.copyOf(serviceRequestTypes);
+    services = (services == null) ? List.of() : List.copyOf(services);
   }
 
   /**

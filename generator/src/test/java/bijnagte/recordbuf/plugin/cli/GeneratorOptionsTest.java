@@ -62,6 +62,13 @@ class GeneratorOptionsTest {
   }
 
   @Test
+  void grpcIsTriState() {
+    assertEquals("grpc=off", parse("--grpc=false").probe().options.toParameter());
+    assertEquals("grpc=on", parse("--grpc").probe().options.toParameter());
+    assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
   void valueOptionsAreCarriedThrough() {
     Parsed p =
         parse(

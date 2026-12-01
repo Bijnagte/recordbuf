@@ -65,6 +65,13 @@ extend google.protobuf.FileOptions {
     // a value with sub-microsecond digits instead of rounding it. The setting of the file that
     // declares a root message applies to that message's whole Avro document.
     optional bool avro_logical_types = 50018;
+    // (recordbuf.grpc) -- per-file switch for gRPC stub generation. A file that declares a
+    // `service` gets a <Service>Grpc class per service (server base class, blocking and async
+    // stubs) plus an embedded descriptor for server reflection; the generated code needs the
+    // recordbuf-grpc module (and so grpc-java) on the classpath. ON by default; `false` opts a
+    // file out, and an explicit true or false here overrides the `grpc` plugin flag. A file with
+    // no `service` generates no gRPC code either way.
+    optional bool grpc = 50020;
 };
 // (recordbuf.jackson_format) -- per-field rendering for a temporal WKT field
 // (google.protobuf.Timestamp / Duration) on a jackson-enabled file: "json" (ISO-8601 text,

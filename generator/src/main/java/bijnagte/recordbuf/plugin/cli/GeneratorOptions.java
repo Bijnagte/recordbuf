@@ -44,6 +44,13 @@ final class GeneratorOptions {
   String graphqlPlainTypes;
 
   @Option(
+      names = "--grpc",
+      arity = "0..1",
+      fallbackValue = "true",
+      description = "gRPC stubs for files that declare a service (default: on).")
+  Boolean grpc;
+
+  @Option(
       names = "--jsonschema",
       arity = "0..1",
       fallbackValue = "true",
@@ -87,6 +94,7 @@ final class GeneratorOptions {
     flag(parts, "avro_logical_types", avroLogicalTypes);
     flag(parts, "graphql", graphql);
     value(parts, "graphql_plain_types", graphqlPlainTypes);
+    flag(parts, "grpc", grpc);
     flag(parts, "jsonschema", jsonschema);
     value(parts, "jsonschema_version", jsonschemaVersion);
     value(parts, "package_suffix", packageSuffix);
