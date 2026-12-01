@@ -21,6 +21,17 @@ public final class JavaNames {
     return Character.toUpperCase(s.charAt(0)) + s.substring(1);
   }
 
+  /**
+   * The file's name without directory and extension: {@code petstore/v1/pet.proto} → {@code pet}.
+   */
+  public static String fileStem(String protoFileName) {
+    String stem = protoFileName;
+    int slash = stem.lastIndexOf('/');
+    if (slash >= 0) stem = stem.substring(slash + 1);
+    int dot = stem.indexOf('.');
+    return dot >= 0 ? stem.substring(0, dot) : stem;
+  }
+
   public static String camel(String s) {
     if (s == null || s.isEmpty()) return s;
     // Split on `_`, capitalize each segment except the first, re-join.

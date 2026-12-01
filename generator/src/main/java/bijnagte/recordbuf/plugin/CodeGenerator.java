@@ -8,8 +8,15 @@ import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.avro.AvroBridge;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.BridgeRegistry;
+import bijnagte.recordbuf.plugin.bridge.FormatBridge;
+import bijnagte.recordbuf.plugin.core.EnumSourceMapping;
+import bijnagte.recordbuf.plugin.core.RecordSourceMapping;
+import bijnagte.recordbuf.plugin.graphql.GraphQlBridge;
+import bijnagte.recordbuf.plugin.grpc.GrpcBridge;
+import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaBridge;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
@@ -19,8 +26,6 @@ import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
-import bijnagte.recordbuf.plugin.writer.EnumSourceMapping;
-import bijnagte.recordbuf.plugin.writer.RecordSourceMapping;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
@@ -69,7 +74,17 @@ public final class CodeGenerator {
   // Built fresh in generate() like the other per-request state, so per-call generation (Main
   // invokes one CodeGenerator per request) stays stateless.
   private BridgeContext bridgeContext = BridgeContext.empty();
-  private BridgeRegistry bridgeRegistry = BridgeRegistry.defaultRegistry();
+  private BridgeRegistry bridgeRegistry = new BridgeRegistry(defaultBridges());
+
+  // The plugin's format bridges, in the order each file is offered to them: Avro, GraphQL, JSON
+  // Schema, gRPC.
+  private static List<FormatBridge> defaultBridges() {
+    return List.of(
+        AvroBridge.instance(),
+        GraphQlBridge.instance(),
+        JsonSchemaBridge.instance(),
+        GrpcBridge.instance());
+  }
 
   // The formatter the plugin threads every rendered surface (the record/enum files and the
   // per-package package-info) through, past the render pass. A generation-time concern -- a
@@ -111,7 +126,7 @@ public final class CodeGenerator {
     // stateless across the one CodeGenerator Main gives each request.
     BridgeContext ctx = BridgeContext.of(params);
     this.bridgeContext = ctx;
-    this.bridgeRegistry = BridgeRegistry.defaultRegistry();
+    this.bridgeRegistry = new BridgeRegistry(defaultBridges());
 
     // Index the identity-subtype cases over every file in this run before any file is written: a
     // case type must implement each oneof it is an identity member of, which can live in another

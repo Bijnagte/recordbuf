@@ -4,10 +4,6 @@ import bijnagte.recordbuf.plugin.PluginParameters;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
-import bijnagte.recordbuf.plugin.writer.GraphQlNames;
-import java.util.LinkedHashSet;
-import java.util.Set;
-import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -71,45 +67,5 @@ public final class BridgeContext {
   @Nullable
   public String raw(@Nullable String key) {
     return key == null ? null : params.raw(key);
-  }
-
-  /**
-   * The Java types the {@code graphql_plain_types} parameter keeps as {@code String} in the GraphQL
-   * schema instead of a scalar, joined with {@code +} (a comma separates parameters): {@code
-   * graphql_plain_types=java.time.LocalDate+java.math.BigDecimal}. Empty when absent.
-   *
-   * @throws IllegalStateException when a name is not a type that has a GraphQL scalar
-   */
-  // Empty segments are skipped below, so split()'s drop-trailing-empty behavior is intended.
-  @SuppressWarnings("StringSplitter")
-  public Set<String> graphqlPlainTypes() {
-    String value = params.raw(PluginParameters.GRAPHQL_PLAIN_TYPES);
-    if (value == null || value.isBlank()) {
-      return Set.of();
-    }
-    Set<String> types = new LinkedHashSet<>();
-    for (String type : value.split("\\+")) {
-      String name = type.trim();
-      if (name.isEmpty()) continue;
-      if (!GraphQlNames.SCALAR_JAVA_TYPES.contains(name)) {
-        throw new IllegalStateException(
-            "graphql_plain_types names \""
-                + name
-                + "\", which has no GraphQL scalar to opt out of; the types that do are "
-                + new TreeSet<>(GraphQlNames.SCALAR_JAVA_TYPES));
-      }
-      types.add(name);
-    }
-    return Set.copyOf(types);
-  }
-
-  /**
-   * The JSON Schema spec version the {@code jsonschema_version} parameter selects: absent, blank or
-   * {@code latest} resolves to the newest supported version.
-   *
-   * @throws IllegalStateException when the value names no supported version
-   */
-  public JsonSchemaVersion jsonSchemaVersion() {
-    return JsonSchemaVersion.parse(params.raw(PluginParameters.JSON_SCHEMA_VERSION));
   }
 }

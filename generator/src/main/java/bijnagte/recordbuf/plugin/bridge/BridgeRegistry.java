@@ -9,10 +9,11 @@ import java.util.List;
 
 /**
  * The registry of {@link FormatBridge}s a {@code recordbuf} invocation runs over every file. A
- * registry is built fresh per invocation (so per-call generation stays stateless) and seeded with
- * the bridges the plugin ships; a future bridge (say, a JSON or a different-wire bridge) plugs in
- * by registering itself, with <em>no</em> change to the record/codec generator or a new user-facing
- * flag — that is the extension-slot seam R1/R2 want.
+ * registry is built fresh per invocation (so per-call generation stays stateless) from the bridges
+ * the caller registers; the plugin's default set is chosen by the generator, not here, so this
+ * package does not depend on any concrete bridge. A future bridge (say, a JSON or a different-wire
+ * bridge) plugs in by registering itself, with <em>no</em> change to the record/codec generator or
+ * a new user-facing flag — that is the extension-slot seam R1/R2 want.
  *
  * <p>Each file is offered to every bridge in registration order; a bridge emits for a file only
  * when {@link FormatBridge#enabledFor} returns {@code true}, so a disabled bridge and an absent
@@ -23,21 +24,9 @@ public final class BridgeRegistry {
 
   private final List<FormatBridge> bridges;
 
-  private BridgeRegistry(List<FormatBridge> bridges) {
+  /** A registry that offers each file to {@code bridges} in the order given. */
+  public BridgeRegistry(List<FormatBridge> bridges) {
     this.bridges = bridges;
-  }
-
-  /**
-   * A fresh registry seeded with the bridges the plugin ships: Avro, GraphQL, JSON Schema, then
-   * gRPC.
-   */
-  public static BridgeRegistry defaultRegistry() {
-    return new BridgeRegistry(
-        List.of(
-            AvroBridge.instance(),
-            GraphQlBridge.instance(),
-            JsonSchemaBridge.instance(),
-            GrpcBridge.instance()));
   }
 
   /**
