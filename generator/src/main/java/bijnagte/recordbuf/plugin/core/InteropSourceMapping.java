@@ -22,6 +22,7 @@ import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
 import java.util.List;
@@ -644,7 +645,7 @@ public final class InteropSourceMapping {
    * that convert it from protobuf-java ({@code fromProtobuf}) and to it ({@code toProtobuf}). Null
    * for every other field, including the dynamic WKTs (see {@link DynamicWktMethods}).
    */
-  private record NativeWkt(WellKnownTypes.Entry entry, String fromProtobuf, String toProtobuf) {}
+  private record NativeWkt(WellKnownType entry, String fromProtobuf, String toProtobuf) {}
 
   /**
    * A dynamic well-known type: its FQN and the {@code DynamicWkt} methods that convert it from
@@ -660,7 +661,7 @@ public final class InteropSourceMapping {
     if (f.kind() != FieldKind.MESSAGE) {
       return null;
     }
-    WellKnownTypes.Entry entry = WellKnownTypes.resolve(f.typeUrl());
+    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
     if (entry == null || !entry.isDynamic()) {
       return null;
     }
@@ -677,7 +678,7 @@ public final class InteropSourceMapping {
     if (f.kind() != FieldKind.MESSAGE) {
       return null;
     }
-    WellKnownTypes.Entry entry = WellKnownTypes.resolve(f.typeUrl());
+    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
     if (entry == null || entry.isDynamic()) {
       return null;
     }

@@ -13,6 +13,7 @@ import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.model.Ref;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
@@ -547,7 +548,7 @@ final class GraphQlModel {
   }
 
   private Leaf messageLeaf(String typeUrl) {
-    WellKnownTypes.Entry wkt = WellKnownTypes.resolve(typeUrl);
+    WellKnownType wkt = WellKnownTypes.resolve(typeUrl);
     if (wkt == null) {
       return Leaf.plain(GraphQlNames.typeNameOf(table, typeUrl));
     }
@@ -565,7 +566,7 @@ final class GraphQlModel {
     };
   }
 
-  private static String wrapperScalar(WellKnownTypes.Entry wkt) {
+  private static String wrapperScalar(WellKnownType wkt) {
     TypeRef javaType = wkt.javaType();
     if (javaType == null) {
       throw new IllegalStateException("GraphQL: wrapper " + wkt.fqn() + " has no Java type");

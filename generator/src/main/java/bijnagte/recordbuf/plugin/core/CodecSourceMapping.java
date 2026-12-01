@@ -23,8 +23,8 @@ import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes.Entry;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -273,7 +273,7 @@ public final class CodecSourceMapping {
     for (Field f : o.members()) {
       String bnd = String.valueOf(f.name().charAt(0)) + "_";
       Object recName = caseType(o, f);
-      Entry wktMember = WktSourceMapping.resolve(f);
+      WellKnownType wktMember = WktSourceMapping.resolve(f);
       boolean deferred = f.kind() == FieldKind.MAP;
       String cond = deferred ? "@0 instanceof @1" : "@0 instanceof @1 " + bnd;
       Element size;
@@ -398,7 +398,7 @@ public final class CodecSourceMapping {
   private static List<DecodeArm> decodeArms(Message m) {
     List<DecodeArm> arms = new ArrayList<>();
     for (Field f : m.fields()) {
-      Entry wktEntry = WktSourceMapping.resolve(f);
+      WellKnownType wktEntry = WktSourceMapping.resolve(f);
       Case c;
       if (wktEntry != null) {
         c = WktSourceMapping.emitDecodeCase(f, Objects.requireNonNull(wktEntry), "in");
@@ -732,7 +732,7 @@ public final class CodecSourceMapping {
     // Per-field local default-init. Repeated and map locals start null and are allocated on the
     // first element (see lazyGuarded); an absent collection is passed as an immutable empty one.
     for (Field f : m.fields()) {
-      Entry wktEntry = WktSourceMapping.resolve(f);
+      WellKnownType wktEntry = WktSourceMapping.resolve(f);
       if (isLazyCollection(f)) {
         method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
       } else if (wktEntry != null && RecordSourceMapping.isRequired(f)) {
@@ -1213,7 +1213,7 @@ public final class CodecSourceMapping {
    * out.writeXxx(...)}.
    */
   private static Element sizeFieldEncode(Field f) {
-    Entry wktEntry = WktSourceMapping.resolve(f);
+    WellKnownType wktEntry = WktSourceMapping.resolve(f);
     if (wktEntry != null) {
       return sizeWktEncode(f, wktEntry);
     }
@@ -1229,7 +1229,7 @@ public final class CodecSourceMapping {
   }
 
   /** Size computation for a WKT field: mirrors {@code WktSourceMapping.emitEncode}. */
-  private static Element sizeWktEncode(Field f, Entry entry) {
+  private static Element sizeWktEncode(Field f, WellKnownType entry) {
     int num = f.number();
     String getter = "v." + f.javaName() + "()";
     if (entry.nodeType() != null) {
@@ -1252,7 +1252,7 @@ public final class CodecSourceMapping {
                   WktSourceMapping.encodeValue(f, entry, getter)))
           .build();
     }
-    String methodName = WktSourceMapping.sizeMethod(f.typeUrl());
+    String methodName = entry.sizeMethod();
     if (f.label() == FieldLabel.REPEATED) {
       if (entry.hasZeroDefault()) {
         return For.enhanced("var e", getter)
@@ -1261,7 +1261,7 @@ public final class CodecSourceMapping {
                     "size += Wire.lenDelimSize(@0, @1.@2(e))", num, TypeRefs.WKT, methodName))
             .build();
       }
-      String kind = WktSourceMapping.wrapKind(f.typeUrl());
+      String kind = WktSourceMapping.wrapKind(entry);
       return For.enhanced("var e", getter)
           .body(
               Element.expr(
@@ -1281,7 +1281,7 @@ public final class CodecSourceMapping {
           .build();
     }
     sizeExpr = "size += Wire.lenDelimSize(@1, @2.wrapSize(@2.Wrap.@3, @4))";
-    String kind = WktSourceMapping.wrapKind(f.typeUrl());
+    String kind = WktSourceMapping.wrapKind(entry);
     return If.condition("@0 != null", getter)
         .body(Element.expr(sizeExpr, TypeRefs.CODED_OUTPUT_STREAM, num, TypeRefs.WKT, kind, getter))
         .build();
@@ -1948,7 +1948,7 @@ public final class CodecSourceMapping {
 
   /** The encode statement of a regular (non-oneof) field. */
   private static Element regularFieldEncode(Field f) {
-    Entry wktEntry = WktSourceMapping.resolve(f);
+    WellKnownType wktEntry = WktSourceMapping.resolve(f);
     if (wktEntry != null) {
       return WktSourceMapping.emitEncode(f, wktEntry, "out", "v");
     }
@@ -1976,12 +1976,12 @@ public final class CodecSourceMapping {
     for (Field f : o.members()) {
       String bnd = String.valueOf(f.name().charAt(0)) + "_";
       Object recName = caseType(o, f);
-      Entry wktMember = WktSourceMapping.resolve(f);
+      WellKnownType wktMember = WktSourceMapping.resolve(f);
       Element write;
       if (wktMember != null) {
         // A well-known-type member: its native value through the Wkt / DynamicWkt bridge, written
         // whenever set (a oneof member has presence -- no default elision).
-        String wm = WktSourceMapping.writeMethod(f.typeUrl());
+        String wm = wktMember.writeMethod();
         if (wktMember.nodeType() != null) {
           write =
               Element.expr(
@@ -1997,7 +1997,7 @@ public final class CodecSourceMapping {
                   "@0.writeWrap(out, @1, @0.Wrap.@2, @3.value())",
                   TypeRefs.WKT,
                   f.number(),
-                  WktSourceMapping.wrapKind(f.typeUrl()),
+                  WktSourceMapping.wrapKind(wktMember),
                   bnd);
         }
       } else if (f.isMessage()) {
@@ -2092,7 +2092,7 @@ public final class CodecSourceMapping {
     // The per-member wrapper record, nested as <Record>.<Iface>.<Name>Value. The renderer drops
     // the in-scope enclosing segment, so it renders as <Iface>.<Name>Value.
     TypeRef wrapper = recordRef.sub(iface).sub(Oneof.valueRecordName(f));
-    Entry wktMember = WktSourceMapping.resolve(f);
+    WellKnownType wktMember = WktSourceMapping.resolve(f);
     if (wktMember != null) {
       return RawExpr.of(
           "new @0(@1)", wrapper, WktSourceMapping.decodeValue(f, wktMember, "in.readByteArray()"));

@@ -36,6 +36,7 @@ import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -412,7 +413,7 @@ public final class RecordSourceMapping {
     if (!jackson) {
       return List.of();
     }
-    WellKnownTypes.Entry entry = WellKnownTypes.resolve(f.typeUrl());
+    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
     if (entry == null) {
       return List.of();
     }
@@ -555,7 +556,7 @@ public final class RecordSourceMapping {
     if (token.equals("bytes")) {
       return new Class<?>[] {JsonBytes.B64Serializer.class, JsonBytes.B64Deserializer.class};
     }
-    WellKnownTypes.Entry entry = WellKnownTypes.resolve(token);
+    WellKnownType entry = WellKnownTypes.resolve(token);
     if (entry == null) {
       return null;
     }

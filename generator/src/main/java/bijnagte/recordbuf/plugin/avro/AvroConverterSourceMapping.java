@@ -19,8 +19,8 @@ import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes.Entry;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -911,7 +911,8 @@ public final class AvroConverterSourceMapping {
       String target, String source, Field f, boolean toRecord, AvroRegistry registry) {
     TypeRef envelope = TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName());
     String wktFqn = AvroSchemaGenerator.normalizeRef(f.typeUrl());
-    Entry entry = Objects.requireNonNull(WellKnownTypes.resolve(f.typeUrl()), "dynamic WKT");
+    WellKnownType entry =
+        Objects.requireNonNull(WellKnownTypes.resolve(f.typeUrl()), "dynamic WKT");
     TypeRef nodeType = Objects.requireNonNull(entry.nodeType(), "dynamic WKT node type");
     // `%s` is the per-value operand: the lambda parameter for a repeated field (mapped per
     // element), or the source expression itself for a singular one.

@@ -10,6 +10,7 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
@@ -304,7 +305,7 @@ public final class JsonSchemaGenerator {
   }
 
   private ObjectNode messageSchema(String typeUrl) {
-    WellKnownTypes.Entry wkt = WellKnownTypes.resolve(typeUrl);
+    WellKnownType wkt = WellKnownTypes.resolve(typeUrl);
     if (wkt == null) return ref(typeUrl);
     ObjectNode schema = mapper.createObjectNode();
     switch (wkt.kind()) {
@@ -327,7 +328,7 @@ public final class JsonSchemaGenerator {
     return schema;
   }
 
-  private void wrapper(WellKnownTypes.Entry wkt, ObjectNode schema) {
+  private void wrapper(WellKnownType wkt, ObjectNode schema) {
     String javaType = wkt.javaType() == null ? "" : wkt.javaType().fqn();
     switch (javaType) {
       case "java.lang.Boolean" -> schema.put("type", "boolean");

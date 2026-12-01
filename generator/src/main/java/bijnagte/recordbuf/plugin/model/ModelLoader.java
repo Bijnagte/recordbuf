@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin.model;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
@@ -144,7 +145,7 @@ public final class ModelLoader {
 
   private Service.MessageType rpcMessageType(String rawType) {
     String fqn = rawType.startsWith(".") ? rawType.substring(1) : rawType;
-    WellKnownTypes.Entry wkt = WellKnownTypes.resolve(fqn);
+    WellKnownType wkt = WellKnownTypes.resolve(fqn);
     if (wkt != null) {
       return new Service.MessageType(fqn, wkt.isDynamic() ? null : wkt.javaType(), wkt);
     }
@@ -944,7 +945,7 @@ public final class ModelLoader {
    * nesting chain, resolved through the {@link FileTable}).
    */
   private TypeRef referenceType(String typeUrl) {
-    WellKnownTypes.Entry wkt = WellKnownTypes.resolve(typeUrl);
+    WellKnownType wkt = WellKnownTypes.resolve(typeUrl);
     if (wkt != null) {
       if (wkt.isDynamic()) {
         // The dynamic WKTs have no native Java type. They resolve only on a Jackson-enabled file,

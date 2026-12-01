@@ -18,7 +18,7 @@ import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Service;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -438,7 +438,7 @@ public final class GrpcServiceSourceMapping {
   /** The runtime marshaller expression for one side of an rpc. */
   private static RawExpr marshaller(Service.MessageType type) {
     TypeRef javaType = Objects.requireNonNull(type.javaType(), type.protoFqn());
-    WellKnownTypes.Entry wkt = type.wkt();
+    WellKnownType wkt = type.wkt();
     if (wkt == null) {
       return RawExpr.of("@0.marshaller(@1::fromBytes)", RECORDBUF_GRPC, javaType);
     }

@@ -1,7 +1,6 @@
 package bijnagte.recordbuf.plugin.types;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.plugin.avro.AvroConverterSourceMapping;
@@ -36,6 +35,7 @@ import com.google.protobuf.StructProto;
 import com.google.protobuf.TimestampProto;
 import com.google.protobuf.WrappersProto;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -64,8 +64,8 @@ import recordbuf.RecordbufOptions;
  *       gRPC marshaller.
  * </ul>
  *
- * <p>The WKT list is explicit: the registry has no enumeration API yet, and the six registry rows
- * that are not protobuf WKTs ({@code SInt32Value}, ...) cannot be reached from a descriptor.
+ * <p>The WKT list is {@link WellKnownType#values()}: a new constant adds rows to every table, which
+ * fails the tests until the expected tables below have them.
  */
 class WellKnownTypeFormatMatrixTest {
 
@@ -74,25 +74,9 @@ class WellKnownTypeFormatMatrixTest {
   private static final String SERVICE_FILE = "service.proto";
 
   private static final List<String> WKTS =
-      List.of(
-          "Timestamp",
-          "Duration",
-          "FieldMask",
-          "Empty",
-          "BoolValue",
-          "Int32Value",
-          "UInt32Value",
-          "Int64Value",
-          "UInt64Value",
-          "FloatValue",
-          "DoubleValue",
-          "StringValue",
-          "BytesValue",
-          "Struct",
-          "Value",
-          "ListValue",
-          "Any",
-          "NullValue");
+      Arrays.stream(WellKnownType.values())
+          .map(wkt -> wkt.fqn().substring(wkt.fqn().lastIndexOf('.') + 1))
+          .toList();
 
   private enum Shape {
     SINGULAR,
@@ -431,10 +415,10 @@ class WellKnownTypeFormatMatrixTest {
   }
 
   @Test
-  void theListedWktsAreTheRegistryMembersADescriptorCanReach() {
+  void everyRegistryConstantIsTheOneItsDescriptorNameResolvesTo() {
     assertEquals(18, WKTS.size());
-    for (String wkt : WKTS) {
-      assertNotNull(WellKnownTypes.resolve("google.protobuf." + wkt), wkt);
+    for (WellKnownType wkt : WellKnownType.values()) {
+      assertEquals(wkt, WellKnownTypes.resolve(wkt.fqn()), wkt.name());
     }
   }
 }

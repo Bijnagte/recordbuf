@@ -10,23 +10,23 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes.Entry;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Well-known type (WKT) codec and local-initializer helper.
  *
- * <p>Each WKT field type has a {@code WellKnownTypes.Entry} that supplies the Java type name, the
- * {@code bijnagte.recordbuf.runtime.wkt.Wkt} static methods to call, and (optionally) a
- * zero-default expression.
+ * <p>Each WKT field type has a {@code WellKnownType} that supplies the Java type name, the {@code
+ * bijnagte.recordbuf.runtime.wkt.Wkt} static methods to call, and (optionally) a zero-default
+ * expression.
  */
 final class WktSourceMapping {
 
   private WktSourceMapping() {}
 
-  static @Nullable Entry resolve(Field f) {
+  static @Nullable WellKnownType resolve(Field f) {
     return WellKnownTypes.resolve(f.typeUrl());
   }
 
@@ -37,7 +37,7 @@ final class WktSourceMapping {
   // Local default initializer, e.g. "Instant at = Instant.EPOCH;",
   // "List<Instant> whens = new ArrayList<>();" or "Integer i32 = null;".
 
-  static Element localInitElement(Field f, Entry entry) {
+  static Element localInitElement(Field f, WellKnownType entry) {
     if (entry.nodeType() != null) return dynamicLocalInit(f, entry);
     TypeRef type = requireType(entry);
     String name = f.javaName();
@@ -59,12 +59,12 @@ final class WktSourceMapping {
   // Wkt.wrap(Wkt.Wrap.KIND, v.field()));". Repeated: "for (var e : v.field()) out.writeByteArray(n,
   // Wkt.method(e));".
 
-  static Element emitEncode(Field f, Entry entry, String out, String v) {
+  static Element emitEncode(Field f, WellKnownType entry, String out, String v) {
     if (entry.nodeType() != null) return dynamicEncode(f, entry, out, v);
     TypeRef wktRef = TypeRefs.WKT;
     int num = f.number();
     String g = v + "." + f.javaName() + "()";
-    String wm = writeMethod(f.typeUrl());
+    String wm = entry.writeMethod();
 
     if (f.label() == FieldLabel.REPEATED) {
       if (entry.hasZeroDefault()) {
@@ -77,7 +77,7 @@ final class WktSourceMapping {
         return For.enhanced("var e", g)
             .body(
                 Element.expr(
-                    "@2.writeWrap(@0, @1, @2.Wrap.@3, e)", out, num, wktRef, wrapKind(f.typeUrl())))
+                    "@2.writeWrap(@0, @1, @2.Wrap.@3, e)", out, num, wktRef, wrapKind(entry)))
             .build();
       }
     } else if (entry.hasZeroDefault()) {
@@ -91,19 +91,14 @@ final class WktSourceMapping {
       return If.condition("@0 != null", g)
           .body(
               Element.expr(
-                  "@2.writeWrap(@0, @1, @2.Wrap.@3, @4)",
-                  out,
-                  num,
-                  wktRef,
-                  wrapKind(f.typeUrl()),
-                  g))
+                  "@2.writeWrap(@0, @1, @2.Wrap.@3, @4)", out, num, wktRef, wrapKind(entry), g))
           .build();
     }
   }
 
   // Decode case, e.g. "case N -> field = Wkt.parseName(in.readByteArray());" or
   // "case N -> field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());".
-  static Case emitDecodeCase(Field f, Entry entry, String in) {
+  static Case emitDecodeCase(Field f, WellKnownType entry, String in) {
     if (entry.nodeType() != null) return dynamicDecodeCase(f, entry, in);
     int num = f.number();
     String name = f.javaName();
@@ -114,8 +109,7 @@ final class WktSourceMapping {
     if (f.label() == FieldLabel.REPEATED) {
       if (entry.hasZeroDefault()) {
         // field.add(Wkt.parseName(in.readByteArray()));
-        assignment =
-            Element.expr("@0.add(@1.@2(@3))", name, wktRef, parseMethod(f.typeUrl()), read);
+        assignment = Element.expr("@0.add(@1.@2(@3))", name, wktRef, entry.parseMethod(), read);
       } else {
         TypeRef castRef = requireType(entry);
         // field.add((Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray()));
@@ -126,22 +120,17 @@ final class WktSourceMapping {
                 wktRef,
                 read,
                 castRef,
-                wrapKind(f.typeUrl()));
+                wrapKind(entry));
       }
     } else if (entry.hasZeroDefault()) {
       // field = Wkt.parseName(in.readByteArray());
-      assignment = Element.expr("@0 = @1.@2(@3)", name, wktRef, parseMethod(f.typeUrl()), read);
+      assignment = Element.expr("@0 = @1.@2(@3)", name, wktRef, entry.parseMethod(), read);
     } else {
       TypeRef castRef = requireType(entry);
       // field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());
       assignment =
           Element.expr(
-              "@0 = (@3) @1.parse(@1.Wrap.@4, @2)",
-              name,
-              wktRef,
-              read,
-              castRef,
-              wrapKind(f.typeUrl()));
+              "@0 = (@3) @1.parse(@1.Wrap.@4, @2)", name, wktRef, read, castRef, wrapKind(entry));
     }
     return Case.of(String.valueOf(num), assignment);
   }
@@ -150,7 +139,7 @@ final class WktSourceMapping {
   // The component is the WKT's Jackson node type; the wire arm round-trips through the
   // :recordbuf-json DynamicWkt facade, which the generated codec references directly.
 
-  static Element dynamicLocalInit(Field f, Entry entry) {
+  static Element dynamicLocalInit(Field f, WellKnownType entry) {
     TypeRef type = Objects.requireNonNull(entry.nodeType(), "dynamic WKT has no node type");
     String name = f.javaName();
     if (f.label() == FieldLabel.REPEATED) {
@@ -161,7 +150,7 @@ final class WktSourceMapping {
     return LocalVar.builder(type, name).assigned(RawExpr.of("null"));
   }
 
-  static Element dynamicEncode(Field f, Entry entry, String out, String v) {
+  static Element dynamicEncode(Field f, WellKnownType entry, String out, String v) {
     int num = f.number();
     String g = v + "." + f.javaName() + "()";
     if (f.label() == FieldLabel.REPEATED) {
@@ -185,7 +174,7 @@ final class WktSourceMapping {
         .build();
   }
 
-  static Case dynamicDecodeCase(Field f, Entry entry, String in) {
+  static Case dynamicDecodeCase(Field f, WellKnownType entry, String in) {
     // decodeValue() returns the node cast to the component's concrete type where it is narrower
     // than JsonNode (Struct -> ObjectNode, ListValue -> ArrayNode).
     RawExpr decoded = decodeValue(f, entry, in + ".readByteArray()");
@@ -203,27 +192,27 @@ final class WktSourceMapping {
    *
    * @param value the rendered value expression
    */
-  static RawExpr encodeValue(Field f, Entry entry, String value) {
+  static RawExpr encodeValue(Field f, WellKnownType entry, String value) {
     if (entry.nodeType() != null) {
       return RawExpr.of("@0.encode(\"" + f.typeUrl() + "\", @1)", TypeRefs.DYNAMIC_WKT, value);
     }
     if (entry.hasZeroDefault()) {
-      return RawExpr.of("@0.@1(@2)", TypeRefs.WKT, encodeMethod(f.typeUrl()), value);
+      return RawExpr.of("@0.@1(@2)", TypeRefs.WKT, entry.encodeMethod(), value);
     }
-    return RawExpr.of("@0.wrap(@0.Wrap.@1, @2)", TypeRefs.WKT, wrapKind(f.typeUrl()), value);
+    return RawExpr.of("@0.wrap(@0.Wrap.@1, @2)", TypeRefs.WKT, wrapKind(entry), value);
   }
 
   /** Size expression for a WKT value (returns {@code int} directly, no allocation). */
-  static RawExpr sizeValue(Field f, Entry entry, String value) {
+  static RawExpr sizeValue(Field f, WellKnownType entry, String value) {
     if (entry.nodeType() != null) {
       // Dynamic WKT: no size method yet; fall back to encode().length.
       return RawExpr.of(
           "@0.encode(\"" + f.typeUrl() + "\", @1).length", TypeRefs.DYNAMIC_WKT, value);
     }
     if (entry.hasZeroDefault()) {
-      return RawExpr.of("@0.@1(@2)", TypeRefs.WKT, sizeMethod(f.typeUrl()), value);
+      return RawExpr.of("@0.@1(@2)", TypeRefs.WKT, entry.sizeMethod(), value);
     }
-    return RawExpr.of("@0.wrapSize(@0.Wrap.@1, @2)", TypeRefs.WKT, wrapKind(f.typeUrl()), value);
+    return RawExpr.of("@0.wrapSize(@0.Wrap.@1, @2)", TypeRefs.WKT, wrapKind(entry), value);
   }
 
   /**
@@ -232,7 +221,7 @@ final class WktSourceMapping {
    *
    * @param bytes the rendered wire-bytes expression
    */
-  static RawExpr decodeValue(Field f, Entry entry, String bytes) {
+  static RawExpr decodeValue(Field f, WellKnownType entry, String bytes) {
     TypeRef nodeType = entry.nodeType();
     if (nodeType != null) {
       return nodeType.equals(TypeRefs.JSON_NODE)
@@ -241,89 +230,20 @@ final class WktSourceMapping {
               "(@2) @0.decode(\"" + f.typeUrl() + "\", @1)", TypeRefs.DYNAMIC_WKT, bytes, nodeType);
     }
     if (entry.hasZeroDefault()) {
-      return RawExpr.of("@0.@1(@2)", TypeRefs.WKT, parseMethod(f.typeUrl()), bytes);
+      return RawExpr.of("@0.@1(@2)", TypeRefs.WKT, entry.parseMethod(), bytes);
     }
     return RawExpr.of(
-        "(@0) @1.parse(@1.Wrap.@2, @3)",
-        requireType(entry),
-        TypeRefs.WKT,
-        wrapKind(f.typeUrl()),
-        bytes);
+        "(@0) @1.parse(@1.Wrap.@2, @3)", requireType(entry), TypeRefs.WKT, wrapKind(entry), bytes);
   }
 
-  private static TypeRef requireType(Entry entry) {
+  private static TypeRef requireType(WellKnownType entry) {
     return Objects.requireNonNull(entry.javaType(), "WKT javaType must resolve");
   }
 
-  static String shortName(String fqn) {
-    int dot = fqn.lastIndexOf('.');
-    return dot < 0 ? fqn : fqn.substring(dot + 1);
-  }
-
-  // Method name for structured WKT encode (write side): Wkt.timestamp, Wkt.duration, etc.
-  static String encodeMethod(String typeUrl) {
-    return switch (shortName(typeUrl)) {
-      case "Timestamp" -> "timestamp";
-      case "Duration" -> "duration";
-      case "FieldMask" -> "fieldMask";
-      case "Empty" -> "empty";
-      default -> "write" + cap(shortName(typeUrl));
-    };
-  }
-
-  // Size method for structured WKT (no allocation): Wkt.timestampSize, Wkt.durationSize, etc.
-  static @Nullable String sizeMethod(String typeUrl) {
-    return switch (shortName(typeUrl)) {
-      case "Timestamp" -> "timestampSize";
-      case "Duration" -> "durationSize";
-      case "FieldMask" -> "fieldMaskSize";
-      case "Empty" -> "emptySize";
-      default -> null;
-    };
-  }
-
-  // Direct-stream write method for structured WKT: Wkt.writeTimestamp, Wkt.writeDuration, etc.
-  static @Nullable String writeMethod(String typeUrl) {
-    return switch (shortName(typeUrl)) {
-      case "Timestamp" -> "writeTimestamp";
-      case "Duration" -> "writeDuration";
-      case "FieldMask" -> "writeFieldMask";
-      case "Empty" -> "writeEmpty";
-      default -> null;
-    };
-  }
-
-  // Method name for structured WKT decode (read side): Wkt.parseTimestamp, Wkt.parseDuration, etc.
-  private static String parseMethod(String typeUrl) {
-    return switch (shortName(typeUrl)) {
-      case "Timestamp" -> "parseTimestamp";
-      case "Duration" -> "parseDuration";
-      case "FieldMask" -> "parseFieldMask";
-      case "Empty" -> "parseEmpty";
-      default -> "parse";
-    };
-  }
-
-  static String wrapKind(String typeUrl) {
-    return switch (shortName(typeUrl)) {
-      case "Int32Value" -> "INT32";
-      case "Int64Value" -> "INT64";
-      case "UInt32Value" -> "UINT32";
-      case "UInt64Value" -> "UINT64";
-      case "SInt32Value" -> "SINT_32";
-      case "SInt64Value" -> "SINT_64";
-      case "Fixed32Value" -> "FIXED32";
-      case "Fixed64Value" -> "FIXED64";
-      case "DoubleValue" -> "DOUBLE";
-      case "FloatValue" -> "FLOAT";
-      case "BoolValue" -> "BOOL";
-      case "StringValue" -> "STRING";
-      case "BytesValue" -> "BYTES";
-      default -> "INT32";
-    };
-  }
-
-  private static String cap(String s) {
-    return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+  /**
+   * The {@code Wkt.Wrap} constant name of a wrapper or bytes wrapper: the name of its wire scalar.
+   */
+  static String wrapKind(WellKnownType entry) {
+    return Objects.requireNonNull(entry.wire(), "wrapper WKT has no wire scalar").name();
   }
 }
