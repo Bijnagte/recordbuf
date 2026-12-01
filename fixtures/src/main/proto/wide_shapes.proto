@@ -1,0 +1,128 @@
+// Characterization fixture for the codec's wide-message path (U1 of the WKT registry, field shape
+// and codec-by-kind plan). `Wide` has 31 write slots (a oneof counts one slot per member), so its
+// encode, size and decode are chunked (`writeBodyPartN`, `sizePartN`, `decodePartN`) and it decodes
+// through the builder carrier. `NarrowA` and `NarrowB` hold the same fields under the same numbers,
+// 16 and 15 slots, so each stays on the narrow path with method locals; `Wide`'s wire bytes are
+// `NarrowA`'s followed by `NarrowB`'s. WideShapesTest decodes the same bytes both ways.
+//
+// Between them the three messages carry the shapes the chunked codec writers move: a not_null
+// message and a not_null WKT, nested and repeated nested messages, a `java_type` string singular
+// and repeated, maps with a typed key, a typed value, message values and enum values, packed and
+// unpacked repeated scalars, repeated enums, each WKT family (structured, wrapper, bytes wrapper,
+// dynamic, repeated structured and repeated wrapper) and a oneof with scalar, enum, message and
+// WKT members. `Leaf` is the nested message: it has its own not_null WKT and format field, so a
+// nested decode reports violations under the parent field.
+//
+// All bridges stay on (Avro, Jackson, GraphQL and JSON Schema by default and by the fixture build
+// flags; gRPC has no service here), and no message opts into protobuf_java: the protobuf-java
+// reference the fixture build generates for every main proto is the byte oracle.
+//
+// `colors` has an int32 key on purpose. A wide message only compiles when some other site registers
+// the CodecDefaults import (docs/known-findings.md, "A wide message can miss the CodecDefaults
+// import"): the encoder of `count` writes `CodecDefaults.int32()` as text, and the int-keyed map
+// entry codec is what registers it. Keep an int-keyed map here until that finding is fixed.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.wideshapes;
+
+option java_package = "bijnagte.recordbuf.fixture.wideshapes";
+option java_multiple_files = true;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+import "recordbuf_options.proto";
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  COLOR_RED = 1;
+  COLOR_GREEN = 2;
+}
+
+// The nested message: a not_null WKT and a format field, so its decode can report violations.
+message Leaf {
+  string name = 1;
+  optional string ref = 2 [(.recordbuf.java_type) = "java.util.UUID"];
+  google.protobuf.Timestamp at = 3 [(.recordbuf.constraints).not_null = true];
+}
+
+// 31 slots: chunked into two parts.
+message Wide {
+  Leaf owner = 1 [(.recordbuf.constraints).not_null = true];
+  google.protobuf.Timestamp created = 2 [(.recordbuf.constraints).not_null = true];
+  Leaf child = 3;
+  repeated Leaf children = 4;
+  optional string uid = 5 [(.recordbuf.java_type) = "java.util.UUID"];
+  repeated string links = 6 [(.recordbuf.java_type) = "java.net.URI"];
+  map<string, string> by_uid = 7 [(.recordbuf.key_java_type) = "java.util.UUID"];
+  map<string, string> by_link = 8 [(.recordbuf.value_java_type) = "java.net.URI"];
+  map<string, Leaf> leaves = 9;
+  map<int32, Color> colors = 10;
+  repeated int32 packed_ints = 11;
+  repeated int32 unpacked_ints = 12 [packed = false];
+  repeated Color shades = 13;
+  int32 count = 14;
+  string note = 15;
+  Color color = 16;
+  google.protobuf.Duration span = 17;
+  google.protobuf.FieldMask mask = 18;
+  google.protobuf.Empty marker = 19;
+  google.protobuf.Int32Value maybe_count = 20;
+  google.protobuf.StringValue maybe_text = 21;
+  google.protobuf.BytesValue maybe_blob = 22;
+  google.protobuf.Struct doc = 23;
+  repeated google.protobuf.Timestamp stamps = 24;
+  repeated google.protobuf.Int64Value totals = 25;
+  bytes blob = 26;
+  oneof pick {
+    int32 pick_int = 30;
+    Color pick_color = 31;
+    Leaf pick_leaf = 32;
+    google.protobuf.Timestamp pick_time = 33;
+    string pick_label = 34;
+  }
+}
+
+// Fields 1 to 16 of Wide: 16 slots, the narrow path.
+message NarrowA {
+  Leaf owner = 1 [(.recordbuf.constraints).not_null = true];
+  google.protobuf.Timestamp created = 2 [(.recordbuf.constraints).not_null = true];
+  Leaf child = 3;
+  repeated Leaf children = 4;
+  optional string uid = 5 [(.recordbuf.java_type) = "java.util.UUID"];
+  repeated string links = 6 [(.recordbuf.java_type) = "java.net.URI"];
+  map<string, string> by_uid = 7 [(.recordbuf.key_java_type) = "java.util.UUID"];
+  map<string, string> by_link = 8 [(.recordbuf.value_java_type) = "java.net.URI"];
+  map<string, Leaf> leaves = 9;
+  map<int32, Color> colors = 10;
+  repeated int32 packed_ints = 11;
+  repeated int32 unpacked_ints = 12 [packed = false];
+  repeated Color shades = 13;
+  int32 count = 14;
+  string note = 15;
+  Color color = 16;
+}
+
+// Fields 17 to 34 of Wide: 15 slots, the narrow path.
+message NarrowB {
+  google.protobuf.Duration span = 17;
+  google.protobuf.FieldMask mask = 18;
+  google.protobuf.Empty marker = 19;
+  google.protobuf.Int32Value maybe_count = 20;
+  google.protobuf.StringValue maybe_text = 21;
+  google.protobuf.BytesValue maybe_blob = 22;
+  google.protobuf.Struct doc = 23;
+  repeated google.protobuf.Timestamp stamps = 24;
+  repeated google.protobuf.Int64Value totals = 25;
+  bytes blob = 26;
+  oneof pick {
+    int32 pick_int = 30;
+    Color pick_color = 31;
+    Leaf pick_leaf = 32;
+    google.protobuf.Timestamp pick_time = 33;
+    string pick_label = 34;
+  }
+}
