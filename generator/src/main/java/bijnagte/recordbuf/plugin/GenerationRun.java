@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,7 +50,7 @@ final class GenerationRun {
 
   private final Formatter formatter;
   private final FileTable table;
-  private final IdentityCases identityCases;
+  private final Map<String, ProtoFile> models;
   private final BridgeContext bridgeContext;
   private final BridgeRegistry bridgeRegistry;
   private final List<String> filesToGenerate;
@@ -69,14 +70,17 @@ final class GenerationRun {
             .toList();
 
     // Identity subtypes and GraphQL input types are indexed over every generated file before any
-    // file is written, because their closures cross files. The first load only feeds the indexes;
-    // each file is loaded again in generateForFile with the identity decisions applied.
+    // file is written, because their closures cross files. Each file is loaded once; the GraphQL
+    // inputs are indexed from the plain models, and generation uses the models with the identity
+    // decisions applied.
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
     for (String fileName : filesToGenerate) {
       FileDescriptorProto fdp = requireFile(fileName);
       plainModels.put(fileName, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
     }
-    this.identityCases = IdentityCases.of(table, plainModels);
+    IdentityCases identityCases = IdentityCases.of(table, plainModels);
+    this.models = new LinkedHashMap<>();
+    plainModels.forEach((fileName, plain) -> models.put(fileName, identityCases.apply(plain)));
     GraphQlInputs graphqlInputs =
         GraphQlInputs.of(table, plainModels, file -> params.enabled(Feature.GRAPHQL, file));
     this.bridgeContext = new BridgeContext(params, table, formatter, graphqlInputs);
@@ -118,7 +122,7 @@ final class GenerationRun {
     FileDescriptorProto fdp = requireFile(fileName);
 
     String javaPkg = table.javaPackage(fdp);
-    ProtoFile pf = new ModelLoader(table, javaPkg, identityCases).load(fdp);
+    ProtoFile pf = Objects.requireNonNull(models.get(fileName), fileName);
     String outDir = javaPkg.replace('.', '/') + "/";
     LOG.debug(
         "generating {} -> package {} ({} message(s), {} enum(s))",

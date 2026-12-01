@@ -324,7 +324,11 @@ public final class GraphQlFixtures {
       plain.put(f.getName(), new ModelLoader(table, table.javaPackage(f)).load(f));
     }
     IdentityCases identity = IdentityCases.of(table, plain);
-    return new ModelLoader(table, table.javaPackage(target), identity).load(target);
+    ProtoFile model = plain.get(target.getName());
+    if (model == null) {
+      model = new ModelLoader(table, table.javaPackage(target)).load(target);
+    }
+    return identity.apply(model);
   }
 
   /** The input index of a request that generates every file of {@code files} with the bridge on. */

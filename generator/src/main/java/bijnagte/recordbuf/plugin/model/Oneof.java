@@ -72,7 +72,8 @@ public record Oneof(
   /**
    * Whether {@code member} is an identity subtype: its generated message or enum is itself the
    * sealed interface's permitted subtype, with no {@code <Cap>Value} wrapper. Decided by {@link
-   * IdentityCases}; the loader records the decision here so every writer reads the same answer.
+   * IdentityCases}; {@link IdentityCases#apply} records the decision here so every writer reads the
+   * same answer.
    */
   public boolean isIdentity(Field member) {
     return identityMembers.contains(member.name());
