@@ -1,7 +1,7 @@
 package bijnagte.recordbuf.plugin.model;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import io.soabase.recordbuilder.core.RecordBuilder;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -77,7 +77,7 @@ public record Service(String name, String fullName, @Nullable String comment, Li
    * @param wkt the well-known type entry when the message is one, otherwise {@code null}
    */
   public record MessageType(
-      String protoFqn, @Nullable TypeRef javaType, WellKnownTypes.@Nullable Entry wkt) {
+      String protoFqn, @Nullable TypeRef javaType, @Nullable WellKnownType wkt) {
 
     /** Whether the message has no gRPC marshaller ({@code Any}, {@code Struct}, ...). */
     public boolean unsupported() {

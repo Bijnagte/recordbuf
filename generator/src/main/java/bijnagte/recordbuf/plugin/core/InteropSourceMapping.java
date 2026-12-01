@@ -22,6 +22,7 @@ import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
 import java.util.List;
@@ -562,11 +563,11 @@ public final class InteropSourceMapping {
    * payload from the node's {@code value} member.
    */
   private static Formattable dynamicToProtobuf(DynamicWktMethods dynamic, String node) {
-    if (dynamic.fqn().equals(ANY_FQN)) {
+    if (dynamic.entry() == WellKnownType.ANY) {
       return RawExpr.of(
           "@0.anyFrom(@0.contentType(\"@1\", @2), @2.get(\"value\"))",
           TypeRefs.DYNAMIC_WKT,
-          ANY_FQN,
+          dynamic.entry().fqn(),
           node);
     }
     return RawExpr.of("@0.@1(@2)", TypeRefs.DYNAMIC_WKT, dynamic.toProtobuf(), node);
@@ -644,32 +645,44 @@ public final class InteropSourceMapping {
    * that convert it from protobuf-java ({@code fromProtobuf}) and to it ({@code toProtobuf}). Null
    * for every other field, including the dynamic WKTs (see {@link DynamicWktMethods}).
    */
-  private record NativeWkt(WellKnownTypes.Entry entry, String fromProtobuf, String toProtobuf) {}
+  private record NativeWkt(WellKnownType entry, String fromProtobuf, String toProtobuf) {}
 
   /**
-   * A dynamic well-known type: its FQN and the {@code DynamicWkt} methods that convert it from
-   * protobuf-java ({@code fromProtobuf}, the node read from the message) and to it ({@code
+   * A dynamic well-known type: its registry entry and the {@code DynamicWkt} methods that convert
+   * it from protobuf-java ({@code fromProtobuf}, the node read from the message) and to it ({@code
    * toProtobuf}, the message built from the node; unused for {@code Any}, see {@link
    * #dynamicToProtobuf}).
    */
-  private record DynamicWktMethods(String fqn, String fromProtobuf, String toProtobuf) {}
-
-  private static final String ANY_FQN = "google.protobuf.Any";
+  private record DynamicWktMethods(WellKnownType entry, String fromProtobuf, String toProtobuf) {}
 
   private static @Nullable DynamicWktMethods dynamicWkt(Field f) {
     if (f.kind() != FieldKind.MESSAGE) {
       return null;
     }
-    WellKnownTypes.Entry entry = WellKnownTypes.resolve(f.typeUrl());
+    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
     if (entry == null || !entry.isDynamic()) {
       return null;
     }
-    return switch (entry.fqn()) {
-      case "google.protobuf.Struct" -> new DynamicWktMethods(entry.fqn(), "struct", "structFrom");
-      case "google.protobuf.Value" -> new DynamicWktMethods(entry.fqn(), "value", "valueFrom");
-      case "google.protobuf.ListValue" -> new DynamicWktMethods(entry.fqn(), "list", "listFrom");
-      case "google.protobuf.Any" -> new DynamicWktMethods(entry.fqn(), "any", "anyFrom");
-      default -> throw new IllegalStateException("no DynamicWkt conversion for " + entry.fqn());
+    return switch (entry) {
+      case STRUCT -> new DynamicWktMethods(entry, "struct", "structFrom");
+      case VALUE -> new DynamicWktMethods(entry, "value", "valueFrom");
+      case LIST_VALUE -> new DynamicWktMethods(entry, "list", "listFrom");
+      case ANY -> new DynamicWktMethods(entry, "any", "anyFrom");
+      case NULL_VALUE,
+          TIMESTAMP,
+          DURATION,
+          FIELD_MASK,
+          EMPTY,
+          BOOL_VALUE,
+          INT32_VALUE,
+          UINT32_VALUE,
+          INT64_VALUE,
+          UINT64_VALUE,
+          FLOAT_VALUE,
+          DOUBLE_VALUE,
+          STRING_VALUE,
+          BYTES_VALUE ->
+          throw new IllegalStateException("no DynamicWkt conversion for " + entry.fqn());
     };
   }
 
@@ -677,25 +690,25 @@ public final class InteropSourceMapping {
     if (f.kind() != FieldKind.MESSAGE) {
       return null;
     }
-    WellKnownTypes.Entry entry = WellKnownTypes.resolve(f.typeUrl());
+    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
     if (entry == null || entry.isDynamic()) {
       return null;
     }
-    return switch (entry.fqn()) {
-      case "google.protobuf.Timestamp" -> new NativeWkt(entry, "toInstant", "fromInstant");
-      case "google.protobuf.Duration" -> new NativeWkt(entry, "toDuration", "fromDuration");
-      case "google.protobuf.FieldMask" -> new NativeWkt(entry, "toFieldMask", "fromFieldMask");
-      case "google.protobuf.Empty" -> new NativeWkt(entry, "toEmpty", "fromEmpty");
-      case "google.protobuf.BoolValue" -> new NativeWkt(entry, "toBoolean", "boolValue");
-      case "google.protobuf.Int32Value" -> new NativeWkt(entry, "toInt32", "int32Value");
-      case "google.protobuf.UInt32Value" -> new NativeWkt(entry, "toUint32", "uint32Value");
-      case "google.protobuf.Int64Value" -> new NativeWkt(entry, "toInt64", "int64Value");
-      case "google.protobuf.UInt64Value" -> new NativeWkt(entry, "toUint64", "uint64Value");
-      case "google.protobuf.FloatValue" -> new NativeWkt(entry, "toFloat", "floatValue");
-      case "google.protobuf.DoubleValue" -> new NativeWkt(entry, "toDouble", "doubleValue");
-      case "google.protobuf.StringValue" -> new NativeWkt(entry, "toStringValue", "stringValue");
-      case "google.protobuf.BytesValue" -> new NativeWkt(entry, "toBytes", "bytesValue");
-      default -> null;
+    return switch (entry) {
+      case TIMESTAMP -> new NativeWkt(entry, "toInstant", "fromInstant");
+      case DURATION -> new NativeWkt(entry, "toDuration", "fromDuration");
+      case FIELD_MASK -> new NativeWkt(entry, "toFieldMask", "fromFieldMask");
+      case EMPTY -> new NativeWkt(entry, "toEmpty", "fromEmpty");
+      case BOOL_VALUE -> new NativeWkt(entry, "toBoolean", "boolValue");
+      case INT32_VALUE -> new NativeWkt(entry, "toInt32", "int32Value");
+      case UINT32_VALUE -> new NativeWkt(entry, "toUint32", "uint32Value");
+      case INT64_VALUE -> new NativeWkt(entry, "toInt64", "int64Value");
+      case UINT64_VALUE -> new NativeWkt(entry, "toUint64", "uint64Value");
+      case FLOAT_VALUE -> new NativeWkt(entry, "toFloat", "floatValue");
+      case DOUBLE_VALUE -> new NativeWkt(entry, "toDouble", "doubleValue");
+      case STRING_VALUE -> new NativeWkt(entry, "toStringValue", "stringValue");
+      case BYTES_VALUE -> new NativeWkt(entry, "toBytes", "bytesValue");
+      case STRUCT, VALUE, LIST_VALUE, ANY, NULL_VALUE -> null;
     };
   }
 

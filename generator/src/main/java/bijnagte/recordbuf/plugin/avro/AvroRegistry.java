@@ -425,7 +425,7 @@ public final class AvroRegistry {
       // nothing to walk.
       return;
     }
-    if (AvroSchemaGenerator.wktFqns().contains(ref)) return; // avro-mapped WKT: inline fragment
+    if (AvroSchemaGenerator.avroWktOf(ref) != null) return; // avro-mapped WKT: inline fragment
     if (enumIndexes.getOrDefault(owner.file(), Set.of()).contains(ref)) {
       return; // an enum map value maps to string — the enum is already indexed for its file
     }

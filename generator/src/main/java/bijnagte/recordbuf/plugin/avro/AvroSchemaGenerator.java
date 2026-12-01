@@ -6,7 +6,11 @@ import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
+import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,15 +101,15 @@ public final class AvroSchemaGenerator {
 
   // The WKT mapping: the single source of how each well-known type maps to Avro, one Jackson tree
   // per type. A fragment is that tree serialized.
-  private static final Map<String, JsonNode> WKT_SCHEMA = wktSchema();
-  private static final Set<String> WKT = WKT_SCHEMA.keySet();
+  private static final Map<WellKnownType, JsonNode> WKT_SCHEMA = wktSchema();
 
   /**
-   * The WKT FQNs with a static Avro fragment — the reference set the bridge accepts (everything
-   * else is either a user type or a dynamic WKT, and fails loud).
+   * The Avro-mapped WKT a type reference names, or null: a user type, a dynamic WKT (no static Avro
+   * fragment, so it fails loud at registry/field level) or anything that is not a WKT.
    */
-  static Set<String> wktFqns() {
-    return WKT;
+  static @Nullable WellKnownType avroWktOf(@Nullable String ref) {
+    WellKnownType wkt = WellKnownTypes.resolve(ref);
+    return wkt != null && WKT_SCHEMA.containsKey(wkt) ? wkt : null;
   }
 
   private AvroSchemaGenerator() {}
@@ -361,9 +365,9 @@ public final class AvroSchemaGenerator {
     for (Field member : reachableOneofMembers(registry)) {
       if (registry.isEnvelopeField(member)) {
         named.add(registry.dynamicWktEntryName());
-      } else if ("google.protobuf.Duration".equals(typeUrlIfWkt(member))) {
+      } else if (typeUrlIfWkt(member) == WellKnownType.DURATION) {
         named.add(WKT_NAMED_NAMESPACE + ".Duration");
-      } else if ("google.protobuf.Empty".equals(typeUrlIfWkt(member))) {
+      } else if (typeUrlIfWkt(member) == WellKnownType.EMPTY) {
         named.add(WKT_NAMED_NAMESPACE + ".Empty");
       }
     }
@@ -562,8 +566,8 @@ public final class AvroSchemaGenerator {
     if (registry != null && registry.isEnvelopeField(f)) {
       return envelopeTypeNode(registry);
     }
-    String wktFqn = typeUrlIfWkt(f);
-    JsonNode wkt = wktFqn == null ? null : WKT_SCHEMA.get(wktFqn);
+    WellKnownType wktType = typeUrlIfWkt(f);
+    JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
     if (wkt != null) return wkt;
     AvroLogicalTypes.Mapping logical = registry == null ? null : registry.logicalOf(f);
     if (logical != null) {
@@ -623,8 +627,8 @@ public final class AvroSchemaGenerator {
     if (registry != null && registry.isEnvelopeField(f)) {
       return envelopeTypeNode(registry);
     }
-    String wktFqn = typeUrlIfWkt(f);
-    JsonNode wkt = wktFqn == null ? null : WKT_SCHEMA.get(wktFqn);
+    WellKnownType wktType = typeUrlIfWkt(f);
+    JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
     if (wkt != null) return wkt;
     return switch (f.kind()) {
       case SCALAR -> text(scalarAvro(f.typeUrl()));
@@ -648,7 +652,8 @@ public final class AvroSchemaGenerator {
           "a message-typed field requires the bridged registry to resolve its record reference");
     }
     String ref = normalizeRef(f.typeUrl());
-    JsonNode wkt = WKT_SCHEMA.get(ref);
+    WellKnownType wktType = avroWktOf(ref);
+    JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
     if (wkt != null) return wkt;
     String name = registry.nameOf(ref);
     if (name == null) {
@@ -726,7 +731,8 @@ public final class AvroSchemaGenerator {
    */
   static JsonNode mapValueNode(String token, AvroRegistry registry) {
     String ref = normalizeRef(token);
-    JsonNode wkt = WKT_SCHEMA.get(ref);
+    WellKnownType wktType = avroWktOf(ref);
+    JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
     if (wkt != null) return wkt;
     if (scalarTokens().contains(ref)) {
       return text(scalarAvro(ref));
@@ -797,14 +803,13 @@ public final class AvroSchemaGenerator {
   }
 
   /**
-   * If the field references an avro-mapped WKT, its fully-qualified name (the key into {@link
-   * #WKT_SCHEMA}); otherwise null. The mapping set is {@link #wktFqns()} — a dynamic WKT (e.g.
-   * {@code Struct}) is <em>not</em> in it and fails loud at registry/field level.
+   * If the field references an avro-mapped WKT, that WKT (the key into {@link #WKT_SCHEMA});
+   * otherwise null. A dynamic WKT (e.g. {@code Struct}) is <em>not</em> mapped and fails loud at
+   * registry/field level.
    */
-  public static @Nullable String typeUrlIfWkt(Field f) {
+  public static @Nullable WellKnownType typeUrlIfWkt(Field f) {
     if (f.kind() != FieldKind.MESSAGE) return null;
-    String t = f.typeUrl();
-    return WKT.contains(t) ? t : null;
+    return avroWktOf(f.typeUrl());
   }
 
   /**
@@ -945,42 +950,42 @@ public final class AvroSchemaGenerator {
    * fragments are the WKT's raw value, matching the record component the runtime WKT resolution
    * unwraps to.
    */
-  private static Map<String, JsonNode> wktSchema() {
-    var m = new LinkedHashMap<String, JsonNode>();
+  private static Map<WellKnownType, JsonNode> wktSchema() {
+    var m = new EnumMap<WellKnownType, JsonNode>(WellKnownType.class);
     m.put(
-        "google.protobuf.Timestamp",
+        WellKnownType.TIMESTAMP,
         tree("[\"null\",{\"type\":\"long\",\"logicalType\":\"timestamp-micros\"}]"));
     m.put(
-        "google.protobuf.Duration",
+        WellKnownType.DURATION,
         tree(
             "[\"null\",{\"type\":\"record\",\"name\":\"Duration\","
                 + "\"namespace\":\""
                 + WKT_NAMED_NAMESPACE
                 + "\","
                 + "\"fields\":[{\"name\":\"seconds\",\"type\":\"long\"},{\"name\":\"nanos\",\"type\":\"int\"}]}]"));
-    m.put("google.protobuf.FieldMask", tree("[\"null\",\"string\"]"));
+    m.put(WellKnownType.FIELD_MASK, tree("[\"null\",\"string\"]"));
     m.put(
-        "google.protobuf.NullValue",
+        WellKnownType.NULL_VALUE,
         tree(
             "[\"null\",{\"type\":\"enum\",\"name\":\"NullValue\",\"namespace\":\""
                 + WKT_NAMED_NAMESPACE
                 + "\",\"symbols\":[\"NULL_VALUE\",\"TRUE\",\"FALSE\"]}]"));
     m.put(
-        "google.protobuf.Empty",
+        WellKnownType.EMPTY,
         tree(
             "[\"null\",{\"type\":\"record\",\"name\":\"Empty\",\"namespace\":\""
                 + WKT_NAMED_NAMESPACE
                 + "\",\"fields\":[]}]"));
-    m.put("google.protobuf.Int32Value", tree("[\"null\",\"int\"]"));
-    m.put("google.protobuf.Int64Value", tree("[\"null\",\"long\"]"));
-    m.put("google.protobuf.UInt32Value", tree("[\"null\",\"int\"]"));
-    m.put("google.protobuf.UInt64Value", tree("[\"null\",\"long\"]"));
-    m.put("google.protobuf.FloatValue", tree("[\"null\",\"float\"]"));
-    m.put("google.protobuf.DoubleValue", tree("[\"null\",\"double\"]"));
-    m.put("google.protobuf.BoolValue", tree("[\"null\",\"boolean\"]"));
-    m.put("google.protobuf.StringValue", tree("[\"null\",\"string\"]"));
-    m.put("google.protobuf.BytesValue", tree("[\"null\",\"bytes\"]"));
-    return Map.copyOf(m);
+    m.put(WellKnownType.INT32_VALUE, tree("[\"null\",\"int\"]"));
+    m.put(WellKnownType.INT64_VALUE, tree("[\"null\",\"long\"]"));
+    m.put(WellKnownType.UINT32_VALUE, tree("[\"null\",\"int\"]"));
+    m.put(WellKnownType.UINT64_VALUE, tree("[\"null\",\"long\"]"));
+    m.put(WellKnownType.FLOAT_VALUE, tree("[\"null\",\"float\"]"));
+    m.put(WellKnownType.DOUBLE_VALUE, tree("[\"null\",\"double\"]"));
+    m.put(WellKnownType.BOOL_VALUE, tree("[\"null\",\"boolean\"]"));
+    m.put(WellKnownType.STRING_VALUE, tree("[\"null\",\"string\"]"));
+    m.put(WellKnownType.BYTES_VALUE, tree("[\"null\",\"bytes\"]"));
+    return Collections.unmodifiableMap(m);
   }
 
   /**
@@ -1011,9 +1016,9 @@ public final class AvroSchemaGenerator {
    * Add the named WKT types ({@code Duration}/{@code Empty}/{@code NullValue}) a field references.
    */
   private static void collectWktNamedField(Field f, List<ObjectNode> out, Set<String> seen) {
-    String fqn = typeUrlIfWkt(f);
-    if (fqn == null) return;
-    JsonNode node = WKT_SCHEMA.get(fqn);
+    WellKnownType wkt = typeUrlIfWkt(f);
+    if (wkt == null) return;
+    JsonNode node = WKT_SCHEMA.get(wkt);
     if (node == null) return;
     // A fragment is either a top-level union array or an object wrapping one in its "type".
     JsonNode typeNode = node.isObject() ? node.path("type") : node;

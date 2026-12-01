@@ -10,6 +10,7 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
@@ -304,70 +305,18 @@ public final class JsonSchemaGenerator {
   }
 
   private ObjectNode messageSchema(String typeUrl) {
-    WellKnownTypes.Entry wkt = WellKnownTypes.resolve(typeUrl);
+    WellKnownType wkt = WellKnownTypes.resolve(typeUrl);
     if (wkt == null) return ref(typeUrl);
     ObjectNode schema = mapper.createObjectNode();
-    switch (wkt.kind()) {
-      case DYNAMIC_UNSUPPORTED -> {
-        switch (wkt.fqn()) {
-          case "google.protobuf.Struct" -> schema.put("type", "object");
-          case "google.protobuf.ListValue" -> schema.put("type", "array");
-          default -> {
-            // Value and Any hold any JSON: the empty schema.
-          }
-        }
-      }
-      case BYTES_WRAPPER -> {
-        schema.put("type", "string");
-        schema.put("contentEncoding", "base64");
-      }
-      case WRAPPER -> wrapper(wkt, schema);
-      case STRUCTURED -> structured(wkt.fqn(), schema);
-    }
-    return schema;
-  }
-
-  private void wrapper(WellKnownTypes.Entry wkt, ObjectNode schema) {
-    String javaType = wkt.javaType() == null ? "" : wkt.javaType().fqn();
-    switch (javaType) {
-      case "java.lang.Boolean" -> schema.put("type", "boolean");
-      case "java.lang.String" -> schema.put("type", "string");
-      case "java.lang.Integer" -> {
-        schema.put("type", "integer");
-        schema.put("minimum", INT32_MIN);
-        schema.put("maximum", INT32_MAX);
-      }
-      case "java.lang.Long" -> {
-        // Int64Value and UInt64Value read a JSON number or a quoted number.
-        ArrayNode any = schema.putArray("anyOf");
-        any.addObject().put("type", "integer");
-        ObjectNode quoted = any.addObject();
-        quoted.put("type", "string");
-        quoted.put("pattern", "^-?[0-9]+$");
-      }
-      case "java.lang.Float", "java.lang.Double" -> {
-        ArrayNode any = schema.putArray("anyOf");
-        any.addObject().put("type", "number");
-        ObjectNode special = any.addObject();
-        special.put("type", "string");
-        special.putArray("enum").add("NaN").add("Infinity").add("-Infinity");
-      }
-      default ->
-          throw new IllegalStateException(
-              "JSON Schema: wrapper " + wkt.fqn() + " has no schema for " + javaType);
-    }
-  }
-
-  private void structured(String fqn, ObjectNode schema) {
-    switch (fqn) {
-      case "google.protobuf.Timestamp" -> {
+    switch (wkt) {
+      case TIMESTAMP -> {
         ArrayNode any = schema.putArray("anyOf");
         ObjectNode text = any.addObject();
         text.put("type", "string");
         text.put("format", "date-time");
         any.addObject().put("type", "number");
       }
-      case "google.protobuf.Duration" -> {
+      case DURATION -> {
         // The ISO-8601 text, the canonical {seconds, nanos} object and a plain number are all read.
         ArrayNode any = schema.putArray("anyOf");
         any.addObject().put("type", "string");
@@ -381,7 +330,7 @@ public final class JsonSchemaGenerator {
         secondsAny.addObject().put("type", "string");
         props.putObject("nanos").put("type", "integer");
       }
-      case "google.protobuf.FieldMask" -> {
+      case FIELD_MASK -> {
         // An array of paths; a lone path as a string is read as a one-member array.
         ArrayNode any = schema.putArray("anyOf");
         ObjectNode array = any.addObject();
@@ -389,10 +338,42 @@ public final class JsonSchemaGenerator {
         array.putObject("items").put("type", "string");
         any.addObject().put("type", "string");
       }
-      case "google.protobuf.Empty" -> schema.put("type", "object");
-      default ->
-          throw new IllegalStateException("JSON Schema: no schema for well-known type " + fqn);
+      case EMPTY -> schema.put("type", "object");
+      case BOOL_VALUE -> schema.put("type", "boolean");
+      case STRING_VALUE -> schema.put("type", "string");
+      case INT32_VALUE, UINT32_VALUE -> {
+        // UInt32Value takes the Int32Value range here, although the protobuf JSON mapping allows
+        // up to 4294967295: a latent finding in docs/known-findings.md, kept as it is.
+        schema.put("type", "integer");
+        schema.put("minimum", INT32_MIN);
+        schema.put("maximum", INT32_MAX);
+      }
+      case INT64_VALUE, UINT64_VALUE -> {
+        // Int64Value and UInt64Value read a JSON number or a quoted number.
+        ArrayNode any = schema.putArray("anyOf");
+        any.addObject().put("type", "integer");
+        ObjectNode quoted = any.addObject();
+        quoted.put("type", "string");
+        quoted.put("pattern", "^-?[0-9]+$");
+      }
+      case FLOAT_VALUE, DOUBLE_VALUE -> {
+        ArrayNode any = schema.putArray("anyOf");
+        any.addObject().put("type", "number");
+        ObjectNode special = any.addObject();
+        special.put("type", "string");
+        special.putArray("enum").add("NaN").add("Infinity").add("-Infinity");
+      }
+      case BYTES_VALUE -> {
+        schema.put("type", "string");
+        schema.put("contentEncoding", "base64");
+      }
+      case STRUCT -> schema.put("type", "object");
+      case LIST_VALUE -> schema.put("type", "array");
+      case VALUE, ANY, NULL_VALUE -> {
+        // Value and Any hold any JSON: the empty schema.
+      }
     }
+    return schema;
   }
 
   // --- references ---

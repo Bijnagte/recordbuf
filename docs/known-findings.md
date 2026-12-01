@@ -76,3 +76,22 @@ Found while building the GraphQL fixtures. A message `Choice` with a oneof `choi
 record `Choice` with a nested sealed interface `Choice`, and Java rejects a nested type that has the
 same name as its enclosing class. Generation succeeds and the output fails to compile. The generator
 should either rename the interface or fail generation with a clear message.
+
+## `UInt32Value` takes the `Int32Value` range in JSON Schema
+
+`JsonSchemaGenerator` gives `google.protobuf.UInt32Value` the schema `integer` with the signed
+32-bit range (`-2147483648` to `2147483647`), because the wrapper maps on the Java type
+`java.lang.Integer` that both wrappers share. The protobuf JSON mapping allows a `UInt32Value` up to
+`4294967295`, so the schema rejects a valid value above `2147483647`. The generator keeps this output
+unchanged until the fix lands as its own change with a regression test; the fix changes the
+`UInt32Value` schema in every `.schema.json` that carries one.
+
+## Avro specific records are not reproducible byte for byte
+
+The plugin runs Avro's `SpecificCompiler` in process and ships the `<Name>Specific`/`<Name>Avro`
+source it produces. For a record with logical-type fields, the compiler emits the
+`addLogicalTypeConversion` lines in hash-set order, so two runs over the same input can order those
+lines differently (seen on `avrologicaltypes/LogicalFieldsAvro.java`). The code is equivalent, but
+the output is not reproducible, which defeats build caching and makes diffs noisy. Scheduled with
+the other findings after the WKT registry / field shape / codec refactor
+(`docs/plans/2026-12-01-001-refactor-wkt-registry-field-shape-codec-plan.md`, D13).

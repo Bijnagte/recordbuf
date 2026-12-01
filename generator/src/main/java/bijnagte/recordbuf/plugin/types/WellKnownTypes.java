@@ -51,113 +51,6 @@ public final class WellKnownTypes {
   }
 
   /**
-   * A WKT entry: its canonical FQN, how it is handled, the native Java type it resolves to, and
-   * (for a wrapper / bytes wrapper) {@link #wire} &mdash; the scalar it frames on the wire.
-   *
-   * <p>{@code nodeType} is the Jackson databind node type a field of this WKT resolves to on a
-   * {@code recordbuf.jackson}-enabled file &mdash; set for the dynamic entries only ({@code
-   * Struct}/{@code Value}/{@code ListValue}/{@code Any}/{@code NullValue}); every other
-   * classification resolves to its {@link #javaType} regardless of the toggle.
-   */
-  public record Entry(
-      String fqn,
-      Kind kind,
-      @Nullable TypeRef javaType,
-      @Nullable WireScalar wire,
-      @Nullable String zeroDefault,
-      @Nullable TypeRef nodeType) {
-
-    /** Whether a reference to this WKT in a field fails loud at generation. */
-    public boolean isDynamic() {
-      return kind == Kind.DYNAMIC_UNSUPPORTED;
-    }
-
-    /**
-     * Whether the record's field for this WKT holds a non-null zero value when absent (a structured
-     * / empty WKT), as opposed to a {@code @Nullable} presence value (a wrapper / bytes wrapper).
-     */
-    public boolean hasZeroDefault() {
-      return kind == Kind.STRUCTURED;
-    }
-
-    /**
-     * The non-null zero value expression used as this WKT's record-field default and decode
-     * default. Uses the field's resolved (imported) simple type name. Null when the field is
-     * {@code @Nullable} instead.
-     */
-    @Override
-    public @Nullable String zeroDefault() {
-      return zeroDefault;
-    }
-  }
-
-  private static final String TS = "google.protobuf.Timestamp";
-  private static final String DUR = "google.protobuf.Duration";
-  private static final String MASK = "google.protobuf.FieldMask";
-  private static final String EMPTY = "google.protobuf.Empty";
-
-  private static final Entry TIMESTAMP =
-      new Entry(TS, Kind.STRUCTURED, TypeRefs.INSTANT, null, "Instant.EPOCH", null);
-  private static final Entry DURATION =
-      new Entry(DUR, Kind.STRUCTURED, TypeRefs.DURATION, null, "Duration.ZERO", null);
-  private static final Entry FIELD_MASK =
-      new Entry(MASK, Kind.STRUCTURED, TypeRefs.FIELD_MASK, null, "FieldMask.empty()", null);
-  private static final Entry EMPTY_ENTRY =
-      new Entry(EMPTY, Kind.STRUCTURED, TypeRefs.EMPTY, null, "Empty.INSTANCE", null);
-
-  private static final Entry BOOL_VALUE =
-      entry(Kind.WRAPPER, "BoolValue", TypeRef.BOOLEAN, WireScalar.BOOL);
-  private static final Entry INT32_VALUE =
-      entry(Kind.WRAPPER, "Int32Value", TypeRef.INTEGER, WireScalar.INT32);
-  private static final Entry UINT32_VALUE =
-      entry(Kind.WRAPPER, "UInt32Value", TypeRef.INTEGER, WireScalar.UINT32);
-  private static final Entry SINT32_VALUE =
-      entry(Kind.WRAPPER, "SInt32Value", TypeRef.INTEGER, WireScalar.SINT_32);
-  private static final Entry FIXED32_VALUE =
-      entry(Kind.WRAPPER, "Fixed32Value", TypeRef.INTEGER, WireScalar.FIXED32);
-  private static final Entry SFIXED32_VALUE =
-      entry(Kind.WRAPPER, "SFixed32Value", TypeRef.INTEGER, WireScalar.FIXED32);
-  private static final Entry INT64_VALUE =
-      entry(Kind.WRAPPER, "Int64Value", TypeRef.LONG, WireScalar.INT64);
-  private static final Entry UINT64_VALUE =
-      entry(Kind.WRAPPER, "UInt64Value", TypeRef.LONG, WireScalar.UINT64);
-  private static final Entry SINT64_VALUE =
-      entry(Kind.WRAPPER, "SInt64Value", TypeRef.LONG, WireScalar.SINT_64);
-  private static final Entry FIXED64_VALUE =
-      entry(Kind.WRAPPER, "Fixed64Value", TypeRef.LONG, WireScalar.FIXED64);
-  private static final Entry SFIXED64_VALUE =
-      entry(Kind.WRAPPER, "SFixed64Value", TypeRef.LONG, WireScalar.FIXED64);
-  private static final Entry FLOAT_VALUE =
-      entry(Kind.WRAPPER, "FloatValue", TypeRef.FLOAT, WireScalar.FLOAT);
-  private static final Entry DOUBLE_VALUE =
-      entry(Kind.WRAPPER, "DoubleValue", TypeRef.DOUBLE, WireScalar.DOUBLE);
-  private static final Entry STRING_VALUE =
-      entry(Kind.WRAPPER, "StringValue", TypeRef.STRING, WireScalar.STRING);
-  private static final Entry BYTES_VALUE =
-      new Entry(
-          "google.protobuf.BytesValue",
-          Kind.BYTES_WRAPPER,
-          TypeRefs.BYTES,
-          WireScalar.BYTES,
-          null,
-          null);
-
-  private static final Entry STRUCT = dynamic("Struct", TypeRefs.OBJECT_NODE);
-  private static final Entry VALUE = dynamic("Value", TypeRefs.JSON_NODE);
-  private static final Entry LIST_VALUE = dynamic("ListValue", TypeRefs.ARRAY_NODE);
-  private static final Entry ANY = dynamic("Any", TypeRefs.JSON_NODE);
-  private static final Entry NULL_VALUE = dynamic("NullValue", TypeRefs.NULL_NODE);
-
-  private static Entry entry(Kind kind, String shortName, TypeRef javaType, WireScalar wire) {
-    return new Entry("google.protobuf." + shortName, kind, javaType, wire, null, null);
-  }
-
-  private static Entry dynamic(String shortName, @Nullable TypeRef nodeType) {
-    return new Entry(
-        "google.protobuf." + shortName, Kind.DYNAMIC_UNSUPPORTED, null, null, null, nodeType);
-  }
-
-  /**
    * The Jackson node type a field of the (possibly slashed) WKT type-URL resolves to on a {@code
    * recordbuf.jackson}-enabled file &mdash; the Jackson node table. Returns {@code null} for every
    * non-dynamic WKT (those keep their native Java type) and for a value that is not a well-known
@@ -165,7 +58,7 @@ public final class WellKnownTypes {
    */
   @Nullable
   public static TypeRef nodeType(String typeUrl) {
-    Entry e = resolve(typeUrl);
+    WellKnownType e = resolve(typeUrl);
     return (e == null) ? null : e.nodeType();
   }
 
@@ -174,42 +67,16 @@ public final class WellKnownTypes {
    * value is not a well-known type.
    */
   @Nullable
-  public static Entry resolve(String typeUrl) {
+  public static WellKnownType resolve(@Nullable String typeUrl) {
     if (typeUrl == null) return null;
     return REGISTRY.get(typeUrl.startsWith("/") ? typeUrl.substring(1) : typeUrl);
   }
 
-  private static final Map<String, Entry> REGISTRY = buildRegistry();
+  private static final Map<String, WellKnownType> REGISTRY = buildRegistry();
 
-  private static Map<String, Entry> buildRegistry() {
-    Entry[] all = {
-      TIMESTAMP,
-      DURATION,
-      FIELD_MASK,
-      EMPTY_ENTRY,
-      BOOL_VALUE,
-      INT32_VALUE,
-      UINT32_VALUE,
-      SINT32_VALUE,
-      FIXED32_VALUE,
-      SFIXED32_VALUE,
-      INT64_VALUE,
-      UINT64_VALUE,
-      SINT64_VALUE,
-      FIXED64_VALUE,
-      SFIXED64_VALUE,
-      FLOAT_VALUE,
-      DOUBLE_VALUE,
-      STRING_VALUE,
-      BYTES_VALUE,
-      STRUCT,
-      VALUE,
-      LIST_VALUE,
-      ANY,
-      NULL_VALUE
-    };
-    Map<String, Entry> m = new HashMap<>();
-    for (Entry e : all) m.put(e.fqn(), e);
+  private static Map<String, WellKnownType> buildRegistry() {
+    Map<String, WellKnownType> m = new HashMap<>();
+    for (WellKnownType e : WellKnownType.values()) m.put(e.fqn(), e);
     return Collections.unmodifiableMap(m);
   }
 }

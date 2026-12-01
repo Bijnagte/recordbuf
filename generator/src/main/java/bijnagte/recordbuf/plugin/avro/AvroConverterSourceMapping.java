@@ -19,8 +19,8 @@ import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes.Entry;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -50,19 +50,33 @@ import java.util.Set;
 public final class AvroConverterSourceMapping {
 
   /**
-   * The WKTs whose Avro value is the record's value as it is (a number, a Timestamp's Instant, a
-   * boolean), so a repeated field of them needs no per-element conversion.
+   * Whether the WKT's Avro value is the record's value as it is (a number, a Timestamp's Instant, a
+   * boolean), so a repeated field of it needs no per-element conversion.
    */
-  private static final Set<String> SAME_VALUE_WKTS =
-      Set.of(
-          "google.protobuf.Timestamp",
-          "google.protobuf.Int32Value",
-          "google.protobuf.UInt32Value",
-          "google.protobuf.Int64Value",
-          "google.protobuf.UInt64Value",
-          "google.protobuf.FloatValue",
-          "google.protobuf.DoubleValue",
-          "google.protobuf.BoolValue");
+  private static boolean isSameValue(WellKnownType wkt) {
+    return switch (wkt) {
+      case TIMESTAMP,
+          INT32_VALUE,
+          UINT32_VALUE,
+          INT64_VALUE,
+          UINT64_VALUE,
+          FLOAT_VALUE,
+          DOUBLE_VALUE,
+          BOOL_VALUE ->
+          true;
+      case DURATION,
+          FIELD_MASK,
+          EMPTY,
+          STRING_VALUE,
+          BYTES_VALUE,
+          STRUCT,
+          VALUE,
+          LIST_VALUE,
+          ANY,
+          NULL_VALUE ->
+          false;
+    };
+  }
 
   private AvroConverterSourceMapping() {}
 
@@ -172,7 +186,7 @@ public final class AvroConverterSourceMapping {
       return envelopeArm(var, getter + "()", f, true, registry);
     }
 
-    String wkt = AvroSchemaGenerator.typeUrlIfWkt(f);
+    WellKnownType wkt = AvroSchemaGenerator.typeUrlIfWkt(f);
     if (wkt != null) {
       return wktToRecord(wkt, var, getter, f.isRepeated());
     }
@@ -279,11 +293,12 @@ public final class AvroConverterSourceMapping {
    * A WKT field's record component. Avro holds a repeated field's elements as nullable unions, so a
    * repeated field converts each element with the conversion a singular field applies to its value.
    */
-  private static Element wktToRecord(String wkt, String var, String getter, boolean repeated) {
+  private static Element wktToRecord(
+      WellKnownType wkt, String var, String getter, boolean repeated) {
     if (!repeated) {
       return Element.expr("@0(@1)", var, wktToRecordValue(wkt, getter + "()"));
     }
-    if (SAME_VALUE_WKTS.contains(wkt)) {
+    if (isSameValue(wkt)) {
       // The list is copied into a plain List: Avro's array is a GenericData.Array, whose equals
       // rejects the record's Instant elements. Stream.toList() keeps a null wrapper element.
       return Element.expr("@0(@1().stream().toList())", var, getter);
@@ -298,8 +313,8 @@ public final class AvroConverterSourceMapping {
    * null-to-empty step never reaches it, and a null record element would later fail in the
    * encoders.
    */
-  private static RawExpr repeatedElementToRecord(String wkt) {
-    if (wkt.equals("google.protobuf.FieldMask")) {
+  private static RawExpr repeatedElementToRecord(WellKnownType wkt) {
+    if (wkt == WellKnownType.FIELD_MASK) {
       return RawExpr.of(
           "v == null ? @0.empty() : @0.of(@1.fieldMaskFromAvro(v.toString()))",
           TypeRefs.FIELD_MASK,
@@ -309,40 +324,49 @@ public final class AvroConverterSourceMapping {
   }
 
   /**
-   * The record value of one Avro WKT value {@code value} (a null Avro value stays null). A {@code
-   * SAME_VALUE_WKTS} value passes through unchanged.
+   * The record value of one Avro WKT value {@code value} (a null Avro value stays null). A value
+   * for which {@link #isSameValue} holds passes through unchanged.
    */
-  private static RawExpr wktToRecordValue(String wkt, String value) {
-    if (SAME_VALUE_WKTS.contains(wkt)) {
-      return RawExpr.of(value);
-    }
+  private static RawExpr wktToRecordValue(WellKnownType wkt, String value) {
     return switch (wkt) {
       // StringValue: a CharSequence to a String.
-      case "google.protobuf.StringValue" -> RawExpr.of("@0 == null ? null : @0.toString()", value);
+      case STRING_VALUE -> RawExpr.of("@0 == null ? null : @0.toString()", value);
       // Duration: avro.wkt.Duration {seconds: long, nanos: int} to java.time.Duration.
-      case "google.protobuf.Duration" ->
+      case DURATION ->
           RawExpr.of(
               "@0 == null ? null : @1.ofSeconds(@0.getSeconds(), @0.getNanos() % 1_000_000_000L)",
               value, TypeRefs.DURATION);
       // FieldMask: [null, string] (a comma-joined string, via the bridge) to FieldMask.
-      case "google.protobuf.FieldMask" ->
+      case FIELD_MASK ->
           RawExpr.of(
               "@0 == null ? null : @1.of(@2.fieldMaskFromAvro(@0.toString()))",
               value,
               TypeRefs.FIELD_MASK,
               TypeRefs.WKT_AVRO_BRIDGE);
       // BytesValue: [null, bytes] (a ByteBuffer) to Bytes, read by position and remaining.
-      case "google.protobuf.BytesValue" ->
+      case BYTES_VALUE ->
           RawExpr.of(
               "@0 == null ? null : @1.of(@2.bytes(@0))",
               value,
               TypeRefs.BYTES,
               TypeRefs.WKT_AVRO_BRIDGE);
       // Empty: the empty avro record (no data) to the runtime Empty singleton.
-      case "google.protobuf.Empty" ->
-          RawExpr.of("@0 == null ? null : @1.instance()", value, TypeRefs.EMPTY);
-      // Any other (NullValue): the resolved value is used as-is.
-      default -> RawExpr.of(value);
+      case EMPTY -> RawExpr.of("@0 == null ? null : @1.instance()", value, TypeRefs.EMPTY);
+      // The same-value WKTs and any other (NullValue): the resolved value is used as-is.
+      case TIMESTAMP,
+          INT32_VALUE,
+          UINT32_VALUE,
+          INT64_VALUE,
+          UINT64_VALUE,
+          FLOAT_VALUE,
+          DOUBLE_VALUE,
+          BOOL_VALUE,
+          STRUCT,
+          VALUE,
+          LIST_VALUE,
+          ANY,
+          NULL_VALUE ->
+          RawExpr.of(value);
     };
   }
 
@@ -619,7 +643,7 @@ public final class AvroConverterSourceMapping {
           : RawExpr.of(
               "(@3) " + parse, TypeRefs.DYNAMIC_WKT, TypeRefs.JSON_PAYLOAD, envelope, nodeType);
     }
-    String wkt = AvroSchemaGenerator.typeUrlIfWkt(member);
+    WellKnownType wkt = AvroSchemaGenerator.typeUrlIfWkt(member);
     if (wkt == null) {
       return switch (member.typeUrl()) {
         // Avro decodes a string as a CharSequence (Utf8), not a String; materialize via toString.
@@ -630,16 +654,16 @@ public final class AvroConverterSourceMapping {
       };
     }
     return switch (wkt) {
-      case "google.protobuf.Timestamp" ->
+      case TIMESTAMP ->
           RawExpr.of("@0.instantFromMicros((Long) " + value + ")", TypeRefs.WKT_AVRO_BRIDGE);
-      case "google.protobuf.Duration" ->
+      case DURATION ->
           RawExpr.of(
               "@0.ofSeconds(((@1) " + value + ").getSeconds(), ((@1) " + value + ").getNanos())",
               TypeRefs.DURATION,
               avroWktRecord("Duration"));
-      case "google.protobuf.Empty" -> RawExpr.of("@0.instance()", TypeRefs.EMPTY);
+      case EMPTY -> RawExpr.of("@0.instance()", TypeRefs.EMPTY);
       // An empty mask is stored as the union's null branch.
-      case "google.protobuf.FieldMask" ->
+      case FIELD_MASK ->
           RawExpr.of(
               "@0.of(@1.fieldMaskFromAvro("
                   + value
@@ -648,16 +672,15 @@ public final class AvroConverterSourceMapping {
                   + ".toString()))",
               TypeRefs.FIELD_MASK,
               TypeRefs.WKT_AVRO_BRIDGE);
-      case "google.protobuf.StringValue" -> RawExpr.of(value + ".toString()");
-      case "google.protobuf.BytesValue" -> bytesFromAvro(value);
-      case "google.protobuf.Int32Value", "google.protobuf.UInt32Value" ->
-          RawExpr.of("(Integer) " + value);
-      case "google.protobuf.Int64Value", "google.protobuf.UInt64Value" ->
-          RawExpr.of("(Long) " + value);
-      case "google.protobuf.FloatValue" -> RawExpr.of("(Float) " + value);
-      case "google.protobuf.DoubleValue" -> RawExpr.of("(Double) " + value);
-      case "google.protobuf.BoolValue" -> RawExpr.of("(Boolean) " + value);
-      default -> throw new AvroUnsupportedException(member.name(), "no oneof mapping for " + wkt);
+      case STRING_VALUE -> RawExpr.of(value + ".toString()");
+      case BYTES_VALUE -> bytesFromAvro(value);
+      case INT32_VALUE, UINT32_VALUE -> RawExpr.of("(Integer) " + value);
+      case INT64_VALUE, UINT64_VALUE -> RawExpr.of("(Long) " + value);
+      case FLOAT_VALUE -> RawExpr.of("(Float) " + value);
+      case DOUBLE_VALUE -> RawExpr.of("(Double) " + value);
+      case BOOL_VALUE -> RawExpr.of("(Boolean) " + value);
+      case STRUCT, VALUE, LIST_VALUE, ANY, NULL_VALUE ->
+          throw new AvroUnsupportedException(member.name(), "no oneof mapping for " + wkt.fqn());
     };
   }
 
@@ -678,9 +701,11 @@ public final class AvroConverterSourceMapping {
     }
 
     if (registry.isEnvelopeField(member)) {
+      WellKnownType envelopeWkt =
+          Objects.requireNonNull(WellKnownTypes.resolve(member.typeUrl()), "dynamic WKT");
       return RawExpr.of(
           "new @0(\"json\", @1.contentType(\""
-              + AvroSchemaGenerator.normalizeRef(member.typeUrl())
+              + envelopeWkt.fqn()
               + "\", "
               + value
               + "), @1.payload("
@@ -689,26 +714,37 @@ public final class AvroConverterSourceMapping {
           TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName()),
           TypeRefs.DYNAMIC_WKT);
     }
-    String wkt = AvroSchemaGenerator.typeUrlIfWkt(member);
+    WellKnownType wkt = AvroSchemaGenerator.typeUrlIfWkt(member);
     if (wkt == null) {
       return "bytes".equals(member.typeUrl())
           ? RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER)
           : RawExpr.of(value);
     }
     return switch (wkt) {
-      case "google.protobuf.Timestamp" ->
-          RawExpr.of("@0.instantToMicros(" + value + ")", TypeRefs.WKT_AVRO_BRIDGE);
+      case TIMESTAMP -> RawExpr.of("@0.instantToMicros(" + value + ")", TypeRefs.WKT_AVRO_BRIDGE);
       // The floor pair (non-negative nanos), as for a regular Duration field.
-      case "google.protobuf.Duration" ->
+      case DURATION ->
           RawExpr.of(
               "new @0(" + value + ".toSeconds(), " + value + ".toNanosPart())",
               avroWktRecord("Duration"));
-      case "google.protobuf.Empty" -> RawExpr.of("new @0()", avroWktRecord("Empty"));
-      case "google.protobuf.FieldMask" ->
+      case EMPTY -> RawExpr.of("new @0()", avroWktRecord("Empty"));
+      case FIELD_MASK ->
           RawExpr.of("@0.fieldMaskToAvro(" + value + ".paths())", TypeRefs.WKT_AVRO_BRIDGE);
-      case "google.protobuf.BytesValue" ->
-          RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER);
-      default -> RawExpr.of(value);
+      case BYTES_VALUE -> RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER);
+      case INT32_VALUE,
+          UINT32_VALUE,
+          INT64_VALUE,
+          UINT64_VALUE,
+          FLOAT_VALUE,
+          DOUBLE_VALUE,
+          BOOL_VALUE,
+          STRING_VALUE,
+          STRUCT,
+          VALUE,
+          LIST_VALUE,
+          ANY,
+          NULL_VALUE ->
+          RawExpr.of(value);
     };
   }
 
@@ -792,7 +828,7 @@ public final class AvroConverterSourceMapping {
       return envelopeArm(setter, accessor, f, false, registry);
     }
 
-    String wkt = AvroSchemaGenerator.typeUrlIfWkt(f);
+    WellKnownType wkt = AvroSchemaGenerator.typeUrlIfWkt(f);
     if (wkt != null) {
       return wktFromRecord(wkt, setter, accessor, f.isRepeated());
     }
@@ -910,8 +946,9 @@ public final class AvroConverterSourceMapping {
   private static Element envelopeArm(
       String target, String source, Field f, boolean toRecord, AvroRegistry registry) {
     TypeRef envelope = TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName());
-    String wktFqn = AvroSchemaGenerator.normalizeRef(f.typeUrl());
-    Entry entry = Objects.requireNonNull(WellKnownTypes.resolve(f.typeUrl()), "dynamic WKT");
+    WellKnownType entry =
+        Objects.requireNonNull(WellKnownTypes.resolve(f.typeUrl()), "dynamic WKT");
+    String wktFqn = entry.fqn();
     TypeRef nodeType = Objects.requireNonNull(entry.nodeType(), "dynamic WKT node type");
     // `%s` is the per-value operand: the lambda parameter for a repeated field (mapped per
     // element), or the source expression itself for a singular one.
@@ -946,11 +983,11 @@ public final class AvroConverterSourceMapping {
    * named by a type witness where the mapped value is a {@code String}.
    */
   private static Element wktFromRecord(
-      String wkt, String setter, String accessor, boolean repeated) {
+      WellKnownType wkt, String setter, String accessor, boolean repeated) {
     if (!repeated) {
       return Element.expr("@0(@1)", setter, wktFromRecordValue(wkt, accessor));
     }
-    if (SAME_VALUE_WKTS.contains(wkt)) {
+    if (isSameValue(wkt)) {
       return Element.expr("@0(@1)", setter, accessor);
     }
     return Element.expr(
@@ -962,36 +999,45 @@ public final class AvroConverterSourceMapping {
   }
 
   /**
-   * The Avro value of one record WKT value {@code value} (a null record value stays null). A {@code
-   * SAME_VALUE_WKTS} value passes through unchanged.
+   * The Avro value of one record WKT value {@code value} (a null record value stays null). A value
+   * for which {@link #isSameValue} holds passes through unchanged.
    */
-  private static RawExpr wktFromRecordValue(String wkt, String value) {
-    if (SAME_VALUE_WKTS.contains(wkt)) {
-      return RawExpr.of(value);
-    }
+  private static RawExpr wktFromRecordValue(WellKnownType wkt, String value) {
     return switch (wkt) {
       // StringValue: the String is a CharSequence in Avro, so it passes through.
-      case "google.protobuf.StringValue" -> RawExpr.of(value);
+      case STRING_VALUE -> RawExpr.of(value);
       // Duration: java.time.Duration to the floor pair (non-negative nanos).
-      case "google.protobuf.Duration" ->
+      case DURATION ->
           RawExpr.of(
               "@0 == null ? null : new @1(@0.toSeconds(), @0.toNanosPart())",
               value,
               avroWktRecord("Duration"));
       // FieldMask: the paths as a comma-joined string, via the bridge.
-      case "google.protobuf.FieldMask" ->
+      case FIELD_MASK ->
           RawExpr.of(
               "@0 == null ? null : @1.fieldMaskToAvro(@0.paths())",
               value,
               TypeRefs.WKT_AVRO_BRIDGE);
       // BytesValue: Bytes to a ByteBuffer.
-      case "google.protobuf.BytesValue" ->
+      case BYTES_VALUE ->
           RawExpr.of("@0 == null ? null : @1.wrap(@0.toByteArray())", value, TypeRefs.BYTE_BUFFER);
       // Empty: the runtime Empty singleton to the empty avro record (no data).
-      case "google.protobuf.Empty" ->
-          RawExpr.of("@0 == null ? null : new @1()", value, avroWktRecord("Empty"));
-      // Any other (NullValue): the resolved value is used as-is.
-      default -> RawExpr.of(value);
+      case EMPTY -> RawExpr.of("@0 == null ? null : new @1()", value, avroWktRecord("Empty"));
+      // The same-value WKTs and any other (NullValue): the resolved value is used as-is.
+      case TIMESTAMP,
+          INT32_VALUE,
+          UINT32_VALUE,
+          INT64_VALUE,
+          UINT64_VALUE,
+          FLOAT_VALUE,
+          DOUBLE_VALUE,
+          BOOL_VALUE,
+          STRUCT,
+          VALUE,
+          LIST_VALUE,
+          ANY,
+          NULL_VALUE ->
+          RawExpr.of(value);
     };
   }
 
@@ -999,14 +1045,26 @@ public final class AvroConverterSourceMapping {
    * The Avro Java type of one element of a repeated WKT field whose elements are mapped: the type
    * witness that keeps the mapped stream typed as the Avro array's element.
    */
-  private static TypeRef avroWktElement(String wkt) {
+  private static TypeRef avroWktElement(WellKnownType wkt) {
     return switch (wkt) {
-      case "google.protobuf.StringValue", "google.protobuf.FieldMask" ->
-          TypeRef.named("java.lang", "CharSequence");
-      case "google.protobuf.BytesValue" -> TypeRefs.BYTE_BUFFER;
-      case "google.protobuf.Duration" -> avroWktRecord("Duration");
-      case "google.protobuf.Empty" -> avroWktRecord("Empty");
-      default -> throw new AvroUnsupportedException(wkt, "no Avro element type for a repeated WKT");
+      case STRING_VALUE, FIELD_MASK -> TypeRef.named("java.lang", "CharSequence");
+      case BYTES_VALUE -> TypeRefs.BYTE_BUFFER;
+      case DURATION -> avroWktRecord("Duration");
+      case EMPTY -> avroWktRecord("Empty");
+      case TIMESTAMP,
+          INT32_VALUE,
+          UINT32_VALUE,
+          INT64_VALUE,
+          UINT64_VALUE,
+          FLOAT_VALUE,
+          DOUBLE_VALUE,
+          BOOL_VALUE,
+          STRUCT,
+          VALUE,
+          LIST_VALUE,
+          ANY,
+          NULL_VALUE ->
+          throw new AvroUnsupportedException(wkt.fqn(), "no Avro element type for a repeated WKT");
     };
   }
 
