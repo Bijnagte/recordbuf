@@ -16,6 +16,9 @@ plugins {
     // is rejected as "invalid flag" on this plugin/toolchain combo.
     // Version comes from the catalog via `alias` (libs.plugins.gradle.errorprone).
     alias(libs.plugins.gradle.errorprone)
+    // Compiles recordbuf_options.proto to Java so the model loader reads the recordbuf options as typed
+    // extensions. Pinned inline like the fixtures' buildscript pin (see libs.versions.toml).
+    id("com.google.protobuf") version "0.10.1"
     // Builds the executable fat jar (`shadowJar`); see the end of this file.
     alias(libs.plugins.shadow)
     // Builds the jlink runtime zips and creates the GitHub release; see the end of this file.
@@ -102,6 +105,8 @@ dependencies {
     // recordbuf_options.proto as a classpath resource (the module is resource-only). The CLI extracts it to its
     // include directory so `import "recordbuf_options.proto";` resolves without any -I flag.
     implementation(project(":recordbuf-options"))
+    // The same proto compiled to Java (package `recordbuf`): the typed option extensions the model loader reads.
+    protobuf(project(":recordbuf-options"))
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.simple)
 
@@ -150,6 +155,10 @@ dependencies {
     // so that assertCompilesWithRuntime (which compiles against the test runtime classpath)
     // resolves the @Nullable annotation emitted in the generated record header.
     testImplementation(libs.jspecify)
+}
+
+protobuf {
+    protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" }
 }
 
 // The minimal --add-exports jdk.compiler/... set google-java-format 2.0.0 needs on this project's

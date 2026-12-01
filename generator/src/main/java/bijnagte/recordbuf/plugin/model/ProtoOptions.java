@@ -1,0 +1,215 @@
+package bijnagte.recordbuf.plugin.model;
+
+import bijnagte.recordbuf.codegen.source.TypeRef;
+import com.google.protobuf.DescriptorProtos.EnumOptions;
+import com.google.protobuf.DescriptorProtos.FieldOptions;
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileOptions;
+import com.google.protobuf.DescriptorProtos.MessageOptions;
+import com.google.protobuf.DescriptorProtos.OneofOptions;
+import com.google.protobuf.ExtensionRegistry;
+import com.google.protobuf.InvalidProtocolBufferException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+import recordbuf.FieldConstraints;
+import recordbuf.PatternConstraint;
+import recordbuf.PatternFlag;
+import recordbuf.RecordbufOptions;
+import recordbuf.SizeConstraint;
+
+/**
+ * Reads the recordbuf options ({@code recordbuf_options.proto}) off descriptor options as typed
+ * extensions. A descriptor parsed without the recordbuf extensions registered carries them as
+ * unknown fields; {@link #resolve} re-parses it so the extensions are visible.
+ */
+public final class ProtoOptions {
+
+  private static final ExtensionRegistry REGISTRY = newRegistry();
+
+  private ProtoOptions() {}
+
+  private static ExtensionRegistry newRegistry() {
+    ExtensionRegistry registry = ExtensionRegistry.newInstance();
+    RecordbufOptions.registerAllExtensions(registry);
+    return registry;
+  }
+
+  /** The registry holding every recordbuf extension, for parsing a request or descriptor set. */
+  public static ExtensionRegistry registry() {
+    return REGISTRY;
+  }
+
+  /**
+   * {@code fdp} re-parsed with the recordbuf extensions registered, so its options expose them
+   * through {@code getExtension}.
+   */
+  public static FileDescriptorProto resolve(FileDescriptorProto fdp) {
+    try {
+      return FileDescriptorProto.parseFrom(fdp.toByteString(), REGISTRY);
+    } catch (InvalidProtocolBufferException e) {
+      throw new IllegalStateException("cannot re-read descriptor " + fdp.getName(), e);
+    }
+  }
+
+  // --- file options ---
+
+  static AvroToggle avro(FileOptions o) {
+    if (!o.hasExtension(RecordbufOptions.avro)) return AvroToggle.NEUTRAL;
+    return switch (o.getExtension(RecordbufOptions.avro)) {
+      case RECORDBUF_AVRO_ON -> AvroToggle.ON;
+      case RECORDBUF_AVRO_OFF -> AvroToggle.OFF;
+      case RECORDBUF_AVRO_NONE -> AvroToggle.NEUTRAL;
+    };
+  }
+
+  static @Nullable Boolean jackson(FileOptions o) {
+    return o.hasExtension(RecordbufOptions.jackson)
+        ? o.getExtension(RecordbufOptions.jackson)
+        : null;
+  }
+
+  static @Nullable Boolean graphql(FileOptions o) {
+    return o.hasExtension(RecordbufOptions.graphql)
+        ? o.getExtension(RecordbufOptions.graphql)
+        : null;
+  }
+
+  static @Nullable Boolean jsonSchema(FileOptions o) {
+    return o.hasExtension(RecordbufOptions.jsonSchema)
+        ? o.getExtension(RecordbufOptions.jsonSchema)
+        : null;
+  }
+
+  static @Nullable Boolean avroLogicalTypes(FileOptions o) {
+    return o.hasExtension(RecordbufOptions.avroLogicalTypes)
+        ? o.getExtension(RecordbufOptions.avroLogicalTypes)
+        : null;
+  }
+
+  static @Nullable Boolean grpc(FileOptions o) {
+    return o.hasExtension(RecordbufOptions.grpc) ? o.getExtension(RecordbufOptions.grpc) : null;
+  }
+
+  // --- message and enum options ---
+
+  /** The declared {@code java_interface} types, de-duplicated in declaration order. */
+  static List<TypeRef> interfaces(MessageOptions o) {
+    return typeRefs(o.getExtension(RecordbufOptions.javaInterface));
+  }
+
+  /** The declared {@code java_enum_interface} types, de-duplicated in declaration order. */
+  static List<TypeRef> interfaces(EnumOptions o) {
+    return typeRefs(o.getExtension(RecordbufOptions.javaEnumInterface));
+  }
+
+  private static List<TypeRef> typeRefs(List<String> fqns) {
+    return new LinkedHashSet<>(fqns).stream().map(TypeRef::of).toList();
+  }
+
+  /** The {@code protobuf_java} package, or {@code ""} when the message does not opt in. */
+  static String protobufJava(MessageOptions o) {
+    return o.getExtension(RecordbufOptions.protobufJava);
+  }
+
+  /** The {@code entity} key, or {@code null} when absent. */
+  static @Nullable EntityKey entity(MessageOptions o) {
+    if (!o.hasExtension(RecordbufOptions.entity)) return null;
+    recordbuf.EntityKey e = o.getExtension(RecordbufOptions.entity);
+    return new EntityKey(e.getKey(), e.getResolvable());
+  }
+
+  static GraphQlUsage graphqlUsage(MessageOptions o) {
+    return switch (o.getExtension(RecordbufOptions.graphqlUsage)) {
+      case RECORDBUF_GRAPHQL_DEFAULT -> GraphQlUsage.DEFAULT;
+      case RECORDBUF_GRAPHQL_OUTPUT -> GraphQlUsage.OUTPUT;
+      case RECORDBUF_GRAPHQL_INPUT -> GraphQlUsage.INPUT;
+      case RECORDBUF_GRAPHQL_BOTH -> GraphQlUsage.BOTH;
+    };
+  }
+
+  // --- oneof options ---
+
+  static @Nullable String jsonOneof(OneofOptions o) {
+    return o.hasExtension(RecordbufOptions.jsonOneof)
+        ? o.getExtension(RecordbufOptions.jsonOneof)
+        : null;
+  }
+
+  // --- field options ---
+
+  /** The {@code jackson_format}, or {@code null} when absent; an unknown value fails. */
+  static @Nullable JacksonTemporalFormat jacksonFormat(FieldOptions o) {
+    return o.hasExtension(RecordbufOptions.jacksonFormat)
+        ? JacksonTemporalFormat.parse(o.getExtension(RecordbufOptions.jacksonFormat))
+        : null;
+  }
+
+  /** The {@code json_name}, or {@code ""} when absent. */
+  static String jsonName(FieldOptions o) {
+    return o.getExtension(RecordbufOptions.jsonName);
+  }
+
+  static boolean jsonIgnored(FieldOptions o) {
+    return o.getExtension(RecordbufOptions.jsonIgnored);
+  }
+
+  /** The {@code java_type}, or {@code null} when absent. An explicit empty value is kept. */
+  static @Nullable String javaType(FieldOptions o) {
+    return o.hasExtension(RecordbufOptions.javaType)
+        ? o.getExtension(RecordbufOptions.javaType)
+        : null;
+  }
+
+  static @Nullable String keyJavaType(FieldOptions o) {
+    return o.hasExtension(RecordbufOptions.keyJavaType)
+        ? o.getExtension(RecordbufOptions.keyJavaType)
+        : null;
+  }
+
+  static @Nullable String valueJavaType(FieldOptions o) {
+    return o.hasExtension(RecordbufOptions.valueJavaType)
+        ? o.getExtension(RecordbufOptions.valueJavaType)
+        : null;
+  }
+
+  /** The {@code ref} option, or {@code null} when absent. */
+  static Relations.@Nullable RefOption ref(FieldOptions o) {
+    if (!o.hasExtension(RecordbufOptions.ref)) return null;
+    recordbuf.Ref r = o.getExtension(RecordbufOptions.ref);
+    return new Relations.RefOption(r.getType(), r.getEdge(), r.hasKey() ? r.getKey() : null);
+  }
+
+  /** The {@code constraints} option, or {@code null} when absent or empty. */
+  static @Nullable Constraints constraints(FieldOptions o) {
+    if (!o.hasExtension(RecordbufOptions.constraints)) return null;
+    FieldConstraints fc = o.getExtension(RecordbufOptions.constraints);
+    SizeConstraint size = fc.getSize();
+    PatternConstraint pattern = fc.getPattern();
+    List<Constraints.PatternFlag> flags = new ArrayList<>();
+    for (PatternFlag flag : pattern.getFlagsList()) {
+      Constraints.PatternFlag mapped =
+          Constraints.PatternFlag.valueOf(flag.name().substring("RECORDBUF_PATTERN_".length()));
+      if (!flags.contains(mapped)) flags.add(mapped);
+    }
+    Constraints c =
+        Constraints.builder()
+            .notNull(fc.getNotNull())
+            .notBlank(fc.getNotBlank())
+            .notEmpty(fc.getNotEmpty())
+            .sizeMin(fc.hasSize() && size.hasMin() ? size.getMin() : null)
+            .sizeMax(fc.hasSize() && size.hasMax() ? size.getMax() : null)
+            .min(fc.hasMin() ? fc.getMin() : null)
+            .max(fc.hasMax() ? fc.getMax() : null)
+            .pattern(fc.hasPattern() ? pattern.getRegexp() : null)
+            .patternFlags(flags)
+            .email(fc.getEmail())
+            .positive(fc.getPositive())
+            .past(fc.getPast())
+            .future(fc.getFuture())
+            .valid(fc.getValid())
+            .build();
+    return c.any() ? c : null;
+  }
+}

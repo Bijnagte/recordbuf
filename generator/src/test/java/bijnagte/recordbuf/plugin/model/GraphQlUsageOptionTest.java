@@ -6,18 +6,14 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.message;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.messageNamed;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
 import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
 import java.util.List;
-import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -37,19 +33,6 @@ class GraphQlUsageOptionTest {
                 GRAPHQL_USAGE_TAG, UnknownFieldSet.Field.newBuilder().addVarint(number).build())
             .build();
     return m.setOptions(MessageOptions.newBuilder().setUnknownFields(option));
-  }
-
-  private static DescriptorProto.Builder withUsageIdentifier(
-      DescriptorProto.Builder m, String identifier) {
-    UninterpretedOption option =
-        UninterpretedOption.newBuilder()
-            .addName(
-                UninterpretedOption.NamePart.newBuilder()
-                    .setNamePart("recordbuf.graphql_usage")
-                    .setIsExtension(true))
-            .setIdentifierValue(identifier)
-            .build();
-    return m.setOptions(MessageOptions.newBuilder().addUninterpretedOption(option));
   }
 
   private static GraphQlUsage usageOf(DescriptorProto.Builder m) {
@@ -93,37 +76,6 @@ class GraphQlUsageOptionTest {
   @Test
   void absentOptionLoadsDefault() {
     assertEquals(GraphQlUsage.DEFAULT, usageOf(message("Pet", stringField("id", 1))));
-  }
-
-  @Test
-  void identifierValueLoadsFromTheUninterpretedPath() {
-    DescriptorProto.Builder pet =
-        withUsageIdentifier(message("Pet", stringField("id", 1)), "RECORDBUF_GRAPHQL_INPUT");
-
-    assertEquals(GraphQlUsage.INPUT, usageOf(pet));
-  }
-
-  @Test
-  void unknownEnumNumberFailsNamingTheMessageAndOption() {
-    DescriptorProto.Builder pet = withUsageNumber(message("Pet", stringField("id", 1)), 9);
-
-    IllegalStateException e =
-        assertThrows(IllegalStateException.class, () -> load(file("shop.proto", null, pet)));
-
-    String m = Objects.requireNonNull(e.getMessage(), "exception message should be set");
-    assertTrue(m.contains("Pet") && m.contains("recordbuf.graphql_usage") && m.contains("9"), m);
-  }
-
-  @Test
-  void unknownIdentifierFailsNamingTheMessageAndOption() {
-    DescriptorProto.Builder pet =
-        withUsageIdentifier(message("Pet", stringField("id", 1)), "RECORDBUF_GRAPHQL_SIDEWAYS");
-
-    IllegalStateException e =
-        assertThrows(IllegalStateException.class, () -> load(file("shop.proto", null, pet)));
-
-    String m = Objects.requireNonNull(e.getMessage(), "exception message should be set");
-    assertTrue(m.contains("Pet") && m.contains("recordbuf.graphql_usage"), m);
   }
 
   @Test

@@ -11,10 +11,8 @@ import bijnagte.recordbuf.plugin.bridge.JsonSchemaVersion;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
-import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
 import org.junit.jupiter.api.Test;
 
@@ -37,26 +35,6 @@ class JsonSchemaToggleTest {
             .build());
   }
 
-  private static ProtoFile fileWithUninterpreted(String literal) {
-    UninterpretedOption opt =
-        UninterpretedOption.newBuilder()
-            .addName(
-                UninterpretedOption.NamePart.newBuilder()
-                    .setNamePart("recordbuf")
-                    .setIsExtension(false))
-            .addName(
-                UninterpretedOption.NamePart.newBuilder()
-                    .setNamePart("json_schema")
-                    .setIsExtension(false))
-            .setStringValue(ByteString.copyFromUtf8(literal))
-            .build();
-    return load(
-        FileDescriptorProto.newBuilder()
-            .setName("f.proto")
-            .setOptions(FileOptions.newBuilder().addUninterpretedOption(opt))
-            .build());
-  }
-
   private static ProtoFile noOption() {
     return load(FileDescriptorProto.newBuilder().setName("f.proto").build());
   }
@@ -66,11 +44,9 @@ class JsonSchemaToggleTest {
   }
 
   @Test
-  void optionReadsFromBothPaths() {
+  void optionIsRead() {
     assertEquals(true, fileWithVarint(1).jsonSchemaToggle());
     assertEquals(false, fileWithVarint(0).jsonSchemaToggle());
-    assertEquals(true, fileWithUninterpreted("true").jsonSchemaToggle());
-    assertEquals(false, fileWithUninterpreted("false").jsonSchemaToggle());
     assertNull(noOption().jsonSchemaToggle());
   }
 
@@ -95,7 +71,7 @@ class JsonSchemaToggleTest {
   void fileOptionBeatsFlag() {
     assertTrue(BridgeContext.parse("jsonschema=off").jsonSchemaEnabled(fileWithVarint(1)));
     assertFalse(BridgeContext.parse("jsonschema=on").jsonSchemaEnabled(fileWithVarint(0)));
-    assertTrue(BridgeContext.empty().jsonSchemaEnabled(fileWithUninterpreted("true")));
+    assertTrue(BridgeContext.empty().jsonSchemaEnabled(fileWithVarint(1)));
   }
 
   @Test

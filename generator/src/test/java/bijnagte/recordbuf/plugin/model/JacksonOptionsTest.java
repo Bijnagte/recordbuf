@@ -19,15 +19,15 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofOptions;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import recordbuf.RecordbufOptions;
 
 /**
  * U2 (2026-11-20 Jackson plan): the per-file {@code recordbuf.jackson} toggle — ON by default, an
  * explicit false opts out — and the per-field / per-oneof knobs the model carries for the Jackson
- * JSON surface, read from both the compiled (unknown-field) and uninterpreted option paths.
+ * JSON surface, read off the descriptor options.
  */
 @SuppressWarnings("BadImport")
 class JacksonOptionsTest {
@@ -47,28 +47,6 @@ class JacksonOptionsTest {
     return new ModelLoader(new FileTable(""), "pkg").load(fd);
   }
 
-  private static UninterpretedOption opt(String... parts) {
-    UninterpretedOption.Builder b = UninterpretedOption.newBuilder();
-    for (String p : parts) {
-      b.addName(UninterpretedOption.NamePart.newBuilder().setNamePart(p).setIsExtension(false));
-    }
-    return b.build();
-  }
-
-  private static ProtoFile fileWithToggleUninterpreted(String value) {
-    FileDescriptorProto fd =
-        FileDescriptorProto.newBuilder()
-            .setName("f.proto")
-            .setOptions(
-                FileOptions.newBuilder()
-                    .addUninterpretedOption(
-                        opt("recordbuf", "jackson").toBuilder()
-                            .setStringValue(ByteString.copyFromUtf8(value)))
-                    .build())
-            .build();
-    return new ModelLoader(new FileTable(""), "pkg").load(fd);
-  }
-
   @Test
   void fileToggleVarintPath() throws Exception {
     assertTrue(fileWithToggleVarint(1).jackson());
@@ -77,12 +55,6 @@ class JacksonOptionsTest {
     // explicit false opts out).
     FileDescriptorProto fd = FileDescriptorProto.newBuilder().setName("f.proto").build();
     assertTrue(new ModelLoader(new FileTable(""), "pkg").load(fd).jackson());
-  }
-
-  @Test
-  void fileToggleUninterpretedPath() {
-    assertTrue(fileWithToggleUninterpreted("true").jackson());
-    assertEquals(false, fileWithToggleUninterpreted("false").jackson());
   }
 
   // --- per-field jackson_format ---
@@ -173,14 +145,9 @@ class JacksonOptionsTest {
 
   // --- per-oneof json_oneof ---
 
-  private static OneofDescriptorProto oneofWithDiscriminatorUninterpreted(
-      String name, String value) {
+  private static OneofDescriptorProto oneofWithDiscriminator(String name, String value) {
     OneofOptions opts =
-        OneofOptions.newBuilder()
-            .addUninterpretedOption(
-                opt("recordbuf", "json_oneof").toBuilder()
-                    .setStringValue(ByteString.copyFromUtf8(value)))
-            .build();
+        OneofOptions.newBuilder().setExtension(RecordbufOptions.jsonOneof, value).build();
     return OneofDescriptorProto.newBuilder().setName(name).setOptions(opts).build();
   }
 
@@ -189,7 +156,7 @@ class JacksonOptionsTest {
     DescriptorProto msg =
         DescriptorProto.newBuilder()
             .setName("Doc")
-            .addOneofDecl(oneofWithDiscriminatorUninterpreted(name, discriminator))
+            .addOneofDecl(oneofWithDiscriminator(name, discriminator))
             .addField(
                 FieldDescriptorProto.newBuilder()
                     .setName("a")

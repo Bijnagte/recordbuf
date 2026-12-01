@@ -11,7 +11,6 @@ import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
 import org.junit.jupiter.api.Test;
 
@@ -38,25 +37,6 @@ class AvroToggleTest {
     return new ModelLoader(new FileTable(""), "pkg").load(fd).avroToggle();
   }
 
-  private static AvroToggle toggleFromUninterpreted(int control) {
-    UninterpretedOption opt =
-        UninterpretedOption.newBuilder()
-            .addName(
-                UninterpretedOption.NamePart.newBuilder()
-                    .setNamePart("recordbuf")
-                    .setIsExtension(false))
-            .addName(
-                UninterpretedOption.NamePart.newBuilder().setNamePart("avro").setIsExtension(false))
-            .setPositiveIntValue(control)
-            .build();
-    FileDescriptorProto fd =
-        FileDescriptorProto.newBuilder()
-            .setName("f.proto")
-            .setOptions(FileOptions.newBuilder().addUninterpretedOption(opt).build())
-            .build();
-    return new ModelLoader(new FileTable(""), "pkg").load(fd).avroToggle();
-  }
-
   /** A minimal ProtoFile with only its avroToggle set, for the enablement matrix. */
   private static ProtoFile pf(AvroToggle toggle) {
     return ProtoFile.builder().avroToggle(toggle).build();
@@ -68,12 +48,6 @@ class AvroToggleTest {
     assertEquals(AvroToggle.OFF, toggleFromVarint(2));
     // RECORDBUF_AVRO_NONE (0) and an absent value both resolve NEUTRAL.
     assertEquals(AvroToggle.NEUTRAL, toggleFromVarint(0));
-  }
-
-  @Test
-  void uninterpretedFallbackParsesToToggle() {
-    assertEquals(AvroToggle.ON, toggleFromUninterpreted(1));
-    assertEquals(AvroToggle.NEUTRAL, toggleFromUninterpreted(0));
   }
 
   // --- (b) the full matrix: file > flag > default(on) ---

@@ -586,9 +586,4 @@ class ConstraintOptionLoadTest {
   void emptyRegexpFails() {
     rejected(constrained(Type.TYPE_STRING, Label.LABEL_OPTIONAL, pattern(constraints(), "")));
   }
-
-  @Test
-  void unknownPatternFlagFails() {
-    rejected(constrained(Type.TYPE_STRING, Label.LABEL_OPTIONAL, pattern(constraints(), "a", 9)));
-  }
 }

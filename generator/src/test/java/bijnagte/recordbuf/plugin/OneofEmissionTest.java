@@ -2,7 +2,6 @@ package bijnagte.recordbuf.plugin;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
@@ -10,9 +9,9 @@ import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import org.junit.jupiter.api.Test;
+import recordbuf.RecordbufOptions;
 
 // Emission-level unit tests for the oneof sealed-hierarchy feature.
 //
@@ -136,19 +135,6 @@ class OneofEmissionTest {
 
   // --- Interop oneof conversion emission tests -----------------------------
 
-  private static UninterpretedOption option(String dottedName, String value) {
-    UninterpretedOption.Builder b = UninterpretedOption.newBuilder();
-    for (String part : dottedName.split("\\.")) {
-      b.addName(
-          UninterpretedOption.NamePart.newBuilder()
-              .setNamePart(part)
-              .setIsExtension(false)
-              .build());
-    }
-    b.setStringValue(ByteString.copyFromUtf8(value));
-    return b.build();
-  }
-
   // The same choice oneof as simpleFile, but message-opted-in to protobuf-java so the
   // Interop converter is emitted. A scalar-only fixture keeps the emission test focused;
   // the enum+message arms are locked end-to-end by the fixture round-trip test.
@@ -172,8 +158,7 @@ class OneofEmissionTest {
                     .setOneofIndex(0))
             .addOneofDecl(OneofDescriptorProto.newBuilder().setName("choice"))
             .setOptions(
-                MessageOptions.newBuilder()
-                    .addUninterpretedOption(option("recordbuf.protobuf_java", PKG)))
+                MessageOptions.newBuilder().setExtension(RecordbufOptions.protobufJava, PKG))
             .build();
     var b = FileDescriptorProto.newBuilder().setName(FILE).setPackage(PKG).setSyntax("proto3");
     b.addMessageType(compat);

@@ -16,7 +16,6 @@ import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
 import org.junit.jupiter.api.Test;
 
@@ -214,32 +213,6 @@ class JavaTypeOptionTest {
 
     assertEquals("java.net.URI", f.javaType());
     assertEquals("java.net.URI", f.type().fqn());
-  }
-
-  @Test
-  void uninterpretedOptionPathResolves() {
-    UninterpretedOption opt =
-        UninterpretedOption.newBuilder()
-            .addName(
-                UninterpretedOption.NamePart.newBuilder()
-                    .setNamePart("recordbuf")
-                    .setIsExtension(false)
-                    .build())
-            .addName(
-                UninterpretedOption.NamePart.newBuilder()
-                    .setNamePart("java_type")
-                    .setIsExtension(false)
-                    .build())
-            .setStringValue(ByteString.copyFromUtf8("java.net.URI"))
-            .build();
-    FieldDescriptorProto field =
-        stringField("uri", 1).toBuilder()
-            .setOptions(FieldOptions.newBuilder().addUninterpretedOption(opt).build())
-            .build();
-    DescriptorProto doc = DescriptorProto.newBuilder().setName("Doc").addField(field).build();
-    Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
-
-    assertEquals("java.net.URI", f.javaType());
   }
 
   private static DescriptorProto messageWithProtobufJava(

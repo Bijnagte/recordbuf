@@ -9,10 +9,8 @@ import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
-import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.UnknownFieldSet;
 import org.junit.jupiter.api.Test;
 
@@ -34,24 +32,6 @@ class GrpcToggleTest {
             .build());
   }
 
-  private static ProtoFile fileWithUninterpreted(String literal) {
-    UninterpretedOption opt =
-        UninterpretedOption.newBuilder()
-            .addName(
-                UninterpretedOption.NamePart.newBuilder()
-                    .setNamePart("recordbuf")
-                    .setIsExtension(false))
-            .addName(
-                UninterpretedOption.NamePart.newBuilder().setNamePart("grpc").setIsExtension(false))
-            .setStringValue(ByteString.copyFromUtf8(literal))
-            .build();
-    return load(
-        FileDescriptorProto.newBuilder()
-            .setName("f.proto")
-            .setOptions(FileOptions.newBuilder().addUninterpretedOption(opt))
-            .build());
-  }
-
   private static ProtoFile load(FileDescriptorProto fd) {
     return new ModelLoader(new FileTable(""), "pkg").load(fd);
   }
@@ -61,11 +41,9 @@ class GrpcToggleTest {
   }
 
   @Test
-  void optionIsReadFromBothPaths() {
+  void optionIsRead() {
     assertEquals(true, fileWithVarint(1).grpcToggle());
     assertEquals(false, fileWithVarint(0).grpcToggle());
-    assertEquals(true, fileWithUninterpreted("true").grpcToggle());
-    assertEquals(false, fileWithUninterpreted("false").grpcToggle());
     assertNull(noOption().grpcToggle());
   }
 

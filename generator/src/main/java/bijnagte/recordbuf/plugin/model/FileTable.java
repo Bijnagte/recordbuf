@@ -38,7 +38,9 @@ public final class FileTable {
   public void addAll(List<FileDescriptorProto> files) {
     // Pass 1: java package resolution (in case it depends on relative proto
     // package, which it normally doesn't, but be safe).
-    for (FileDescriptorProto f : files) {
+    for (FileDescriptorProto file : files) {
+      // Re-read so the recordbuf options are typed extensions for every reader of the table.
+      FileDescriptorProto f = ProtoOptions.resolve(file);
       byFileName.put(f.getName(), f);
       String javaPkg = javaPackage(f);
       // Pass 2: walk each file and register every top-level and nested
