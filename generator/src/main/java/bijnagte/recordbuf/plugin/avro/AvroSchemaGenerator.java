@@ -21,34 +21,32 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The Avro schema ({@code .avsc}) emitter, refactored (T3) off hand-built JSON strings into a real
- * <em>schema tree</em> built and pretty-printed with Jackson. Previously the {@code .avsc} was
- * assembled by string-concatenating {@link #typeUrlIfWkt}-derived fragment strings; the WKT mapping
- * now lives <em>once, as Jackson {@link JsonNode} trees</em> in {@link #WKT_SCHEMA}, and every
- * field/record type is composed from those nodes. The result is serialized with Jackson's {@link
- * ObjectMapper} (pretty writer) rather than hand-formatted strings.
+ * The Avro schema ({@code .avsc}) emitter. The schema is built as a Jackson tree and
+ * pretty-printed, not assembled from JSON strings. The WKT mapping lives once, as Jackson {@link
+ * JsonNode} trees in {@link #WKT_SCHEMA}, and every field and record type is composed from those
+ * nodes.
  *
- * <p><b>Document shape (structural twin).</b> The {@code .avsc} document is the <em>root</em>
- * record plus the whole reachable type graph: a {@code protocol} key naming the declaring {@code
- * .proto} file, the document's {@code namespace} (the root file's proto package), a {@code types}
- * array holding every non-root reachable record (plus the map pair-entry records and the shared
- * unknown-field entry record), and the root record itself as the document's {@code message}. The
- * whole file compiles into one Avro package: {@code specificRecordFqn} of the root (and every
- * reachable record, via its registry namespace).
+ * <p><b>Document shape.</b> The {@code .avsc} document is the <em>root</em> record plus the whole
+ * reachable type graph: a {@code protocol} key naming the declaring {@code .proto} file, the
+ * document's {@code namespace} (the root file's proto package), a {@code types} array holding every
+ * non-root reachable record (plus the map pair-entry records and the shared unknown-field entry
+ * record), and the root record itself as the document's {@code message}. The whole file compiles
+ * into one Avro package: {@code specificRecordFqn} of the root (and every reachable record, via its
+ * registry namespace).
  *
  * <p><b>Field mapping.</b> A non-repeated message field references its reachable record by Avro
  * name, under a {@code null}-first union when it closes a cycle ({@link
  * AvroRegistry#isCycleClosing}); a repeated field wraps its element; a map is a JSON object for a
  * string key, or an array of named key/value pair records otherwise; a oneof is a {@code
  * null}-first union of its members. Every bridged record ends with the recordbuf unknown-field
- * carrier as a trailing {@code unknownFields} array field — the structural twin of the proto
+ * carrier as a trailing {@code unknownFields} array field. It has the same shape as the proto
  * unknown-field carrier, so unrecognized fields survive the {@code .avsc} round trip.
  *
- * <p><b>WKTs.</b> A WKT reference maps to its fixed Avro fragment (<em>not</em> the generated
- * message type — see the {@code .avsc} decision rationale in this family's plan):
+ * <p><b>WKTs.</b> A WKT reference maps to its fixed Avro fragment, not to the generated message
+ * type:
  *
  * <table border="1">
- *   <caption>proto well-known type → Avro (the v1 table, preserved per R7)</caption>
+ *   <caption>proto well-known type → Avro</caption>
  *   <tr><th>proto</th><th>Avro</th></tr>
  *   <tr><td>google.protobuf.Timestamp</td><td>long</td></tr>
  *   <tr><td>google.protobuf.Duration</td><td>{type:record,name:Duration, fields: [seconds:long,
@@ -66,7 +64,7 @@ import tools.jackson.databind.node.ObjectNode;
  *   <tr><td>google.protobuf.Empty</td><td>{type:record,name:Empty, fields:[]}</td></tr>
  * </table>
  *
- * <p>WKTs are inlined wherever referenced (their nodes appear in the document); a well-known type
+ * <p>WKTs are inlined wherever referenced (their nodes appear in the document). A well-known type
  * with no static schema (a <em>dynamic</em> WKT such as {@code Struct} or {@code Any}) is
  * <em>not</em> in the table: on a jackson-enabled file it maps to the shared JSON envelope record
  * ({@link #dynamicWktRecord}); on a jackson-disabled file it is a message reference that resolves
@@ -94,11 +92,11 @@ public final class AvroSchemaGenerator {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
-  /** The {@code .avsc} pretty printer (R6/T3): canonical, human-readable JSON. */
+  /** The {@code .avsc} pretty printer: canonical, human-readable JSON. */
   private static final ObjectWriter PRETTY = MAPPER.writerWithDefaultPrettyPrinter();
 
-  // WKT mapping — the single source (R8) of how every well-known type maps to Avro, held as a
-  // Jackson tree per type. The fragment string a type maps to is its serialized node.
+  // The WKT mapping: the single source of how each well-known type maps to Avro, one Jackson tree
+  // per type. A fragment is that tree serialized.
   private static final Map<String, JsonNode> WKT_SCHEMA = wktSchema();
   private static final Set<String> WKT = WKT_SCHEMA.keySet();
 
@@ -135,9 +133,8 @@ public final class AvroSchemaGenerator {
   }
 
   /**
-   * The specific record's Java class name: the proto message's name with a first-uppercase segment
-   * and an {@code Avro} suffix (distinctness is enforced by construction — see the plan's
-   * distinctness contract).
+   * The specific record's Java class name: the proto message name with the first letter of each
+   * {@code _}-separated segment uppercased, plus an {@code Avro} suffix.
    */
   public static String specificRecordName(String messageName) {
     if (messageName == null || messageName.isEmpty()) return "Avro";
@@ -246,7 +243,7 @@ public final class AvroSchemaGenerator {
       types.add(wkt);
     }
     // The shared oneof-value wrapper record, emitted when any reachable oneof carries a
-    // scalar/enum member (KTD5); a name collision with a reachable record fails loud.
+    // scalar/enum member; a name collision with a reachable record fails loud.
     if (oneofNeedsValueWrapper(registry)) {
       String oneofName = AvroRegistry.ONEOF_VALUE_ENTRY;
       if (!addedNames.add(oneofName)) {
@@ -261,8 +258,8 @@ public final class AvroSchemaGenerator {
       }
       types.add(oneofRec);
     }
-    // The shared dynamic-well-known-type envelope record (the U9 JSON envelope), emitted when some
-    // reachable regular field maps to it; a name collision with a reachable record fails loud.
+    // The shared dynamic-WKT envelope record, emitted when some reachable regular field maps to it;
+    // a name collision with a reachable record fails loud.
     if (registry.hasEnvelopeField()) {
       String dynamicName = registry.dynamicWktEntryName();
       if (!addedNames.add(dynamicName)) {
@@ -390,9 +387,8 @@ public final class AvroSchemaGenerator {
   }
 
   /**
-   * The shared dynamic-well-known-type envelope record (the U9 JSON envelope, P1): the node's
-   * {@code contentType} — the well-known type's FQN — and its JSON text as {@code payload}, fixed
-   * to the json format.
+   * The shared dynamic-well-known-type envelope record: the node's {@code contentType} (the
+   * well-known type's FQN) and its JSON text as {@code payload}, fixed to the json format.
    */
   static ObjectNode dynamicWktRecord(AvroRegistry registry) {
     ObjectNode rec = MAPPER.createObjectNode();
@@ -468,9 +464,9 @@ public final class AvroSchemaGenerator {
     Set<String> branches = new LinkedHashSet<>();
     union.add(text("null"));
     branches.add("null");
-    // KTD5: scalar/enum/well-known-type members ride the shared oneof-value wrapper {tag, value} (a
-    // union of raw branches would silently collide — string scalar vs enum-to-string — and could
-    // not carry the case identity, KTD2); user message members ride their own specific records.
+    // Scalar, enum and well-known-type members ride the shared oneof-value wrapper {tag, value}: a
+    // union of raw branches would collide silently (a string scalar and an enum-to-string) and
+    // could not carry the case identity. User message members ride their own specific records.
     for (Field member : oneof.members()) {
       JsonNode branch;
       if (!ridesValueWrapper(member, registry)) {
@@ -492,7 +488,7 @@ public final class AvroSchemaGenerator {
   }
 
   /**
-   * The trailing unknown-field carrier field of every bridged record — the structural twin of the
+   * The trailing unknown-field carrier field of every bridged record. It has the same shape as the
    * proto unknown-field carrier, so unrecognized fields survive the {@code .avsc} round trip.
    */
   static ObjectNode unknownFieldsField(AvroRegistry registry) {
@@ -510,8 +506,8 @@ public final class AvroSchemaGenerator {
   }
 
   /**
-   * The shared unknown-field entry record: the structural twin of the recordbuf carrier's ({@code
-   * number, wireType, value}) tuple — {@code wireType} is the runtime {@code WireType} enum's
+   * The shared unknown-field entry record, with the same shape as the recordbuf carrier's ({@code
+   * number, wireType, value}) tuple. {@code wireType} is the runtime {@code WireType} enum's
    * <em>name</em> (a string, kept open for a new wire type), and {@code value} is a {@code
    * null}/long/bytes union, the single carrier for every field kind (ints as long,
    * floats/bool/strings/bytes, and the message/enum/group encodings).
@@ -561,8 +557,8 @@ public final class AvroSchemaGenerator {
     if (f.isRepeated()) {
       return arrayType(elementNode(f, registry));
     }
-    // The U9 JSON envelope: a node-typed dynamic WKT on a jackson-enabled file maps to the shared
-    // envelope record under a null-first union (every WKT field is a presence value).
+    // A node-typed dynamic WKT on a jackson-enabled file maps to the shared envelope record under a
+    // null-first union (every WKT field is a presence value).
     if (registry != null && registry.isEnvelopeField(f)) {
       return envelopeTypeNode(registry);
     }
@@ -904,7 +900,7 @@ public final class AvroSchemaGenerator {
 
   // ---- serialization + WKT fragments ----
 
-  /** Render a node tree as the {@code .avsc} document: pretty JSON (R6). */
+  /** Render a node tree as the {@code .avsc} document: pretty JSON. */
   public static String pretty(JsonNode node) {
     try {
       return PRETTY.writeValueAsString(node);
@@ -942,12 +938,12 @@ public final class AvroSchemaGenerator {
   public static final String WKT_NAMED_NAMESPACE = "bijnagte.recordbuf.avro.wkt";
 
   /**
-   * The single WKT → Avro fragment table (R8), <em>synced with the Avro bridge's</em> canonical
-   * {@code WktAvroBridge} fragment table (KTD8): every WKT field fragment is {@code null}-first
-   * (the record component for a WKT field is a {@code @Nullable} presence value), and the named
-   * types ({@code Duration}/{@code Empty}/{@code NullValue}) carry {@link #WKT_NAMED_NAMESPACE}.
-   * The wrapper fragments are the WKT's raw value, matching the record component the runtime WKT
-   * resolution unwraps to.
+   * The single WKT → Avro fragment table, synced with the canonical {@code WktAvroBridge} fragment
+   * table in the avro runtime: every WKT field fragment is {@code null}-first (the record component
+   * for a WKT field is a {@code @Nullable} presence value), and the named types ({@code
+   * Duration}/{@code Empty}/{@code NullValue}) carry {@link #WKT_NAMED_NAMESPACE}. The wrapper
+   * fragments are the WKT's raw value, matching the record component the runtime WKT resolution
+   * unwraps to.
    */
   private static Map<String, JsonNode> wktSchema() {
     var m = new LinkedHashMap<String, JsonNode>();

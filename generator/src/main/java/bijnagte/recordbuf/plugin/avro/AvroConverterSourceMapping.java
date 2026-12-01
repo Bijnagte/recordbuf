@@ -71,7 +71,7 @@ public final class AvroConverterSourceMapping {
    * source string.
    *
    * @param protoRoot the proto message name (the record/converter base)
-   * @param protoFile the {@code recordbuf.proto} filename, for the source header
+   * @param protoFile the declaring {@code .proto} file name, for the source header
    * @param message the top-level message to generate a converter for
    * @param avroName the Avro specific record name for this message
    * @param specificRecordPkg the package of the generated Avro specific record
@@ -166,9 +166,8 @@ public final class AvroConverterSourceMapping {
     String getter = param + ".get" + cap(f.javaName());
     String var = builder + "." + f.javaName();
 
-    // The U9 JSON envelope: a node-typed dynamic WKT on a jackson-enabled file round-trips as the
-    // shared envelope record ({format, contentType, payload}); absent (the union's null branch)
-    // stays a null component.
+    // A node-typed dynamic WKT on a jackson-enabled file round-trips as the shared envelope record
+    // ({format, contentType, payload}); an absent value (the null branch) stays null.
     if (registry != null && registry.isEnvelopeField(f)) {
       return envelopeArm(var, getter + "()", f, true, registry);
     }
@@ -787,8 +786,8 @@ public final class AvroConverterSourceMapping {
     String setter = param + ".set" + cap(f.javaName());
     String accessor = record + "." + f.javaName() + "()";
 
-    // The U9 JSON envelope: a node-typed dynamic WKT component round-trips as the shared envelope
-    // record; an absent (null) component sets the union's null branch.
+    // A node-typed dynamic WKT component round-trips as the shared envelope record. An absent
+    // (null) component sets the union's null branch.
     if (registry != null && registry.isEnvelopeField(f)) {
       return envelopeArm(setter, accessor, f, false, registry);
     }
@@ -887,7 +886,7 @@ public final class AvroConverterSourceMapping {
   }
 
   /**
-   * The U9 Jackson×Avro envelope arm, in the two directions a dynamic-WKT field rides it:
+   * The Jackson×Avro envelope arm, in the two directions a dynamic-WKT field rides it:
    *
    * <ul>
    *   <li><b>record → specific (fromRecord):</b> a null component takes the union's null branch;
@@ -915,8 +914,7 @@ public final class AvroConverterSourceMapping {
     Entry entry = Objects.requireNonNull(WellKnownTypes.resolve(f.typeUrl()), "dynamic WKT");
     TypeRef nodeType = Objects.requireNonNull(entry.nodeType(), "dynamic WKT node type");
     // `%s` is the per-value operand: the lambda parameter for a repeated field (mapped per
-    // element),
-    // the source expression itself for a singular one.
+    // element), or the source expression itself for a singular one.
     boolean needsCast = toRecord && !nodeType.equals(TypeRefs.JSON_NODE);
     String convert;
     if (toRecord) {

@@ -23,12 +23,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The Avro wire-format bridge: the concrete {@link FormatBridge} that, for an enabled file, adds a
- * same-shaped conversion of every message/enum into Avro — a per-type {@code XSpecific}
- * representation, a per-type {@code XAvro} converter, and the per-type schema (an {@code SCHEMA}
- * constant on a {@code XSchema} companion plus a per-file {@code .avsc} output) — alongside the
- * record/codec output. Protobuf remains the only wire format: a message's {@code Codec} is never
- * touched; the bridge only adds the conversion.
+ * The Avro wire-format bridge: the {@link FormatBridge} that, for an enabled file, adds an Avro
+ * view of every message/enum: a per-type {@code XSpecific} class, a per-type {@code XAvro}
+ * converter, and the schema (an {@code SCHEMA} constant on a {@code XSchema} companion plus a
+ * per-file {@code .avsc} output). Protobuf remains the only wire format: a message's {@code Codec}
+ * is never touched; the bridge only adds the conversion.
  *
  * <p>Enablement is {@code per-file recordbuf.avro option > avro plugin parameter > on}, via {@link
  * BridgeContext#enabled}.
@@ -36,12 +35,11 @@ import tools.jackson.databind.ObjectMapper;
  * <p>For an enabled file the bridge emits, into the same output directory as the record/codec, a
  * per-file {@code .avsc} covering the <em>whole reachable type graph</em> (the root record plus
  * every cross-file reference it reaches, resolved through the request's {@link FileTable}) as one
- * Avro package with the trailing unknown-field carrier, and the Avro-specific classes for it. Those
- * are produced in-process by Avro's own {@code org.apache.avro.compiler.specific.SpecificCompiler}
- * over the emitted {@code .avsc}, so a single {@code protoc --recordbuf_out} invocation is enough.
- * The specific records live in a distinct {@code <protoPackage>.avro} sub-namespace so they do not
- * collide with the protobuf-java reference output in the bare proto package. The per-type {@code
- * XAvroConverter} (record to specific record) is emitted alongside.
+ * Avro package with the trailing unknown-field carrier. The specific classes are produced
+ * in-process by {@code org.apache.avro.compiler.specific.SpecificCompiler} over that document, so a
+ * single {@code protoc --recordbuf_out} invocation is enough. The specific records live in a
+ * distinct {@code <protoPackage>.avro} sub-namespace so they do not collide with the protobuf-java
+ * reference output in the bare proto package.
  */
 public final class AvroBridge implements FormatBridge {
 
@@ -55,10 +53,10 @@ public final class AvroBridge implements FormatBridge {
     FileTable table = ctx.table();
     Formatter formatter = ctx.formatter();
     if (file.messages().isEmpty()) return List.of(); // no top-level message: nothing to bridge
-    // The first top-level message is the root, and so is every later one that no earlier root
-    // reaches: a message already in an earlier root's graph is emitted with it, not again.
-    // The shared records (unknown-field entry, oneof value) repeat in every root's document; the
-    // response keeps the first copy of each file.
+    // Each top-level message is a root unless an earlier root already reaches it. A message in an
+    // earlier root's graph is emitted with that root, not again. The shared records (unknown-field
+    // entry, oneof value) repeat in every root's document, so the response keeps the first copy of
+    // each file.
     List<CodeGeneratorResponse.File> all = new ArrayList<>();
     Set<String> seenFqns = new HashSet<>();
     for (Message root : file.messages()) {
@@ -94,17 +92,15 @@ public final class AvroBridge implements FormatBridge {
       Set<String> alreadyEmitted,
       boolean logicalTypes) {
 
-    // The structural twin: the reachable type graph (the registry) drives the whole .avsc
-    // document; a mapping failure aborts the bridge for this file, and the mapping layer turns it
-    // into a per-field diagnostic rather than a half-generated document.
+    // The reachable type graph (the registry) drives the whole .avsc document.
     final String schema;
     final AvroRegistry registry;
     try {
       registry = AvroRegistry.build(file, root, table, logicalTypes);
       schema = AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, root, registry));
     } catch (AvroUnsupportedException notYetSupported) {
-      // Fail-loud at the mapping unit (unit-tested); at the file level v1 skips so an existing
-      // generation with an unsupported shape is not aborted by the bridge.
+      // The mapping fails loud (see its unit tests). Here the root is skipped, so an unsupported
+      // shape does not abort the rest of the generation.
       return;
     }
     if (schema.isEmpty()) return;
@@ -112,10 +108,8 @@ public final class AvroBridge implements FormatBridge {
     reached.addAll(registry.protoFqns());
     if (alreadyEmitted.contains(registry.fqnOf(root))) return;
 
-    // ---- the .avsc document for every reachable message ----
-    // Each bridged record's structural twin is its message's complete .avsc (the whole reachable
-    // graph in one document) at the specific record's home package; the root and every
-    // referenced message get one.
+    // Every reachable message gets the complete .avsc (the whole reachable graph in one document),
+    // named after its specific record.
     String rootFqn = registry.fqnOf(root);
     String avroNsPath = registry.documentNamespace().replace('.', '/');
     for (String fqn : registry.protoFqns()) {
@@ -129,9 +123,9 @@ public final class AvroBridge implements FormatBridge {
           fqn.equals(rootFqn) ? root.name() : AvroSchemaGenerator.specificRecordName(m.name());
       out.add(GeneratedFiles.file(dir + base + "AvroSchema.avsc", avsc));
     }
-    // The specific record (option B): generate it in-process by delegating to Avro's own
-    // SpecificCompiler over the just-emitted .avsc, read back the generated source, and emit it as
-    // a response file -- same output dir, same protoc invocation, no build-system task.
+    // Generate the specific records in-process with Avro's SpecificCompiler over the just-emitted
+    // .avsc, and emit each as a response file: same output dir, same protoc invocation, no
+    // build-system task.
     try {
       // The document's every named record compiles to a specific class (the root record,
       // every reachable record, and the shared unknown-field entry record). Each is emitted as a
@@ -148,11 +142,8 @@ public final class AvroBridge implements FormatBridge {
     } catch (Exception generationFailed) {
       return;
     }
-    // ---- XAvro converter: lives in the record's .rec package; specific record referenced by FQN
-    // ----
-    // ---- a converter per reachable message ----
-    // Each bridged record gets its <Record>AvroConverter in its own .rec package, referring to the
-    // sibling-specific records and (message-typed fields) their converters by FQN; the root
+    // Each bridged record gets its <Record>AvroConverter in its own .rec package. It refers to the
+    // sibling specific records, and to the converters of message-typed fields, by FQN. The root
     // converter is the consumer entry point.
     for (String fqn : registry.protoFqns()) {
       Message m = registry.messageOf(fqn);
@@ -187,10 +178,10 @@ public final class AvroBridge implements FormatBridge {
   record SpecificFile(String packageName, String className, String source) {}
 
   /**
-   * Delegate schema -> specific-class generation to Avro's own {@code SpecificCompiler} (option B):
-   * write the document to a temp {@code .avsc}, let Avro generate + compile every named record in
-   * it into a temp dir, and read back each source. The classes live in their records' declared
-   * namespaces; the caller emits each as a plain response file into the same output dir.
+   * Generate the specific classes for a document with Avro's own {@code SpecificCompiler}: write
+   * the document to a temp {@code .avsc}, let Avro generate and compile every named record into a
+   * temp dir, and read back each source. The classes live in their records' declared namespaces;
+   * the caller emits each as a plain response file into the same output dir.
    */
   private static List<SpecificFile> generateSpecifics(String avscJson) throws IOException {
     Path tmp = Files.createTempDirectory("recordbuf-avro-bridge");

@@ -16,8 +16,8 @@ plugins {
     // is rejected as "invalid flag" on this plugin/toolchain combo.
     // Version comes from the catalog via `alias` (libs.plugins.gradle.errorprone).
     alias(libs.plugins.gradle.errorprone)
-    // Compiles recordbuf_options.proto to Java so the model loader reads the recordbuf options as typed
-    // extensions. Pinned inline like the fixtures' buildscript pin (see libs.versions.toml).
+    // Compiles recordbuf_options.proto to Java, so the model loader reads the recordbuf options as
+    // typed extensions. The version is pinned inline, not in libs.versions.toml.
     id("com.google.protobuf") version "0.10.1"
     // Builds the executable fat jar (`shadowJar`); see the end of this file.
     alias(libs.plugins.shadow)
@@ -26,9 +26,8 @@ plugins {
 }
 
 java {
-    // Pin the JDK via toolchain (per the user's java-gradle-build guidance),
-    // not sourceCompatibility/targetCompatibility. The active JDK is Temurin 25;
-    // toolchain lets Gradle reuse it without a separate install.
+    // Pin the JDK via toolchain, not sourceCompatibility/targetCompatibility. Gradle reuses the
+    // active Temurin 25 without a separate install.
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
     }
@@ -39,66 +38,60 @@ repositories {
 }
 
 dependencies {
-    // Protobuf runtime -- used by the plugin (FileDescriptorProto) for parsing
-    // the CodeGeneratorRequest and on the GENERATED code's classpath
-    // (CodedInputStream/CodedOutputStream). Bumped to 4.36.2 to match the protoc
-    // 36.2 that generated PluginProtos.java.
+    // Protobuf runtime: used by the plugin (FileDescriptorProto) to parse the CodeGeneratorRequest,
+    // and on the generated code's classpath (CodedInputStream/CodedOutputStream). 4.36.2 matches
+    // the protoc 36.2 that generated PluginProtos.java.
     implementation(libs.protobuf)
 
-    // The pure-Java, proto-agnostic Java-source AST (M4 cross-module swap): the writer's
-    // string-concatenation emit path is being replaced by bijnagte.recordbuf.codegen.source.
-    // generator-internal only -> implementation (NOT api): the emitted .rec code stays
-    // dependency-free (R22); :recordbuf-codegen is the generator's own concern.
+    // The pure-Java, proto-agnostic Java-source AST the generator renders through
+    // (bijnagte.recordbuf.codegen.source). implementation, not api: the emitted .rec code stays
+    // dependency-free.
     implementation(project(":recordbuf-codegen"))
 
-    // The json module (bijnagte.recordbuf.json) hosts the temporal (de)serializer arms that a
-    // generated record's temporal field references; the generator resolves the FQN pair
-    // (JavaTimeTemporal.forType) at annotation-emit time, so :recordbuf-json lands on the
-    // plugin's classpath to read the Class constants — implementation (NOT api), like
-    // :recordbuf-codegen: the emitted .rec code stays R22-clean, its consumer pulls :recordbuf-json
-    // transitively (the same R4-style transitive dependency the plan documents).
+    // The json module (bijnagte.recordbuf.json) hosts the temporal (de)serializers that a generated
+    // record's temporal field references. The generator resolves them (JavaTimeTemporal.forType) at
+    // annotation-emit time, so :recordbuf-json must be on the plugin's classpath to read the Class
+    // constants. implementation, not api, like :recordbuf-codegen: the emitted .rec code stays
+    // dependency-free, and its consumer pulls :recordbuf-json in transitively.
     implementation(project(":recordbuf-json"))
 
-    // Avro's specific-record compiler (generation-time only). Per the R5 decision (same output dir,
-    // no gradle task, in-process generation): the plugin runs Avro's SpecificCompiler over the
-    // per-file .avsc it emits, reads back the generated XSpecific.java, and emits it as a
-    // CodeGeneratorResponse.File alongside .avsc + the XAvro converter -- all one protoc
-    // invocation, same output dir. This puts avro-compiler (+ its transitive Velocity+Jackson,
-    // generation-time only) on the plugin's main classpath: a deliberate, one-way coupling the
-    // operator accepted for build-system decoupling. The generated .rec code (R22) stays
-    // dependency-free; core avro remains the sole *runtime* dependency of the consumed types.
+    // Avro's specific-record compiler, generation-time only. The plugin runs SpecificCompiler
+    // in-process over the per-file .avsc it emits, reads back the generated XSpecific.java, and
+    // emits it as a CodeGeneratorResponse.File alongside the .avsc and the XAvro converter. One
+    // protoc invocation writes everything to the same output dir, with no build-system task. This
+    // puts avro-compiler (with its transitive Velocity and Jackson) on the plugin's main classpath,
+    // a deliberate one-way coupling. The generated .rec code stays dependency-free; avro core
+    // remains the only runtime dependency of the consumed types.
     implementation(libs.avro.compiler)
     // Jackson: the .avsc schema is built as a Jackson JSON tree and serialized via its pretty
     // printer in AvroSchemaGenerator; tests parse the emitted .avsc back with the same ObjectMapper
     // and assert structurally rather than by brittle string matching. It is already on the plugin's
     // classpath transitively via avro-compiler (2.22.1); declared explicit to name the generator's
-    // direct use. The generated .rec output (R22) stays dependency-free -- this is a generator concern.
+    // direct use. The generated .rec output stays dependency-free; this is a generator concern.
     implementation(libs.jackson.databind)
     // graphql-java's language AST (graphql.language.*) and AstPrinter: GraphQlSchemaGenerator builds
-    // a file's SDL as a Document and prints it, instead of concatenating text. Generation-time only
-    // (R22): the generated .rec surface never references it; the generated GraphQL *wiring* class
-    // compiles against it from the consumer's own :recordbuf-graphql dependency.
+    // a file's SDL as a Document and prints it, instead of concatenating text. Generation-time
+    // only: the generated .rec surface never references it, and the generated GraphQL *wiring*
+    // class compiles against it from the consumer's own :recordbuf-graphql dependency.
     implementation(libs.graphql.java)
     // JSpecify nullability annotations. compileOnly because the generated
     // record/codec types (independent modules) pull JSpecify transitively.
     compileOnly(libs.jspecify)
 
-    // Google Java Format -- the generator-side default Formatter the plugin's
-    // rendered source passes through (the GJF-backed impl, added in U2; wired into
-    // the plugin's emit path in U3). generator-only: it is a generation-time concern,
-    // so implementation is NOT api and the generated .rec surface stays dependency-free
-    // (R22). GJF pokes com.sun.tools.javac.* reflectively, so --add-exports
-    // jdk.compiler/... is required whenever its code runs (the shared `gjfJvmArgs`
-    // set, wired onto the test + launched JVMs below).
+    // Google Java Format: the generator-side default Formatter that the plugin's rendered source
+    // passes through. It is generation-time only, so implementation is not api and the generated
+    // .rec surface stays dependency-free. GJF pokes com.sun.tools.javac.* reflectively, so
+    // --add-exports jdk.compiler/... is required whenever its code runs (the shared `gjfJvmArgs`
+    // set, wired onto the test and launched JVMs below).
     implementation(libs.google.java.format)
-    // SLF4J -- the generator-side logging the plugin's internal diagnostics run through (Main's
-    // request handling, CodeGenerator's per-file generation). `slf4j-simple` is the binding:
-    // its ONLY output channel is stderr, so it can never touch the protoc plugin's stdout
+    // SLF4J: the generator-side logging the plugin's internal diagnostics run through (Main's
+    // request handling, CodeGenerator's per-file generation). `slf4j-simple` is the binding: its
+    // ONLY output channel is stderr, so it can never touch the protoc plugin's stdout
     // CodeGeneratorResponse protocol; its default level INFO keeps the launched plugin quiet
     // (development debug is -Dorg.slf4j.simpleLogger.defaultLogLevel=debug). runtimeOnly because
     // the sources only import the API; the binding still ships in installDist's lib/ and on the
-    // test runtime classpath. Generator-only (R22): the generated .rec surface stays
-    // dependency-free.
+    // test runtime classpath.
+    // Generator-only: the generated .rec surface stays dependency-free.
     // picocli -- the standalone CLI (generate / verify) that Main dispatches to when it is run with arguments
     // instead of as a protoc plugin. Generator-only: the generated .rec surface never sees it.
     implementation(libs.picocli)
@@ -129,11 +122,9 @@ dependencies {
     errorprone(libs.error.prone.core)
 
     // JUnit Jupiter + plain assertions only (the plugin/model tests).
-    // Avro is a test-only dependency here: the Avro bridge's schema emitter
-    // (AvroSchemaGenerator) is unit-tested against Avro's own parser so a generated
-    // .avsc is guaranteed to be valid schema JSON the runtime bridge + SpecificCompiler
-    // (option B) can consume. The generator's MAIN classpath stays avro-free (R22):
-    // the dependency is generated types' concern, not the plugin's.
+    // Avro core is a test-only dependency here: the schema emitter (AvroSchemaGenerator) is
+    // unit-tested against Avro's own parser, so a generated .avsc is guaranteed to be valid schema
+    // JSON that the runtime bridge and SpecificCompiler can consume.
     testImplementation(libs.avro)
 
     testImplementation(project(":recordbuf-runtime"))
@@ -151,9 +142,9 @@ dependencies {
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
-    // M4-C2d-1: optional scalar @Nullable support requires JSpecify on the test classpath
-    // so that assertCompilesWithRuntime (which compiles against the test runtime classpath)
-    // resolves the @Nullable annotation emitted in the generated record header.
+    // Optional scalar @Nullable support needs JSpecify on the test classpath, so that
+    // assertCompilesWithRuntime (which compiles against the test runtime classpath) resolves the
+    // @Nullable annotation emitted in the generated record header.
     testImplementation(libs.jspecify)
 }
 
@@ -161,23 +152,13 @@ protobuf {
     protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" }
 }
 
-// The minimal --add-exports jdk.compiler/... set google-java-format 2.0.0 needs on this project's
-// JDK 25 toolchain. GJF's `Formatter.formatSource` parses source into a com.sun.tools.javac
-// compiler tree (JEP 396 module boundary), so the JVM that runs GJF -- the generator's `test`
-// JVM and the launched plugin (`run`/`installDist`) -- must export these packages. It is one
-// fact used by both, so it lives in one place (no drift between the two sets). Empirically minimal
-// for *pure syntactic* formatting: `comp`/`processing`/`model` are NOT reached because GJF does
-// not semantic-check, only reformat (verified this session on this JDK -- the launch smoke test
-// resolves the plan's deferred D1). Add a package here if a future source shape triggers a new
-// `IllegalAccessError` naming it.
 // The --add-exports jdk.compiler/... set google-java-format 2.0.0 needs on this project's JDK 25
 // toolchain. GJF's `Formatter.formatSource` parses source into a com.sun.tools.javac compiler tree
-// (JEP 396 module boundary), so the JVM that runs GJF -- the generator's `test` JVM and the
-// launched plugin (`run`/`installDist`) -- must export these packages. It is one fact used by both,
-// so it lives in one place (no drift between the two sets). The full `com.sun.tools.javac.*` tree is
-// exported (not a minimal subset) because GJF's cleanup phase can reach `comp`/`jvm`/`model` when
-// re-parsing certain source shapes, and the set is sensitive to the exact shape parsed. Add a
-// package here only if a new shape triggers an `IllegalAccessError` naming it.
+// (JEP 396 module boundary), so the JVM that runs GJF (the generator's `test` JVM and the launched
+// plugin, `run`/`installDist`) must export these packages. The whole tree is exported rather than a
+// minimal subset, because GJF's cleanup phase can reach `comp`/`jvm`/`model` when re-parsing
+// certain source shapes, and the set is sensitive to the exact shape parsed. Add a package here
+// only if a new shape triggers an `IllegalAccessError` naming it.
 val javacPackages =
     listOf(
         "",

@@ -25,22 +25,19 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The Avro registry for one {@code .avsc} document: the whole reachable type graph of a bridged
- * root message — every reachable record (root, same-file siblings and nested records, imported
- * records followed across files, oneof message members, and map-value messages/enums), plus the
- * per-message Avro <em>name</em> and <em>namespace</em> that the schema tree, the converter, and
- * the specific-record list all read from this single source.
+ * root message. It covers every reachable record (root, same-file siblings and nested records,
+ * imported records followed across files, oneof message members, and map-value messages/enums), and
+ * the per-message Avro <em>name</em> and <em>namespace</em>. The schema tree, the converter and the
+ * specific-record list all read from this one source.
  *
- * <p><b>Namespace:</b> a bridged record's Avro namespace IS the proto package of its declaring
- * file; the document's namespace is the root file's. Imported records therefore appear in the tree
- * with an explicit, different namespace (and their Avro names are unique per namespace, not per
- * document).
+ * <p><b>Namespace:</b> a bridged record's Avro namespace is the proto package of its declaring
+ * file; the document's namespace is the root file's. Imported records therefore appear with their
+ * own namespace, and Avro names are unique per namespace, not per document.
  *
- * <p><b>Names:</b> {@code cap(message name) + "Avro"} — the same distinctness convention the v1
- * single-record bridge used, now namespaced instead of relying on the root's position. When two
- * reachable messages share a name in one namespace (a nested record in two parents, two imports
- * from different packages), the name is prefixed with one enclosing segment (the parent record's
- * name, or the package's last segment for a top-level message); a collision that survives that
- * prefix fails loud.
+ * <p><b>Names:</b> {@code cap(message name) + "Avro"}. When two reachable messages share a name in
+ * one namespace (a nested record in two parents, two imports from different packages), the name is
+ * prefixed with one enclosing segment (the parent record's name, or the package's last segment for
+ * a top-level message). A collision that survives that prefix fails loud.
  *
  * <p><b>WKTs:</b> a static-schema {@code google.protobuf.*} reference that the Avro mapping covers
  * contributes no named definition (its fragment is inlined at field level). A well-known type with
@@ -48,14 +45,13 @@ import org.jspecify.annotations.Nullable;
  * envelope on a {@code recordbuf.jackson}-enabled file (see {@link #DYNAMIC_WKT_ENTRY}); on a
  * jackson-disabled file it fails loud, because the envelope is the only Avro home such a value has.
  *
- * <p><b>Unknown fields:</b> every bridged record carries a trailing {@code unknownFields} field (a
- * structural twin of the recordbuf carrier); the single entry record it references has the fixed
+ * <p><b>Unknown fields:</b> every bridged record carries a trailing {@code unknownFields} field
+ * with the same shape as the recordbuf carrier; the single entry record it references has the fixed
  * name {@link #UNKNOWN_FIELDS_ENTRY} (disambiguated, and failing loud, only if a reachable name
  * would occupy it).
  *
  * <p><b>Unknown references:</b> a message reference that resolves to nothing declared in the
- * request fails loud (the v1 fail-loud contract, now applied to the graph as a whole): the bridge
- * cannot emit a dangling schema reference.
+ * request fails loud: the bridge cannot emit a dangling schema reference.
  */
 public final class AvroRegistry {
 
@@ -63,19 +59,18 @@ public final class AvroRegistry {
   public static final String UNKNOWN_FIELDS_ENTRY = "RecordbufUnknownField";
 
   /**
-   * The fixed name of the shared oneof-value wrapper record: {@code {tag: int, value: union}} — the
-   * KTD5 case carrier for scalar/enum oneof members (message members ride their own specific
-   * records in the oneof field's union).
+   * The fixed name of the shared oneof-value wrapper record: {@code {tag: int, value: union}}. It
+   * carries scalar and enum oneof members; message members ride their own specific records in the
+   * oneof field's union.
    */
   public static final String ONEOF_VALUE_ENTRY = "RecordbufOneofValue";
 
   /**
    * The fixed name of the shared dynamic-well-known-type envelope record: {@code {format: string,
-   * contentType: string, payload: string}} — the JSON envelope (P1) a {@code Struct}/{@code
-   * Value}/{@code ListValue}/{@code Any} field on a {@code recordbuf.jackson}-enabled file maps to
-   * under the Avro bridge (a dynamic WKT has no canonical wire shape, so its Jackson node rides as
-   * the envelope's {@code payload} JSON text). Emitted once per document, in the document
-   * namespace.
+   * contentType: string, payload: string}}. A {@code Struct}/{@code Value}/{@code ListValue}/{@code
+   * Any} field on a {@code recordbuf.jackson}-enabled file maps to it under the Avro bridge, with
+   * the Jackson node as JSON text in {@code payload} (a dynamic WKT has no canonical wire shape).
+   * Emitted once per document, in the document namespace.
    */
   public static final String DYNAMIC_WKT_ENTRY = "RecordbufDynamicWkt";
 
@@ -93,10 +88,7 @@ public final class AvroRegistry {
    */
   private final boolean jacksonOn;
 
-  /**
-   * True when some reachable regular field maps to the dynamic-WKT envelope (the document emits
-   * it).
-   */
+  /** Whether some reachable regular field maps to the dynamic-WKT envelope. */
   private final boolean hasEnvelopeField;
 
   /** The (possibly disambiguated) name of the shared dynamic-well-known-type envelope record. */
@@ -178,10 +170,8 @@ public final class AvroRegistry {
       index(entry.file(), messageIndexes);
       indexEnums(entry.file(), enumIndexes);
       for (Field f : entry.message().fields()) {
-        // A dynamic WKT on a jackson-enabled file maps to the JSON envelope (a shared carrier, not
-        // a record): it contributes no definition to walk. A jackson-off file never reaches the
-        // bridge with one (the loader fails loud first), so resolveReference's fail-loud for an
-        // avro-unmapped WKT is untouched.
+        // A dynamic WKT on a jackson-enabled file maps to the shared JSON envelope, not a
+        // record, so there is no definition to walk. A jackson-off file is rejected by the loader.
         if (!isEnvelopeField(f, jacksonOn)) {
           resolveReference(
               f, entry, entries, queue, table, loadedFiles, messageIndexes, enumIndexes);
@@ -272,10 +262,8 @@ public final class AvroRegistry {
       }
     }
 
-    // The shared dynamic-well-known-type envelope record: emitted when some reachable regular field
-    // maps to it, and named like the unknown-field entry record — fixed name, disambiguated/failing
-    // loud only if a reachable name would occupy it (reachable names carry the "Avro" suffix, so in
-    // practice they never do).
+    // The shared dynamic-WKT envelope record: emitted when some reachable regular field maps to it.
+    // It is named like the unknown-field entry record and disambiguated the same way.
     boolean hasEnvelopeField = needsEnvelope(entries, jacksonOn);
     String dynamicName = DYNAMIC_WKT_ENTRY;
     if (hasEnvelopeField

@@ -36,11 +36,9 @@ public final class Main {
     return onTerminal ? Mode.HELP : Mode.PLUGIN;
   }
 
-  // Error Prone's SystemConsoleNull says this is never null on JDK 22+, but that only holds when
-  // the
-  // jdk.console module is in play: a non-interactive process (protoc running the plugin, a pipe)
-  // has
-  // no console and gets null. The check is the whole point, so the lint is wrong here.
+  // Error Prone's SystemConsoleNull assumes a non-null console on JDK 22+, which holds only when
+  // the jdk.console module is in play. A non-interactive process (protoc running the plugin, a
+  // pipe) has no console and gets null, so the null check is required and the lint is wrong here.
   @SuppressWarnings("SystemConsoleNull")
   private static boolean onTerminal() {
     Console console = System.console();

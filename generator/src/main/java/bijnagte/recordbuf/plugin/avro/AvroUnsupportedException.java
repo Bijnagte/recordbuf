@@ -1,11 +1,11 @@
 package bijnagte.recordbuf.plugin.avro;
 
 /**
- * Raised by the Avro bridge when a type the {@code .proto} declares has no representable Avro
- * mapping (v1: {@code uint64} scalars, {@code map<K,V>} where the key is non-string or the value is
- * a message/enum, and the dynamic well-known types {@code Struct}/{@code Value}/{@code
- * ListValue}/{@code Any}). This is one of the FEAT's <em>fail-loud</em> points (R11/R17): rather
- * than emit malformed or wrong-typed Avro, the generation aborts with a clear message.
+ * Raised by the Avro bridge when a {@code .proto} declaration has no representable Avro mapping: a
+ * dynamic well-known type ({@code Struct}/{@code Value}/{@code ListValue}/{@code Any}) that has no
+ * JSON envelope to ride, a message reference that resolves to nothing, or a name the bridge cannot
+ * disambiguate. Rather than emit malformed or wrong-typed Avro, the generation aborts with a clear
+ * message.
  */
 public final class AvroUnsupportedException extends RuntimeException {
   private static final long serialVersionUID = 1L;
