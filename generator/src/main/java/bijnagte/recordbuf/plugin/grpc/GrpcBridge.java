@@ -27,15 +27,13 @@ import java.util.Set;
  * only affects files that declare one.
  *
  * <p>The class name must be free in its package: a generated record or enum with the same name, or
- * a second service of the request generating the same class, fails generation. The registry is
- * built per request, so the bridge tracks the outputs it emitted for that request only.
+ * a second service of the request generating the same class, fails generation. A bridge instance
+ * serves one request, so it tracks the outputs it emitted for that request only.
  */
 public final class GrpcBridge implements FormatBridge {
 
   /** The proto file that owns each output path emitted so far in this request. */
   private final Map<String, String> outputOwners = new HashMap<>();
-
-  private GrpcBridge() {}
 
   @Override
   public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
@@ -43,9 +41,10 @@ public final class GrpcBridge implements FormatBridge {
   }
 
   @Override
-  public List<? extends CodeGeneratorResponse.File> emit(
-      ProtoFile file, BridgeContext ctx, FileTable table, Formatter formatter) {
-    if (!enabledFor(file, ctx) || file.services().isEmpty()) return List.of();
+  public List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx) {
+    FileTable table = ctx.table();
+    Formatter formatter = ctx.formatter();
+    if (file.services().isEmpty()) return List.of();
     Set<String> typeNames = new HashSet<>();
     file.messages().forEach(m -> typeNames.add(JavaNames.cap(m.name())));
     file.enums().forEach(e -> typeNames.add(JavaNames.cap(e.name())));
@@ -91,10 +90,5 @@ public final class GrpcBridge implements FormatBridge {
               + " (the same service name in the same Java package); rename a service, give a"
               + " file another java_package, or turn recordbuf.grpc off for one of them");
     }
-  }
-
-  /** The bridge the generator registers by default. */
-  public static GrpcBridge instance() {
-    return new GrpcBridge();
   }
 }

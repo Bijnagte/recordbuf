@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.plugin.model.Feature;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -115,6 +116,19 @@ public final class PluginParameters {
                   + v
                   + "\"; use on, true, 1, off, false or 0");
     };
+  }
+
+  /**
+   * Whether {@code feature} is on for {@code file}: the file's explicit option, else the feature's
+   * parameter, else the feature's default. The parameter is read even when the file option decides,
+   * so a malformed value always fails.
+   *
+   * @throws IllegalStateException when the parameter's value is not an on/off value
+   */
+  public boolean enabled(Feature feature, ProtoFile file) {
+    boolean flag = flag(feature.parameterKey(), feature.defaultEnabled());
+    Boolean explicit = file.featureOption(feature);
+    return explicit != null ? explicit : flag;
   }
 
   /** The parameter keys the plugin does not read, in the order they appear. */

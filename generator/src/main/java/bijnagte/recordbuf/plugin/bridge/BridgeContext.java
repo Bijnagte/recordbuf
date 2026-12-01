@@ -1,65 +1,51 @@
 package bijnagte.recordbuf.plugin.bridge;
 
+import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.plugin.model.Feature;
+import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The per-invocation, run-wide context a {@link FormatBridge} resolves its enablement against: the
- * plugin parameters ({@link PluginParameters}, e.g. {@code package_suffix=.rec,avro=off}), the
- * {@link Feature} switches among them, and the request-wide GraphQL input index.
+ * Everything a {@link FormatBridge} needs for one generation run, fixed before the first file is
+ * written: the plugin parameters, the type-resolution table of every file in the request (for
+ * walking cross-file references), the formatter every rendered Java surface goes through, and the
+ * request-wide GraphQL input index.
+ *
+ * @param params the parsed plugin parameters
+ * @param table the request's type-resolution table
+ * @param formatter the formatter the record, enum and bridge sources are passed through
+ * @param graphqlInputs the request-wide index of which messages emit a GraphQL input type
  */
-public final class BridgeContext {
-
-  private final PluginParameters params;
-  private final GraphQlInputs graphqlInputs;
-
-  private BridgeContext(PluginParameters params, GraphQlInputs graphqlInputs) {
-    this.params = params;
-    this.graphqlInputs = graphqlInputs;
-  }
-
-  /** An empty context (no plugin parameters): every bridge resolves to its built-in default. */
-  public static BridgeContext empty() {
-    return new BridgeContext(PluginParameters.empty(), GraphQlInputs.none());
-  }
-
-  /** A context over the given parameters, which the generator has already parsed. */
-  public static BridgeContext of(PluginParameters params) {
-    return new BridgeContext(params, GraphQlInputs.none());
-  }
-
-  /** A context parsed from a protoc plugin-parameter string; see {@link PluginParameters#parse}. */
-  public static BridgeContext parse(@Nullable String parameter) {
-    return of(PluginParameters.parse(parameter));
-  }
+public record BridgeContext(
+    PluginParameters params, FileTable table, Formatter formatter, GraphQlInputs graphqlInputs) {
 
   /**
-   * A copy of this context carrying the request-wide GraphQL input index, which the generator
-   * builds once the request's files are known. Contexts from {@link #empty()} and {@link #parse}
-   * carry {@link GraphQlInputs#none()}.
+   * A context with no request behind it: no parameters, an empty table, no formatting and no
+   * GraphQL inputs. Every {@link Feature} resolves to its default.
    */
-  public BridgeContext withGraphQlInputs(GraphQlInputs inputs) {
-    return new BridgeContext(params, inputs);
-  }
-
-  /** The request-wide GraphQL input index: which messages emit an input type. */
-  public GraphQlInputs graphqlInputs() {
-    return graphqlInputs;
+  public static BridgeContext empty() {
+    return parse(null);
   }
 
   /**
-   * Whether {@code feature} is on for {@code file}: the file's explicit option, else the feature's
-   * plugin parameter, else the feature's default. The parameter is read even when the file option
-   * decides, so a malformed value always fails.
+   * A context with no request behind it (see {@link #empty()}) over a protoc plugin-parameter
+   * string; see {@link PluginParameters#parse}.
+   */
+  public static BridgeContext parse(@Nullable String parameter) {
+    PluginParameters params = PluginParameters.parse(parameter);
+    return new BridgeContext(
+        params, new FileTable(params.packageSuffix()), Formatter.IDENTITY, GraphQlInputs.none());
+  }
+
+  /**
+   * Whether {@code feature} is on for {@code file}; see {@link PluginParameters#enabled}.
    *
-   * @throws IllegalStateException when the parameter's value is not an on/off value
+   * @throws IllegalStateException when the feature's parameter is not an on/off value
    */
   public boolean enabled(Feature feature, ProtoFile file) {
-    boolean flag = params.flag(feature.parameterKey(), feature.defaultEnabled());
-    Boolean explicit = file.featureOption(feature);
-    return explicit != null ? explicit : flag;
+    return params.enabled(feature, file);
   }
 
   /** The raw value of a plugin-parameter key, or {@code null} when the key is absent. */

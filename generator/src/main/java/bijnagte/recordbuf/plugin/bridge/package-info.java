@@ -5,8 +5,9 @@
  * representation, a per-type converter, and the per-type schema — with the record's {@code Codec}
  * (the protobuf wire format) untouched and no new user-facing flag per format.
  *
- * <p>Default-on, per-file toggle (R1): each bridge resolves its enablement per {@code .proto} file
- * as {@code per-file option > global flag > built-in default(on)}.
+ * <p>Each bridge resolves its enablement per {@code .proto} file as {@code per-file option > plugin
+ * parameter > built-in default}; {@link bijnagte.recordbuf.plugin.bridge.BridgeContext} carries the
+ * parameters, type table and formatter of the run.
  *
  * <p>Default-on-non-null (JSpecify): every type / member here is non-null by default, with
  * {@code @Nullable} the single escape — the project's cross-project default.

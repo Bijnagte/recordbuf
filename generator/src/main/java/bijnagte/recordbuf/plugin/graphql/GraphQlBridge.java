@@ -32,15 +32,13 @@ import java.util.TreeSet;
  *
  * <p>Two enabled files of one request can name the same outputs (the same file stem in the same
  * Java package, such as {@code a/pet.proto} and {@code b/pet.proto}). Keeping the first would
- * silently drop the other's schema and wiring, so generation fails instead. The registry is built
- * per request, so the bridge instance tracks the outputs it has emitted for that request only.
+ * silently drop the other's schema and wiring, so generation fails instead. A bridge instance
+ * serves one request, so it tracks the outputs it has emitted for that request only.
  */
 public final class GraphQlBridge implements FormatBridge {
 
   /** The proto file that owns each output path emitted so far in this request. */
   private final Map<String, String> outputOwners = new HashMap<>();
-
-  private GraphQlBridge() {}
 
   @Override
   public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
@@ -48,9 +46,9 @@ public final class GraphQlBridge implements FormatBridge {
   }
 
   @Override
-  public List<? extends CodeGeneratorResponse.File> emit(
-      ProtoFile file, BridgeContext ctx, FileTable table, Formatter formatter) {
-    if (!enabledFor(file, ctx)) return List.of();
+  public List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx) {
+    FileTable table = ctx.table();
+    Formatter formatter = ctx.formatter();
     if (!file.jackson()) {
       throw new IllegalStateException(
           "GraphQL is enabled for "
@@ -121,10 +119,5 @@ public final class GraphQlBridge implements FormatBridge {
 
   private static CodeGeneratorResponse.File file(String name, String content) {
     return CodeGeneratorResponse.File.newBuilder().setName(name).setContent(content).build();
-  }
-
-  /** The bridge the generator registers by default. */
-  public static GraphQlBridge instance() {
-    return new GraphQlBridge();
   }
 }
