@@ -1,59 +1,61 @@
 package io.github.bijnagte.petstore.grpc;
 
 import io.github.bijnagte.petstore.domain.PetService;
+import io.github.bijnagte.petstore.model.DeletePetRequest;
 import io.github.bijnagte.petstore.model.DeletePetResponse;
+import io.github.bijnagte.petstore.model.GetPetRequest;
+import io.github.bijnagte.petstore.model.ListPetsRequest;
 import io.github.bijnagte.petstore.model.ListPetsResponse;
 import io.github.bijnagte.petstore.model.Pet;
-import io.grpc.BindableService;
-import io.grpc.ServerServiceDefinition;
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.ConstraintViolationException;
+import io.github.bijnagte.petstore.model.PetServiceGrpc;
+import io.grpc.stub.StreamObserver;
 import jakarta.validation.Validator;
-import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/** The gRPC pet endpoints. They call the same {@link PetService} as the REST controller. */
+/**
+ * The gRPC pet endpoints, on the server base class recordbuf generates from {@code service
+ * PetService}. They call the same {@link PetService} as the REST controller.
+ */
 @Component
-public class PetGrpcService implements BindableService {
+public class PetGrpcService extends PetServiceGrpc.PetServiceImplBase {
 
-  private final ServerServiceDefinition definition;
+  private final PetService pets;
+  private final Validator validator;
 
   PetGrpcService(PetService pets, Validator validator) {
-    this.definition =
-        ServiceDefinitions.service(PetStoreMethods.PET_SERVICE)
-            .unary(PetStoreMethods.CREATE_PET, pet -> pets.create(validated(validator, pet)))
-            .unary(PetStoreMethods.GET_PET, request -> pets.get(request.id()))
-            .unary(
-                PetStoreMethods.LIST_PETS,
-                request -> ListPetsResponse.builder().pets(pets.list()).build())
-            .unary(
-                PetStoreMethods.UPDATE_PET, pet -> pets.update(pet.id(), validated(validator, pet)))
-            .unary(
-                PetStoreMethods.DELETE_PET,
-                request -> {
-                  pets.delete(request.id());
-                  return DeletePetResponse.builder().build();
-                })
-            .build()
-            .bindService();
-  }
-
-  /**
-   * Runs the application's {@link Validator} on a request. recordbuf never does this itself: decode
-   * reports what the wire could not carry, and the constraints on the record are enforced by
-   * whoever holds a {@code Validator}. Spring does that for REST through {@code @Valid}; on gRPC
-   * the service calls it.
-   */
-  private static Pet validated(Validator validator, Pet pet) {
-    Set<ConstraintViolation<Pet>> violations = validator.validate(pet);
-    if (!violations.isEmpty()) {
-      throw new ConstraintViolationException(violations);
-    }
-    return pet;
+    this.pets = pets;
+    this.validator = validator;
   }
 
   @Override
-  public ServerServiceDefinition bindService() {
-    return definition;
+  public void createPet(Pet request, StreamObserver<Pet> responseObserver) {
+    GrpcCalls.respond(responseObserver, () -> pets.create(GrpcCalls.validated(validator, request)));
+  }
+
+  @Override
+  public void getPet(GetPetRequest request, StreamObserver<Pet> responseObserver) {
+    GrpcCalls.respond(responseObserver, () -> pets.get(request.id()));
+  }
+
+  @Override
+  public void listPets(ListPetsRequest request, StreamObserver<ListPetsResponse> responseObserver) {
+    GrpcCalls.respond(responseObserver, () -> ListPetsResponse.builder().pets(pets.list()).build());
+  }
+
+  @Override
+  public void updatePet(Pet request, StreamObserver<Pet> responseObserver) {
+    GrpcCalls.respond(
+        responseObserver, () -> pets.update(request.id(), GrpcCalls.validated(validator, request)));
+  }
+
+  @Override
+  public void deletePet(
+      DeletePetRequest request, StreamObserver<DeletePetResponse> responseObserver) {
+    GrpcCalls.respond(
+        responseObserver,
+        () -> {
+          pets.delete(request.id());
+          return DeletePetResponse.builder().build();
+        });
   }
 }

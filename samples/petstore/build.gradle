@@ -40,6 +40,9 @@ dependencies {
     implementation libs.recordbuf.avro
     // The GraphQL bridge's runtime. Generated wiring needs it, and it brings graphql-java.
     implementation libs.recordbuf.graphql
+    // The gRPC stubs recordbuf generates for the proto's services run on this module (it brings
+    // grpc-java). Generation is on by default for any file that declares a service.
+    implementation libs.recordbuf.grpc
     implementation libs.jspecify
     // The recordbuf options proto extends descriptor.proto, so protoc needs the well-known types
     // that this jar provides.
@@ -47,6 +50,9 @@ dependencies {
 
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-grpc-server'
+    // With grpc-services present, Spring serves gRPC reflection; it reads the descriptors the
+    // generated stubs embed, so grpcurl can list and call the services.
+    implementation 'io.grpc:grpc-services'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-graphql'
     // Only apps that serve federation entities need this: it adds _entities and _service.
