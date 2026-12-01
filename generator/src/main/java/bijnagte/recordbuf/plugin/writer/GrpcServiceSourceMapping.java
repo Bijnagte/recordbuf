@@ -1,16 +1,16 @@
 package bijnagte.recordbuf.plugin.writer;
 
-import bijnagte.recordbuf.codegen.ResolutionContext;
 import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.TypeCollector;
+import bijnagte.recordbuf.codegen.source.BinaryLiteral;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.CommaList;
 import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.Constructor;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.JavaKeywords;
 import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Modifiers;
@@ -103,68 +103,6 @@ public final class GrpcServiceSourceMapping {
           "withOnReadyThreshold",
           "withOption",
           "withWaitForReady");
-
-  /** The Java keywords and literals a method name may not be. */
-  private static final Set<String> KEYWORDS =
-      Set.of(
-          "abstract",
-          "assert",
-          "boolean",
-          "break",
-          "byte",
-          "case",
-          "catch",
-          "char",
-          "class",
-          "const",
-          "continue",
-          "default",
-          "do",
-          "double",
-          "else",
-          "enum",
-          "extends",
-          "false",
-          "final",
-          "finally",
-          "float",
-          "for",
-          "goto",
-          "if",
-          "implements",
-          "import",
-          "instanceof",
-          "int",
-          "interface",
-          "long",
-          "native",
-          "new",
-          "null",
-          "package",
-          "private",
-          "protected",
-          "public",
-          "return",
-          "short",
-          "static",
-          "strictfp",
-          "super",
-          "switch",
-          "synchronized",
-          "this",
-          "throw",
-          "throws",
-          "transient",
-          "true",
-          "try",
-          "void",
-          "volatile",
-          "while",
-          "var",
-          "yield",
-          "record",
-          "sealed",
-          "permits");
 
   private GrpcServiceSourceMapping() {}
 
@@ -497,7 +435,8 @@ public final class GrpcServiceSourceMapping {
         "@0.method(@1.@2, SERVICE_NAME, @3, @4, @5, DESCRIPTOR)",
         RECORDBUF_GRPC,
         METHOD_TYPE,
-        methodType(rpc.kind()),
+        // Service.Kind's constants are named after grpc-java's MethodType.
+        rpc.kind().name(),
         new StringLiteral(rpc.name()),
         marshaller(rpc.request()),
         marshaller(rpc.response()));
@@ -565,15 +504,6 @@ public final class GrpcServiceSourceMapping {
     return rpc.kind() == Service.Kind.CLIENT_STREAMING || rpc.kind() == Service.Kind.BIDI_STREAMING;
   }
 
-  private static String methodType(Service.Kind kind) {
-    return switch (kind) {
-      case UNARY -> "UNARY";
-      case SERVER_STREAMING -> "SERVER_STREAMING";
-      case CLIENT_STREAMING -> "CLIENT_STREAMING";
-      case BIDI_STREAMING -> "BIDI_STREAMING";
-    };
-  }
-
   private static String serverCall(Service.Kind kind) {
     return switch (kind) {
       case UNARY -> "asyncUnaryCall";
@@ -585,11 +515,12 @@ public final class GrpcServiceSourceMapping {
 
   /**
    * The Java method name of an rpc: lower camel case ({@code GetPet} becomes {@code getPet}), with
-   * a trailing underscore when that would be a keyword or clash with a stub base-class method.
+   * a trailing underscore when that would be a reserved word ({@link JavaKeywords}) or clash with a
+   * stub base-class method.
    */
   static String methodName(Service.Rpc rpc) {
     String name = JavaNames.component(rpc.name());
-    return KEYWORDS.contains(name) || RESERVED.contains(name) ? name + "_" : name;
+    return RESERVED.contains(name) ? name + "_" : JavaKeywords.safe(name);
   }
 
   /** The constant holding an rpc's descriptor: {@code GetPet} becomes {@code METHOD_GET_PET}. */
@@ -625,48 +556,5 @@ public final class GrpcServiceSourceMapping {
       template.append('@').append(i);
     }
     return template.toString();
-  }
-
-  /**
-   * A string constant holding binary data as ISO-8859-1 characters, split into short literals
-   * joined with {@code +} so the formatter can wrap it. Printable ASCII is kept; every other
-   * character is an octal escape, as protobuf-java writes its own embedded descriptors.
-   */
-  private record BinaryLiteral(String latin1) implements Formattable {
-
-    private static final int PIECE = 40;
-
-    @Override
-    public Set<TypeRef> referencedTypes() {
-      return Set.of();
-    }
-
-    @Override
-    public String render(ResolutionContext ctx) {
-      List<String> pieces = new ArrayList<>();
-      for (int i = 0; i < latin1.length(); i += PIECE) {
-        pieces.add(escape(latin1.substring(i, Math.min(latin1.length(), i + PIECE))));
-      }
-      if (pieces.isEmpty()) pieces.add("\"\"");
-      return String.join(" + ", pieces);
-    }
-
-    private static String escape(String text) {
-      StringBuilder out = new StringBuilder(text.length() + 2).append('"');
-      for (int i = 0; i < text.length(); i++) {
-        char c = text.charAt(i);
-        if (c == '"' || c == '\\') {
-          out.append('\\').append(c);
-        } else if (c >= 0x20 && c < 0x7f) {
-          out.append(c);
-        } else {
-          out.append('\\')
-              .append((char) ('0' + ((c >> 6) & 7)))
-              .append((char) ('0' + ((c >> 3) & 7)))
-              .append((char) ('0' + (c & 7)));
-        }
-      }
-      return out.append('"').toString();
-    }
   }
 }

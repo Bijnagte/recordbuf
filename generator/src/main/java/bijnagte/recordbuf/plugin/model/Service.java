@@ -30,7 +30,11 @@ public record Service(String name, String fullName, @Nullable String comment, Li
     return ServiceBuilder.builder();
   }
 
-  /** How many messages each side of an rpc sends: gRPC's four method types. */
+  /**
+   * How many messages each side of an rpc sends: gRPC's four method types. The constants are named
+   * after grpc-java's {@code MethodDescriptor.MethodType}, so the gRPC bridge renders {@code
+   * name()} as the method type; keep the two in step.
+   */
   public enum Kind {
     /** One request, one response. */
     UNARY,
