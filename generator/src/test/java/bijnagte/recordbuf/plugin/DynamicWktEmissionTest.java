@@ -82,7 +82,6 @@ class DynamicWktEmissionTest {
             CodeGeneratorRequest.newBuilder()
                 .addFileToGenerate("dynamic.proto")
                 .addProtoFile(fd)
-                .setParameter("--java-package=com.example")
                 .build());
     String source = read(resp);
     assertTrue(
@@ -106,7 +105,6 @@ class DynamicWktEmissionTest {
                 .addProtoFile(wktFile("google/protobuf/struct.proto"))
                 .addProtoFile(wktFile("google/protobuf/wrappers.proto"))
                 .addProtoFile(fd)
-                .setParameter("--java-package=com.example")
                 .build());
   }
 

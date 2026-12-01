@@ -30,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -94,18 +95,21 @@ public final class CodeGenerator {
 
   /** Run generation; returns a response ready to serialize to the client. */
   public CodeGeneratorResponse generate(CodeGeneratorRequest request) {
+    // The plugin parameters are parsed once: the run-wide package_suffix names the type table and
+    // the bridge context reads every other key from the same instance.
+    PluginParameters params = PluginParameters.parse(request.getParameter());
+    requireKnownParameters(params);
     // Pass 1: load ALL files (including dependencies) into the type table.
     // Without this, we wouldn't know the Java FQNs for cross-file types.
     // The table carries the run-wide package_suffix so every file's java package
     // (and every cross-file resolution through it) is suffixed uniformly.
-    table = new FileTable(parsePackageSuffix(request.getParameter()));
+    table = new FileTable(params.packageSuffix());
     table.addAll(request.getProtoFileList());
     // Fresh per request so a package-info is de-duplicated WITHIN this request only.
     this.emittedPackageInfos = new LinkedHashSet<>();
-    // The bridge context + registry are per-invocation too: the --avro flag is parsed from the
-    // same plugin parameter the run-wide package_suffix is, and a fresh registry keeps generation
+    // The bridge context + registry are per-invocation too, and a fresh registry keeps generation
     // stateless across the one CodeGenerator Main gives each request.
-    BridgeContext ctx = BridgeContext.parse(request.getParameter());
+    BridgeContext ctx = BridgeContext.of(params);
     this.bridgeContext = ctx;
     this.bridgeRegistry = BridgeRegistry.defaultRegistry();
 
@@ -297,30 +301,19 @@ public final class CodeGenerator {
   }
 
   /**
-   * Resolve the run-wide {@code package_suffix} parameter to a normalized suffix (leading/trailing
-   * dots and whitespace stripped; absent/blank is an empty no-op). The parameter is the protoc
-   * plugin param string (e.g. {@code package_suffix=.rec}) — comma-separated {@code key=value}
-   * pairs — of which only {@code package_suffix} is honored. An absent value leaves every file's
-   * java package byte-for-byte unchanged (R5).
+   * Rejects a request that names a parameter the plugin does not read, so a misspelled key fails
+   * the run instead of silently doing nothing.
+   *
+   * @throws IllegalStateException naming the unknown keys and the known ones
    */
-  @SuppressWarnings("StringSplitter")
-  // The comma-split drops trailing empty segments (its "surprising" behavior), which is harmless
-  // here: an empty key simply fails the `!key.equals("package_suffix")` guard and is skipped.
-  private static String parsePackageSuffix(String parameter) {
-    if (parameter == null || parameter.isBlank()) return "";
-    String suffix = "";
-    for (String pair : parameter.split(",")) {
-      int eq = pair.indexOf('=');
-      String key = (eq < 0 ? pair : pair.substring(0, eq)).trim();
-      if (!key.equals("package_suffix")) continue;
-      String value = (eq < 0 ? "" : pair.substring(eq + 1)).trim();
-      // Normalize so ".rec" and "rec" are equivalent: strip surrounding dots.
-      int s = 0, e = value.length();
-      while (s < e && value.charAt(s) == '.') s++;
-      while (e > s && value.charAt(e - 1) == '.') e--;
-      suffix = value.substring(s, e);
-    }
-    return suffix;
+  private static void requireKnownParameters(PluginParameters params) {
+    Set<String> unknown = params.unknownKeys();
+    if (unknown.isEmpty()) return;
+    throw new IllegalStateException(
+        "unknown plugin parameter "
+            + unknown.stream().map(key -> "\"" + key + "\"").collect(Collectors.joining(", "))
+            + "; known parameters are "
+            + PluginParameters.KNOWN_KEYS);
   }
 
   private @Nullable FileDescriptorProto findByPath(String path) {

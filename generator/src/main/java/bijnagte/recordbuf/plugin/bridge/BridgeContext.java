@@ -1,22 +1,19 @@
 package bijnagte.recordbuf.plugin.bridge;
 
+import bijnagte.recordbuf.plugin.PluginParameters;
 import bijnagte.recordbuf.plugin.model.AvroToggle;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.writer.GraphQlNames;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The per-invocation, run-wide context a {@link FormatBridge} resolves its enablement against: the
- * plugin-parameter string protoc passes (a comma-separated {@code key=value} list, e.g. {@code
- * package_suffix=.rec,avro=off}), parsed into per-key values that a bridge reads by its own key
- * name.
+ * plugin parameters ({@link PluginParameters}, e.g. {@code package_suffix=.rec,avro=off}) that a
+ * bridge reads by its own key name.
  *
  * <p>For the {@code recordbuf.avro} bridge the relevant key is {@code avro}, a tri-state read as:
  * absent → the built-in default of <em>on</em>; {@code avro=on} (or {@code avro=true}/{@code
@@ -26,58 +23,27 @@ import org.jspecify.annotations.Nullable;
  */
 public final class BridgeContext {
 
-  // The plugin-parameter key the Avro bridge reads its global flag from.
-  static final String AVRO_KEY = "avro";
-
-  // The plugin-parameter key that switches Avro logical types for format fields (default on).
-  static final String AVRO_LOGICAL_TYPES_KEY = "avro_logical_types";
-
-  // The plugin-parameter key the GraphQL bridge reads its global flag from.
-  static final String GRAPHQL_KEY = "graphql";
-
-  // The Java types the GraphQL bridge leaves as String instead of a scalar, joined with `+`.
-  static final String GRAPHQL_PLAIN_TYPES_KEY = "graphql_plain_types";
-
-  // The plugin-parameter keys the JSON Schema bridge reads: its global flag and its spec version.
-  static final String JSON_SCHEMA_KEY = "jsonschema";
-  static final String JSON_SCHEMA_VERSION_KEY = "jsonschema_version";
-
-  // The plugin-parameter key the gRPC bridge reads its global flag from.
-  static final String GRPC_KEY = "grpc";
-
-  private final Map<String, String> params;
+  private final PluginParameters params;
   private final GraphQlInputs graphqlInputs;
 
-  private BridgeContext(Map<String, String> params, GraphQlInputs graphqlInputs) {
+  private BridgeContext(PluginParameters params, GraphQlInputs graphqlInputs) {
     this.params = params;
     this.graphqlInputs = graphqlInputs;
   }
 
   /** An empty context (no plugin parameters): every bridge resolves to its built-in default. */
   public static BridgeContext empty() {
-    return new BridgeContext(Map.of(), GraphQlInputs.none());
+    return new BridgeContext(PluginParameters.empty(), GraphQlInputs.none());
   }
 
-  /**
-   * Parse a protoc plugin-parameter string into a per-key map. {@code key=value} pairs are
-   * comma-separated; a bare {@code key} (no {@code =}) maps to an empty string. Whitespace is
-   * trimmed from each key and value. An absent/blank string yields an empty map.
-   */
-  // The comma-split keeps its default (drop trailing empty) behavior; the per-pair `key.isEmpty()`
-  // guard below makes that intent explicit, so the `StringSplitter` surprise is a non-issue here.
-  @SuppressWarnings("StringSplitter")
-  public static BridgeContext parse(@Nullable String parameter) {
-    Map<String, String> params = new LinkedHashMap<>();
-    if (parameter == null || parameter.isBlank())
-      return new BridgeContext(params, GraphQlInputs.none());
-    for (String pair : parameter.split(",")) {
-      int eq = pair.indexOf('=');
-      String key = (eq < 0 ? pair : pair.substring(0, eq)).trim();
-      String value = (eq < 0 ? "" : pair.substring(eq + 1)).trim();
-      if (key.isEmpty()) continue;
-      params.put(key, value);
-    }
+  /** A context over the given parameters, which the generator has already parsed. */
+  public static BridgeContext of(PluginParameters params) {
     return new BridgeContext(params, GraphQlInputs.none());
+  }
+
+  /** A context parsed from a protoc plugin-parameter string; see {@link PluginParameters#parse}. */
+  public static BridgeContext parse(@Nullable String parameter) {
+    return of(PluginParameters.parse(parameter));
   }
 
   /**
@@ -97,7 +63,7 @@ public final class BridgeContext {
   /** The raw value of a plugin-parameter key, or {@code null} when the key is absent. */
   @Nullable
   public String raw(@Nullable String key) {
-    return key == null ? null : params.get(key);
+    return key == null ? null : params.raw(key);
   }
 
   /**
@@ -111,7 +77,7 @@ public final class BridgeContext {
     if (toggle.isExplicitControl()) {
       return toggle.enabled();
     }
-    return bridgeFlagOn(AVRO_KEY, true);
+    return params.flag(PluginParameters.AVRO, true);
   }
 
   /**
@@ -125,7 +91,7 @@ public final class BridgeContext {
     if (toggle != null) {
       return toggle;
     }
-    return bridgeFlagOn(GRAPHQL_KEY, false);
+    return params.flag(PluginParameters.GRAPHQL, false);
   }
 
   /**
@@ -138,7 +104,7 @@ public final class BridgeContext {
   // Empty segments are skipped below, so split()'s drop-trailing-empty behavior is intended.
   @SuppressWarnings("StringSplitter")
   public Set<String> graphqlPlainTypes() {
-    String value = params.get(GRAPHQL_PLAIN_TYPES_KEY);
+    String value = params.raw(PluginParameters.GRAPHQL_PLAIN_TYPES);
     if (value == null || value.isBlank()) {
       return Set.of();
     }
@@ -172,7 +138,7 @@ public final class BridgeContext {
     if (toggle != null) {
       return toggle;
     }
-    return bridgeFlagOn(AVRO_LOGICAL_TYPES_KEY, true);
+    return params.flag(PluginParameters.AVRO_LOGICAL_TYPES, true);
   }
 
   /**
@@ -186,7 +152,7 @@ public final class BridgeContext {
     if (toggle != null) {
       return toggle;
     }
-    return bridgeFlagOn(JSON_SCHEMA_KEY, false);
+    return params.flag(PluginParameters.JSON_SCHEMA, false);
   }
 
   /**
@@ -196,7 +162,7 @@ public final class BridgeContext {
    * @throws IllegalStateException when the value names no supported version
    */
   public JsonSchemaVersion jsonSchemaVersion() {
-    return JsonSchemaVersion.parse(params.get(JSON_SCHEMA_VERSION_KEY));
+    return JsonSchemaVersion.parse(params.raw(PluginParameters.JSON_SCHEMA_VERSION));
   }
 
   /**
@@ -210,31 +176,6 @@ public final class BridgeContext {
     if (toggle != null) {
       return toggle;
     }
-    return bridgeFlagOn(GRPC_KEY, true);
-  }
-
-  /**
-   * The tri-state resolution of a single plugin-parameter flag to a boolean: present-and-off →
-   * {@code false}, present-and-on → {@code true}, absent → {@code defaultWhenAbsent}. An "off" is
-   * any of {@code off}/{@code false}/{@code 0} (case-insensitive); anything else with a non-blank,
-   * recognized value is "on". A blank value is treated as "on" (bare flag).
-   */
-  private boolean bridgeFlagOn(String key, boolean defaultWhenAbsent) {
-    String v = params.get(key);
-    if (v == null) return defaultWhenAbsent;
-    switch (v.toLowerCase(Locale.ROOT)) {
-      case "off":
-      case "false":
-      case "0":
-        return false;
-      case "on":
-      case "true":
-      case "1":
-        return true;
-      case "":
-      default:
-        // A bare flag key (blank value) or any unrecognized-but-present value: on.
-        return true;
-    }
+    return params.flag(PluginParameters.GRPC, true);
   }
 }
