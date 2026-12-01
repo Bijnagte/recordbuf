@@ -152,16 +152,25 @@ public record Field(
     return new FieldShape.Map(new FieldShape.Scalar(ProtoScalar.of(mapKey), mapKeyJavaType), value);
   }
 
+  /**
+   * Whether this field is a map. Reads {@link #kind()}, not the shape: a hand-built map field with
+   * no {@code Map<K, V>} type (several format tests) has no derivable shape, and this question must
+   * not throw for it. The shape component replaces both once it is stored.
+   */
   public boolean isMap() {
     return kind == FieldKind.MAP;
   }
 
+  /** Whether this field holds a message: a generated message or a well-known type. */
   public boolean isMessage() {
-    return kind == FieldKind.MESSAGE;
+    return switch (shape()) {
+      case FieldShape.Message _, FieldShape.Wkt _ -> true;
+      case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Map _ -> false;
+    };
   }
 
   public boolean isScalar() {
-    return kind == FieldKind.SCALAR;
+    return shape() instanceof FieldShape.Scalar;
   }
 
   public boolean isRepeated() {
@@ -179,14 +188,12 @@ public record Field(
    * containers and never carry presence.
    */
   public boolean isNullable() {
-    return switch (kind) {
-      case MESSAGE -> label != FieldLabel.REPEATED; // singular message: present
-      case SCALAR, ENUM ->
-          label != FieldLabel.REPEATED
-              && (proto3Optional
-                  || javaType
-                      != null); // repeated fields never; `optional`, or a singular java_type
-      default -> false; // MAP and any other singular kind
+    return switch (shape()) {
+      case FieldShape.Message _, FieldShape.Wkt _ -> label != FieldLabel.REPEATED;
+      case FieldShape.Scalar scalar ->
+          label != FieldLabel.REPEATED && (proto3Optional || scalar.formatJavaType() != null);
+      case FieldShape.Enum _ -> label != FieldLabel.REPEATED && proto3Optional;
+      case FieldShape.Map _ -> false;
     };
   }
 }

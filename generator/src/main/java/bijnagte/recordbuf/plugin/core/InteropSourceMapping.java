@@ -17,13 +17,13 @@ import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.SwitchExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -109,7 +109,7 @@ public final class InteropSourceMapping {
     }
     for (Field f : m.fields()) {
       method.body(fromLocal(f));
-      if (f.kind() == FieldKind.ENUM && !f.isRepeated() && nativeWkt(f) == null && !f.isMap()) {
+      if (isEnum(f) && !f.isRepeated()) {
         // The enum read as absent although the reference holds a number: no constant has it.
         String cap = JavaNames.protobufJavaAccessor(f.name());
         String held = f.isNullable() ? "x.has" + cap + "()" : "x.get" + cap + "Value() != 0";
@@ -122,7 +122,7 @@ public final class InteropSourceMapping {
     for (Oneof o : m.oneofs()) {
       method.body(emitOneofFrom(o));
       for (Field f : o.members()) {
-        if (f.kind() == FieldKind.ENUM && nativeWkt(f) == null) {
+        if (isEnum(f)) {
           String cap = JavaNames.protobufJavaAccessor(f.name());
           method.body(
               If.condition("_@0 == null && x.has@1()", o.name(), cap)
@@ -169,8 +169,8 @@ public final class InteropSourceMapping {
     if (dynamicWkt(f) != null) {
       return dynamicWktFrom(f);
     }
-    if (f.isMap()) {
-      if (!convertsEntries(f)) {
+    if (f.shape() instanceof FieldShape.Map map) {
+      if (!convertsEntries(map)) {
         // Scalar map: copy the protobuf-java map directly (compatible key/value types)
         out.add(
             Element.expr(
@@ -183,8 +183,10 @@ public final class InteropSourceMapping {
             LocalVar.builder(f.type(), "_" + f.javaName())
                 .assigned(RawExpr.of("new @0<>()", TypeRefs.HASH_MAP)));
         out.add(
-            For.enhanced("var _e", "@0.entrySet()", mapEntriesFrom(f))
-                .body(Element.expr("_@0.put(@1, @2)", f.javaName(), mapKeyFrom(f), mapValueFrom(f)))
+            For.enhanced("var _e", "@0.entrySet()", mapEntriesFrom(f, map))
+                .body(
+                    Element.expr(
+                        "_@0.put(@1, @2)", f.javaName(), mapKeyFrom(map), mapValueFrom(f, map)))
                 .build());
       }
       return out;
@@ -202,7 +204,7 @@ public final class InteropSourceMapping {
                   valueFrom(f, "x.get" + cap + "()"))));
       return out;
     }
-    if (f.kind() == FieldKind.ENUM && f.isRepeated()) {
+    if (isEnum(f) && f.isRepeated()) {
       // A number no constant has stays out of the list: it rides the carrier instead.
       return List.of(
           LocalVar.builder(f.type(), "_" + f.javaName())
@@ -216,12 +218,12 @@ public final class InteropSourceMapping {
                       .build())
               .build());
     }
-    if (f.kind() == FieldKind.ENUM) {
+    if (isEnum(f)) {
       out.add(Element.expr("var _@0 = @1", f.javaName(), singularEnumFrom(f)));
       return out;
     }
     if (f.isRepeated()) {
-      if ("bytes".equals(f.typeUrl()) || f.javaType() != null) {
+      if (isBytes(f) || formatJavaType(f) != null) {
         return repeatedFrom(f, "x.get" + cap + "List()");
       } else {
         // For non-bytes repeated fields, use the protobuf-java list directly: var infers the
@@ -231,8 +233,8 @@ public final class InteropSourceMapping {
       return out;
     }
     // Singular scalar / bytes
-    if (f.isNullable() && !"bytes".equals(f.typeUrl())) {
-      if (f.javaType() != null) {
+    if (f.isNullable() && !isBytes(f)) {
+      if (formatJavaType(f) != null) {
         // A format field parses the present wire string into its named type through the registry;
         // an absent one maps to null.
         out.add(
@@ -279,15 +281,19 @@ public final class InteropSourceMapping {
     if (dynamic != null) {
       return RawExpr.of("@0.@1(@2)", TypeRefs.DYNAMIC_WKT, dynamic.fromProtobuf(), src);
     }
-    if (f.javaType() != null) {
+    String formatJavaType = formatJavaType(f);
+    if (formatJavaType != null) {
       // A format field: the wire string parses into the named type through the runtime registry.
       // Presence is the caller's job (the singular arm guards on {@code has}; a set oneof case is
       // present by construction), so a present empty string fails the parse, as it does on the
       // wire.
       return RawExpr.of(
-          "@0.format(@1.class).parse(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(f.javaType()), src);
+          "@0.format(@1.class).parse(@2)",
+          TypeRefs.FORMAT_REGISTRY,
+          TypeRef.of(formatJavaType),
+          src);
     }
-    return convertFrom(f.kind(), "bytes".equals(f.typeUrl()), elementType(f), src);
+    return convertFrom(elementShape(f), elementType(f), src);
   }
 
   /**
@@ -295,17 +301,16 @@ public final class InteropSourceMapping {
    * Interop, an enum through {@code forNumber}, {@code bytes} through {@code Bytes}, and a scalar
    * unchanged. A singular, repeated, oneof or map value all convert through this method.
    */
-  private static Formattable convertFrom(FieldKind kind, boolean bytes, TypeRef type, String src) {
-    if (kind == FieldKind.MESSAGE) {
-      return RawExpr.of("@0.Interop.from(@1)", type, src);
-    }
-    if (kind == FieldKind.ENUM) {
-      return RawExpr.of("@0.forNumber(@1)", type, src);
-    }
-    if (bytes) {
-      return RawExpr.of("@0.of(@1.toByteArray())", TypeRefs.BYTES, src);
-    }
-    return RawExpr.of("@0", src);
+  private static Formattable convertFrom(FieldShape.ElementShape shape, TypeRef type, String src) {
+    return switch (shape) {
+      // A well-known type reaches here only as a map value (a singular or repeated one converts
+      // through its native or dynamic arm first), and converts like a message, as it always has.
+      case FieldShape.Message _, FieldShape.Wkt _ -> RawExpr.of("@0.Interop.from(@1)", type, src);
+      case FieldShape.Enum _ -> RawExpr.of("@0.forNumber(@1)", type, src);
+      case FieldShape.Scalar scalar when scalar.proto() == ProtoScalar.BYTES ->
+          RawExpr.of("@0.of(@1.toByteArray())", TypeRefs.BYTES, src);
+      case FieldShape.Scalar _ -> RawExpr.of("@0", src);
+    };
   }
 
   /**
@@ -400,13 +405,13 @@ public final class InteropSourceMapping {
    */
   private static boolean hasEnumField(Message m) {
     for (Field f : m.fields()) {
-      if (f.kind() == FieldKind.ENUM && nativeWkt(f) == null) {
+      if (isEnum(f)) {
         return true;
       }
     }
     for (Oneof o : m.oneofs()) {
       for (Field f : o.members()) {
-        if (f.kind() == FieldKind.ENUM && nativeWkt(f) == null) {
+        if (isEnum(f)) {
           return true;
         }
       }
@@ -424,25 +429,22 @@ public final class InteropSourceMapping {
     if (dynamicWkt(f) != null) {
       return dynamicWktTo(f);
     }
-    if (f.isMap()) {
+    if (f.shape() instanceof FieldShape.Map map) {
       // An enum value is put by its number, as the protobuf-java map setter takes an int.
-      String put = cap + (f.mapValueKind() == FieldKind.ENUM ? "Value" : "");
+      String put = cap + (map.value() instanceof FieldShape.Enum ? "Value" : "");
       return For.enhanced("var _e", "@0.entrySet()", src)
-          .body(Element.expr("_b.put@0(@1, @2)", put, mapKeyTo(f), mapValueTo(f)))
+          .body(Element.expr("_b.put@0(@1, @2)", put, mapKeyTo(map), mapValueTo(f, map)))
           .build();
     }
     if (f.isRepeated()) {
-      if (f.isMessage()
-          || f.kind() == FieldKind.ENUM
-          || "bytes".equals(f.typeUrl())
-          || f.javaType() != null) {
+      if (f.isMessage() || isEnum(f) || isBytes(f) || formatJavaType(f) != null) {
         return For.enhanced("var _e", src)
             .body(Element.expr("_b.add@0(@1)", setterStem(f), valueTo(f, "_e")))
             .build();
       }
       return Element.expr("_b.addAll@0(@1)", cap, src);
     }
-    if (f.isMessage() || f.kind() == FieldKind.ENUM) {
+    if (f.isMessage() || isEnum(f)) {
       // Use a local variable so NullAway can track the non-null guard
       String local = "n" + cap;
       return If.condition("@0 != null", src)
@@ -460,7 +462,7 @@ public final class InteropSourceMapping {
    */
   private static String setterStem(Field f) {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
-    return f.kind() == FieldKind.ENUM ? cap + "Value" : cap;
+    return isEnum(f) ? cap + "Value" : cap;
   }
 
   /**
@@ -478,32 +480,32 @@ public final class InteropSourceMapping {
     if (dynamic != null) {
       return dynamicToProtobuf(dynamic, src);
     }
-    if (f.javaType() != null) {
+    String formatJavaType = formatJavaType(f);
+    if (formatJavaType != null) {
       // A format field: the named value formats to its wire string through the runtime registry.
       return RawExpr.of(
           "@0.format(@1.class).format(@2)",
           TypeRefs.FORMAT_REGISTRY,
-          TypeRef.of(f.javaType()),
+          TypeRef.of(formatJavaType),
           src);
     }
-    return convertTo(f.kind(), "bytes".equals(f.typeUrl()), elementType(f), src);
+    return convertTo(elementShape(f), elementType(f), src);
   }
 
   /**
    * The inverse of {@link #convertFrom}: the protobuf-java argument of a value that has no
    * well-known type. An enum is set by its number.
    */
-  private static Formattable convertTo(FieldKind kind, boolean bytes, TypeRef type, String src) {
-    if (kind == FieldKind.MESSAGE) {
-      return RawExpr.of("@0.Interop.to(@1)", type, src);
-    }
-    if (kind == FieldKind.ENUM) {
-      return RawExpr.of("@0.getNumber()", src);
-    }
-    if (bytes) {
-      return RawExpr.of("@0.copyFrom(@1.toByteArray())", TypeRefs.BYTE_STRING, src);
-    }
-    return RawExpr.of("@0", src);
+  private static Formattable convertTo(FieldShape.ElementShape shape, TypeRef type, String src) {
+    return switch (shape) {
+      // A well-known type reaches here only as a map value (a singular or repeated one converts
+      // through its native or dynamic arm first), and converts like a message, as it always has.
+      case FieldShape.Message _, FieldShape.Wkt _ -> RawExpr.of("@0.Interop.to(@1)", type, src);
+      case FieldShape.Enum _ -> RawExpr.of("@0.getNumber()", src);
+      case FieldShape.Scalar scalar when scalar.proto() == ProtoScalar.BYTES ->
+          RawExpr.of("@0.copyFrom(@1.toByteArray())", TypeRefs.BYTE_STRING, src);
+      case FieldShape.Scalar _ -> RawExpr.of("@0", src);
+    };
   }
 
   /**
@@ -578,7 +580,7 @@ public final class InteropSourceMapping {
    */
   private static Element toSetStatement(Field f, String src) {
     Element set = Element.expr("_b.set@0(@1)", setterStem(f), valueTo(f, src));
-    if (f.isNullable() && !"bytes".equals(f.typeUrl())) {
+    if (f.isNullable() && !isBytes(f)) {
       return If.condition("@0 != null", src).body(set).build();
     }
     return set;
@@ -595,13 +597,13 @@ public final class InteropSourceMapping {
     var sw = SwitchExpr.on("x.get@0Case()", JavaNames.protobufJavaAccessor(o.name()));
     for (Field f : o.members()) {
       String cap = JavaNames.protobufJavaAccessor(f.name());
-      String read = f.kind() == FieldKind.ENUM ? "x.get" + cap + "Value()" : "x.get" + cap + "()";
+      String read = isEnum(f) ? "x.get" + cap + "Value()" : "x.get" + cap + "()";
       RawExpr member =
           o.isIdentity(f)
               ? RawExpr.of("@0", valueFrom(f, read))
               : RawExpr.of(
                   "new @0.@1(@2)", o.ifaceName(), Oneof.valueRecordName(f), valueFrom(f, read));
-      if (f.kind() == FieldKind.ENUM && nativeWkt(f) == null) {
+      if (isEnum(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =
             RawExpr.of("@0.forNumberOrNull(@1) == null ? null : @2", elementType(f), read, member);
@@ -656,11 +658,7 @@ public final class InteropSourceMapping {
   private record DynamicWktMethods(WellKnownType entry, String fromProtobuf, String toProtobuf) {}
 
   private static @Nullable DynamicWktMethods dynamicWkt(Field f) {
-    if (f.kind() != FieldKind.MESSAGE) {
-      return null;
-    }
-    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
-    if (entry == null || !entry.isDynamic()) {
+    if (!(f.shape() instanceof FieldShape.Wkt(WellKnownType entry)) || !entry.isDynamic()) {
       return null;
     }
     return switch (entry) {
@@ -687,11 +685,7 @@ public final class InteropSourceMapping {
   }
 
   private static @Nullable NativeWkt nativeWkt(Field f) {
-    if (f.kind() != FieldKind.MESSAGE) {
-      return null;
-    }
-    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
-    if (entry == null || entry.isDynamic()) {
+    if (!(f.shape() instanceof FieldShape.Wkt(WellKnownType entry)) || entry.isDynamic()) {
       return null;
     }
     return switch (entry) {
@@ -727,15 +721,16 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * Whether a map's entries convert one by one rather than copying across: a message or enum value,
-   * or a bytes key or value. A scalar map with no bytes copies as protobuf-java's map.
+   * Whether a map's entries convert one by one rather than copying across: a message, well-known
+   * type or enum value, a bytes key or value, or a format key or value. A scalar map with no bytes
+   * or format copies as protobuf-java's map.
    */
-  private static boolean convertsEntries(Field f) {
-    return f.mapValueKind() != FieldKind.SCALAR
-        || "bytes".equals(f.mapKey())
-        || "bytes".equals(f.mapValue())
-        || f.mapKeyJavaType() != null
-        || f.mapValueJavaType() != null;
+  private static boolean convertsEntries(FieldShape.Map map) {
+    return !(map.value() instanceof FieldShape.Scalar value)
+        || value.proto() == ProtoScalar.BYTES
+        || value.formatJavaType() != null
+        || map.key().proto() == ProtoScalar.BYTES
+        || map.key().formatJavaType() != null;
   }
 
   /**
@@ -743,16 +738,17 @@ public final class InteropSourceMapping {
    * {@code get<Name>ValueMap()} accessor, which avoids protobuf-java's {@code UNRECOGNIZED}
    * constant.
    */
-  private static String mapEntriesFrom(Field f) {
+  private static String mapEntriesFrom(Field f, FieldShape.Map map) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
-    return "x.get" + cap + (f.mapValueKind() == FieldKind.ENUM ? "ValueMap()" : "Map()");
+    return "x.get" + cap + (map.value() instanceof FieldShape.Enum ? "ValueMap()" : "Map()");
   }
 
-  private static Object mapKeyFrom(Field f) {
-    if (f.mapKeyJavaType() != null) {
-      return formatParse(f.mapKeyJavaType(), "_e.getKey()");
+  private static Object mapKeyFrom(FieldShape.Map map) {
+    String format = map.key().formatJavaType();
+    if (format != null) {
+      return formatParse(format, "_e.getKey()");
     }
-    return "bytes".equals(f.mapKey()) ? "_e.getKey().toByteArray()" : "_e.getKey()";
+    return map.key().proto() == ProtoScalar.BYTES ? "_e.getKey().toByteArray()" : "_e.getKey()";
   }
 
   /** The parse of a protobuf-java string into the named format type, for a map key or value. */
@@ -767,35 +763,51 @@ public final class InteropSourceMapping {
         "@0.format(@1.class).format(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
   }
 
-  private static Formattable mapValueFrom(Field f) {
-    if (f.mapValueJavaType() != null) {
-      return formatParse(f.mapValueJavaType(), "_e.getValue()");
+  private static Formattable mapValueFrom(Field f, FieldShape.Map map) {
+    if (map.value() instanceof FieldShape.Scalar(var _, var format) && format != null) {
+      return formatParse(format, "_e.getValue()");
     }
-    return convertFrom(
-        Objects.requireNonNull(f.mapValueKind()),
-        "bytes".equals(f.mapValue()),
-        f.mapValueType(),
-        "_e.getValue()");
+    return convertFrom(map.value(), f.mapValueType(), "_e.getValue()");
   }
 
-  private static Formattable mapKeyTo(Field f) {
-    if (f.mapKeyJavaType() != null) {
-      return formatWrite(f.mapKeyJavaType(), "_e.getKey()");
+  private static Formattable mapKeyTo(FieldShape.Map map) {
+    String format = map.key().formatJavaType();
+    if (format != null) {
+      return formatWrite(format, "_e.getKey()");
     }
-    if ("bytes".equals(f.mapKey())) {
+    if (map.key().proto() == ProtoScalar.BYTES) {
       return RawExpr.of("@0.copyFrom(_e.getKey())", TypeRefs.BYTE_STRING);
     }
     return RawExpr.of("_e.getKey()");
   }
 
-  private static Formattable mapValueTo(Field f) {
-    if (f.mapValueJavaType() != null) {
-      return formatWrite(f.mapValueJavaType(), "_e.getValue()");
+  private static Formattable mapValueTo(Field f, FieldShape.Map map) {
+    if (map.value() instanceof FieldShape.Scalar(var _, var format) && format != null) {
+      return formatWrite(format, "_e.getValue()");
     }
-    return convertTo(
-        Objects.requireNonNull(f.mapValueKind()),
-        "bytes".equals(f.mapValue()),
-        f.mapValueType(),
-        "_e.getValue()");
+    return convertTo(map.value(), f.mapValueType(), "_e.getValue()");
+  }
+
+  /** Whether {@code f} is an enum field, singular or repeated; a map of enums is not. */
+  private static boolean isEnum(Field f) {
+    return f.shape() instanceof FieldShape.Enum;
+  }
+
+  /** Whether {@code f} is a {@code bytes} field, singular or repeated; a map of bytes is not. */
+  private static boolean isBytes(Field f) {
+    return f.shape() instanceof FieldShape.Scalar scalar && scalar.proto() == ProtoScalar.BYTES;
+  }
+
+  /** The {@code recordbuf.java_type} of a format field, or {@code null} for any other field. */
+  private static @Nullable String formatJavaType(Field f) {
+    return f.shape() instanceof FieldShape.Scalar scalar ? scalar.formatJavaType() : null;
+  }
+
+  /** The shape of one value of a field that is not a map. */
+  private static FieldShape.ElementShape elementShape(Field f) {
+    if (f.shape() instanceof FieldShape.ElementShape element) {
+      return element;
+    }
+    throw new IllegalStateException("field " + f.name() + " is a map, not a single value");
   }
 }

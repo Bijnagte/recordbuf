@@ -444,4 +444,53 @@ class FieldShapeTest {
         "field f has a map as map value",
         assertThrows(IllegalStateException.class, f::shape).getMessage());
   }
+
+  // --- presence over the shape ---
+
+  /** The presence rule as it read before it switched over the shape. */
+  private static boolean legacyIsNullable(Field f) {
+    return switch (f.kind()) {
+      case MESSAGE -> f.label() != FieldLabel.REPEATED;
+      case SCALAR, ENUM ->
+          f.label() != FieldLabel.REPEATED && (f.proto3Optional() || f.javaType() != null);
+      case MAP -> false;
+    };
+  }
+
+  @Test
+  void isNullableMatchesTheKindBasedRuleForEveryCombinationTheLoaderProduces() {
+    List<FieldBuilder> bases =
+        List.of(
+            base(FieldKind.SCALAR, "int32"),
+            base(FieldKind.SCALAR, "bytes"),
+            base(FieldKind.SCALAR, "string"),
+            base(FieldKind.SCALAR, "string").javaType("java.util.UUID"),
+            base(FieldKind.ENUM, "pkg.Color"),
+            base(FieldKind.MESSAGE, "pkg.Other"),
+            base(FieldKind.MESSAGE, "google.protobuf.Timestamp"),
+            base(FieldKind.MESSAGE, "google.protobuf.Struct"),
+            mapBase());
+    for (FieldBuilder base : bases) {
+      for (FieldLabel label : FieldLabel.values()) {
+        for (boolean proto3Optional : List.of(false, true)) {
+          Field f = base.label(label).proto3Optional(proto3Optional).build();
+          assertEquals(
+              legacyIsNullable(f),
+              f.isNullable(),
+              () -> f.typeUrl() + " " + label + " proto3Optional=" + proto3Optional);
+        }
+      }
+    }
+  }
+
+  @Test
+  void isMapIsMessageAndIsScalarFollowTheShape() {
+    assertEquals(true, mapBase().build().isMap());
+    assertEquals(false, mapBase().build().isMessage());
+    assertEquals(true, base(FieldKind.MESSAGE, "pkg.Other").build().isMessage());
+    assertEquals(true, base(FieldKind.MESSAGE, "google.protobuf.Timestamp").build().isMessage());
+    assertEquals(false, base(FieldKind.ENUM, "pkg.Color").build().isMessage());
+    assertEquals(true, base(FieldKind.SCALAR, "int32").build().isScalar());
+    assertEquals(false, base(FieldKind.ENUM, "pkg.Color").build().isScalar());
+  }
 }

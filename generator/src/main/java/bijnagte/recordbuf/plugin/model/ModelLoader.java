@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.model;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
@@ -16,6 +17,7 @@ import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -374,17 +376,25 @@ public final class ModelLoader {
       List<Field> fields, DescriptorProto owner, String protoScope) {
     List<Field> result = new ArrayList<>(fields.size());
     for (Field f : fields) {
-      if (f.isMap()) {
+      FieldShape shape = f.shape();
+      if (shape instanceof FieldShape.Map) {
         result.add(f); // already a map — keep
         continue;
       }
-      if (!f.isMessage()) {
+      // Only a generated message can be a map entry; a well-known type is looked up as before.
+      String messageFqn =
+          switch (shape) {
+            case FieldShape.Message message -> message.protoFqn();
+            case FieldShape.Wkt wkt -> wkt.wkt().fqn();
+            case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Map _ -> null;
+          };
+      if (messageFqn == null) {
         rejectMapJavaTypes(f);
         result.add(f);
         continue;
       }
       // Look up the field's message type in the owner's nested types.
-      DescriptorProto entry = findNestedMessage(owner, f.typeUrl());
+      DescriptorProto entry = findNestedMessage(owner, messageFqn);
       if (entry != null && entry.getOptions().getMapEntry() && entry.getFieldCount() == 2) {
         result.add(buildMapField(f, entry, protoScope));
         continue;
@@ -693,10 +703,24 @@ public final class ModelLoader {
         .build();
   }
 
-  private static final Set<String> SIGNED_INTEGER_TYPES =
-      Set.of("int32", "int64", "sint32", "sint64", "sfixed32", "sfixed64");
-  private static final Set<String> SIGNED_NUMERIC_TYPES =
-      Set.of("int32", "int64", "sint32", "sint64", "sfixed32", "sfixed64", "float", "double");
+  private static final Set<ProtoScalar> SIGNED_INTEGER_TYPES =
+      EnumSet.of(
+          ProtoScalar.INT32,
+          ProtoScalar.INT64,
+          ProtoScalar.SINT32,
+          ProtoScalar.SINT64,
+          ProtoScalar.SFIXED32,
+          ProtoScalar.SFIXED64);
+  private static final Set<ProtoScalar> SIGNED_NUMERIC_TYPES =
+      EnumSet.of(
+          ProtoScalar.INT32,
+          ProtoScalar.INT64,
+          ProtoScalar.SINT32,
+          ProtoScalar.SINT64,
+          ProtoScalar.SFIXED32,
+          ProtoScalar.SFIXED64,
+          ProtoScalar.FLOAT,
+          ProtoScalar.DOUBLE);
 
   /**
    * Fails generation when a constraint does not fit the field's shape: element-level constraints on
@@ -707,8 +731,12 @@ public final class ModelLoader {
   private static void requireApplicableConstraints(Field f) {
     Constraints c = f.constraints();
     if (c == null) return;
-    boolean singular = !f.isRepeated() && !f.isMap();
-    boolean plainString = singular && f.isScalar() && "string".equals(f.typeUrl());
+    FieldShape shape = f.shape();
+    boolean singular = !f.isRepeated() && !(shape instanceof FieldShape.Map);
+    boolean plainString =
+        singular
+            && shape instanceof FieldShape.Scalar scalar
+            && scalar.proto() == ProtoScalar.STRING;
     boolean plainStringValue = plainString && f.javaType() == null;
     if (!singular) {
       String element = null;
@@ -745,26 +773,32 @@ public final class ModelLoader {
     if (c.hasSize() && singular && !plainStringValue) {
       throw constraintMisuse(f, "size", "it applies only to a `string`, repeated or map field");
     }
-    boolean signedInteger = singular && f.isScalar() && SIGNED_INTEGER_TYPES.contains(f.typeUrl());
+    boolean signedInteger =
+        singular
+            && shape instanceof FieldShape.Scalar integer
+            && SIGNED_INTEGER_TYPES.contains(integer.proto());
     if (c.min() != null && !signedInteger) {
       throw constraintMisuse(f, "min", "it applies only to a signed integer field");
     }
     if (c.max() != null && !signedInteger) {
       throw constraintMisuse(f, "max", "it applies only to a signed integer field");
     }
-    if (c.positive() && !(singular && f.isScalar() && SIGNED_NUMERIC_TYPES.contains(f.typeUrl()))) {
+    boolean signedNumeric =
+        singular
+            && shape instanceof FieldShape.Scalar number
+            && SIGNED_NUMERIC_TYPES.contains(number.proto());
+    if (c.positive() && !signedNumeric) {
       throw constraintMisuse(f, "positive", "it applies only to a signed numeric field");
     }
     boolean timestamp =
-        singular && f.isMessage() && WellKnownTypes.resolve(f.typeUrl()) == WellKnownType.TIMESTAMP;
+        singular && shape instanceof FieldShape.Wkt wkt && wkt.wkt() == WellKnownType.TIMESTAMP;
     if (c.past() && !timestamp) {
       throw constraintMisuse(f, "past", "it applies only to a google.protobuf.Timestamp field");
     }
     if (c.future() && !timestamp) {
       throw constraintMisuse(f, "future", "it applies only to a google.protobuf.Timestamp field");
     }
-    boolean messageShape = f.isMap() ? f.mapValueKind() == FieldKind.MESSAGE : f.isMessage();
-    if (c.valid() && !messageShape) {
+    if (c.valid() && !holdsMessage(shape)) {
       throw constraintMisuse(
           f,
           "valid",
@@ -790,6 +824,15 @@ public final class ModelLoader {
         throw constraintMisuse(f, "pattern", "its regexp does not compile: " + e.getDescription());
       }
     }
+  }
+
+  /** Whether a field of this shape holds messages: itself, or for a map its values. */
+  private static boolean holdsMessage(FieldShape shape) {
+    return switch (shape) {
+      case FieldShape.Message _, FieldShape.Wkt _ -> true;
+      case FieldShape.Scalar _, FieldShape.Enum _ -> false;
+      case FieldShape.Map map -> holdsMessage(map.value());
+    };
   }
 
   private static IllegalStateException constraintMisuse(Field f, String constraint, String why) {

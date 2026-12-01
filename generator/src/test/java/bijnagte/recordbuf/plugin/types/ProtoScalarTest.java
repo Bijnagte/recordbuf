@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -44,13 +46,26 @@ class ProtoScalarTest {
     }
   }
 
-  /** {@code WireScalar.forType} has no {@code sfixed64} row; it is covered on its own below. */
   @Test
-  void wireMatchesWireScalarForTypeWhereItKnowsTheName() {
-    for (String name : PROTO_SCALAR_NAMES) {
-      if (name.equals("sfixed64")) continue;
-      assertEquals(WireScalar.forType(name), ProtoScalar.of(name).wire(), name);
-    }
+  void wireIsTheWirePrimitiveEachScalarIsFramedWith() {
+    Map<String, WireScalar> expected = new HashMap<>();
+    expected.put("int32", WireScalar.INT32);
+    expected.put("uint32", WireScalar.UINT32);
+    expected.put("sint32", WireScalar.SINT_32);
+    expected.put("fixed32", WireScalar.FIXED32);
+    expected.put("sfixed32", WireScalar.FIXED32);
+    expected.put("int64", WireScalar.INT64);
+    expected.put("uint64", WireScalar.UINT64);
+    expected.put("sint64", WireScalar.SINT_64);
+    expected.put("fixed64", WireScalar.FIXED64);
+    expected.put("sfixed64", WireScalar.FIXED64);
+    expected.put("float", WireScalar.FLOAT);
+    expected.put("double", WireScalar.DOUBLE);
+    expected.put("bool", WireScalar.BOOL);
+    expected.put("string", WireScalar.STRING);
+    expected.put("bytes", WireScalar.BYTES);
+    assertEquals(PROTO_SCALAR_NAMES, expected.keySet());
+    expected.forEach((name, wire) -> assertEquals(wire, ProtoScalar.of(name).wire(), name));
   }
 
   @Test

@@ -29,12 +29,13 @@ import bijnagte.recordbuf.json.JsonFieldMask;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.JacksonTemporalFormat;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
@@ -200,7 +201,7 @@ public final class RecordSourceMapping {
     }
     // nested map entry records + their codecs, before the main Codec.
     for (Field f : m.fields()) {
-      if (f.kind() == FieldKind.MAP) {
+      if (f.isMap()) {
         RecordSpec entry = mapEntryRecord(recordRef, f);
         result.nested(entry);
       }
@@ -302,7 +303,7 @@ public final class RecordSourceMapping {
       String n = f.javaName();
       if (CodecSourceMapping.isLazyCollection(f)) {
         // Null means "no elements": an immutable empty collection, with no allocation.
-        TypeRef empty = f.kind() == FieldKind.MAP ? TypeRefs.MAP : TypeRefs.LIST;
+        TypeRef empty = f.isMap() ? TypeRefs.MAP : TypeRefs.LIST;
         cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0.of() : " + n, empty)));
       } else if (isStrictComponent(f) || isRequired(f)) {
         // A non-@Nullable component has no "absent" state, and a not_null one must be present:
@@ -413,8 +414,7 @@ public final class RecordSourceMapping {
     if (!jackson) {
       return List.of();
     }
-    WellKnownType entry = WellKnownTypes.resolve(f.typeUrl());
-    if (entry == null) {
+    if (!(f.shape() instanceof FieldShape.Wkt(WellKnownType entry))) {
       return List.of();
     }
     bijnagte.recordbuf.json.JacksonTemporalFormat format =
@@ -476,10 +476,11 @@ public final class RecordSourceMapping {
     if (!jackson) {
       return List.of();
     }
-    if (f.isMap()) {
-      return mapAnnotations(f);
+    FieldShape shape = f.shape();
+    if (shape instanceof FieldShape.Map map) {
+      return mapAnnotations(map);
     }
-    if (f.javaType() != null) {
+    if (shape instanceof FieldShape.Scalar(var _, var formatJavaType) && formatJavaType != null) {
       // A format field: the constant FormatSerializer/FormatDeserializer pair. The contextual
       // pair resolves the field's declared type at runtime, so the same two classes cover every
       // format field.
@@ -488,8 +489,7 @@ public final class RecordSourceMapping {
           TypeRef.of(FormatSerializer.class.getName()),
           TypeRef.of(FormatDeserializer.class.getName()));
     }
-    String token = f.typeUrl();
-    Class<?>[] pair = token == null ? null : runtimeValuePair(token);
+    Class<?>[] pair = runtimeValuePair(shape);
     if (pair == null) {
       return List.of();
     }
@@ -506,21 +506,21 @@ public final class RecordSourceMapping {
    * else the runtime pair of a {@code bytes} / {@code FieldMask} / {@code Empty} value. The map
    * keeps its own serialization; a message value is untouched. Empty when neither side needs one.
    */
-  private static List<Annotation> mapAnnotations(Field f) {
+  private static List<Annotation> mapAnnotations(FieldShape.Map map) {
     TypeRef keySer = null;
     TypeRef keyDe = null;
-    if (f.mapKeyJavaType() != null) {
+    if (map.key().formatJavaType() != null) {
       keySer = TypeRef.of(FormatKeySerializer.class.getName());
       keyDe = TypeRef.of(FormatKeyDeserializer.class.getName());
     }
     TypeRef valSer = null;
     TypeRef valDe = null;
-    if (f.mapValueJavaType() != null) {
+    if (map.value() instanceof FieldShape.Scalar(var _, var valueFormatJavaType)
+        && valueFormatJavaType != null) {
       valSer = TypeRef.of(FormatSerializer.class.getName());
       valDe = TypeRef.of(FormatDeserializer.class.getName());
     } else {
-      String token = f.mapValue();
-      Class<?>[] pair = token == null ? null : runtimeValuePair(token);
+      Class<?>[] pair = runtimeValuePair(map.value());
       if (pair != null) {
         valSer = TypeRef.of(pair[0].getName());
         valDe = TypeRef.of(pair[1].getName());
@@ -549,17 +549,19 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * The {serializer, deserializer} pair for a field / map-value type token that resolves to a
-   * runtime value type, or {@code null} when the token needs none.
+   * The {serializer, deserializer} pair for a field or map value of this shape that is a runtime
+   * value type, or {@code null} when the shape needs none.
    */
-  private static Class<?> @Nullable [] runtimeValuePair(String token) {
-    if (token.equals("bytes")) {
-      return new Class<?>[] {JsonBytes.B64Serializer.class, JsonBytes.B64Deserializer.class};
-    }
-    WellKnownType entry = WellKnownTypes.resolve(token);
-    if (entry == null) {
-      return null;
-    }
+  private static Class<?> @Nullable [] runtimeValuePair(FieldShape shape) {
+    return switch (shape) {
+      case FieldShape.Scalar scalar when scalar.proto() == ProtoScalar.BYTES ->
+          new Class<?>[] {JsonBytes.B64Serializer.class, JsonBytes.B64Deserializer.class};
+      case FieldShape.Wkt wkt -> runtimeValuePair(wkt.wkt());
+      case FieldShape.Scalar _, FieldShape.Message _, FieldShape.Enum _, FieldShape.Map _ -> null;
+    };
+  }
+
+  private static Class<?> @Nullable [] runtimeValuePair(WellKnownType entry) {
     if (entry.kind() == WellKnownTypes.Kind.BYTES_WRAPPER) {
       return new Class<?>[] {JsonBytes.B64Serializer.class, JsonBytes.B64Deserializer.class};
     }
@@ -628,11 +630,10 @@ public final class RecordSourceMapping {
     // REPEATED fields render as List<> / Map<> which are non-null; only singular fields can be
     // null.
     if (f.label() == FieldLabel.REPEATED) return false;
-    if (isComponentNullableWkt(f)) return true;
-    return switch (f.kind()) {
-      case MESSAGE, ENUM -> true;
-      case MAP -> false;
-      default -> f.isNullable();
+    return switch (f.shape()) {
+      case FieldShape.Message _, FieldShape.Enum _, FieldShape.Wkt _ -> true;
+      case FieldShape.Map _ -> false;
+      case FieldShape.Scalar _ -> f.isNullable();
     };
   }
 
@@ -667,10 +668,6 @@ public final class RecordSourceMapping {
     return !CodecSourceMapping.isLazyCollection(f)
         && !isComponentNullable(f)
         && !(f.type() instanceof TypeRef.Primitive);
-  }
-
-  private static boolean isComponentNullableWkt(Field f) {
-    return WellKnownTypes.resolve(f.typeUrl()) != null;
   }
 
   /**
@@ -1381,41 +1378,42 @@ public final class RecordSourceMapping {
    * others.
    */
   private static RawExpr defaultFor(Field f) {
-    var wkt = WellKnownTypes.resolve(f.typeUrl());
-    if (wkt != null) {
-      if (f.label() == FieldLabel.REPEATED) return RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
-      // A not_null well-known type has no default: it must be set.
-      if (isRequired(f)) return RawExpr.of("null");
-      var z = wkt.zeroDefault();
-      if (z != null) return RawExpr.of("@0", z);
-      return RawExpr.of("null");
-    }
-    if (f.isNullable()) {
-      // Optional scalar: null default, not a boxed 0.
-      return RawExpr.of("null");
-    }
-    // Singular MESSAGE/ENUM components are @Nullable in the record (presence-tracked; see
-    // scalarComponentType), so their builder-storage default is null -- not the boxed 0 the
-    // typeUrl switch below would emit (which would not even compile against a reference type).
-    if ((f.kind() == FieldKind.MESSAGE || f.kind() == FieldKind.ENUM)
-        && f.label() != FieldLabel.REPEATED) {
-      return RawExpr.of("null");
-    }
-    if (f.label() == FieldLabel.REPEATED) {
-      // Mutable default: callers get a fresh ArrayList, never an immutable List.of().
-      return RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
-    }
-    // Map field: empty mutable map default.
-    if (f.kind() == FieldKind.MAP) {
-      return RawExpr.of("new @0<>()", TypeRefs.HASH_MAP);
-    }
-    return switch (f.typeUrl()) {
-      case "string" -> RawExpr.of("\"\"");
-      case "bytes" -> RawExpr.of("@0.empty()", TypeRefs.BYTES);
-      case "bool" -> RawExpr.of("false");
-      case "float" -> RawExpr.of("0.0f");
-      case "double" -> RawExpr.of("0.0");
-      default -> RawExpr.of("0");
+    boolean repeated = f.label() == FieldLabel.REPEATED;
+    return switch (f.shape()) {
+      case FieldShape.Wkt(WellKnownType wkt) -> {
+        if (repeated) yield RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
+        // A not_null well-known type has no default: it must be set.
+        if (isRequired(f)) yield RawExpr.of("null");
+        var z = wkt.zeroDefault();
+        yield z != null ? RawExpr.of("@0", z) : RawExpr.of("null");
+      }
+      case FieldShape.Scalar(ProtoScalar proto, var _) -> {
+        if (f.isNullable()) {
+          // Optional scalar: null default, not a boxed 0.
+          yield RawExpr.of("null");
+        }
+        if (repeated) {
+          // Mutable default: callers get a fresh ArrayList, never an immutable List.of().
+          yield RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
+        }
+        yield switch (proto) {
+          case STRING -> RawExpr.of("\"\"");
+          case BYTES -> RawExpr.of("@0.empty()", TypeRefs.BYTES);
+          case BOOL -> RawExpr.of("false");
+          case FLOAT -> RawExpr.of("0.0f");
+          case DOUBLE -> RawExpr.of("0.0");
+          case INT32, UINT32, SINT32, FIXED32, SFIXED32, INT64, UINT64, SINT64, FIXED64, SFIXED64 ->
+              RawExpr.of("0");
+        };
+      }
+      // Singular MESSAGE/ENUM components are @Nullable in the record (presence-tracked; see
+      // scalarComponentType), so their builder-storage default is null -- not the boxed 0 a
+      // scalar would get (which would not even compile against a reference type). A repeated one
+      // gets a mutable list.
+      case FieldShape.Message _, FieldShape.Enum _ ->
+          repeated ? RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST) : RawExpr.of("null");
+      // Map field: empty mutable map default.
+      case FieldShape.Map _ -> RawExpr.of("new @0<>()", TypeRefs.HASH_MAP);
     };
   }
 
@@ -1426,15 +1424,14 @@ public final class RecordSourceMapping {
    * — there null means "absent" and must survive construction.
    */
   private static boolean hasNullDefault(Field f) {
-    var wkt = WellKnownTypes.resolve(f.typeUrl());
-    if (wkt != null) {
+    boolean repeated = f.label() == FieldLabel.REPEATED;
+    return switch (f.shape()) {
       // A repeated WKT defaults to a fresh list; a singular WKT defaults to its zero or null.
-      if (f.label() == FieldLabel.REPEATED) return false;
-      return wkt.zeroDefault() == null;
-    }
-    if (f.isNullable()) return true;
-    return (f.kind() == FieldKind.MESSAGE || f.kind() == FieldKind.ENUM)
-        && f.label() != FieldLabel.REPEATED;
+      case FieldShape.Wkt(WellKnownType wkt) -> !repeated && wkt.zeroDefault() == null;
+      case FieldShape.Scalar _ -> f.isNullable();
+      case FieldShape.Message _, FieldShape.Enum _ -> !repeated;
+      case FieldShape.Map _ -> false;
+    };
   }
 
   /**
