@@ -14,6 +14,7 @@ import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -39,8 +40,7 @@ class AvroRegistryTest {
         .javaName(javaName(name))
         .number(number)
         .label(FieldLabel.OPTIONAL)
-        .kind(kindFor(typeUrl))
-        .typeUrl(typeUrl)
+        .shape(FieldTestShapes.ofToken(kindFor(typeUrl), typeUrl))
         .type(TypeRef.of(typeUrl))
         .jsonName("jsonName")
         .build();
@@ -52,14 +52,10 @@ class AvroRegistryTest {
         .javaName(javaName(name))
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .kind(FieldKind.MAP)
-        .typeUrl(keyType)
+        .shape(FieldTestShapes.map(keyType, FieldTestShapes.ofToken(kindFor(valueType), valueType)))
         .type(
             TypeRef.named("java.util", "Map")
                 .withGenerics(TypeRef.of(keyType), TypeRef.of(valueType)))
-        .mapKey(keyType)
-        .mapValue(valueType)
-        .mapValueKind(kindFor(valueType))
         .jsonName("jsonName")
         .build();
   }

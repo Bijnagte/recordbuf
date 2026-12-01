@@ -30,8 +30,7 @@ class OneofTest {
         .javaName(protoName)
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .kind(FieldKind.SCALAR)
-        .typeUrl("uint32")
+        .shape(FieldTestShapes.scalar("uint32"))
         .type(TypeRef.Primitive.INT)
         .jsonName(protoName)
         .build();

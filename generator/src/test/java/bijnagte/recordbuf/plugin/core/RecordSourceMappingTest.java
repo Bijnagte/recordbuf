@@ -13,8 +13,8 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -279,8 +279,7 @@ class RecordSourceMappingTest {
             .javaName("houseNumber")
             .number(1)
             .label(FieldLabel.REQUIRED)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("int32")
+            .shape(FieldTestShapes.scalar("int32"))
             .type(TypeRef.Primitive.INT)
             .jsonName("jsonName")
             .build();
@@ -290,8 +289,7 @@ class RecordSourceMappingTest {
             .javaName("street")
             .number(2)
             .label(FieldLabel.REQUIRED)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("string")
+            .shape(FieldTestShapes.scalar("string"))
             .type(TypeRef.STRING)
             .jsonName("jsonName")
             .build();
@@ -392,8 +390,7 @@ class RecordSourceMappingTest {
             .javaName("nums")
             .number(1)
             .label(FieldLabel.REPEATED)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("int32")
+            .shape(FieldTestShapes.scalar("int32"))
             .type(TypeRefs.LIST.withGenerics(TypeRef.INTEGER))
             .jsonName("jsonName")
             .build();
@@ -433,8 +430,7 @@ class RecordSourceMappingTest {
                         .javaName("opt")
                         .number(1)
                         .label(FieldLabel.OPTIONAL)
-                        .kind(FieldKind.SCALAR)
-                        .typeUrl("int32")
+                        .shape(FieldTestShapes.scalar("int32"))
                         .type(TypeRef.INTEGER)
                         .proto3Optional(true)
                         .jsonName("jsonName")
@@ -463,8 +459,7 @@ class RecordSourceMappingTest {
             .javaName("single")
             .number(1)
             .label(FieldLabel.REQUIRED)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl("bijnagte.recordbuf.fixture.message.Sub")
+            .shape(FieldTestShapes.message("bijnagte.recordbuf.fixture.message.Sub"))
             .type(TypeRef.named("", "Sub"))
             .jsonName("jsonName")
             .build();
@@ -474,8 +469,7 @@ class RecordSourceMappingTest {
             .javaName("items")
             .number(2)
             .label(FieldLabel.REPEATED)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl("bijnagte.recordbuf.fixture.message.Sub")
+            .shape(FieldTestShapes.message("bijnagte.recordbuf.fixture.message.Sub"))
             .type(TypeRefs.LIST.withGenerics(TypeRef.named("", "Sub")))
             .jsonName("jsonName")
             .build();
@@ -531,13 +525,9 @@ class RecordSourceMappingTest {
             .name("tags")
             .javaName("tags")
             .number(1)
-            .label(FieldLabel.REPEATED)
-            .kind(FieldKind.MAP)
-            .typeUrl("")
+            .label(FieldLabel.OPTIONAL)
+            .shape(FieldTestShapes.map("string", FieldTestShapes.scalar("string")))
             .type(TypeRefs.MAP.withGenerics(TypeRef.STRING, TypeRef.STRING))
-            .mapKey("string")
-            .mapValue("string")
-            .mapValueKind(FieldKind.SCALAR)
             .jsonName("jsonName")
             .build();
     var m =
@@ -569,8 +559,7 @@ class RecordSourceMappingTest {
             .javaName("single")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl(PKG + ".Single")
+            .shape(FieldTestShapes.message(PKG + ".Single"))
             .type(TypeRef.named(PKG, "Single"))
             .proto3Optional(true)
             .jsonName("jsonName")
@@ -606,12 +595,8 @@ class RecordSourceMappingTest {
             .javaName("scores")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.MAP)
-            .typeUrl("google.protobuf.MapField")
+            .shape(FieldTestShapes.map("int32", FieldTestShapes.scalar("string")))
             .type(TypeRefs.MAP.withGenerics(TypeRef.INTEGER, TypeRef.STRING))
-            .mapKey("int32")
-            .mapValue("string")
-            .mapValueKind(FieldKind.SCALAR)
             .jsonName("jsonName")
             .build();
     var m =
@@ -645,8 +630,7 @@ class RecordSourceMappingTest {
             .javaName("color")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.ENUM)
-            .typeUrl(PKG + ".Color")
+            .shape(FieldTestShapes.enumOf(PKG + ".Color"))
             .type(TypeRef.named(PKG, "Color"))
             .jsonName("jsonName")
             .build();
@@ -684,8 +668,7 @@ class RecordSourceMappingTest {
             .javaName("color")
             .number(1)
             .label(FieldLabel.REQUIRED)
-            .kind(FieldKind.ENUM)
-            .typeUrl(PKG + ".Color")
+            .shape(FieldTestShapes.enumOf(PKG + ".Color"))
             .type(TypeRef.named(PKG, "Color"))
             .jsonName("jsonName")
             .build();
@@ -722,8 +705,7 @@ class RecordSourceMappingTest {
             .javaName("id")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("int32")
+            .shape(FieldTestShapes.scalar("int32"))
             .type(TypeRef.Primitive.INT)
             .jsonName("jsonName")
             .build();
@@ -733,8 +715,7 @@ class RecordSourceMappingTest {
             .javaName("name")
             .number(2)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("string")
+            .shape(FieldTestShapes.scalar("string"))
             .type(TypeRef.STRING)
             .jsonName("jsonName")
             .build();
@@ -756,8 +737,7 @@ class RecordSourceMappingTest {
             .javaName("single")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl(pkg + ".Item")
+            .shape(FieldTestShapes.message(pkg + ".Item"))
             .type(TypeRef.named(pkg, "Item"))
             .proto3Optional(true)
             .jsonName("jsonName")
@@ -768,8 +748,7 @@ class RecordSourceMappingTest {
             .javaName("items")
             .number(2)
             .label(FieldLabel.REPEATED)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl(pkg + ".Item")
+            .shape(FieldTestShapes.message(pkg + ".Item"))
             .type(TypeRef.named(pkg, "Item"))
             .jsonName("jsonName")
             .build();
@@ -811,8 +790,7 @@ class RecordSourceMappingTest {
             .javaName("i")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("int32")
+            .shape(FieldTestShapes.scalar("int32"))
             .type(TypeRef.Primitive.INT)
             .jsonName("jsonName")
             .build();
@@ -823,8 +801,7 @@ class RecordSourceMappingTest {
             .javaName("fx")
             .number(2)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("fixed64")
+            .shape(FieldTestShapes.scalar("fixed64"))
             .type(TypeRef.Primitive.LONG)
             .jsonName("jsonName")
             .build();
@@ -835,8 +812,7 @@ class RecordSourceMappingTest {
             .javaName("s")
             .number(3)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("string")
+            .shape(FieldTestShapes.scalar("string"))
             .type(TypeRef.STRING)
             .jsonName("jsonName")
             .build();
@@ -847,8 +823,7 @@ class RecordSourceMappingTest {
             .javaName("b")
             .number(4)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("bytes")
+            .shape(FieldTestShapes.scalar("bytes"))
             .type(TypeRefs.BYTES)
             .jsonName("jsonName")
             .build();
@@ -859,8 +834,7 @@ class RecordSourceMappingTest {
             .javaName("packed")
             .number(5)
             .label(FieldLabel.REPEATED)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("int32")
+            .shape(FieldTestShapes.scalar("int32"))
             .type(TypeRefs.LIST.withGenerics(TypeRef.INTEGER))
             .jsonName("jsonName")
             .build();
@@ -871,8 +845,7 @@ class RecordSourceMappingTest {
             .javaName("nested")
             .number(6)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl(pkg + ".Sub")
+            .shape(FieldTestShapes.message(pkg + ".Sub"))
             .type(TypeRef.named(pkg, "Sub"))
             .proto3Optional(true)
             .jsonName("jsonName")
@@ -884,8 +857,7 @@ class RecordSourceMappingTest {
             .javaName("subs")
             .number(7)
             .label(FieldLabel.REPEATED)
-            .kind(FieldKind.MESSAGE)
-            .typeUrl(pkg + ".Sub")
+            .shape(FieldTestShapes.message(pkg + ".Sub"))
             .type(TypeRefs.LIST.withGenerics(TypeRef.named(pkg, "Sub")))
             .jsonName("jsonName")
             .build();
@@ -895,13 +867,9 @@ class RecordSourceMappingTest {
             .name("m")
             .javaName("m")
             .number(8)
-            .label(FieldLabel.REPEATED)
-            .kind(FieldKind.MAP)
-            .typeUrl("")
+            .label(FieldLabel.OPTIONAL)
+            .shape(FieldTestShapes.map("string", FieldTestShapes.scalar("int32")))
             .type(TypeRefs.MAP.withGenerics(TypeRef.STRING, TypeRef.INTEGER))
-            .mapKey("string")
-            .mapValue("int32")
-            .mapValueKind(FieldKind.SCALAR)
             .jsonName("jsonName")
             .build();
     // optional int32 presence = 9;
@@ -911,8 +879,7 @@ class RecordSourceMappingTest {
             .javaName("presence")
             .number(9)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("int32")
+            .shape(FieldTestShapes.scalar("int32"))
             .type(TypeRef.INTEGER)
             .proto3Optional(true)
             .jsonName("jsonName")

@@ -10,9 +10,11 @@ import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -38,15 +40,12 @@ class MapJavaTypeSurfaceTest {
         .javaName("pairs")
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .kind(FieldKind.MAP)
-        .typeUrl(".pkg.Doc.PairsEntry")
+        .shape(
+            FieldTestShapes.map(
+                new FieldShape.Scalar(ProtoScalar.STRING, keyType),
+                new FieldShape.Scalar(ProtoScalar.STRING, valueType)))
         .type(TypeRefs.MAP.withGenerics(key, value))
-        .mapKey("string")
-        .mapValue("string")
-        .mapValueKind(FieldKind.SCALAR)
         .jsonName("pairs")
-        .mapKeyJavaType(keyType)
-        .mapValueJavaType(valueType)
         .build();
   }
 

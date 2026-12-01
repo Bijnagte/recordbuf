@@ -9,9 +9,9 @@ import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -27,7 +27,7 @@ final class WktSourceMapping {
   private WktSourceMapping() {}
 
   static @Nullable WellKnownType resolve(Field f) {
-    return WellKnownTypes.resolve(f.typeUrl());
+    return f.shape() instanceof FieldShape.Wkt wkt ? wkt.wkt() : null;
   }
 
   static boolean isWkt(Field f) {

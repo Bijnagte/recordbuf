@@ -11,8 +11,8 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -37,8 +37,7 @@ final class JsonAnySurfaceTest {
             .javaName("name")
             .number(1)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("string")
+            .shape(FieldTestShapes.scalar("string"))
             .type(TypeRef.of("java.lang.String"))
             .jsonName("name")
             .build();
@@ -48,8 +47,7 @@ final class JsonAnySurfaceTest {
             .javaName("displayName")
             .number(2)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("string")
+            .shape(FieldTestShapes.scalar("string"))
             .type(TypeRef.of("java.lang.String"))
             .jsonName("renamedName")
             .build();
@@ -59,8 +57,7 @@ final class JsonAnySurfaceTest {
             .javaName("secret")
             .number(3)
             .label(FieldLabel.OPTIONAL)
-            .kind(FieldKind.SCALAR)
-            .typeUrl("string")
+            .shape(FieldTestShapes.scalar("string"))
             .type(TypeRef.of("java.lang.String"))
             .jsonName("secret")
             .jsonIgnored(true)
