@@ -1424,7 +1424,7 @@ public final class RecordSourceMapping {
   /**
    * Emit a map entry record for a MAP field. The entry has two components: {@code key} and {@code
    * value} (the key and value types of the field's {@code Map<K, V>}). The entry's body contains a
-   * nested {@code <Entry>Codec} class via {@link CodecSourceMapping#emitEntryCodec}.
+   * nested {@code <Entry>Codec} class via {@link MapEntryCodecSourceMapping#emitEntryCodec}.
    */
   private static RecordSpec mapEntryRecord(TypeRef.Named recordRef, Field f) {
     String javaName = f.javaName();
@@ -1436,7 +1436,7 @@ public final class RecordSourceMapping {
     TypeRef valueTypeRef = f.mapValueType();
 
     var entryRef = recordRef.sub(entryName);
-    ClassSpec entryCodec = CodecSourceMapping.emitEntryCodec(entryRef, f);
+    ClassSpec entryCodec = MapEntryCodecSourceMapping.emitEntryCodec(entryRef, f);
 
     return RecordSpec.named(entryRef)
         .javadoc(
