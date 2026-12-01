@@ -1,22 +1,24 @@
 ---
 title: "The recordbuf Jackson JSON surface"
-module: generator/src/main/java/bijnagte/recordbuf/plugin/writer
+module: generator/src/main/java/bijnagte/recordbuf/plugin/core
 tags: [jackson, json, wire-compat, codegen, recordbuf-jackson]
 problem_type: design-decision
 source: manual
 date_added: "2026-11-22"
 last_updated: "2026-11-28"
+last_refreshed: 2026-12-01
 ---
 
 # The recordbuf Jackson JSON surface
 
 ## Context
 
-The `recordbuf.jackson` (file-level, default ON) and `recordbuf.avro` toggles control a Jackson
-JSON surface on generated records. Three hard constraints define it:
+The `recordbuf.jackson` file option (default ON) controls a Jackson JSON surface on generated
+records. Three hard constraints define it:
 
 - **C1** the JSON envelope stays field-name keyed (not tag/number keyed) and is deterministic —
-  record-component order, oneofs flattened with a `<oneofName>` discriminator object.
+  record-component order, oneofs flattened into the record's object, with a `<oneofName>`
+  discriminator property (see `jackson-oneof-discriminator-naming.md`).
 - **C2** *(superseded)* originally the output had to be readable with only plain Jackson plus
   `java.*`. Generated records now reference the `:recordbuf-json` module (`JsonOneof`,
   `FormatSerializer`/`FormatDeserializer`, the temporal/bytes/`FieldMask` (de)serializers,
@@ -38,7 +40,7 @@ JSON surface on generated records. Three hard constraints define it:
 - **U6 unknowns (the current shape):** the record carries a `jsonExtras` component
   (`@JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode>`, no accessors;
   Jackson honors the annotations on the record component) and a compact constructor that builds
-  it into a fresh mutable map (or an immutable empty one). **The extras are JSON-only: the codec
+  it into a fresh mutable map (empty when absent). **The extras are JSON-only: the codec
   never writes them to the wire and never reads them from it.** The binary unknown-field carrier
   round-trips exactly as before. A JSON-to-wire round trip therefore drops *retained* properties
   (documented behavior); the carrier covers what a binary producer wrote.

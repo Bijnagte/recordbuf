@@ -2,7 +2,7 @@
 title: "Java-type format fields: a string field whose record component is a richer Java type"
 date: "2026-11-27"
 category: docs/solutions/design-patterns
-module: "bijnagte.recordbuf.runtime.format + bijnagte.recordbuf.plugin.writer + bijnagte.recordbuf.json"
+module: "bijnagte.recordbuf.runtime.format + bijnagte.recordbuf.plugin + bijnagte.recordbuf.json"
 problem_type: design_pattern
 component: tooling
 severity: high
@@ -24,6 +24,7 @@ tags:
   - jackson
   - avro
   - recordbuf
+last_refreshed: 2026-12-01
 ---
 
 # Java-type format fields: a string field whose record component is a richer Java type
@@ -51,9 +52,10 @@ The durable invariants, in order:
    the oneof component, and the wrapper's `value` component stays non-null.
 3. **Conversion resolves through one registry, per type, at runtime.**
    `bijnagte.recordbuf.runtime.format.FormatRegistry` is a static `ConcurrentHashMap`
-   seeded once at class init from `ServiceLoader.load(Format.class)`, keyed by each
-   provider's `type()`. Built-ins (`UuidFormat`, `UriFormat`) ship in the runtime jar
-   as a `META-INF/services` resource — no hardcoded entries. `format(Class<T>)` fails
+   seeded once at class init from `BuiltInFormats.all()` and then
+   `ServiceLoader.load(Format.class)` (a provider overrides a built-in), keyed by each format's
+   `type()`. `UuidFormat` and `UriFormat` ship as `META-INF/services` providers; the other JDK
+   types are `BuiltInFormats` entries. `format(Class<T>)` fails
    loud naming the type on a miss; `register(Class<T>, Format<T>)` is the programmatic
    override (last-write-wins). Generated code references the registry's FQCN and the
    consumer's class literal — no FQCN string constants in generated code.
@@ -101,7 +103,8 @@ The durable invariants, in order:
 `fixtures/src/main/proto/format.proto` (package
 `bijnagte.recordbuf.fixture.javatype`, `.rec` suffix) holds the matrix in `FormatFields`
 (plus `RepeatedFormatFields` for `List<T>` components), whose singular half is: UUID, URI, ULID (a third-party type via the `f4b6a3:ulid-creator`
-test dependency), a plain-string control, an `optional` formatted UUID, an
+dependency (fixtures' `implementation` scope, since the generated record holds a `Ulid`), a
+plain-string control, an `optional` formatted UUID, an
 unregistered `java.time.Duration` (registry-miss branch), and a oneof with two
 formatted members. The ULID's `UlidFormat` is declared through
 `fixtures/src/test/resources/META-INF/services/…` — the fixture demonstrates the

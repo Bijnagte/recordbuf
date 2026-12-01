@@ -6,6 +6,7 @@ module: "bijnagte.recordbuf.generator + bijnagte.recordbuf.runtime"
 problem_type: "design_pattern"
 component: "tooling"
 severity: "medium"
+last_refreshed: 2026-12-01
 applies_when:
   - "Generating records from a .proto that uses google.protobuf.* well-known types (Timestamp/Duration/FieldMask/Empty/wrappers)"
   - "Deciding how a well-known type maps to a generated Java type"
@@ -25,9 +26,8 @@ tags:
 ## Context
 
 `protoc-gen-recordbuf` (the `:recordbuf-generator` plugin) turns a `.proto` into
-immutable Java records + codecs, and for interop it also emits a sibling
-protobuf-java **reference codec** that round-trips byte-for-byte against a
-protoc-generated class (see
+immutable Java records + codecs, and for interop it also emits `Interop` converters to and from
+protobuf-java that round-trip byte-for-byte against a protoc-generated class (see
 `docs/solutions/design-patterns/proto-codegen-wire-compat-interop-harness.md`).
 
 Before this change, every `google.protobuf.*` well-known type (WKT) in a proto
@@ -43,7 +43,7 @@ The pattern is **three coordinated layers**:
 
 ### 1. A generator-side WKT registry (the single source of truth)
 
-Each `WellKnownTypes.Entry(fqn, kind, javaType, wire, zeroDefault)` declares how one WKT is handled; entries fall into three `Kind`s:
+Each `WellKnownTypes.Entry(fqn, kind, javaType, wire, zeroDefault, nodeType)` declares how one WKT is handled; entries fall into three `Kind`s:
 
 | WKT | Kind | Native Java type | zero default |
 |-----|------|------------------|--------------|
@@ -53,13 +53,13 @@ Each `WellKnownTypes.Entry(fqn, kind, javaType, wire, zeroDefault)` declares how
 | `Empty` | STRUCTURED | `bijnagte.recordbuf.runtime.Empty` | `Empty.INSTANCE` |
 | `BoolValue` / `FloatValue` / `DoubleValue` / `Int32Value` / `UInt32Value` / `SInt32Value` / `Fixed32Value` / `SFixed32Value` / `Int64Value` / `UInt64Value` / `SInt64Value` / `Fixed64Value` / `SFixed64Value` / `StringValue` | WRAPPER | native `Boolean`/`Float`/`Double`/`Integer`/`Long`/`String` (≤ `Integer`/`Long` for the 32/64-bit int variants) | `@Nullable` (proto3 presence) |
 | `BytesValue` | BYTES_WRAPPER | `bijnagte.recordbuf.runtime.Bytes` | `null` |
-| `Struct` / `Value` / `ListValue` / `Any` / `NullValue` | DYNAMIC_UNSUPPORTED | _(none)_ | fail loud at generation |
+| `Struct` / `Value` / `ListValue` / `Any` / `NullValue` | DYNAMIC_UNSUPPORTED | Jackson node on a `recordbuf.jackson` file (`ObjectNode` / `JsonNode` / `ArrayNode`); fails loud with `recordbuf.jackson = false`; `NullValue` is unsupported | _(none)_ |
 
 - **STRUCTURED** WKTs carry a non-null zero value when absent; `zeroDefault` is that expression, built from the field's *imported* simple type name.
 - **WRAPPER / BYTES_WRAPPER** fields are `@Nullable` presence — proto3 singular-wrapper semantics: null when the wrapper is absent on the wire.
-- **DYNAMIC_UNSUPPORTED** WKTs have no canonical native encoding; a reference to them **fails loud at generation** (rule R11) rather than silently emitting an opaque nested record.
+- **DYNAMIC_UNSUPPORTED** WKTs have no canonical native encoding and no native Java type. On a `recordbuf.jackson` file (the default) a field of one holds its Jackson node type; with `recordbuf.jackson = false` a reference **fails loud at generation** (rule R11), and `NullValue` always does, since it is unsupported.
 
-The registry lives in `generator/.../plugin/types/WellKnownTypes.java`; field resolution reads it so a field *of* a recognised WKT type is declared with the native type above. Living in one place is what keeps the design coherent — adding a WKT is a one-row change, and the codec + interop code both read the same table.
+The registry lives in `generator/.../plugin/types/WellKnownTypes.java`; field resolution reads it so a field *of* a recognised WKT type is declared with the native type above. The codec emitters read it through `core/WktSourceMapping`. Living in one place is what keeps the design coherent — adding a WKT is a one-row change, and the codec + interop code both read the same table.
 
 ### 2. A runtime helper surface that bridges native ⇋ the WKT wire shape
 
@@ -94,22 +94,22 @@ WKT wire shape. This is the core trick: **the record is typed natively, but the
 codec speaks WKT bytes** — so the native record stays byte-compatible with the
 protobuf reference runtime.
 
-### 3. A generated reference codec that locks interop
+### 3. Interop converters and a protoc reference lock interop
 
-For each WKT the generator also emits a **protobuf-java reference codec** (the
-`.ref` codec) that reads/writes via `com.google.protobuf`'s generated messages
-(`com.google.protobuf.Timestamp`, `com.google.protobuf.Duration`, …). The
-reference codec's bytes must equal the native record's bytes, which is the
-`WktInteropTest` invariant. The generated record + its native codec + the
-reference codec form a closed loop: encode a record → encode a reference → assert
+For interop the generator emits `Interop` converters (`InteropSourceMapping`), which call
+`runtime.wkt.ProtobufJavaWkt` to convert each WKT between its native type and the protobuf-java
+message (`com.google.protobuf.Timestamp`, `com.google.protobuf.Duration`, …); the protobuf-java
+classes come from protoc. The native record's bytes must equal the protoc-generated message's
+bytes, which is the `WktInteropTest` invariant. The generated record + its native codec + the
+protoc reference form a closed loop: encode a record → encode a reference → assert
 byte equality; and encode a reference → decode a record → assert semantic
 equality. This is how the pattern proves native-typed records are
 **wire-interoperable** without depending on the WKT messages' Java types in the
 record's API.
 
 In the fixtures this is realised by `fixtures/src/main/proto/wellknown.proto`
-+ `wkt.proto`, generated into `fixtures/build/generated/...` as `*.proto.rec.java`
-records + reference codecs under the same fixture package.
++ `interop_wkt.proto`, generated with `package_suffix=.rec` into `.rec` records plus `Interop`
+converters, with protoc's protobuf-java output as the reference.
 
 ## Why This Matters
 
@@ -123,9 +123,9 @@ records + reference codecs under the same fixture package.
   the bytes a protobuf-generated class produces. Byte-equality against the
   reference is a tested invariant (`WktInteropTest`), not just an assertion.
 - **Extension is a one-row change.** Adding a new WKT is a row in
-  `WellKnownTypes` + a pair of `Wkt.*` helpers (encode/decode) + a generated
-  reference codec. The registry pattern keeps the three layers (generator
-  registry, runtime helpers, reference codec) in lock-step.
+  `WellKnownTypes` + a pair of `Wkt.*` helpers (encode/decode) + a `ProtobufJavaWkt`
+  conversion for `Interop`. The registry pattern keeps the three layers (generator
+  registry, runtime helpers, Interop conversion) in lock-step.
 - **No protobuf dependency in the record's API.** The `Wkt.*` helpers isolate
   the wire shape inside the runtime; a record of `Timestamp → Instant` carries no
   `com.google.protobuf` type in its fields — it's a clean Java record.
@@ -137,16 +137,16 @@ records + reference codecs under the same fixture package.
   "canonical" types) and wants to generate **domain-native** Java types.
 - Any design where a generated record must be **API-clean and dependency-light**
   at the type level, but **wire-compatible** with a reference runtime.
-- Any time the generator adds a WKT — the registry + Wkt helper + reference codec
+- Any time the generator adds a WKT — the registry + Wkt helper + ProtobufJavaWkt conversion
   loop is the three-part checklist.
 
 ## When NOT to Apply
 
-- When the consumer wants **the WKT message as a nested record** (e.g.
-  `google.protobuf.Any` whose payload is arbitrary bytes). Then the mapping
-  stays an opaque nested record and the registry's miss path falls through to
-  the normal "unresolved message" resolution. Add the WKT to the registry only
-  when the native mapping is a **good** native type, not just any.
+- When the consumer wants **the WKT message as a nested record** (a WKT outside
+  the registry). Then the mapping stays an opaque nested record and the registry's miss path
+  falls through to the normal "unresolved message" resolution. The registered dynamic WKTs,
+  `Any` included, are not this case: they are Jackson nodes (see the table). Add the WKT to the
+  registry only when the native mapping is a **good** native type, not just any.
 - When the project's interop contract explicitly wants **protobuf messages
   through the record's API** (e.g. because the record needs to hand the WKT
   message to a protobuf consumer). Then native would leak a dependency the
@@ -174,11 +174,11 @@ Generator registry entry (verbatim shape, abbreviated):
 ```java
 // generator/.../types/WellKnownTypes.java
 private static final Entry TIMESTAMP =
-    new Entry(TS, Kind.STRUCTURED, "java.time.Instant", null, "Instant.EPOCH");
+    new Entry(TS, Kind.STRUCTURED, TypeRefs.INSTANT, null, "Instant.EPOCH", null);
 private static final Entry DURATION =
-    new Entry(DUR, Kind.STRUCTURED, "java.time.Duration", null, "Duration.ZERO");
+    new Entry(DUR, Kind.STRUCTURED, TypeRefs.DURATION, null, "Duration.ZERO", null);
 private static final Entry DOUBLE_VALUE =
-    entry(Kind.WRAPPER, "DoubleValue", "java.lang.Double", WireScalar.DOUBLE);
+    entry(Kind.WRAPPER, "DoubleValue", TypeRef.DOUBLE, WireScalar.DOUBLE);
 // ... one entry per WKT; Struct/Value/ListValue/Any/NullValue are dynamic(...).
 ```
 
@@ -190,16 +190,16 @@ public static byte[]  timestamp(Instant v) throws IOException { /* int64 seconds
 public static Instant parseTimestamp(byte[] content) { /* ... */ }
 ```
 
-The `DYNAMIC_UNSUPPORTED` miss path — `Struct`/`Value`/`ListValue`/`Any`/
-`NullValue` — **fails loud at generation** (rule R11) because they have no
-canonical native encoding; a reference to them is rejected rather than silently
-mapped to an opaque record.
+The dynamic family (`Struct`/`Value`/`ListValue`/`Any`/`NullValue`) has no native Java type.
+A reference resolves to its Jackson node type on a `recordbuf.jackson` file; with
+`recordbuf.jackson = false` it **fails loud at generation** (rule R11), and `NullValue` always
+fails, since it is unsupported.
 
 ## Related
 
 - `docs/solutions/design-patterns/proto-codegen-wire-compat-interop-harness.md`
-  — the generated reference codec that locks the native record's interop to
-  protoc.
+  — the Interop converters and protoc reference that lock the native record's interop
+  to protoc.
 - `docs/solutions/tooling-decisions/enable-unnecessarily-fully-qualified-codegen-short-names.md`
   — companion tooling decision: the generator emits the `Wkt` import cleanly
   rather than FQN.
