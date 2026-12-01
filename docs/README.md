@@ -12,7 +12,7 @@ docs/
   known-findings.md      Generator findings that are not proto constructs, so not in the gap ledger.
   solutions/             Compound-engineering knowledge store (created by `ce-compound`).
   plans/                 Execution plans (created by `ce-plan`).
-  CONCEPTS.md            Shared domain vocabulary — created on demand if/when needed.
+  ../CONCEPTS.md         Shared domain vocabulary (lives at the repo root).
 ```
 
 ## `solutions/` — the knowledge store
@@ -26,7 +26,8 @@ faster.
 - **Bug track** — `docs/solutions/<bug-category>/` (e.g. `build-errors/`,
   `runtime-errors/`, `performance-issues/`, `logic-errors/`).
 - **Knowledge track** — `docs/solutions/<knowledge-category>/` (e.g.
-  `architecture-patterns/`, `tooling-decisions/`, `conventions/`,
+  `architecture-patterns/`, `design-patterns/`, `tooling-decisions/`,
+  `conventions/`,
   `best-practices/`).
 
 Categories are auto-detected from the problem; a category directory is created the

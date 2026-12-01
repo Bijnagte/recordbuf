@@ -91,7 +91,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   which is rejected as `invalid flag` on this toolchain combo); only
   `OnlyNullMarked=true` is set (0.14.x auto-detects JSpecify on 22+, so
   `JSpecifyMode` is NOT set and the `OnlyNullMarked` flag keeps the un-
-  `@NullMarked` generated `com.google.protobuf.compiler` shim out of scope).
+  `@NullMarked` protobuf-java code, such as `PluginProtos`, out of scope).
   In `:recordbuf-generator` the record-builder-generated `*Builder`/`*With`
   sources (which don't propagate `@Nullable`) are kept out via `excludedPaths`.
   Both modules are also `@NullMarked`-annotated on their `package-info.java`
@@ -109,8 +109,8 @@ consult it when orienting to the codebase or discussing domain concepts.
   `:recordbuf-runtime`, `:recordbuf-graphql`, **and `:recordbuf-fixtures`** all apply `net.ltgt.errorprone`, add
   `errorprone(libs.nullaway)` + `errorprone(libs.error.prone.core)`, and run NullAway at error
   severity via
-  `options.errorprone { disableAllChecks = true; error("NullAway"); option(
-  "NullAway:OnlyNullMarked","true") }` (the generator also excludes its
+  `options.errorprone { error("NullAway"); option(
+  "NullAway:OnlyNullMarked","true") }` (the full default Error Prone check set also runs, with no `disableAllChecks`; `-Werror` fails the build on any of its findings; the generator also excludes its
   record-builder-generated sources via `excludedPaths`). On `:recordbuf-fixtures` this scopes, via
   `OnlyNullMarked=true`, to the recordbuf-generated `.rec` records: the generator now emits a
   per-package `@NullMarked` `package-info.java` for every non-empty generated package

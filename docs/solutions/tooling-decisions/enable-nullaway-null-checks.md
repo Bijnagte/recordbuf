@@ -6,10 +6,11 @@ severity: high
 title: Enforcing existing JSpecify @NullMarked/@Nullable with NullAway via net.ltgt.errorprone
 applies_when:
   - "A module declares JSpecify @NullMarked/@Nullable but nothing enforces it statically and you want a compiler-time check"
-  - "A prior note says the null-checker is "unresolvable" or "DEFERRED" and you need to (re)confirm it can be wired"
+  - 'A prior note says the null-checker is "unresolvable" or "DEFERRED" and you need to (re)confirm it can be wired'
   - "Wiring Error Prone / a dataflow checker into a Kotlin-DSL Gradle build on a recent JDK"
 root_cause: wrong_premise_plus_wrong_api
 resolution_type: config_fix_plus_contract_fix
+last_refreshed: 2026-12-01
 tags:
   - nullaway
   - error-prone
@@ -25,7 +26,7 @@ tags:
 
 ## Context
 
-`recordbuf`'s generator model layer (`bijnagte.recordbuf.plugin.{,model,types,writer}`)
+`recordbuf`'s generator model layer (the `bijnagte.recordbuf.plugin.*` packages: `model`, `types`, `bridge`, `core` and one per format)
 was already annotated `@NullMarked` on `package-info.java` with per-member
 `@Nullable` escapes, but **nothing was enforcing the annotations** - the
 annotations documented intent only. A recurring note in the project's `AGENTS.md`
@@ -58,7 +59,7 @@ is on the classpath.
 ### 2. Wire the plugin per module (Kotlin DSL)
 
 ```kotlin
-// generator/build.gradle.kts (and the same in runtime/build.gradle.kts)
+// generator/build.gradle.kts; the other Java modules mirror it (runtime, json, avro, graphql, grpc, codegen, fixtures)
 import net.ltgt.gradle.errorprone.errorprone   // required for the DSL
 
 plugins {
@@ -85,13 +86,14 @@ dependencies {
 ```kotlin
 tasks.withType<JavaCompile>().configureEach {
     options.errorprone {
-        disableAllChecks = true                       // NullAway-only; drop EP defaults
-        error("NullAway")                             // fail the build on any null violation
-        option("NullAway:OnlyNullMarked", "true")     // don't touch un-@NullMarked code
-        excludedPaths = ".*build/generated.*"         // generator only: skip record-builder-generated noise
+        error("UnnecessarilyFullyQualified")                 // flag FQNs that a short, imported name would replace
+        error("NullAway")                                    // fail the build on any null violation
+        option("NullAway:OnlyNullMarked", "true")            // don't touch un-@NullMarked code
+        excludedPaths.set(".*build/generated/.*")            // generator only: skip record-builder-generated noise
     }
 }
 ```
+The full Error Prone default check set also runs (there is no `disableAllChecks`). The root `-Werror` turns each of its warnings into a build failure.
 
 **`options.errorprone { … }` is the required API. Do NOT write**
 `options.compilerArgs.add("-XepOpt:NullAway:…")` - on JDK 16+ the plugin rejects
@@ -101,11 +103,7 @@ args.
 
 ### 4. `OnlyNullMarked` keeps out-of-scope generated glue out of scope
 
-`OnlyNullMarked=true` restricts NullAway to `@NullMarked` packages, so the
-generated `com.google.protobuf.compiler.PluginProtos` shim (an un-`@NullMarked`
-protocol-glue file the project doesn't touch) is automatically outside scope.
-This is the clean, project-consistent way to keep the shim out - no per-file
-suppression.
+`OnlyNullMarked=true` restricts NullAway to `@NullMarked` packages, so un-`@NullMarked` code is automatically outside scope: protobuf-java's `com.google.protobuf.compiler.PluginProtos` (the plugin-protocol classes the generator imports from the protobuf-java dependency) is one example. No per-file suppression is needed.
 
 ### 5. `excludedPaths` for the record-builder-generated sources (generator only)
 
@@ -117,18 +115,14 @@ record types whose components are `@Nullable`, so NullAway flags `returning
 generated classes. They're **not first-party code** - exclude the directory:
 
 ```kotlin
-excludedPaths = ".*build/generated.*"
-// ~25 findings drop for the generator; runtime has no generated sources and
-// needs no such filter.
+excludedPaths.set(".*build/generated/.*")
+// ~25 findings drop for the generator. The other Java modules need no such filter;
+// `:recordbuf-fixtures` excludes the protobuf-java reference output and the Avro records by path instead.
 ```
 
-### 6. `NullAway` at error severity + disable the rest
+### 6. `NullAway` at error severity, default checks left on
 
-`disableAllChecks = true` + `error("NullAway")` turns on ONLY NullAway, at
-`error` severity - so a null violation fails the compile. The prior `~71`
-"tolerated default-check warnings" are gone because we turned off the default
-check set instead of living with them. Non-null default checks on the un-
-`@NullMarked` shim are moot because `OnlyNullMarked` already excludes the shim.
+`error("NullAway")` runs NullAway at `error` severity, so a null violation fails the compile. Only NullAway and `UnnecessarilyFullyQualified` are escalated explicitly. Every other default Error Prone check runs at its natural severity, and the root `-Werror` fails the build on any of its findings.
 
 ## Why JSpecifyMode is NOT a flag you set
 
@@ -139,28 +133,9 @@ JSpecify instead of its own annotation set; on JDK 22+ it's auto-detected, so
 passing `JSpecifyMode=true` at all is an **unknown-flag rejection** that fails
 the compile. (0.14.x is the version where this matters most.)
 
-## The real first-party findings (each, and why)
+## Fixing first-party findings
 
-These were fixed directly (annotations or logic), not suppressed:
-
-- `ModelLoader.shortName(String)` had a `if (typeUrl == null) return null;` guard
-  on a `@NullMarked` static that already received `@NonNull` input - **dead
-  guard**, removed. Same for `TypeResolver.mapComponentType(@Nullable Object)`
-  and `wireScalarForType(@Nullable Object)` - `f.type()` is never null on the
-  call site.
-- `FileTable.javaFqn` / `byName` / `findNestedMessage` / `CodeGenerator.findByPath`
-  return "the thing if present, else null" - annotate the return / local
-  `@Nullable`. `applyPackageSuffix`'s contract is "blank side is a no-op, never
-  null" - make its params `@Nullable` and blank-normalise (`base ?? ""`).
-- `ModelLoader.extractDefault` already returns `null` for a field with no default
-  - annotate `@Nullable Object`.
-- `CodecGenerator.lastSeg` / `JavaNames.snakeUpper` had dead `if (s == null)`
-  guards on `@NullMarked` non-null input - removed.
-- The `FileTablePackageSuffixTest.applyPackageSuffix(name, null)` call sites now
-  call a `@Nullable`-accepting method - no change needed once the signature is
-  updated.
-- The generated `*Builder`/`*With` noise in `build/generated/annotationProcessor/`
-  is `excludedPaths`'d, not fixed (it's not first-party code).
+First-party findings were fixed in the code, not suppressed: a `@Nullable` annotation on a return or parameter that can really be null, or removal of a dead null guard on a `@NonNull` input that can never be null. Only tool-emitted sources (the record-builder output in section 5) are filtered with `excludedPaths`.
 
 ## When to Apply
 
@@ -173,8 +148,8 @@ These were fixed directly (annotations or logic), not suppressed:
 
 ## When NOT to apply
 
-- Un-`@NullMarked` third-party code in the module (the `com.google.protobuf`
-  shim is the canonical example here): keep it out via `OnlyNullMarked=true`,
+- Un-`@NullMarked` third-party code in the module (protobuf-java is the canonical example here):
+  keep it out via `OnlyNullMarked=true`,
   don't annotate it.
 - Generated sources a build tool *must* produce (`build/generated/annotationProcessor/`):
   `excludedPaths` rather than trying to fix what a tool emits.
