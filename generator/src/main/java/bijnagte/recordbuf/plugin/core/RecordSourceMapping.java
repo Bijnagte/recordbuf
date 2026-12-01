@@ -44,9 +44,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Maps the generator's proto {@link Message} model into a {@link RecordSpec} of the pure-Java,
- * proto-agnostic {@code source} AST ({@code bijnagte.recordbuf.codegen.source}), replacing the
- * string-concatenation record emission with a renderable, structural tree.
+ * Maps the proto {@link Message} model into a {@link RecordSpec} of the proto-agnostic {@code
+ * source} AST ({@code bijnagte.recordbuf.codegen.source}).
  *
  * <p>{@code toSource} maps the record <em>shell</em>: header (Javadoc, {@code @Deprecated}, {@code
  * implements} clause), components (one {@link Component} per proto {@link Field}), and nested ENUMS
@@ -56,8 +55,7 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code toSourceWithCodec} extends the shell with a nested {@link ClassSpec} codec that
  * dispatches through {@link CodecSourceMapping} (encode/decode for all field families: scalars,
  * repeated, map, optional, nested-message, singular/repeated-enum, oneof, and WKT via {@link
- * WktSourceMapping}). Messages with a {@code recordbuf.protobuf_java} option are handled by the
- * legacy {@code bijnagte.recordbuf.plugin.writer.InteropGenerator} JavaWriter fallback.
+ * WktSourceMapping}).
  */
 public final class RecordSourceMapping {
 
@@ -90,7 +88,7 @@ public final class RecordSourceMapping {
    *     non-ignored component carries an explicit {@code @JsonProperty} (its resolved JSON name —
    *     the proto3 camelCase mapping, or the {@code recordbuf.json_name} override) and an ignored
    *     field carries {@code @JsonIgnore} instead; when {@code false} no Jackson annotation is
-   *     emitted and the rendered source is byte-identical to the pre-feature output.
+   *     emitted.
    */
   public static RecordSpec toSource(Message m, String pkg, boolean jackson) {
     TypeRef.Named recordRef = m.type();
@@ -103,10 +101,8 @@ public final class RecordSourceMapping {
             .deprecated(m.deprecated())
             .implementsFqns(m.interfaces().stream().map(TypeRef::fqn).toList());
 
-    // 1. The components -- one Component per proto field, in declaration order. Blank Javadoc +
-    // no @Deprecated + blank initializer are the compact-ctor defaults, so the builder sets only
-    // the
-    // component's type + javaName; a record's components render in its header via components().
+    // 1. The components, one per proto field in declaration order. Each is built from its type
+    // and name; the other settings keep their defaults.
     for (Field f : m.fields()) {
       var comp = Component.type(scalarComponentType(f), f.javaName());
       jacksonAnnotation(comp, f, jackson);
@@ -117,13 +113,12 @@ public final class RecordSourceMapping {
       if (isComponentNullable(f) && !isRequired(f)) comp.annotation(Annotation.NULLABLE);
       result.component(comp.build());
     }
-    // its
-    // full core + its BY_NUMBER reverse-lookup cluster (with shared java.util.* imports).
+    // Nested enums, each with its full core and BY_NUMBER reverse-lookup cluster.
     for (Enum e : m.nestedEnums()) {
       result.nested(EnumSourceMapping.toSource(e, pkg, jackson));
     }
-    // M4-C2b-2b-12: oneof groups. Each contributes one @Nullable record component and
-    // one nested sealed interface (the per-member value records live inside it).
+    // Oneof groups: each contributes one @Nullable record component and one nested sealed
+    // interface (the per-member value records live inside it).
     for (Oneof oneof : m.oneofs()) {
       OneofEmission oe = emitOneof(oneof, recordRef, false);
       result.component(oe.component());
@@ -135,9 +130,8 @@ public final class RecordSourceMapping {
 
   /**
    * Map a message model to a source-AST {@link RecordSpec} WITH the nested {@code Codec} included.
-   * The codec (encode/decode static methods with real {@code List<Element>} bodies) is appended as
-   * a nested {@link Type} to the record's nested list, so the rendered source contains both the
-   * record shell and its codec.
+   * The codec (static encode and decode methods) is appended as a nested {@link Type} to the
+   * record's nested list, so the rendered source contains both the record shell and its codec.
    */
   public static RecordSpec toSourceWithCodec(Message m) {
     return toSourceWithCodec(m, false);
@@ -152,7 +146,7 @@ public final class RecordSourceMapping {
    */
   public static RecordSpec toSourceWithCodec(Message m, boolean jackson) {
     TypeRef.Named recordRef = m.type();
-    // Rebuild the member list from scratch with the codec appended, mirroring toSource's logic.
+    // The same components as toSource, plus the nested types and the constructor.
     RecordSpec.Builder result =
         RecordSpec.named(m.type())
             .public_()
@@ -189,7 +183,7 @@ public final class RecordSourceMapping {
     for (Enum e : m.nestedEnums()) {
       result.nested(EnumSourceMapping.toSource(e, recordRef.pkg(), jackson));
     }
-    // M4-C2d-9: nested messages — emit each as an inner record via recursion.
+    // Nested messages: each is emitted as an inner record, by recursion.
     for (Message nested : m.nestedMessages()) {
       var nestedRec = toSourceWithCodec(nested, jackson);
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
@@ -337,8 +331,8 @@ public final class RecordSourceMapping {
     }
     result.constructor(cc.build());
 
-    // the fluent builder. Emitted after the carrier and after the codec (a forward
-    // reference to the codec's inner-class is resolved by javac's inner-class resolution).
+    // The fluent builder. Emitted after the carrier; javac resolves the forward reference to the
+    // codec's inner class.
     BuilderEmission be = emitBuilder(m, jackson);
 
     String codecName = m.name() + "Codec";
@@ -368,9 +362,7 @@ public final class RecordSourceMapping {
                 .body(Element.ret("@0.decode(in)", codecRef))
                 .build())
 
-        // The Layer A marshalling hook. Every record implements ProtobufMessage by
-        // delegating to its own nested Codec.encode. Import is registered via implementsFqns by the
-        // collect() phase.
+        // Implements ProtobufMessage by delegating to the nested Codec.encode.
         .method(
             Method.named("toByteArray")
                 .public_()
@@ -382,19 +374,15 @@ public final class RecordSourceMapping {
 
         // Append the nested Codec, built from the same message model.
         .nested(CodecSourceMapping.toCodec(m, jackson));
-    // Layer B interop — nested Interop class when recordbuf.protobuf_java is set. The
-    // protobuf-java ref type is emitted fully-qualified by the TypeCollector's collision policy, so
-    // its short name never collides with the record's own name in the same compilation unit.
+    // Nested Interop class, when recordbuf.protobuf_java is set.
     if (m.protobufJava() != null && !m.protobufJava().isEmpty()) {
-      // The record's own FQN is registered via the JavaFile side channel (see
-      // CodeGenerator.generateRecord), so its short name occupies the declaring package and the
-      // out-of-package protobuf-java reference type sharing the name is emitted fully-qualified by
-      // the TypeCollector's collision policy — the ref and the record never collide.
+      // The record's own name occupies the declaring package, so the TypeCollector emits the
+      // protobuf-java reference type fully qualified.
       result.nested(InteropSourceMapping.toInterop(m, "", jackson));
     }
     // A jackson record reads JSON through a @JsonCreator factory: it turns a JSON null into the
     // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads
-    // flat oneofs back (U7: the discriminator method(s) render them). A record with no field and
+    // flat oneofs back (the discriminator methods render them). A record with no field and
     // no oneof has nothing to bind and keeps the canonical constructor.
     if (jackson && (!m.fields().isEmpty() || !m.oneofs().isEmpty())) {
       jsonCreatorSurface(m).forEach(result::method);
@@ -491,9 +479,9 @@ public final class RecordSourceMapping {
       return mapAnnotations(f);
     }
     if (f.javaType() != null) {
-      // A format field: the constant FormatSerializer/FormatDeserializer pair. The contextual pair
-      // resolves the
-      // field's declared type at runtime, so the same two classes cover every format field.
+      // A format field: the constant FormatSerializer/FormatDeserializer pair. The contextual
+      // pair resolves the field's declared type at runtime, so the same two classes cover every
+      // format field.
       return serializerPair(
           false,
           TypeRef.of(FormatSerializer.class.getName()),
@@ -587,10 +575,10 @@ public final class RecordSourceMapping {
    * Attach the Jackson JSON-surface annotation to a component when the file opts in: an explicit
    * {@code @JsonProperty("<jsonName>")} (the resolved name — the proto3 camelCase mapping or the
    * {@code recordbuf.json_name} override), or {@code @JsonIgnore} for an ignored field. When the
-   * field's name is overridden, the previous camelCase default additionally stays readable as a
+   * field's name is overridden, the camelCase default additionally stays readable as a
    * {@code @JsonAlias} (mirroring proto3 JSON, which keeps the original field name alongside {@code
-   * json_name}). The annotation renders BEFORE the component's {@code @Nullable} (declared first in
-   * the node's annotation list), ahead of the type.
+   * json_name}). The annotation is ordered before the component's {@code @Nullable}, ahead of the
+   * type.
    */
   private static void jacksonAnnotation(Component.Builder comp, Field f, boolean jackson) {
     if (!jackson) return;
@@ -623,10 +611,9 @@ public final class RecordSourceMapping {
    * referenced record/enum's fully-typed name, and each well-known type's native Java type.
    */
   private static TypeRef scalarComponentType(Field f) {
-    // The model's fully-typed reference, verbatim. The renderer's in-scope rule drops a redundant
-    // enclosing qualifier for a nested member (a nested type in the same package renders bare
-    // inside its enclosing record — the form the @Nullable TYPE_USE annotation requires); a
-    // cross-package reference keeps its qualifier and its import.
+    // The model's fully-typed reference. The renderer drops a redundant enclosing qualifier for a
+    // nested member, which renders bare inside its enclosing record (the form the @Nullable
+    // TYPE_USE annotation requires); a cross-package reference keeps its qualifier and import.
     return f.type();
   }
 
@@ -686,16 +673,15 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * public sealed interface} (a bare marker: no supertypes, no methods), the {@code permits} clause
-   * (one per-member record per non-message/enum member, plus identity subtypes for message
-   * members), and the nested per-member records. Wrapper records implement {@code Unwrapable} with
-   * the member's concrete value type as the type argument; identity subtypes implement the bare
-   * marker only, so a type that is a case of several oneofs never inherits colliding members.
+   * Builds the {@code public sealed interface} (a bare marker: no supertypes, no methods), the
+   * {@code permits} clause (one per-member record per non-message/enum member, plus identity
+   * subtypes for message members), and the nested per-member records. Wrapper records implement
+   * {@code Unwrapable} with the member's concrete value type as the type argument; identity
+   * subtypes implement the bare marker only, so a type that is a case of several oneofs never
+   * inherits colliding members.
    *
-   * <p>{@code permitsFqns} are <em>pre-resolved relative references</em> — the renderer emits them
-   * verbatim (no type-collection call), because nested type qualifiers like {@code
-   * Choice.NameValue} are not import-eligible. Message member permits are resolved via {@code
-   * TypeRef.of(...)}; the renderer collects it and resolves it to a short name.
+   * <p>The {@code permits} entries are {@link TypeRef}s, resolved by the renderer like any other
+   * type reference.
    */
   private static OneofEmission emitOneof(Oneof oneof, TypeRef.Named recordRef, boolean jackson) {
     String ifaceName = oneof.ifaceName();
@@ -707,7 +693,7 @@ public final class RecordSourceMapping {
     //    Import is registered by the collect() phase via Annotation.NULLABLE.type().
     var componentBuilder = Component.type(ifaceRef, componentName);
     if (jackson) {
-      // Flat JSON (U7): the set member's wrapper is inlined into the record's object -- its single
+      // Flat JSON: the set member's wrapper is inlined into the record's object -- its single
       // renamed property appears at the top level. An unset oneof contributes nothing through the
       // record-level @JsonInclude(NON_NULL). The component additionally carries a distinct
       // @JsonProperty name (the bare oneof name is reserved for the discriminator getter); because
@@ -755,7 +741,7 @@ public final class RecordSourceMapping {
       }
       // Every oneof member (scalar, enum, or message) gets a dedicated nested record
       // <Cap>Value(<valType> value) implementing the interface. Message members cannot be
-      // identity subtypes in the source-AST path because each message is its own file.
+      // identity subtypes because each message is its own file.
       String valName = Oneof.valueRecordName(member);
       var valRef =
           new TypeRef.Named(
@@ -885,9 +871,9 @@ public final class RecordSourceMapping {
 
   /**
    * The property-name aliases of a JSON-surface field: when a {@code recordbuf.json_name} override
-   * renames the property, the previous default (the proto3 camelCase mapping of the field name)
-   * stays readable as an alias, mirroring proto3 JSON's original-name handling. Empty when the
-   * field carries no override (the resolved name IS the camelCase default).
+   * renames the property, the proto3 camelCase mapping of the field name stays readable as an
+   * alias, mirroring proto3 JSON's original-name handling. Empty when the field carries no override
+   * (the resolved name IS the camelCase default).
    */
   private static List<Annotation> jsonAliases(Field f) {
     String alias = JavaNames.camel(f.name());
@@ -958,7 +944,7 @@ public final class RecordSourceMapping {
 
   /**
    * The JSON read surface of a jackson record with at least one field or oneof: the {@code
-   * JsonCreator} factory, plus the record-level half of the flat oneof rendering (U7):
+   * JsonCreator} factory, plus the record-level half of the flat oneof rendering:
    *
    * <ul>
    *   <li>per oneof, a discriminator method ({@code choiceType()}) rendered as the JSON property
@@ -1112,8 +1098,7 @@ public final class RecordSourceMapping {
       List<Object> args =
           new ArrayList<>(
               List.of(oneof.iface(), TypeRefs.JSON_ONEOF, TypeRefs.LIST, TypeRefs.OBJECTS));
-      // The discriminator precedes the members in the creator, so Jackson writes it first: the same
-      // order the unwrapped wrapper produced.
+      // The discriminator precedes the members, so Jackson writes it first.
       factory.param(Param.of(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE));
       for (Field member : oneof.members()) {
         List<Annotation> anns = new ArrayList<>();
@@ -1186,17 +1171,11 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * The boxed Java type for a proto scalar type URL (for use inside {@code Map<>, List<>}, or as a
-   * {@code @Nullable} wrapper). Primitives are boxed; {@code string}→{@code String}; {@code
-   * bytes}→runtime {@code Bytes}.
+   * Builds the static {@code builder()} factory and the nested {@code Builder} class: a value-only
+   * builder with one private storage field per component, one fluent setter per component, a
+   * private {@code unknownFields} field defaulting to empty(), and a public {@code build()}
+   * terminal.
    */
-  // M4-C2b-2b-6: builder emission. A minimal value-only builder for scalar messages.
-  // Returns Members: a static builder() factory + a nested Builder class.
-  // The Builder is a public static final inner class with:
-  // - one private field per component (with default initializer)
-  // - one fluent setter per component
-  // - private unknownFields field with default empty()
-  // - public build() terminal
   private static BuilderEmission emitBuilder(Message m, boolean jackson) {
     String recName = m.name();
     TypeRef.Named recordRef = m.type();
@@ -1222,7 +1201,7 @@ public final class RecordSourceMapping {
       if (lazy || isComponentNullable(f)) comp.annotation(Annotation.NULLABLE);
       builderClz.field(comp.build());
     }
-    // M4-C2b-2b-12: oneof component storage fields. Each defaults to null.
+    // Oneof component storage fields, each defaulting to null.
     for (var oneof : m.oneofs()) {
       builderClz.field(
           Component.type(
@@ -1261,8 +1240,7 @@ public final class RecordSourceMapping {
               .private_()
               .build());
     }
-    // The no-arg constructor (Java does not generate an implicit one when a parametered ctor
-    // exists).
+    // No-arg constructor: Java generates none once another constructor is declared.
     builderClz.constructor(Constructor.builder().private_().body().build());
 
     // The toBuilder copy constructor.
@@ -1271,7 +1249,7 @@ public final class RecordSourceMapping {
       String fn = f.javaName();
       copyCtor.body(Element.expr("this.@0 = x.@1()", fn, fn));
     }
-    // M4-C2b-2b-12: oneof component copy.
+    // Oneof component copy.
     for (var oneof : m.oneofs()) {
       copyCtor.body(Element.expr("this.@0 = x.@1()", oneof.componentName(), oneof.componentName()));
     }
@@ -1303,7 +1281,7 @@ public final class RecordSourceMapping {
               .body(Element.expr("this.@0 = @1", fieldName, fieldName), Element.ret("this"))
               .build());
     }
-    // M4-C2b-2b-12: oneof fluent setter per component.
+    // Oneof fluent setter per component.
     for (var oneof : m.oneofs()) {
       String compName = oneof.componentName();
       builderClz.method(
@@ -1412,7 +1390,7 @@ public final class RecordSourceMapping {
       return RawExpr.of("null");
     }
     if (f.isNullable()) {
-      // M4-C2d-1: optional scalar → null default, not a boxed 0.
+      // Optional scalar: null default, not a boxed 0.
       return RawExpr.of("null");
     }
     // Singular MESSAGE/ENUM components are @Nullable in the record (presence-tracked; see
@@ -1426,7 +1404,7 @@ public final class RecordSourceMapping {
       // Mutable default: callers get a fresh ArrayList, never an immutable List.of().
       return RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
     }
-    // M4-C2b-2b-13: map field → empty mutable map default.
+    // Map field: empty mutable map default.
     if (f.kind() == FieldKind.MAP) {
       return RawExpr.of("new @0<>()", TypeRefs.HASH_MAP);
     }
@@ -1459,10 +1437,9 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * M4-C2d-7: emit a map entry record for a MAP field. The entry has two components: {@code key}
-   * and {@code value} (the key and value types of the field's {@code Map<K, V>}). The entry's body
-   * contains a nested {@code <Field>EntryCodec} class via {@link
-   * CodecSourceMapping#emitEntryCodec}.
+   * Emit a map entry record for a MAP field. The entry has two components: {@code key} and {@code
+   * value} (the key and value types of the field's {@code Map<K, V>}). The entry's body contains a
+   * nested {@code <Entry>Codec} class via {@link CodecSourceMapping#emitEntryCodec}.
    */
   private static RecordSpec mapEntryRecord(TypeRef.Named recordRef, Field f) {
     String javaName = f.javaName();

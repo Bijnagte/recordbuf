@@ -56,21 +56,19 @@ public final class CodecSourceMapping {
   }
 
   /**
-   * The nested codec for a {@code recordbuf.jackson} record (J6): on decode the record's canonical
-   * constructor is passed a {@code null} extras argument (normalized to a fresh empty map) — a
-   * decoded record has an empty extras map. The {@code jsonExtras} component is JSON-only: the
-   * encode never writes it to the wire, so a property name can never occupy (or collide with) a
-   * field number; the binary unknown-field carrier round-trips exactly as before.
+   * The nested codec for a Jackson-enabled record. On decode the record's canonical constructor is
+   * passed a {@code null} extras argument, which normalizes to a fresh empty map. The {@code
+   * jsonExtras} component is JSON-only: encode never writes it to the wire, so a property name can
+   * never occupy or collide with a field number. The binary unknown-field carrier round-trips as
+   * before.
    */
   public static ClassSpec toCodec(Message m, boolean jackson) {
     return doToCodec(m, jackson);
   }
 
   private static ClassSpec doToCodec(Message m, boolean jackson) {
-    // Every type the codec body references (encoder/decoder/unknownFields/wire/codecDefaults,
-    // plus the HashMap/ArrayList/Bytes constructors and CodecDefaults.<x>() default calls) is now
-    // a TypeRef positional arg of a RawExpr, so the renderer's collect walk registers + resolves
-    // it; no explicit collect/render is needed here.
+    // Type references in the codec body are TypeRef arguments of RawExpr, so the renderer's
+    // collect walk registers and resolves them.
     String recName = m.type().shortName();
     String codecName = recName + "Codec";
     TypeRef.Named codecType = m.type().sub(codecName);
@@ -222,14 +220,15 @@ public final class CodecSourceMapping {
         method.body(slot.element());
       }
     } else {
-      // Wide message: HotSpot never JIT-compiles a method over 8000 bytecodes (HugeMethodLimit),
-      // so split the field writes into bounded private parts that the main method calls in order.
+      // Wide message: HotSpot does not JIT-compile a method over 8000 bytecodes by default
+      // (HugeMethodLimit), so split the field writes into bounded private parts that the main
+      // method calls in order.
       for (int i = 0; i * CHUNK_SLOTS < slots.size(); i++) {
         method.body(Element.expr("writeBodyPart@0(out, v)", i));
       }
     }
 
-    // M4-C2b-2b-5: re-emit the unknown-fields carrier, if any, preserving wire-order round-trip.
+    // Re-emit the unknown-fields carrier, if any, so unknown fields round-trip in wire order.
     Element unknownArm =
         If.condition("!v.unknownFields().isEmpty()")
             .body(Element.expr("v.unknownFields().writeTo(out)"))
@@ -727,11 +726,11 @@ public final class CodecSourceMapping {
                 Element.expr("var dec = @0.start(inBytes)", TypeRefs.DECODER),
                 Element.expr("var in = dec.in()"))
 
-            // M4-C2b-2b-5: the unknown-fields accumulator, initialised as a fresh builder.
+            // The unknown-fields accumulator, as a fresh builder.
             .body(Element.expr("var unknown = @0.builder()", TypeRefs.UNKNOWN_FIELDS));
 
     // Per-field local default-init. Repeated and map locals start null and are allocated on the
-    // first element (see lazyGuard); an absent collection is passed as an immutable empty one.
+    // first element (see lazyGuarded); an absent collection is passed as an immutable empty one.
     for (Field f : m.fields()) {
       Entry wktEntry = WktSourceMapping.resolve(f);
       if (isLazyCollection(f)) {
@@ -758,7 +757,7 @@ public final class CodecSourceMapping {
             }
           }
           case FieldKind.ENUM -> {
-            // M4-C2b-2b-9: enum fields — singular → null, repeated → ArrayList.
+            // Singular enum starts at null; repeated enum starts at an ArrayList.
             if (f.label() == FieldLabel.REPEATED) {
               method.body(
                   LocalVar.builder(f.type(), f.javaName())
@@ -771,7 +770,7 @@ public final class CodecSourceMapping {
             if (f.label() == FieldLabel.REPEATED) {
               method.body(emitRepeatedLocalInit(f));
             } else if (f.isNullable()) {
-              // M4-C2d-1: optional scalar → starts at null, set on tag.
+              // Optional scalar starts at null and is set on its tag.
               TypeRef localType = isFormatField(f) ? f.type() : TypeRef.boxedFor(f.typeUrl());
               method.body(Element.expr("@0 @1 = null", localType, f.javaName()));
             } else {
@@ -810,7 +809,7 @@ public final class CodecSourceMapping {
     for (DecodeArm a : decodeArms(m)) {
       switchB.caseArm(a.arm());
     }
-    // the default case captures the unknown field into the builder.
+    // Unknown fields go to the accumulator.
     switchB.defaultBody(Element.expr("unknown.add(in, tag)"));
 
     method.body(
@@ -841,7 +840,7 @@ public final class CodecSourceMapping {
   // --- Per-field encode ---
 
   private static Element emitScalarEncode(Field f) {
-    // M4-C2b-2b-13: minimal MAP encode (placeholder — full wiring deferred).
+    // MAP fields are encoded by emitMapEncode and never reach this arm.
     if (f.kind() == FieldKind.MAP) {
       return Element.comment("M4-C2b-2b-13: MAP encode for field " + f.javaName() + " deferred");
     }
@@ -853,7 +852,7 @@ public final class CodecSourceMapping {
     WireScalar wire = wireScalar(f);
     String call = encodeCall(wire);
     if (f.isNullable()) {
-      // M4-C2d-1: optional scalar / optional string → @Nullable wrapper → skip if null.
+      // Optional scalar or string: @Nullable wrapper, skipped when null.
       return If.condition("@0 != null", getter)
           .body(
               Element.expr(
@@ -876,24 +875,22 @@ public final class CodecSourceMapping {
     return encoded;
   }
 
-  // --- Per-field MESSAGE encode/decode (M4-C2d-5) ---
+  // --- Per-field MESSAGE encode/decode ---
 
-  /** M4-C2d-5: singular MESSAGE encode — skip null, else encodeTo(out, tag, Codec, v). */
+  /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
   private static Element emitMessageEncode(Field f) {
     return If.condition("v.@0() != null", f.javaName())
         .body(Element.expr("@1.encodeTo(out, @0, v.@2())", f.number(), codecRef(f), f.javaName()))
         .build();
   }
 
-  /** M4-C2d-5: repeated MESSAGE encode — one writeByteArray per element. */
+  /** Repeated MESSAGE encode: one encodeTo per element. */
   private static Element emitRepeatedMessageEncode(Field f) {
     String getter = "v." + f.javaName() + "()";
     return For.enhanced("var _m", getter)
         .body(Element.expr("@1.encodeTo(out, @0, _m)", f.number(), codecRef(f)))
         .build();
   }
-
-  // --- Per-field ENUM encode/decode (M4-C2b-2b-9) ---
 
   /**
    * The guard for a singular enum: an {@code optional} (presence-tracking) field is written
@@ -906,7 +903,7 @@ public final class CodecSourceMapping {
         : If.condition("@0 != null && @0.getNumber() != 0", getter);
   }
 
-  /** M4-C2b-2b-9: singular ENUM encode — skip null, else writeEnum with getNumber(). */
+  /** Singular ENUM encode: skip null, else writeEnum with getNumber(). */
   private static Element emitEnumEncode(Field f) {
     String getter = "v." + f.javaName() + "()";
     int num = f.number();
@@ -915,7 +912,7 @@ public final class CodecSourceMapping {
         .build();
   }
 
-  /** M4-C2b-2b-9: repeated ENUM encode — one writeEnum per element. */
+  /** Repeated ENUM encode: one writeEnum per element. */
   private static Element emitRepeatedEnumEncode(Field f) {
     String getter = "v." + f.javaName() + "()";
     int num = f.number();
@@ -937,7 +934,7 @@ public final class CodecSourceMapping {
     return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
   }
 
-  /** M4-C2b-2b-9: singular ENUM decode — assign EnumName.forNumber(in.readEnum()). */
+  /** Singular ENUM decode: assign EnumName.forNumber(in.readEnum()). */
   @Nullable
   private static Case emitEnumDecodeCase(Field f) {
     int num = f.number();
@@ -953,7 +950,7 @@ public final class CodecSourceMapping {
             codecRef(f)));
   }
 
-  /** M4-C2b-2b-9: repeated ENUM decode — add EnumName.forNumber(in.readEnum()) to the list. */
+  /** Repeated ENUM decode: add EnumName.forNumber(in.readEnum()) to the list. */
   @Nullable
   private static Case emitRepeatedEnumDecodeCase(Field f) {
     int num = f.number();
@@ -986,9 +983,9 @@ public final class CodecSourceMapping {
         .build();
   }
 
-  // --- Per-field MESSAGE decode case (M4-C2d-5) ---
+  // --- Per-field MESSAGE decode case ---
 
-  /** M4-C2d-5: singular MESSAGE decode — read length-delimited and decode via the codec. */
+  /** Singular MESSAGE decode: read length-delimited and decode via the codec. */
   @Nullable
   private static Case emitMessageDecodeCase(Field f) {
     return Case.of(
@@ -996,7 +993,7 @@ public final class CodecSourceMapping {
         Element.expr("@0 = @1.decodeInto(@0, in.readByteArray())", f.javaName(), codecRef(f)));
   }
 
-  /** M4-C2d-5: repeated MESSAGE decode — read length-delimited, add to the list. */
+  /** Repeated MESSAGE decode: read length-delimited, add to the list. */
   @Nullable
   private static Case emitRepeatedMessageDecodeCase(Field f) {
     return Case.of(
@@ -1048,7 +1045,7 @@ public final class CodecSourceMapping {
     };
   }
 
-  /** M4-C2d-7: MAP encode — iterate the map's entry set, encode each entry via its entry codec. */
+  /** MAP encode: iterate the map's entry set, encode each entry via its entry codec. */
   private static Element emitMapEncode(Field f) {
     String entryName = mapEntryName(f);
     return For.enhanced("var _e", "v.@0().entrySet()", f.javaName())
@@ -1062,7 +1059,7 @@ public final class CodecSourceMapping {
 
   // --- Helpers ---
 
-  /** M4-C2d-7: the entry record name for a MAP field: <CapitalizedFieldName>Entry. */
+  /** The entry record name for a MAP field: <CapitalizedFieldName>Entry. */
   private static String mapEntryName(Field f) {
     String javaName = f.javaName();
     String entryName =
@@ -1128,8 +1125,8 @@ public final class CodecSourceMapping {
 
   /**
    * Whether the field is a format field: a {@code string} scalar (singular or repeated) carrying
-   * the {@code java_type} option (R3 rejects map/enum/message fields for such an option). The wire
-   * stays STRING end to end; only the record component changes shape.
+   * the {@code java_type} option (map, enum and message fields cannot carry it). The wire stays
+   * STRING end to end; only the record component changes shape.
    */
   private static boolean isFormatField(Field f) {
     return f.javaType() != null;
@@ -1504,7 +1501,7 @@ public final class CodecSourceMapping {
             .build());
   }
 
-  /** The no-tag write primitive for a packed scalar's element (mirrors{@code CodecGenerator}). */
+  /** The no-tag write primitive for a packed scalar's element. */
   private static String packedNoTag(WireScalar wire) {
     return switch (wire) {
       case INT32 -> "writeInt32NoTag";
@@ -1634,8 +1631,8 @@ public final class CodecSourceMapping {
   }
 
   /**
-   * M4-C2d-7: emit a 2-field entry codec for a map entry record. The entry has exactly two fields:
-   * {@code key} (field 1, a scalar) and {@code value} (field 2). The value is a scalar, a message
+   * Emit a 2-field entry codec for a map entry record. The entry has exactly two fields: {@code
+   * key} (field 1, a scalar) and {@code value} (field 2). The value is a scalar, a message
    * (length-delimited, through its record's codec) or an enum (a varint through {@code forNumber}).
    * A missing key or value decodes to the type's default: the scalar default, a default message
    * (the codec's decode of no bytes), or the enum's zero constant.
@@ -1644,7 +1641,7 @@ public final class CodecSourceMapping {
    * @return the nested {@code <Entry>Codec} class
    */
   public static ClassSpec emitEntryCodec(TypeRef.Named entryRef, Field f) {
-    // M4-C2d-12: resolve the key wire scalar from the Field's type URL.
+    // The key's wire scalar, from its proto type.
     WireScalar keyWire = wireScalarForTypeUrl(Objects.requireNonNull(f.mapKey()));
     FieldKind valueKind = Objects.requireNonNull(f.mapValueKind());
     TypeRef valueType = f.mapValueType();
@@ -1867,7 +1864,7 @@ public final class CodecSourceMapping {
     return value.sub(value.shortName() + "Codec");
   }
 
-  /** M4-C2d-12: resolve a {@link WireScalar} from a proto scalar type URL string. */
+  /** Resolve a {@link WireScalar} from a proto scalar type URL string. */
   private static WireScalar wireScalarForTypeUrl(String typeUrl) {
     return switch (typeUrl) {
       case "int32" -> WireScalar.INT32;
@@ -1886,7 +1883,7 @@ public final class CodecSourceMapping {
     };
   }
 
-  /** M4-C2d-12: emit a decode local-initializer line for a map entry's scalar field. */
+  /** Emit a decode local-initializer line for a map entry's scalar field. */
   private static Element emitFieldLocalInit(String name, WireScalar ws, TypeRef cd) {
     if (ws == WireScalar.STRING) {
       return Element.expr("String @0 = \"\"", name);
@@ -1897,7 +1894,7 @@ public final class CodecSourceMapping {
     }
   }
 
-  /** M4-C2d-12: emit a decode case line for a map entry's scalar field. */
+  /** Emit a decode case line for a map entry's scalar field. */
   private static Case emitFieldDecodeCase(int fieldNum, String name, WireScalar ws) {
     return Case.of(
         String.valueOf(fieldNum),
@@ -1909,7 +1906,7 @@ public final class CodecSourceMapping {
         });
   }
 
-  /** M4-C2d-12: the Java local type for a decoded map entry scalar. */
+  /** The Java local type for a decoded map entry scalar. */
   private static String localTypeForWire(WireScalar ws) {
     return switch (ws) {
       case INT32, UINT32, SINT_32, FIXED32 -> "int";
@@ -1921,7 +1918,7 @@ public final class CodecSourceMapping {
     };
   }
 
-  /** M4-C2d-12: the {@code CodecDefaults.<type>()} method name for a wire scalar. */
+  /** The {@code CodecDefaults.<type>()} method name for a wire scalar. */
   private static String defaultForWire(WireScalar ws) {
     return switch (ws) {
       case INT32, UINT32, SINT_32, FIXED32 -> "int32";
@@ -1933,9 +1930,7 @@ public final class CodecSourceMapping {
     };
   }
 
-  /**
-   * M4-C2d-7: decode case for a MAP field — read length-delimited entry, decode via entry codec.
-   */
+  /** Decode case for a MAP field: read the length-delimited entry, decode via its entry codec. */
   private static Case emitMapDecodeCase(Field f) {
     String entryName = mapEntryName(f);
     String local = f.javaName();
@@ -2094,9 +2089,8 @@ public final class CodecSourceMapping {
    */
   private static RawExpr oneofDecodeRhs(Oneof o, Field f, TypeRef.Named recordRef) {
     String iface = o.ifaceName();
-    // The per-member wrapper record, nested <Record>.<Iface>.<Name>Value, as a typed reference:
-    // the renderer drops the in-scope enclosing segment so it renders in the baseline's
-    // <Iface>.<Name>Value form.
+    // The per-member wrapper record, nested as <Record>.<Iface>.<Name>Value. The renderer drops
+    // the in-scope enclosing segment, so it renders as <Iface>.<Name>Value.
     TypeRef wrapper = recordRef.sub(iface).sub(Oneof.valueRecordName(f));
     Entry wktMember = WktSourceMapping.resolve(f);
     if (wktMember != null) {
@@ -2123,8 +2117,7 @@ public final class CodecSourceMapping {
     }
     // Scalar or enum member: wrap the decoded value in the per-member record.
     if (f.kind() == FieldKind.ENUM) {
-      // The field's typed model reference — the record enum (in-package), resolved by the
-      // renderer; the natural protobuf-java reference is a different package.
+      // The field's model type is the record enum, resolved in-package by the renderer.
       return RawExpr.of("new @0(@1.forNumber(in.readEnum()))", wrapper, f.type());
     }
     // Scalar member.
@@ -2142,7 +2135,7 @@ public final class CodecSourceMapping {
     };
   }
 
-  /** The wire primitive families, mirroring {@code CodecGenerator}'s private {@code WireScalar}. */
+  /** The wire primitive families a scalar field maps to. */
   private enum WireScalar {
     INT32,
     UINT32,

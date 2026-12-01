@@ -16,7 +16,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * M4-C2d-12: WKT (well-known type) codec + local-init helper.
+ * Well-known type (WKT) codec and local-initializer helper.
  *
  * <p>Each WKT field type has a {@code WellKnownTypes.Entry} that supplies the Java type name, the
  * {@code bijnagte.recordbuf.runtime.wkt.Wkt} static methods to call, and (optionally) a
@@ -34,9 +34,8 @@ final class WktSourceMapping {
     return resolve(f) != null;
   }
 
-  // local default-init: "Instant at = Instant.EPOCH;" / "List<Instant> whens = new ArrayList<>();"
-  // /
-  // "Integer i32 = null;" per Wkt.java type
+  // Local default initializer, e.g. "Instant at = Instant.EPOCH;",
+  // "List<Instant> whens = new ArrayList<>();" or "Integer i32 = null;".
 
   static Element localInitElement(Field f, Entry entry) {
     if (entry.nodeType() != null) return dynamicLocalInit(f, entry);
@@ -55,11 +54,10 @@ final class WktSourceMapping {
     return LocalVar.builder(type, name).assigned(RawExpr.of("null"));
   }
 
-  // encode arm: for structured WKT, "if (!v.field().equals(ZERO)) out.writeByteArray(n,
-  // Wkt.method(v.field()));"
-  //            for wrapper WKT,   "if (v.field() != null) out.writeByteArray(n,
-  // Wkt.wrap(Wkt.Wrap.KIND, v.field()));"
-  //            repeated form:      "for (var e : v.field()) out.writeByteArray(n, Wkt.method(e));"
+  // Encode arm. Structured WKT: "if (!v.field().equals(ZERO)) out.writeByteArray(n,
+  // Wkt.method(v.field()));". Wrapper WKT: "if (v.field() != null) out.writeByteArray(n,
+  // Wkt.wrap(Wkt.Wrap.KIND, v.field()));". Repeated: "for (var e : v.field()) out.writeByteArray(n,
+  // Wkt.method(e));".
 
   static Element emitEncode(Field f, Entry entry, String out, String v) {
     if (entry.nodeType() != null) return dynamicEncode(f, entry, out, v);
@@ -103,11 +101,8 @@ final class WktSourceMapping {
     }
   }
 
-  // decode case: "case N -> { field = Wkt.parseName(in.readByteArray()); }"
-  //             "case N -> { field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray()); }"
-
-  // decode case: "case N -> field = Wkt.parseName(in.readByteArray());"
-  //             "case N -> field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());"
+  // Decode case, e.g. "case N -> field = Wkt.parseName(in.readByteArray());" or
+  // "case N -> field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());".
   static Case emitDecodeCase(Field f, Entry entry, String in) {
     if (entry.nodeType() != null) return dynamicDecodeCase(f, entry, in);
     int num = f.number();

@@ -15,21 +15,18 @@ import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 
 /**
- * Maps the generator's proto {@link Enum} model into a {@link EnumSpec} of the pure-Java,
- * proto-agnostic {@code source} AST ({@code bijnagte.recordbuf.codegen.source}) — the M4 step that
- * replaces the string-concatenation {@code EnumGenerator} with a renderable, structural tree.
+ * Maps the proto {@link Enum} model into an {@link EnumSpec} of the proto-agnostic {@code source}
+ * AST ({@code bijnagte.recordbuf.codegen.source}).
  *
- * <p>M4-C2a-ext mirrors what {@code EnumGenerator#write} emits, in full: the {@code public enum
- * Name [implements ...]} header (its Javadoc and {@code @Deprecated} come from the proto {@code
- * comment} / {@code deprecated}), each constant, the {@code private final int number;} field, the
- * {@code Name(int number)} constructor, the {@code getNumber()} accessor, and the reverse-lookup
- * cluster — the {@code private static final Map<Integer, Name> BY_NUMBER = new HashMap<>();} field,
- * its {@code static {}} initializer, and the {@code forNumber} accessor.
+ * <p>The spec covers the {@code public enum Name [implements ...]} header (its Javadoc and
+ * {@code @Deprecated} come from the proto {@code comment} / {@code deprecated}), each constant, the
+ * {@code private final int number;} field, the {@code Name(int number)} constructor, the {@code
+ * getNumber()} accessor, and the reverse-lookup cluster: the {@code private static final
+ * Map<Integer, Name> BY_NUMBER} field, its {@code static {}} initializer, and the {@code forNumber}
+ * accessor.
  *
- * <p>The reverse-lookup cluster's external types are {@code java.util.Map} and {@code
- * java.util.HashMap}. U5 migration: the {@code Map<Integer, String>} field type and the {@code new
- * HashMap<>()} initializer are both structured {@link TypeRef}s registered in the collect phase;
- * they resolve collision-aware at render time via {@code TypeRef.render(ctx)}.
+ * <p>The {@code Map} and {@code HashMap} types are {@link TypeRef}s, which resolve collision-aware
+ * at render time.
  */
 public final class EnumSourceMapping {
 
@@ -74,7 +71,7 @@ public final class EnumSourceMapping {
       result.enumConstant(constant.build());
     }
 
-    // 2. The number field + ctor + accessor — the core the M4-C2a slice mapped.
+    // 2. The number field, constructor and accessor.
     result
         .field(Component.named("int", "number").private_().final_().build())
         .constructor(
@@ -89,8 +86,7 @@ public final class EnumSourceMapping {
                 .body(Element.ret("number"))
                 .build());
 
-    // 3. The reverse-lookup cluster — U5: BY_NUMBER field type and initializers are TypeRefs.
-    //    Collected in the collect phase; resolved collision-aware at render time.
+    // 3. The reverse-lookup cluster.
     TypeRef mapType = TypeRefs.MAP.withGenerics(TypeRef.INTEGER, selfRef);
     TypeRef hashMapRef = TypeRefs.HASH_MAP;
 

@@ -69,8 +69,7 @@ public final class InteropSourceMapping {
     if (refPkg == null || refPkg.isEmpty()) {
       throw new IllegalArgumentException("toInterop: protobufJava must be non-null/non-empty");
     }
-    // The ref is used below as TypeRef.of(ref); the TypeCollector's collision policy emits it
-    // fully-qualified, since its short name collides with the record's own name.
+    // The ref type shares the record's short name, so the TypeCollector emits it fully qualified.
 
     TypeRef.Named recType = m.type();
     TypeRef.Named refType =
@@ -224,8 +223,8 @@ public final class InteropSourceMapping {
       if ("bytes".equals(f.typeUrl()) || f.javaType() != null) {
         return repeatedFrom(f, "x.get" + cap + "List()");
       } else {
-        // For non-bytes repeated fields, use the protobuf-java list directly;
-        // var infers the correct element type from x.getList().
+        // For non-bytes repeated fields, use the protobuf-java list directly: var infers the
+        // element type from x.get<Name>List().
         out.add(Element.expr("var _@0 = x.get@1List()", f.javaName(), cap));
       }
       return out;
@@ -509,7 +508,7 @@ public final class InteropSourceMapping {
   /**
    * A natively mapped well-known type field, written to protobuf-java through {@link
    * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}. A singular wrapper is set when present. A
-   * singular structured WKT is set only when it differs from its zero default (KTD7), as the binary
+   * singular structured WKT is set only when it differs from its zero default, as the binary
    * encoder skips the default. A repeated field converts every element, defaults included.
    */
   private static Element nativeWktTo(Field f, NativeWkt wkt) {
