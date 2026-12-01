@@ -3,7 +3,6 @@ package bijnagte.recordbuf.plugin;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumOptions;
@@ -12,10 +11,10 @@ import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
-import com.google.protobuf.DescriptorProtos.UninterpretedOption;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import org.junit.jupiter.api.Test;
+import recordbuf.RecordbufOptions;
 
 /**
  * U3: the generator emits an {@code implements} clause on the generated record / enum when the
@@ -37,19 +36,6 @@ class ImplementsClauseEmissionTest {
       all.append(f.getContent()).append('\n');
     }
     return all.toString();
-  }
-
-  private static UninterpretedOption option(String dottedName, String value) {
-    UninterpretedOption.Builder b = UninterpretedOption.newBuilder();
-    for (String part : dottedName.split("\\.")) {
-      b.addName(
-          UninterpretedOption.NamePart.newBuilder()
-              .setNamePart(part)
-              .setIsExtension(false)
-              .build());
-    }
-    b.setStringValue(ByteString.copyFromUtf8(value));
-    return b.build();
   }
 
   private static DescriptorProto message(String name, MessageOptions.Builder opts) {
@@ -82,8 +68,8 @@ class ImplementsClauseEmissionTest {
   @Test
   void recordEmitsImplementsWhenInterfacesDeclared() {
     MessageOptions.Builder opts = MessageOptions.newBuilder();
-    opts.addUninterpretedOption(option("recordbuf.java_interface", "java.lang.Comparable"));
-    opts.addUninterpretedOption(option("recordbuf.java_interface", "com.example.Marker"));
+    opts.addExtension(RecordbufOptions.javaInterface, "java.lang.Comparable");
+    opts.addExtension(RecordbufOptions.javaInterface, "com.example.Marker");
 
     FileDescriptorProto fd =
         messageFile("impl.proto", "bijnagte.recordbuf.fixture.iface", message("Sample", opts));
@@ -122,7 +108,7 @@ class ImplementsClauseEmissionTest {
   @Test
   void enumEmitsImplementsWhenInterfacesDeclared() {
     EnumOptions.Builder opts = EnumOptions.newBuilder();
-    opts.addUninterpretedOption(option("recordbuf.java_enum_interface", "com.example.Named"));
+    opts.addExtension(RecordbufOptions.javaEnumInterface, "com.example.Named");
 
     FileDescriptorProto fd =
         enumFile(

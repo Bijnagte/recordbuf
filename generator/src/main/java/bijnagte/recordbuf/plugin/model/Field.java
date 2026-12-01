@@ -5,17 +5,17 @@ import io.soabase.recordbuilder.core.RecordBuilder;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Immutable view of a single protobuf field. We deliberately keep this framework-agnostic so
- * writers/generators do not depend on protobuf's classes.
+ * Immutable view of a single protobuf field. It holds no protobuf classes, so the writers do not
+ * depend on them.
  *
  * @param name proto field name (snake_case)
  * @param javaName java field name (from {@code (java_name)} option, else camelCased)
  * @param number field tag
  * @param label optional / required / repeated
  * @param kind scalar / message / enum / map
- * @param typeUrl the protobuf type URL the field's wire encoding dispatches on (a scalar token like
- *     {@code int32}, or the fully-qualified proto type name for MESSAGE/ENUM). A dispatch/WKT token
- *     — codegen derives Java types from {@link #type()} instead
+ * @param typeUrl the wire token the field's encoding dispatches on: a scalar name such as {@code
+ *     int32}, or the fully-qualified proto type name for a message or enum. Java types come from
+ *     {@link #type()}
  * @param type the field's Java type as a {@link TypeRef}: a primitive/boxed scalar, a {@code
  *     List<T>}/{@code Map<K,V>} for repeated/map fields, the referenced record/enum's fully-typed
  *     {@link TypeRef.Named} (the class the field comes from), or a well-known type's native Java
@@ -35,14 +35,14 @@ import org.jspecify.annotations.Nullable;
  *     writes one tagged element each instead of the packed group (the default). The decoder reads
  *     both forms whatever this says
  * @param jacksonFormat the resolved {@code recordbuf.jackson_format} option (temporal rendering on
- *     a {\code recordbuf.jackson}-enabled file), or {@code null} when absent; the loader fails loud
+ *     a {@code recordbuf.jackson}-enabled file), or {@code null} when absent; the loader fails loud
  *     when set on a file without the toggle
  * @param javaType the resolved {@code recordbuf.java_type} option — the fully-qualified Java type
  *     the generated record holds for this field instead of {@code String} — or {@code null} when
  *     absent. A format field is a singular or repeated {@code string} scalar that is not a map
- *     value (the loader fails loud otherwise). It is presentable exactly when singular — {@link
- *     #isNullable()} is true for a singular format field whatever the {@code optional} keyword
- *     says, and false for a repeated one (the list is always present)
+ *     value (the loader fails loud otherwise). {@link #isNullable()} is true for a singular format
+ *     field whatever the {@code optional} keyword says, and false for a repeated one, whose list is
+ *     always present
  * @param mapKeyJavaType for MAP, the resolved {@code recordbuf.key_java_type} option — the
  *     fully-qualified Java type the record's map holds for its {@code string} keys — or {@code
  *     null}. The wire token {@link #mapKey()} stays {@code "string"}; only {@link #type()} and the
@@ -126,15 +126,14 @@ public record Field(
   }
 
   /**
-   * Whether this field tracks presence in proto3 — i.e. whether its Java record component is
-   * present-able (a boxed/nullable primitive, or a {@code @Nullable} reference) rather than a fixed
-   * default-valued component.
+   * Whether this field tracks presence in proto3: whether its Java record component is a boxed or
+   * {@code @Nullable} reference rather than a fixed default-valued component.
    *
-   * <p>Proto3 presence rules (proto3-only, per the plan): a singular <em>message</em> always
-   * carries presence; a singular <em>scalar</em>/<em>enum</em> carries presence only when the
-   * {@code optional} keyword is used — or a singular {@code java_type} format field (absent decodes
-   * to null). Repeated fields (including a repeated format field, whose list is always present) and
-   * maps default to empty containers and never carry presence.
+   * <p>Proto3 presence rules: a singular <em>message</em> always carries presence; a singular
+   * <em>scalar</em>/<em>enum</em> carries presence only when the {@code optional} keyword is used —
+   * or a singular {@code java_type} format field (absent decodes to null). Repeated fields
+   * (including a repeated format field, whose list is always present) and maps default to empty
+   * containers and never carry presence.
    */
   public boolean isNullable() {
     return switch (kind) {

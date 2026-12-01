@@ -149,7 +149,7 @@ public final class GraphQlInputs {
       return new GraphQlInputs(Set.copyOf(inputTypes), Set.copyOf(inputOnly));
     }
 
-    /** (b): a message that emits a regular type must not reference an input-only message. */
+    /** A message that emits a regular type must not reference an input-only message. */
     private void checkOutputReferences(ProtoFile file, Located source) {
       List<Edge> references = new ArrayList<>(edgesOf(source.message()));
       for (Field field : allFields(source.message())) {
@@ -207,7 +207,7 @@ public final class GraphQlInputs {
       }
     }
 
-    /** (a) and (c): whether {@code reached} may be an input type of {@code root}'s closure. */
+    /** Whether {@code reached} may be an input type of {@code root}'s closure. */
     private boolean checkReachable(Located root, Located reached, @Nullable String via) {
       String how =
           via == null

@@ -41,8 +41,19 @@ class VerifyCommandTest {
             "--avro=false",
             "--package-suffix=rec",
             "--opt",
-            "unknown_key=1");
+            "avro=off");
     assertEquals(0, r.exit(), r.err());
+  }
+
+  @Test
+  void rejectsAnUnknownParameterNamingItAndTheKnownOnes(@TempDir Path tmp) throws IOException {
+    Path protos = CliHarness.orderProtos(tmp.resolve("protos"));
+
+    Result r = CliHarness.run("verify", protos.toString(), "--opt", "unknown_key=1");
+
+    assertEquals(1, r.exit(), r.err());
+    assertTrue(r.err().contains("unknown plugin parameter \"unknown_key\""), r.err());
+    assertTrue(r.err().contains("known parameters are ["), r.err());
   }
 
   @Test

@@ -78,7 +78,7 @@ final class Relations {
       throw new IllegalStateException(where + " has an empty key; omit it or name a field");
     }
     if (keyName == null) {
-      EntityKey targetEntity = ModelLoader.entityKeyFor(target.getOptions().getUnknownFields());
+      EntityKey targetEntity = ProtoOptions.entity(target.getOptions());
       keyName = targetEntity != null ? targetEntity.field() : DEFAULT_KEY_FIELD;
     }
     FieldDescriptorProto keyField = findField(target, keyName);
@@ -109,7 +109,7 @@ final class Relations {
               + target.getName()
               + ", which is a oneof member; a key must be a field that is always present");
     }
-    if (ModelLoader.jsonIgnoredFor(keyField)) {
+    if (ProtoOptions.jsonIgnored(keyField.getOptions())) {
       throw new IllegalStateException(
           where
               + " names key \""
@@ -135,7 +135,8 @@ final class Relations {
     }
     // A json_ignored field is off every JSON surface, so its name is free for an edge.
     for (FieldDescriptorProto sibling : owner.getFieldList()) {
-      if (!ModelLoader.jsonIgnoredFor(sibling) && jsonName(sibling).equals(option.edge())) {
+      if (!ProtoOptions.jsonIgnored(sibling.getOptions())
+          && jsonName(sibling).equals(option.edge())) {
         throw new IllegalStateException(
             where
                 + " names edge \""
@@ -281,13 +282,13 @@ final class Relations {
    * when set, else the boxed type of its proto scalar.
    */
   private static String elementType(FieldDescriptorProto f) {
-    String javaType = ModelLoader.javaTypeFor(f);
+    String javaType = ProtoOptions.javaType(f.getOptions());
     if (javaType != null && !javaType.isEmpty()) return javaType;
     return ModelLoader.scalarReference(ModelLoader.scalarTypeName(f.getType())).fqn();
   }
 
   private static String jsonName(FieldDescriptorProto f) {
-    String option = ModelLoader.jsonNameFor(f);
+    String option = ProtoOptions.jsonName(f.getOptions());
     return option.isEmpty() ? JavaNames.camel(f.getName()) : option;
   }
 }

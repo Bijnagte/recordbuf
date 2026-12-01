@@ -1,55 +1,46 @@
 syntax = "proto2";
 import "google/protobuf/descriptor.proto";
 package recordbuf;
-// When this .proto is fed to protobuf-java's --java_out (e.g. a fixture that opts a
-// message in to recordbuf.protobuf_java and ALSO generates the protobuf-java reference),
-// the generated reference's descriptor embeds this extension and references
-// `recordbuf.RecordbufOptions` — so the extension's generated Java class must be on the
-// classpath. `java_package` + `java_multiple_files` place it where the generated refs look
-// for it. (The plugin itself does NOT link this class; only the generated protobuf-java
-// references do.)
+// When protobuf-java's --java_out compiles this file (for example, to generate the reference for a
+// message that sets recordbuf.protobuf_java), the reference's descriptor embeds this extension and
+// names `recordbuf.RecordbufOptions`, so that class must be on the classpath. `java_package` and
+// `java_multiple_files` place it where the generated references look for it. The plugin reads every
+// option as a typed extension.
 option java_package = "recordbuf";
 option java_multiple_files = true;
-// Two extension names, each on its own option-message set. A single symbol cannot be declared on
-// BOTH MessageOptions and EnumOptions without an "already defined" collision, so the two use
-// distinct singular symbol names (the plan's `java_interface` / `java_enum_interface`), matching
-// the constants in bijnagte.recordbuf.plugin.model.ModelLoader.
+// Two extension names, one per option message. A single symbol cannot be declared on both
+// MessageOptions and EnumOptions without an "already defined" collision, so each uses a distinct name.
 extend google.protobuf.MessageOptions {
     repeated string java_interface = 50000;
-    // (recordbuf.protobuf_java) — opt into a STRUCTURAL X<->R converter (Layer B).
-    // Singular string naming the java_package that hosts the equivalent protobuf-java
-    // reference (`X`). When present on a message, recordbuf emits a nested `Interop`
-    // type with `from(X)`/`to(R)` statics; when absent, none is emitted. Like
-    // java_interface, it rides the descriptor's UnknownFieldSet as a plain string
-    // value the plugin reads off the tag without linking this .proto.
+    // (recordbuf.protobuf_java) -- opts a message into a structural converter with a protobuf-java
+    // message X. Singular string naming the java_package that hosts the reference X. When present on a
+    // message, recordbuf emits a nested `Interop` type with `from(X)`/`to(R)` statics; when absent, none
+    // is emitted.
     optional string protobuf_java = 50002;
 };
 extend google.protobuf.EnumOptions {
     repeated string java_enum_interface = 50001;
 };
-// (recordbuf.avro) -- per-file enablement of the Avro bridge (FEAT). The bridge is ON by
-// default; this FILE-level option OVERRIDES both the global --avro plugin flag and the built-in
-// default, so a single file can opt out (RECORDBUF_AVRO_OFF / RECORDBUF_AVRO_NONE) or a single
-// file can opt in when the global flag is off. When absent, resolution is
-// `--avro flag > built-in default (on)`. The value is an `AvroControl` enum; it rides the
-// FileDescriptorProto's unknown-fields as a varint at its assigned tag, which the plugin reads
-// by tag without linking this .proto (mirroring how protobuf_java / java_interface are read).
+// (recordbuf.avro) -- per-file enablement of the Avro bridge. The bridge is ON by default. This
+// FILE-level option overrides both the global --avro plugin flag and the built-in default, so a file
+// can opt out (RECORDBUF_AVRO_OFF) or opt in (RECORDBUF_AVRO_ON) when the global flag is off.
+// RECORDBUF_AVRO_NONE is the same as no option. When absent, resolution is
+// `--avro flag > built-in default (on)`. The value is an `AvroControl` enum.
 //
-// (recordbuf.jackson) -- per-file toggle for the Jackson JSON surface (2026-11-20 Jackson plan),
+// (recordbuf.jackson) -- per-file toggle for the Jackson JSON surface.
 // ENABLED BY DEFAULT; this FILE-level option is the opt-OUT (an explicit false): an absent
 // recordbuf.jackson generates the Jackson annotation surface
 // (@JsonProperty wire names, any-getter/any-setter unknown-property retention, flat +
 // <oneofName> discriminator oneofs, node-typed dynamic WKT fields), and the consuming module
 // must put Jackson on the classpath; only an explicit false generates the byte-identical,
 // dependency-free output.
-// at its assigned tag, which the plugin reads by tag without linking this .proto.
 extend google.protobuf.FileOptions {
     optional recordbuf.AvroControl avro = 50003;
     optional bool jackson = 50004;
     // (recordbuf.graphql) -- per-file enablement of the GraphQL bridge. The bridge is OFF by
-    // default (its generated wiring references graphql-java); an explicit true or false on this
-    // FILE-level option overrides the `graphql` plugin flag, which sits above the default. An
-    // absent option falls through to the flag, so a bool with presence needs no tri-state enum.
+    // default (its generated wiring references graphql-java). An explicit true or false on this
+    // FILE-level option overrides the `graphql` plugin flag, which sits above the default. An absent
+    // option falls through to the flag.
     optional bool graphql = 50014;
     // (recordbuf.json_schema) -- per-file enablement of the JSON Schema bridge, which emits one
     // JSON Schema file describing the file's Jackson JSON. The bridge is OFF by default; an
@@ -59,11 +50,10 @@ extend google.protobuf.FileOptions {
     // (recordbuf.avro_logical_types) -- per-file switch for Avro logical types for singular
     // `java_type` format fields of java.time.LocalDate (date), LocalTime (time-micros),
     // LocalDateTime (local-timestamp-micros), Instant (timestamp-micros) and java.util.UUID (uuid).
-    // ON by default; `false` opts a file out, when every format field is a plain nullable string
-    // (the form data written before logical types has). An explicit true or false here overrides the
-    // `avro_logical_types` plugin flag. The micros types fail the conversion on
-    // a value with sub-microsecond digits instead of rounding it. The setting of the file that
-    // declares a root message applies to that message's whole Avro document.
+    // ON by default; `false` opts a file out, so its format fields stay plain nullable strings. An
+    // explicit true or false here overrides the `avro_logical_types` plugin flag. The micros types fail
+    // the conversion on a value with sub-microsecond digits instead of rounding it. The setting of the
+    // file that declares a root message applies to that message's whole Avro document.
     optional bool avro_logical_types = 50018;
     // (recordbuf.grpc) -- per-file switch for gRPC stub generation. A file that declares a
     // `service` gets a <Service>Grpc class per service (server base class, blocking and async
@@ -78,9 +68,8 @@ extend google.protobuf.FileOptions {
 // the default) or "canonical" (proto3 JSON-mapping rendering). An unrecognized value fails
 // generation at load. (recordbuf.json_name) renames a field's JSON property and
 // (recordbuf.json_ignored) keeps a field off the JSON surface, both on a jackson-enabled file;
-// the generator reads them (ModelLoader). json_ignored is not enforced on read: see
-// docs/known-findings.md. All ride the descriptor's unknown-fields (strings) or uninterpreted
-// options, read without linking this .proto.
+// the generator reads them. json_ignored is not enforced on read: see
+// docs/known-findings.md.
 //
 // (recordbuf.java_type) -- per-field named Java type on a singular `string` field: the generated
 // record holds the named type (a fully-qualified Java class name) instead of String for that
@@ -89,8 +78,8 @@ extend google.protobuf.FileOptions {
 // The option applies only to singular `string` fields (oneof members included) — an empty value,
 // a repeated field, or a non-string field is a generation error. The generated record component is
 // @Nullable and holds null when the field is absent; a present but unparseable value fails the
-// decode. The plugin reads it by tag without linking this .proto; the type itself is neither
-// linked nor validated by the plugin (the consumer classpath supplies it).
+// decode. The plugin neither links nor validates the named type (the consumer classpath supplies
+// it).
 extend google.protobuf.FieldOptions {
     optional string jackson_format = 50005;
     optional string json_name = 50006;
@@ -117,14 +106,14 @@ extend google.protobuf.FieldOptions {
     optional recordbuf.FieldConstraints constraints = 50013;
     // (recordbuf.ref) -- the field holds the id (singular) or ids (repeated) of another message.
     // The relationship is model metadata, validated at load whether or not a bridge reads it; the
-    // GraphQL bridge turns it into an edge field next to the raw id field. See Ref.
+    // GraphQL bridge turns it into an edge field next to the raw id field. See the Ref message below.
     optional recordbuf.Ref ref = 50016;
 };
 // (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity with a single-field key.
 extend google.protobuf.MessageOptions {
     optional recordbuf.EntityKey entity = 50015;
     // (recordbuf.graphql_usage) -- how the GraphQL bridge uses the message: as an output type, an
-    // input type, or both. It affects only the GraphQL bridge. See GraphQlUsage.
+    // input type, or both. It affects only the GraphQL bridge. See the GraphQlUsage enum below.
     optional recordbuf.GraphQlUsage graphql_usage = 50019;
 };
 // The members of (recordbuf.entity).
@@ -151,7 +140,7 @@ message Ref {
 }
 // The members of (recordbuf.constraints). Each maps to the jakarta.validation.constraints annotation
 // of the same name. Repeated and map fields take only not_empty, size and valid; element-level
-// constraints are not supported yet.
+// constraints are not supported.
 message FieldConstraints {
     optional bool not_null = 1;      // @NotNull: any singular field
     optional bool not_blank = 2;     // @NotBlank: a singular string field
@@ -188,8 +177,8 @@ enum PatternFlag {
 // jackson-enabled file (the default is <oneofName>, e.g. "choice"). On a file with the GraphQL
 // bridge on, the same name is the oneof's union field in the generated schema: the field is
 // <json_oneof> when set, else <oneofName>.
-// (recordbuf.json_oneof_values) is RESERVED for v2 (discriminator value style): declared to
-// hold the tag and round-trip, but the current generator does not read it.
+// (recordbuf.json_oneof_values) is reserved for a future discriminator value style. It is declared,
+// but the generator does not read it yet.
 extend google.protobuf.OneofOptions {
     optional string json_oneof = 50008;
     optional string json_oneof_values = 50009;

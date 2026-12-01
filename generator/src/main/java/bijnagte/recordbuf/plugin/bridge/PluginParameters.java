@@ -1,0 +1,141 @@
+package bijnagte.recordbuf.plugin.bridge;
+
+import bijnagte.recordbuf.plugin.model.Feature;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The protoc plugin parameter string, parsed once per run: comma-separated {@code key=value} pairs,
+ * where a bare {@code key} has the empty value. Keys and values are trimmed, pairs with an empty
+ * key are dropped, and a repeated key keeps its last value.
+ */
+public final class PluginParameters {
+
+  /** Suffix appended to every generated Java package. */
+  public static final String PACKAGE_SUFFIX = "package_suffix";
+
+  /** Java types the GraphQL bridge keeps as {@code String}, joined with {@code +}. */
+  public static final String GRAPHQL_PLAIN_TYPES = "graphql_plain_types";
+
+  /** The JSON Schema specification version. */
+  public static final String JSON_SCHEMA_VERSION = "jsonschema_version";
+
+  /**
+   * Every key the plugin reads: the {@link Feature} switches and the keys above, sorted so a
+   * message naming them is stable.
+   */
+  public static final SortedSet<String> KNOWN_KEYS = knownKeys();
+
+  private static SortedSet<String> knownKeys() {
+    SortedSet<String> keys =
+        new TreeSet<>(List.of(PACKAGE_SUFFIX, GRAPHQL_PLAIN_TYPES, JSON_SCHEMA_VERSION));
+    for (Feature feature : Feature.values()) {
+      keys.add(feature.parameterKey());
+    }
+    return Collections.unmodifiableSortedSet(keys);
+  }
+
+  private final Map<String, String> values;
+
+  private PluginParameters(Map<String, String> values) {
+    this.values = values;
+  }
+
+  /** No parameters: every key is absent and every bridge resolves to its default. */
+  public static PluginParameters empty() {
+    return new PluginParameters(Collections.emptyMap());
+  }
+
+  /**
+   * Parses a protoc plugin-parameter string. {@code key=value} pairs are comma-separated; a bare
+   * {@code key} (no {@code =}) maps to an empty string. Whitespace is trimmed from each key and
+   * value. An absent or blank string yields no parameters.
+   */
+  // A trailing empty pair is harmless: the key.isEmpty() check below drops it.
+  @SuppressWarnings("StringSplitter")
+  public static PluginParameters parse(@Nullable String parameter) {
+    Map<String, String> values = new LinkedHashMap<>();
+    if (parameter != null && !parameter.isBlank()) {
+      for (String pair : parameter.split(",")) {
+        int eq = pair.indexOf('=');
+        String key = (eq < 0 ? pair : pair.substring(0, eq)).trim();
+        String value = (eq < 0 ? "" : pair.substring(eq + 1)).trim();
+        if (key.isEmpty()) continue;
+        values.put(key, value);
+      }
+    }
+    return new PluginParameters(Collections.unmodifiableMap(values));
+  }
+
+  /** The raw value of a parameter, or {@code null} when the key is absent. */
+  public @Nullable String raw(String key) {
+    return values.get(key);
+  }
+
+  /**
+   * The {@code package_suffix} with leading and trailing dots stripped, so {@code .rec} and {@code
+   * rec} are equivalent. Empty when absent: an empty suffix leaves every java package unchanged.
+   */
+  public String packageSuffix() {
+    String value = values.get(PACKAGE_SUFFIX);
+    if (value == null) return "";
+    int s = 0, e = value.length();
+    while (s < e && value.charAt(s) == '.') s++;
+    while (e > s && value.charAt(e - 1) == '.') e--;
+    return value.substring(s, e);
+  }
+
+  /**
+   * The resolution of a single on/off flag: absent → {@code defaultWhenAbsent}; {@code on}, {@code
+   * true}, {@code 1} or a blank value (a bare flag) → {@code true}; {@code off}, {@code false} or
+   * {@code 0} → {@code false}. Values are case-insensitive.
+   *
+   * @throws IllegalStateException when the value is none of those
+   */
+  public boolean flag(String key, boolean defaultWhenAbsent) {
+    String v = values.get(key);
+    if (v == null) return defaultWhenAbsent;
+    return switch (v.toLowerCase(Locale.ROOT)) {
+      case "", "on", "true", "1" -> true;
+      case "off", "false", "0" -> false;
+      default ->
+          throw new IllegalStateException(
+              "plugin parameter \""
+                  + key
+                  + "\" has value \""
+                  + v
+                  + "\"; use on, true, 1, off, false or 0");
+    };
+  }
+
+  /**
+   * Whether {@code feature} is on for {@code file}: the file's explicit option, else the feature's
+   * parameter, else the feature's default. The parameter is read even when the file option decides,
+   * so a malformed value always fails.
+   *
+   * @throws IllegalStateException when the parameter's value is not an on/off value
+   */
+  public boolean enabled(Feature feature, ProtoFile file) {
+    boolean flag = flag(feature.parameterKey(), feature.defaultEnabled());
+    Boolean explicit = file.featureOption(feature);
+    return explicit != null ? explicit : flag;
+  }
+
+  /** The parameter keys the plugin does not read, in the order they appear. */
+  public Set<String> unknownKeys() {
+    Set<String> unknown = new LinkedHashSet<>();
+    for (String key : values.keySet()) {
+      if (!KNOWN_KEYS.contains(key)) unknown.add(key);
+    }
+    return Collections.unmodifiableSet(unknown);
+  }
+}

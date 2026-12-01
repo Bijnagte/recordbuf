@@ -1,10 +1,11 @@
 ---
 title: "Opt-in JSON Schema FormatBridge: a lenient schema of the Jackson JSON, verified against the goldens"
-module: "bijnagte.recordbuf.plugin.bridge.JsonSchemaBridge"
+module: "bijnagte.recordbuf.plugin.jsonschema.JsonSchemaBridge"
 problem_type: design_pattern
 component: tooling
 severity: medium
 date: "2026-11-29"
+last_refreshed: 2026-12-01
 category: docs/solutions/design-patterns
 applies_when:
   - "Changing the .schema.json output of JsonSchemaBridge or its constraint mapping"
@@ -22,7 +23,7 @@ tags:
 
 ## Context
 
-`JsonSchemaBridge` (`generator/src/main/java/bijnagte/recordbuf/plugin/bridge/JsonSchemaBridge.java`) emits one `jsonschema/<java package path>/<stem>.schema.json` per enabled proto file. It follows `GraphQlBridge`: per-file option `recordbuf.json_schema` (tag 50017) beats the `jsonschema` plugin flag beats off, a file with `recordbuf.jackson = false` fails generation, and two files claiming one output path fail generation. The spec version comes from `jsonschema_version` (`JsonSchemaVersion`, `latest` by default). The product decisions are in `docs/plans/2026-11-29-002-feat-json-schema-bridge-plan.md`.
+`JsonSchemaBridge` (`generator/src/main/java/bijnagte/recordbuf/plugin/jsonschema/JsonSchemaBridge.java`) emits one `jsonschema/<java package path>/<stem>.schema.json` per enabled proto file. It follows `GraphQlBridge`: per-file option `recordbuf.json_schema` (tag 50017) beats the `jsonschema` plugin flag beats off, a file with `recordbuf.jackson = false` fails generation, and two files claiming one output path fail generation. The spec version comes from `jsonschema_version` (`JsonSchemaVersion`, `latest` by default). The product decisions are in `docs/plans/2026-11-29-002-feat-json-schema-bridge-plan.md`.
 
 ## Guidance
 

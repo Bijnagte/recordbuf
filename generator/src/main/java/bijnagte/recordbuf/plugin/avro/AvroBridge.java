@@ -1,0 +1,278 @@
+package bijnagte.recordbuf.plugin.avro;
+
+import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.plugin.bridge.BridgeContext;
+import bijnagte.recordbuf.plugin.bridge.FormatBridge;
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
+import bijnagte.recordbuf.plugin.model.Feature;
+import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
+import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.apache.avro.Schema;
+import org.apache.avro.compiler.specific.SpecificCompiler;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The Avro wire-format bridge: the {@link FormatBridge} that, for an enabled file, adds an Avro
+ * view of every message/enum: a per-type {@code XSpecific} class, a per-type {@code XAvro}
+ * converter, and the schema (an {@code SCHEMA} constant on a {@code XSchema} companion plus a
+ * per-file {@code .avsc} output). Protobuf remains the only wire format: a message's {@code Codec}
+ * is never touched; the bridge only adds the conversion.
+ *
+ * <p>Enablement is {@code per-file recordbuf.avro option > avro plugin parameter > on}, via {@link
+ * BridgeContext#enabled}.
+ *
+ * <p>For an enabled file the bridge emits, into the same output directory as the record/codec, a
+ * per-file {@code .avsc} covering the <em>whole reachable type graph</em> (the root record plus
+ * every cross-file reference it reaches, resolved through the request's {@link FileTable}) as one
+ * Avro package with the trailing unknown-field carrier. The specific classes are produced
+ * in-process by {@code org.apache.avro.compiler.specific.SpecificCompiler} over that document, so a
+ * single {@code protoc --recordbuf_out} invocation is enough. The specific records live in a
+ * distinct {@code <protoPackage>.avro} sub-namespace so they do not collide with the protobuf-java
+ * reference output in the bare proto package.
+ */
+public final class AvroBridge implements FormatBridge {
+
+  @Override
+  public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
+    return ctx.enabled(Feature.AVRO, file);
+  }
+
+  @Override
+  public List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx) {
+    FileTable table = ctx.table();
+    Formatter formatter = ctx.formatter();
+    if (file.messages().isEmpty()) return List.of(); // no top-level message: nothing to bridge
+    // Each top-level message is a root unless an earlier root already reaches it. A message in an
+    // earlier root's graph is emitted with that root, not again. The shared records (unknown-field
+    // entry, oneof value) repeat in every root's document, so the response keeps the first copy of
+    // each file.
+    List<CodeGeneratorResponse.File> all = new ArrayList<>();
+    Set<String> seenFqns = new HashSet<>();
+    for (Message root : file.messages()) {
+      Set<String> rootFqns = new HashSet<>();
+      emitRoot(
+          file,
+          root,
+          table,
+          formatter,
+          all,
+          rootFqns,
+          seenFqns,
+          ctx.enabled(Feature.AVRO_LOGICAL_TYPES, file));
+      seenFqns.addAll(rootFqns);
+    }
+    return all;
+  }
+
+  /**
+   * Emit the Avro surface of one root message: its reachable graph's schemas, specific records and
+   * converters. A root an earlier one already reached emits nothing.
+   *
+   * @param reached receives the fqns of every message in this root's graph
+   * @param alreadyEmitted the fqns earlier roots covered
+   */
+  private void emitRoot(
+      ProtoFile file,
+      Message root,
+      FileTable table,
+      Formatter formatter,
+      List<CodeGeneratorResponse.File> out,
+      Set<String> reached,
+      Set<String> alreadyEmitted,
+      boolean logicalTypes) {
+
+    // The reachable type graph (the registry) drives the whole .avsc document. A shape with no Avro
+    // mapping fails the run rather than silently dropping this root's Avro output.
+    final String schema;
+    final AvroRegistry registry;
+    try {
+      registry = AvroRegistry.build(file, root, table, logicalTypes);
+      schema = AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, root, registry));
+    } catch (AvroUnsupportedException e) {
+      throw new IllegalStateException(
+          file.fileName()
+              + ": message "
+              + root.name()
+              + " has no Avro mapping ("
+              + e.getMessage()
+              + "); set `option (recordbuf.avro) = RECORDBUF_AVRO_OFF;` on the file or pass"
+              + " avro=off to generate it without the Avro bridge",
+          e);
+    }
+    if (schema.isEmpty()) return;
+
+    reached.addAll(registry.protoFqns());
+    if (alreadyEmitted.contains(registry.fqnOf(root))) return;
+
+    // Every reachable message gets the complete .avsc (the whole reachable graph in one document),
+    // named after its specific record.
+    String rootFqn = registry.fqnOf(root);
+    String avroNsPath = registry.documentNamespace().replace('.', '/');
+    for (String fqn : registry.protoFqns()) {
+      Message m = registry.messageOf(fqn);
+      if (m == null) continue;
+      String name = registry.nameOf(fqn);
+      if (name == null) continue;
+      String avsc = AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, m, registry));
+      String dir = avroNsPath.isEmpty() ? "" : avroNsPath + "/";
+      String base =
+          fqn.equals(rootFqn) ? root.name() : AvroSchemaGenerator.specificRecordName(m.name());
+      out.add(GeneratedFiles.file(dir + base + "AvroSchema.avsc", avsc));
+    }
+    // Generate the specific records in-process with Avro's SpecificCompiler over the just-emitted
+    // .avsc, and emit each as a response file: same output dir, same protoc invocation, no
+    // build-system task.
+    try {
+      // The document's every named record compiles to a specific class (the root record,
+      // every reachable record, and the shared unknown-field entry record). Each is emitted as a
+      // response file at its declared package; a generation failure skips the specific records
+      // (the .avsc still emits) so an Avro/IO issue never aborts the rest of the generation.
+      for (SpecificFile specific : generateSpecifics(schema)) {
+        // The recordbuf output router keeps a response file's dotted name dotted (it does NOT
+        // split dotted segments into subdirs), so route as a SLASHED package path.
+        out.add(
+            GeneratedFiles.file(
+                GeneratedFiles.javaPath(specific.packageName(), specific.className()),
+                specific.source()));
+      }
+    } catch (Exception generationFailed) {
+      return;
+    }
+    // Each bridged record gets its <Record>AvroConverter in its own .rec package. It refers to the
+    // sibling specific records, and to the converters of message-typed fields, by FQN. The root
+    // converter is the consumer entry point.
+    for (String fqn : registry.protoFqns()) {
+      Message m = registry.messageOf(fqn);
+      if (m == null) continue;
+      String name = registry.nameOf(fqn);
+      String mRecordPkg = registry.recordPackageOf(fqn);
+      String specPkg = registry.namespaceOf(fqn);
+      if (name == null || mRecordPkg == null || specPkg == null) continue;
+      String converterName = AvroSchemaGenerator.specificRecordName(m.name()) + "Converter";
+      String converterSource =
+          AvroConverterSourceMapping.generate(
+              m.name(), file.fileName(), m, name, specPkg, mRecordPkg, registry, formatter);
+      out.add(
+          GeneratedFiles.file(GeneratedFiles.javaPath(mRecordPkg, converterName), converterSource));
+    }
+  }
+
+  /**
+   * The recordbuf record package for this file: {@link ProtoFile#javaPackage()} — which {@link
+   * bijnagte.recordbuf.plugin.model.FileTable} has already resolved with the run-wide {@code
+   * package_suffix} (e.g. {@code .rec}) applied. The converter lives in this same package, keeping
+   * the record type resolvable as a short name.
+   */
+  public static String recordPkg(ProtoFile file) {
+    return file.hasJavaPackage() ? file.javaPackage() : file.protoPackage();
+  }
+
+  /**
+   * One specific-record class generated by {@code SpecificCompiler} (its declared package +
+   * source).
+   */
+  record SpecificFile(String packageName, String className, String source) {}
+
+  /**
+   * Generate the specific classes for a document with Avro's own {@code SpecificCompiler}: write
+   * the document to a temp {@code .avsc}, let Avro generate and compile every named record into a
+   * temp dir, and read back each source. The classes live in their records' declared namespaces;
+   * the caller emits each as a plain response file into the same output dir.
+   */
+  private static List<SpecificFile> generateSpecifics(String avscJson) throws IOException {
+    Path tmp = Files.createTempDirectory("recordbuf-avro-bridge");
+    try {
+      Path avscPath = tmp.resolve("document.avsc");
+      Files.writeString(avscPath, avscJson);
+      Schema parsed = parseDocument(new ObjectMapper().readTree(avscJson));
+      Path outDir = tmp.resolve("generated");
+      Files.createDirectories(outDir);
+      new SpecificCompiler(parsed).compileToDestination(avscPath.toFile(), outDir.toFile());
+      // SpecificCompiler writes every named record in the document as a top-level class
+      // (<namespace-as-path>/<Name>.java) -- the root, every reachable record, and the shared
+      // unknown-field entry record. Collect ALL of them: the records reference each other (a
+      // record's unknown-fields trailer references the entry record), so emitting only the root
+      // would leave its references dangling.
+      List<SpecificFile> files = new ArrayList<>();
+      try (var walk = Files.walk(outDir)) {
+        for (Path p :
+            walk.filter(q -> q.getFileName().toString().endsWith(".java")).sorted().toList()) {
+          String source = Files.readString(p);
+          files.add(
+              new SpecificFile(
+                  declaredPackage(source),
+                  p.getFileName().toString().replace(".java", ""),
+                  source));
+        }
+      }
+      if (files.isEmpty()) {
+        throw new IllegalStateException("SpecificCompiler produced no classes for " + avscPath);
+      }
+      return files;
+    } finally {
+      try (var walk = Files.walk(tmp)) {
+        walk.sorted(Comparator.reverseOrder())
+            .forEach(p -> {
+              try {
+                Files.deleteIfExists(p);
+              } catch (IOException ignoredCleanup) {
+                // best-effort temp cleanup
+              }
+            });
+      } catch (IOException ignoredWalk) {
+        // best-effort temp cleanup
+      }
+    }
+  }
+
+  /**
+   * Parse a {@code .avsc} document ({@code {protocol, namespace, types[], message}}) into its root
+   * schema, with every type it defines registered in the parser. Names resolve once the whole
+   * document is read, not per definition: a type may reference one defined later in {@code types}
+   * (a mutual cycle, or a nested type that references the root message, which is parsed last). A
+   * definition that is parsed alone and references a later one fails with {@code Undefined schema}.
+   *
+   * @param doc the parsed document
+   * @return the parsed root schema
+   */
+  public static Schema parseDocument(JsonNode doc) {
+    Schema.Parser parser = new Schema.Parser();
+    for (JsonNode type : doc.get("types")) {
+      parser.parseInternal(type.toString());
+    }
+    return parser.parse(doc.get("message").toString());
+  }
+
+  /** The package a generated specific class declares (its first {@code package <ns>;} line). */
+  private static String declaredPackage(String source) {
+    // The generated source may open with a license-header comment; scan lines until the package
+    // clause, stopping at the first declaration if a package clause never appears (default
+    // package).
+    int cursor = 0;
+    while (cursor < source.length()) {
+      int eol = source.indexOf('\n', cursor);
+      eol = eol < 0 ? source.length() : eol;
+      String t = source.substring(cursor, eol).trim();
+      if (t.startsWith("package ")) {
+        int semi = t.indexOf(';');
+        return semi > 0 ? t.substring("package ".length(), semi).trim() : "";
+      }
+      if (t.startsWith("public ")) {
+        break;
+      }
+      cursor = eol + 1;
+    }
+    return "";
+  }
+}

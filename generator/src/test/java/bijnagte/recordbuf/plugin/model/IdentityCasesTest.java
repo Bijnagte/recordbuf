@@ -87,7 +87,15 @@ class IdentityCasesTest {
                         DescriptorProto.newBuilder()
                             .setName("Ward")
                             .addField(typed("pup", 1, ".pets.v1.Dog").setOneofIndex(0))
-                            .addOneofDecl(OneofDescriptorProto.newBuilder().setName("item"))));
+                            .addField(
+                                enumTyped("mood", 2, ".pets.v1.Shelter.Mood").setOneofIndex(0))
+                            .addOneofDecl(OneofDescriptorProto.newBuilder().setName("item")))
+                    .addEnumType(
+                        EnumDescriptorProto.newBuilder()
+                            .setName("Mood")
+                            .addValue(
+                                EnumValueDescriptorProto.newBuilder()
+                                    .setName("MOOD_UNSPECIFIED"))));
     var dogs =
         file(DOGS, PETS_PKG)
             .addMessageType(
@@ -267,5 +275,83 @@ class IdentityCasesTest {
     assertEquals(
         fqns(forward.implementedBy("pets.v1.Color")),
         fqns(reversed.implementedBy("pets.v1.Color")));
+  }
+
+  // --- apply: the plain model gains the identity decisions ---
+
+  private static Message message(List<Message> messages, String name) {
+    return messages.stream().filter(m -> m.name().equals(name)).findFirst().orElseThrow();
+  }
+
+  private static List<String> interfaceFqns(List<TypeRef> refs) {
+    return refs.stream().map(TypeRef::fqn).toList();
+  }
+
+  @Test
+  void applyAppendsIdentityInterfacesAfterDeclaredOnes() {
+    FileTable table = table();
+    var loaded = load(table, List.of(PETS, DOGS));
+    var identity = IdentityCases.of(table, loaded);
+    ProtoFile dogs = Objects.requireNonNull(loaded.get(DOGS));
+    Message dog = message(dogs.messages(), "Dog");
+    TypeRef declared = TypeRef.named("com.example", "Barker");
+    ProtoFile withDeclared =
+        ProtoFileBuilder.builder(dogs)
+            .messages(List.of(MessageBuilder.builder(dog).interfaces(List.of(declared)).build()))
+            .build();
+
+    Message applied = message(identity.apply(withDeclared).messages(), "Dog");
+
+    assertEquals(
+        List.of(
+            "com.example.Barker",
+            "pets.v1.Pet.Kind",
+            "pets.v1.Shelter.Slot",
+            "pets.v1.Shelter.Ward.Item"),
+        interfaceFqns(applied.interfaces()));
+  }
+
+  @Test
+  void applyReachesTopLevelAndNestedEnums() {
+    FileTable table = table();
+    var loaded = load(table, List.of(PETS, DOGS));
+    var identity = IdentityCases.of(table, loaded);
+
+    ProtoFile pets = identity.apply(Objects.requireNonNull(loaded.get(PETS)));
+
+    assertEquals(List.of("pets.v1.Pet.Kind"), interfaceFqns(pets.enums().get(0).interfaces()));
+    Message shelter = message(pets.messages(), "Shelter");
+    assertEquals(
+        List.of("pets.v1.Shelter.Ward.Item"),
+        interfaceFqns(shelter.nestedEnums().get(0).interfaces()));
+  }
+
+  @Test
+  void applySetsIdentityMembersAtEveryDepthInDeclarationOrder() {
+    FileTable table = table();
+    var loaded = load(table, List.of(PETS, DOGS, CATS, WKT));
+    var identity = IdentityCases.of(table, loaded);
+
+    ProtoFile pets = identity.apply(Objects.requireNonNull(loaded.get(PETS)));
+
+    Message pet = message(pets.messages(), "Pet");
+    assertEquals(List.of("dog", "color"), pet.oneofs().get(0).identityMembers());
+    Message shelter = message(pets.messages(), "Shelter");
+    assertEquals(List.of("best"), shelter.oneofs().get(0).identityMembers());
+    Message ward = message(shelter.nestedMessages(), "Ward");
+    assertEquals(List.of("pup", "mood"), ward.oneofs().get(0).identityMembers());
+  }
+
+  @Test
+  void applyLeavesWrappersWhenTheCaseFileIsOutsideTheRun() {
+    FileTable table = table();
+    var loaded = load(table, List.of(PETS));
+    var identity = IdentityCases.of(table, loaded);
+
+    ProtoFile pets = identity.apply(Objects.requireNonNull(loaded.get(PETS)));
+
+    Message pet = message(pets.messages(), "Pet");
+    assertTrue(pet.oneofs().get(0).identityMembers().contains("color"));
+    assertFalse(pet.oneofs().get(0).identityMembers().contains("dog"));
   }
 }

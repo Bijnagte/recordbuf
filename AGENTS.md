@@ -42,7 +42,10 @@ that turns `.proto` files into Java records + protobuf codecs.
   `-Drecordbuf.cache.dir` so they never touch the user's cache.
 - The plugin's own source lives under
   `generator/src/main/java/bijnagte/recordbuf/plugin` (subpackages
-  `plugin.model`, `plugin.types`, `plugin.writer`). A `com.google.protobuf.compiler`
+  `plugin.model` (proto model), `plugin.types` (type and WKT mapping), `plugin.bridge` (the format-bridge seam),
+  `plugin.core` (protobuf record, codec and enum sources), and one package per format: `plugin.avro`,
+  `plugin.graphql`, `plugin.jsonschema`, `plugin.grpc`. A format package may depend on `core`, `bridge`,
+  `model` and `types`, never on another format package). A `com.google.protobuf.compiler`
   shim in `generator/src/main/java/com/google/protobuf/compiler` holds the protoc
   plugin-protocol classes — treat it as generated/protocol glue; don't
   hand-rename. Generated codec records/encoders are written wherever you point
@@ -88,7 +91,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   which is rejected as `invalid flag` on this toolchain combo); only
   `OnlyNullMarked=true` is set (0.14.x auto-detects JSpecify on 22+, so
   `JSpecifyMode` is NOT set and the `OnlyNullMarked` flag keeps the un-
-  `@NullMarked` generated `com.google.protobuf.compiler` shim out of scope).
+  `@NullMarked` protobuf-java code, such as `PluginProtos`, out of scope).
   In `:recordbuf-generator` the record-builder-generated `*Builder`/`*With`
   sources (which don't propagate `@Nullable`) are kept out via `excludedPaths`.
   Both modules are also `@NullMarked`-annotated on their `package-info.java`
@@ -106,8 +109,8 @@ consult it when orienting to the codebase or discussing domain concepts.
   `:recordbuf-runtime`, `:recordbuf-graphql`, **and `:recordbuf-fixtures`** all apply `net.ltgt.errorprone`, add
   `errorprone(libs.nullaway)` + `errorprone(libs.error.prone.core)`, and run NullAway at error
   severity via
-  `options.errorprone { disableAllChecks = true; error("NullAway"); option(
-  "NullAway:OnlyNullMarked","true") }` (the generator also excludes its
+  `options.errorprone { error("NullAway"); option(
+  "NullAway:OnlyNullMarked","true") }` (the full default Error Prone check set also runs, with no `disableAllChecks`; `-Werror` fails the build on any of its findings; the generator also excludes its
   record-builder-generated sources via `excludedPaths`). On `:recordbuf-fixtures` this scopes, via
   `OnlyNullMarked=true`, to the recordbuf-generated `.rec` records: the generator now emits a
   per-package `@NullMarked` `package-info.java` for every non-empty generated package
@@ -163,7 +166,7 @@ consult it when orienting to the codebase or discussing domain concepts.
     explicitly. The protobuf-java/Avro reference output (the natural, un-suffixed package) and the
     `com.google.protobuf.compiler` shim stay out: they are not the project's own generated code.
     The generator now emits a minimal Javadoc on **every** generated type (record, enum, map-entry,
-    codec, converter — see `writer/GeneratedDocs`), so the `.rec` output is `MissingJavadocType`-clean
+    codec, converter — see `core/GeneratedDocs`), so the `.rec` output is `MissingJavadocType`-clean
     and needs no suppression; the former `@SuppressWarnings("checkstyle:MissingJavadoc")` it emitted
     on converters was a legacy no-op (the live check is `MissingJavadocType`) and has been removed.
   - **Curated non-formatting set (chosen to pass the current codebase with zero churn):**
@@ -225,7 +228,7 @@ consult it when orienting to the codebase or discussing domain concepts.
   SLF4J via `slf4j-simple.** The generator carries `org.slf4j:slf4j-api` (`implementation`) +
   `org.slf4j:slf4j-simple` (`runtimeOnly`; `slf4j = "2.0.20"` in the catalog — latest GA, 2.1.x
   still alpha). The plugin's internal diagnostics log through it: `Main`'s fatal malformed-request
-  path at `ERROR`, `Main`'s reported generation failure and `CodeGenerator`'s per-file progress at
+  path at `ERROR`, `Main`'s reported generation failure and `GenerationRun`'s per-file progress at
   `DEBUG`. `:recordbuf-fixtures` carries the same pair as `testImplementation` /
   `testRuntimeOnly`: `GoldenSeeder` logs its report at `INFO` through them, so `seedGoldens`
   shows it on stderr. Why slf4j-simple specifically: its ONLY output channel is stderr, so it can
@@ -313,7 +316,7 @@ details. Rules:
   (`@NullMarked` on the package + `@Nullable` for the `comment`/`name` /
   `message`/`enum` fields) and carry `@RecordBuilder`. Don't strip them. Add
   new annotations only when a new model record is added, not per-declaration.
-  The un-annotated `types`/`writer`/top-level `Main`/`CodeGenerator` classes
+  The un-annotated `types`/`core`/`avro`/`graphql`/`jsonschema`/`grpc`/top-level `Main`/`CodeGenerator` classes
   follow the older, un-annotated style until they are touched.
 - Generated code (wherever you point `--recordbuf_out`; the fixtures use
   `fixtures/src/main/java`) — prefer editing the generator / source model over

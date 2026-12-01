@@ -2,6 +2,7 @@
 title: "Satisfy Error Prone UnnecessarilyFullyQualified by making the code generator emit short, imported names"
 date: "2026-11-07"
 last_updated: "2026-11-28"
+last_refreshed: 2026-12-01
 category: "docs/solutions/tooling-decisions"
 module: "bijnagte.recordbuf.generator + bijnagte.recordbuf.fixtures"
 problem_type: "tooling_decision"
@@ -31,8 +32,7 @@ resolution_type: "code_fix"
 `recordbuf`'s `:recordbuf-generator` emits Java **generated code** (the `.rec` records
 + codecs) *and* emits a sibling protobuf-java **reference codec** for interop
 (see `docs/solutions/design-patterns/proto-codegen-wire-compat-interop-harness.md`).
-The project already enforces Error Prone on the `:recordbuf-fixtures` module —
-NullAway, wired the same way as the generator/runtime
+The project enforces Error Prone on every Java module (generator, runtime, json, avro, graphql, grpc, codegen and fixtures), with NullAway wired the same way
 (`docs/solutions/tooling-decisions/enable-nullaway-null-checks.md`). This learning
 turns on a **style** check in the same DSL:
 
@@ -40,9 +40,7 @@ turns on a **style** check in the same DSL:
 tasks.withType<JavaCompile>().configureEach {
   options.errorprone {
     error("UnnecessarilyFullyQualified")            // flag FQNs that a short, imported name would do
-    // the module also enables other style checks:
-    error("MissingFinal")
-    ...
+    error("NullAway")                                  // the same DSL; see the sibling note
   }
 }
 ```
@@ -50,8 +48,7 @@ tasks.withType<JavaCompile>().configureEach {
 Enabling it on `compileJava` and `compileTestJava` of `:recordbuf-fixtures`
 surfaced **dozens** of findings in *two* places:
 
-1. **Generated code** the generator emitted (`fixtures/src/main/java/`,
-   `.../test/java/`, `.../wire/java/`) used fully-qualified names for
+1. **Generated code** the generator emitted (under `fixtures/build/generated/sources/proto/`) used fully-qualified names for
    `java.util.Map`, `java.util.HashMap`, `java.util.Arrays`, `java.nio.ByteBuffer`,
    and `bijnagte.recordbuf.runtime.Bytes`.
 2. **Hand-written test sources** used FQN for the nested generated codec enums /
@@ -83,26 +80,19 @@ that must stay qualified.
 
 ### 1. Fix the emitters to register-and-emit short names
 
-(The generators were string-writer classes when this was written; they are now the `*SourceMapping` classes above, and import tracking moved to `TypeCollector`.) Each generator that produced an FQN registers the import (via its
-`TypeCollector`) and emits the short name instead:
+Each `*SourceMapping` builds `TypeRef` nodes and never writes a type name as text. The renderer's `TypeCollector` resolves each `TypeRef` to a short name plus its import (see `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`, guidance 5). A generator that used to hard-code a name now passes a `TypeRef`, so it emits the short name:
 
 | Generator | Before (FQN) | After (imported short) |
 |---|---|---|
-| `EnumSourceMapping` | `java.util.Map` / `java.util.HashMap` (the `BY_NUMBER` index) | `Map` / `HashMap` (+ `import java.util.HashMap; import java.util.Map;`) |
-| `CodecSourceMapping` | `bijnagte.recordbuf.runtime.Bytes.empty()` / `.of(...)` | `Bytes` (+ `import ...Bytes;`) |
-| `AvroConverterSourceMapping` | `Bytes` / `Arrays` / `java.nio.ByteBuffer` | `Bytes` / `Arrays` / `ByteBuffer` (+ imports) |
-| `InteropSourceMapping` | `Bytes.of(...)` inline | `Bytes` via the same `ci.use`/registry |
+| `EnumSourceMapping` | `java.util.Map` / `java.util.HashMap` (the `BY_NUMBER` index) | `Map` / `HashMap` as `TypeRef`s (imports added by the renderer) |
+| `CodecSourceMapping` | `bijnagte.recordbuf.runtime.Bytes.empty()` / `.of(...)` | `Bytes` as a `TypeRef` (`TypeRefs.BYTES`) |
+| `AvroConverterSourceMapping` | `Bytes` / `Arrays` / `java.nio.ByteBuffer` | `Bytes` / `Arrays` / `ByteBuffer` as `TypeRef`s |
+| `InteropSourceMapping` | `Bytes.of(...)` inline | `Bytes` as `TypeRefs.BYTES` |
 
 Short name = last segment (FQN.substring(FQN.lastIndexOf('.')+1)). The import is
 added **only when actually used**, de-duplicated per file.
 
-**Dead constant caught:** `CodecGenerator.BYTES_TYPE` was still the fully-qualified
-`bijnagte.recordbuf.runtime.Bytes` FQN — *but it is `TYPE_IMPORTS`-imported by
-design*. A fully-qualified import is "a no-op that adds a dead import" (exactly
-what `UnnecessarilyFullyQualified` flags the FQN for) — so the constant and its
-import registration were removed, and the two bytes defaults now register
-`runtime/src/main/java/bijnagte/recordbuf/runtime/Bytes.java` + emit `Bytes`/`Bytes.empty()`/`Bytes.of(...)` instead. This
-is the *right* shape: a fully-qualified import is always a code smell.
+**A fully-qualified import is always wrong.** It is a no-op that adds a dead import, which is what `UnnecessarilyFullyQualified` flags on the FQN.
 
 ### 2. Keep the forced-SimpleName collisions fully qualified
 
@@ -141,9 +131,7 @@ new FQNs until `compileTestJava` is clean. One generator unit test
 
 ## Why This Works
 
-- The root cause was **incomplete_setup**: the generator's `TypeCollector`
-  machinery was used for *most* names but a few arms bypassed it and emitted FQNs
-  inline. Routing every emit through the import registry (and removing the one
+- The root cause was **incomplete_setup**: the `TypeRef` / `TypeCollector` path was used for *most* names, but a few arms hard-coded a name and emitted an FQN inline. Routing every emit through `TypeRef`s (and removing the one
   dead FQN import) makes the generated output uniformly clean.
 - `UnnecessarilyFullyQualified` is a *style* bar; the fix is to **teach the
   emitter to produce conforming output**, which is permanent for every future
@@ -154,9 +142,7 @@ new FQNs until `compileTestJava` is clean. One generator unit test
 
 ## Prevention
 
-- **Emit via the import registry**, never an inline FQN. When a generator needs a
-  JDK / runtime type, look it up in `TypeCollector` / `ci.use` and emit `ci.use(...)`,
-  so the import is registered and the short name emitted — one code path.
+- **Emit via `TypeRef`s**, never an inline FQN. When a generator needs a JDK / runtime type, pass a `TypeRef` (or a `@N` argument on a `RawExpr`) and never write the type name as text, so the renderer registers the import and emits the short name: one code path.
 - **Treat a fully-qualified *import* as always wrong.** Remove FQN import
   constants (like the old `BYTES_TYPE`) rather than carrying them.
 - **When satisfying a style lint, iterate the rewrite to silence, not one-shot.**

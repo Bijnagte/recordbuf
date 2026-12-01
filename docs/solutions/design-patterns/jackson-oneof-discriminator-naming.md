@@ -2,7 +2,7 @@
 title: "The flat oneof JSON discriminator defaults to the oneof name; the @JsonUnwrapped component carries an internal property name to avoid a Jackson model-property collision"
 date: "2026-11-26"
 category: docs/solutions/design-patterns
-module: "bijnagte.recordbuf.plugin.writer.RecordSourceMapping"
+module: "bijnagte.recordbuf.plugin.core.RecordSourceMapping"
 problem_type: design_pattern
 component: codegen
 severity: medium
@@ -19,6 +19,7 @@ tags:
   - codegen
   - generator
   - recordbuf
+last_refreshed: 2026-12-01
 ---
 
 # The flat oneof JSON discriminator defaults to the oneof name; the @JsonUnwrapped component carries an internal property name to avoid a Jackson model-property collision
@@ -41,7 +42,7 @@ The naive fix — rename only the discriminator's *Java method* so it differs fr
 
 ## The fix
 
-Give the `@JsonUnwrapped` **component** a distinct **internal** `@JsonProperty`, freeing the bare oneof name for the discriminator. The generator emits, in `emitOneofJsonSurface`:
+Give the `@JsonUnwrapped` **component** a distinct **internal** `@JsonProperty`, freeing the bare oneof name for the discriminator. The generator emits (the component in `emitOneof`, the discriminator and factory in `jsonCreatorSurface`):
 
 ```java
 public record Compat(
@@ -56,7 +57,9 @@ public record Compat(
 }
 ```
 
-`RecordSourceMapping` puts `@JsonUnwrapped` **and** `@JsonProperty(componentName + "$")` on the oneof component (the `$` suffix makes the internal name distinct from the bare oneof name), and keeps the discriminator's `@JsonProperty(discrimProperty)` on the `@JsonCreator` factory param — `discrimProperty` is the oneof name by default, the `recordbuf.json_oneof` override otherwise. The Java method stays `<oneofName>Type` (`choiceType()`).
+`RecordSourceMapping` puts `@JsonUnwrapped` **and** `@JsonProperty(componentName + "$")` on the oneof component (the `$` suffix makes the internal name distinct from the bare oneof name), and keeps the discriminator's `@JsonProperty(property)` on the `@JsonCreator` factory param — `discriminatorProperty(oneof)` is the oneof name by default, the `recordbuf.json_oneof` override otherwise. The Java method is `<oneofName>Type` (`choiceType()`); it steps aside to `<oneofName>JsonType[N]` when that name is taken, because only the JSON property name is part of the contract. A JSON-name collision with a field fails generation.
+
+An identity oneof's component is `@JsonIgnore` instead of `@JsonUnwrapped` (each member gets its own getter), but it still carries the `$` name.
 
 ## Why this works
 
@@ -76,7 +79,7 @@ public record Compat(
 
 ## References
 
-- `generator/src/main/java/bijnagte/recordbuf/plugin/writer/RecordSourceMapping.java` — `emitOneofJsonSurface`: the component's `@JsonProperty(componentName + "$")` and the discriminator's `@JsonProperty(discrimProperty)` on the `@JsonCreator` factory.
+- `generator/src/main/java/bijnagte/recordbuf/plugin/core/RecordSourceMapping.java` — `emitOneof` (the component's `@JsonProperty(componentName + "$")`) and `jsonCreatorSurface` (the discriminator's `@JsonProperty(property)` on the discriminator method and the `@JsonCreator` factory parameter).
 - `generator/src/test/java/bijnagte/recordbuf/plugin/OneofJsonSurfaceTest.java` — the emitted-surface contract (component carries the `$` internal name; the discriminator is the bare oneof name).
 - `docs/plans/2026-11-26-001-feat-oneof-bare-discriminator-name-plan.md` — the planning note, including the as-implemented revision (why "one-line" was infeasible).
 - `docs/solutions/design-patterns/recordbuf-jackson-json-surface.md` — the broader flat-surface design (canonical shapes, unknown-property retention) this sits within.

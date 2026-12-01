@@ -114,7 +114,8 @@ class GraphQlInputsTest {
     for (FileDescriptorProto fdp : generated) {
       models.put(fdp.getName(), new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
     }
-    return GraphQlInputs.of(table, models, pf -> Boolean.TRUE.equals(pf.graphqlToggle()));
+    return GraphQlInputs.of(
+        table, models, pf -> Boolean.TRUE.equals(pf.featureOption(Feature.GRAPHQL)));
   }
 
   private static GraphQlInputs index(FileDescriptorProto... generated) {

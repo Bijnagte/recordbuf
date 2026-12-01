@@ -77,13 +77,6 @@ class DynamicWktEmissionTest {
   void jacksonOnFileResolvesValueFieldsToNodeTypes() throws Exception {
     var fd = descriptor(true);
     CodeGeneratorResponse resp = generate(fd);
-    new CodeGenerator()
-        .generate(
-            CodeGeneratorRequest.newBuilder()
-                .addFileToGenerate("dynamic.proto")
-                .addProtoFile(fd)
-                .setParameter("--java-package=com.example")
-                .build());
     String source = read(resp);
     assertTrue(
         source.contains("JsonNode payload"),
@@ -98,6 +91,20 @@ class DynamicWktEmissionTest {
         "the encode arm must reference the WKT's canonical FQN: " + source);
   }
 
+  @Test
+  void avroBridgeFailsTheRunWhenAMessageHasNoAvroMapping() throws Exception {
+    // Without struct.proto in the request the Value reference has nothing to resolve to in Avro.
+    var request =
+        CodeGeneratorRequest.newBuilder()
+            .addFileToGenerate("dynamic.proto")
+            .addProtoFile(descriptor(true))
+            .build();
+    var e = assertThrows(IllegalStateException.class, () -> new CodeGenerator().generate(request));
+    String message = Objects.requireNonNull(e.getMessage());
+    assertTrue(message.contains("message Holder has no Avro mapping"), message);
+    assertTrue(message.contains("RECORDBUF_AVRO_OFF"), message);
+  }
+
   private static CodeGeneratorResponse generate(FileDescriptorProto fd) {
     return new CodeGenerator()
         .generate(
@@ -106,7 +113,6 @@ class DynamicWktEmissionTest {
                 .addProtoFile(wktFile("google/protobuf/struct.proto"))
                 .addProtoFile(wktFile("google/protobuf/wrappers.proto"))
                 .addProtoFile(fd)
-                .setParameter("--java-package=com.example")
                 .build());
   }
 

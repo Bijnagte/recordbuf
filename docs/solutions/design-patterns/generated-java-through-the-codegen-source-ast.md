@@ -1,8 +1,9 @@
 ---
 title: "Generate Java through the codegen source AST: RawExpr templates, no strings built from syntax"
 date: "2026-11-29"
+last_refreshed: 2026-12-01
 category: "docs/solutions/design-patterns"
-module: "bijnagte.recordbuf.codegen + bijnagte.recordbuf.plugin.writer"
+module: "bijnagte.recordbuf.codegen + bijnagte.recordbuf.plugin.core"
 problem_type: design_pattern
 component: codegen
 severity: medium
@@ -27,7 +28,7 @@ Every generated Java file (records, codecs, the Avro converter, the GraphQL wiri
 
 ## Guidance
 
-**1. Build the type tree with specs.** A writer returns a spec, not text: `RecordSpec.named(...)` (`codegen/.../source/RecordSpec.java:38`, used by `RecordSourceMapping.toSource`, `generator/.../writer/RecordSourceMapping.java:82`) or `ClassSpec.named(...)` (`ClassSpec.java:44`) with `Method.named(...)` (`Method.java:46`) members. Wrap the top spec in a `JavaFile` and call `SourceRenderer.render(javaFile, formatter)` (`AvroConverterSourceMapping.java:115-116`; `GraphQlWiringSourceMapping.java:133-134`).
+**1. Build the type tree with specs.** A writer returns a spec, not text: `RecordSpec.named(...)` (`codegen/.../source/RecordSpec.java:38`, used by `RecordSourceMapping.toSource`, `generator/.../core/RecordSourceMapping.java`) or `ClassSpec.named(...)` (`ClassSpec.java:44`) with `Method.named(...)` (`Method.java:46`) members. Render the top spec through `GeneratedFiles.javaSource(pkg, protoFileName, top, formatter)` (`generator/.../core/GeneratedFiles.java`), which wraps it in a `JavaFile` under the generated-by header and calls `SourceRenderer.render`. `AvroConverterSourceMapping.generate` still builds a `JavaFile` and calls `SourceRenderer.render(javaFile, formatter)` directly.
 
 **2. Statements are elements.** A method body is a `List<Element>`, a sealed set (`Element.java:21-22`): `LocalVar`, `If`, `While`, `For`, `Switch`, `Try`, `Return`, `Throw`, `ExprStatement`, `Comment`, plus `Fragment`, a verbatim line for syntax the set does not model yet. Use the factories `Element.expr(template, args...)` (`:58`), `Element.ret(template, args...)` (`:33`), `Element.throwOf(...)` (`:45`) and `LocalVar.builder(type, name).assigned(expr)` (`LocalVar.java:27`). The renderer owns braces, semicolons and layout, so a template never contains `return`, `;` or `{`.
 
@@ -39,9 +40,9 @@ Every generated Java file (records, codecs, the Avro converter, the GraphQL wiri
 
 **5. Types resolve at render time through `TypeRef` and `TypeCollector`.** A `TypeRef` holds a fully qualified name (`TypeRef.of("pkg.Name")`, `TypeRef.named(pkg, name).sub("Inner")`). `java.lang` and same-package types render bare, other types are imported, and a short name shared by two distinct types renders fully qualified everywhere (`TypeRef.java:23-26`). `TypeCollector` (`TypeCollector.java:47`) gathers the whole file's references first, then finalizes (`:37-44`); `SourceRenderer.render` runs collect, `finalizeResolution`, render (`SourceRenderer.java:76-91`). A hand-written `"java.util.List"` or `"List"` in a template skips this: no import, no collision handling.
 
-**6. A formatter finishes the file.** The renderer emits no indentation (`SourceRenderer.java:71-75`). The `Formatter` SPI (`Formatter.java:21`) keeps `:recordbuf-codegen` formatter-free; the generator passes the Google Java Format one (`CodeGenerator.java:79`, `GoogleJavaFormatter.java`) so the output is format-clean.
+**6. A formatter finishes the file.** The renderer emits no indentation (`SourceRenderer.java:71-75`). The `Formatter` SPI (`Formatter.java:21`) keeps `:recordbuf-codegen` formatter-free; the generator passes the Google Java Format one (`GoogleJavaFormatter.getInstance()`, the `CodeGenerator` default; `verify` passes `Formatter.IDENTITY`) so the output is format-clean.
 
-**7. Rule: no statement syntax and no concatenated type refs, identifiers or literals inside strings.** The GraphQL wiring's first draft built its Java by string concatenation and was rejected in review (`docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`, decision 3). `GraphQlWiringSourceMapping` states the rule in its class Javadoc (`:40-44`) and follows it. `AvroConverterSourceMapping` is the older mapping: much of it follows the rule (`:199`), but it still splices accessor and setter names into templates (`:403`, `:409`, `:422`) and writes lambdas inside template text (`:202`). Treat those as the style to retire, not to copy.
+**7. Rule: no statement syntax and no concatenated type refs, identifiers or literals inside strings.** The GraphQL wiring's first draft built its Java by string concatenation and was rejected in review (`docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`, decision 3). `GraphQlWiringSourceMapping` states the rule in its class Javadoc and follows it. `AvroConverterSourceMapping` is the older mapping: much of it follows the rule (`toRecordField`), but it still splices accessor and setter names into templates (`mapToRecord`, `mapValueToRecord`) and writes lambdas inside template text (`toRecordField`). Treat those as the style to retire, not to copy.
 
 **8. Verify from a clean build.** A fix to a writer is proven only by a build that recompiles from source and regenerates the fixtures. Gradle's `build/` output is rebuilt by `clean`, but the per-module `bin` directories some IDEs compile into (for example `generator/bin`, `codegen/bin`; build output, ignored by `.gitignore:4`) are not touched by `./gradlew clean`. A class left there can run in place of the changed source, so a fixed bug can look unfixed or a broken one fixed. Before calling a writer change verified:
 
@@ -67,14 +68,14 @@ Do the same before deleting any fallback or alternate emit path, so the suite ex
 
 ## Examples
 
-A wiring statement built from nodes (`GraphQlWiringSourceMapping.java:158-160`, `:163-164`):
+A wiring statement built from nodes (`GraphQlWiringSourceMapping.wireType` and `withFetcher`):
 
 ```java
 RawExpr.of("wiring.type(@0, @1)", literal(name), Lambda.expr("type", typeBody));
 RawExpr.of("@0.dataFetcher(@1, @2)", receiver, literal(field), fetcher);
 ```
 
-A block lambda with statements as elements (`:287-289`):
+A block lambda with statements as elements (`GraphQlWiringSourceMapping.edgeFetcher`):
 
 ```java
 fetcherOf(
@@ -82,7 +83,7 @@ fetcherOf(
     Element.ret("id == null ? null : @0", resolved));
 ```
 
-A conditional and a throw with a literal argument (`:374-380`):
+A conditional and a throw with a literal argument (`GraphQlWiringSourceMapping.unionWiring`):
 
 ```java
 new If.Builder(RawExpr.of("object instanceof @0", javaType))
@@ -94,13 +95,13 @@ Element.throwOf("new @0(@1 + object)", ILLEGAL_STATE, literal("Unexpected " + u.
 The rule at the call site: pass the type as `@0`, not as text.
 
 ```java
-RawExpr.of("@0.builder().@1(@2).build()", target, keyMethod, id);   // GraphQlWiringSourceMapping.java:329
+RawExpr.of("@0.builder().@1(@2).build()", target, keyMethod, id);   // GraphQlWiringSourceMapping.stubOf
 // not: RawExpr.of("Pet.builder()." + key + "(" + id + ").build()")
 ```
 
 ## Related
 
-- `docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`: the bridge whose wiring is built this way; PR #27 (open, not merged as of this writing).
+- `docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`: the bridge whose wiring is built this way; PR #27 (merged).
 - `docs/solutions/tooling-decisions/enable-unnecessarily-fully-qualified-codegen-short-names.md`: the short-name rule generated code must satisfy.
 - `docs/solutions/design-patterns/native-well-known-type-generation.md`: the WKT bridge calls that writers emit.
 - `docs/plans/2026-11-10-001-refactor-codegen-ast-plan.md`: the plan that introduced the AST (historical; its `Expression` nodes no longer exist).

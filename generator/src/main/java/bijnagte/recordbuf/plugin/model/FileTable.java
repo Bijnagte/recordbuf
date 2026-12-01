@@ -9,11 +9,9 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Builds an internal {@code FileMap} from a list of {@link FileDescriptorProto}s (the entire
- * request, including dependencies).
- *
- * <p>The map makes it trivial to look up "what Java type do I generate for proto type {@code
- * a.b.C}?" given the java_package of every file.
+ * Index of the proto and Java type names of a run, built from the {@link FileDescriptorProto}s of
+ * the entire request, including dependencies. It resolves a proto type name to the Java type
+ * generated for it, using each file's java_package.
  */
 public final class FileTable {
   private final Map<String, String> protoFqnToJavaFqn = new HashMap<>();
@@ -36,13 +34,12 @@ public final class FileTable {
   }
 
   public void addAll(List<FileDescriptorProto> files) {
-    // Pass 1: java package resolution (in case it depends on relative proto
-    // package, which it normally doesn't, but be safe).
-    for (FileDescriptorProto f : files) {
+    for (FileDescriptorProto file : files) {
+      // Re-read so the recordbuf options are typed extensions for every reader of the table.
+      FileDescriptorProto f = ProtoOptions.resolve(file);
       byFileName.put(f.getName(), f);
       String javaPkg = javaPackage(f);
-      // Pass 2: walk each file and register every top-level and nested
-      // type.
+      // Register every top-level and nested type of the file.
       registerFile(f, javaPkg);
     }
   }
@@ -142,9 +139,7 @@ public final class FileTable {
     protoFqnToFileName.put(protoFqn, fileName);
     javaFqnToJavaPackage.put(javaFqn, javaPkg);
 
-    // Nested types share the parent's scope for proto resolution, and the
-    // parent's java scope as well (we generate them as nested Java types
-    // in the parent class).
+    // Nested types are scoped under their parent, in proto names and as nested Java types.
     String nestedProtoScope = protoFqn;
     String nestedJavaScope = javaFqn;
     for (DescriptorProto nested : m.getNestedTypeList()) {

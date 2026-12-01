@@ -9,31 +9,26 @@ import org.jspecify.annotations.Nullable;
  * Immutable view of a protobuf message.
  *
  * @param name short name (last path component)
- * @param type the record's own Java type as a {@link TypeRef.Named} — the declaring java package
- *     plus this message's short name, with any enclosing messages carried in its nesting chain (a
- *     nested message {@code Outer.Inner} is built as {@code ...Outer.sub("Inner")}). The writer
- *     layer reads it in place of reconstructing {@code named(pkg, cap(name))} per site; its {@link
- *     TypeRef.Named#fqn() fqn} is the fully-qualified name within this file.
- * @param fields direct fields, exclusive of oneof members: real {@code oneof{...}} members are
- *     routed into {@link #oneofs} (one nested sealed interface per oneof), while a proto3 {@code
- *     optional} scalar/enum's synthetic oneof stays a top-level field here. Map fields are expanded
- *     per {@link Field#isMap()}.
+ * @param type the record's own Java type: the declaring java package plus this message's name, with
+ *     enclosing messages in the nesting chain (a nested {@code Outer.Inner} is {@code
+ *     Outer.sub("Inner")}). Writers read it rather than rebuilding the name
+ * @param fields direct fields, excluding real oneof members, which are in {@link #oneofs}. A proto3
+ *     {@code optional} scalar or enum stays a top-level field here. Map fields are expanded (see
+ *     {@link Field#isMap()})
  * @param nestedMessages messages declared inside this one
  * @param nestedEnums enums declared inside this one
- * @param oneofs the real {@code oneof{...}} groups declared inside this one, in declaration order,
- *     each carrying its own members (never {@code null}; empty when the message has none). A
- *     proto3-optional scalar/enum is NOT an entry here (its synthetic oneof is skipped by the
- *     loader).
+ * @param oneofs the real {@code oneof{...}} groups declared inside this one, in declaration order;
+ *     never {@code null}, empty when the message has none. A proto3 {@code optional} scalar or enum
+ *     is not an entry here
  * @param deprecated {@code option deprecated = true}
  * @param comment leading doc comment, if captured
  * @param interfaces the fully-typed Java interfaces the record should emit in an {@code implements}
  *     clause, as {@link TypeRef.Named} references, in declaration order and de-duplicated (never
  *     {@code null}); empty when none are declared. Parsed from the {@code recordbuf.java_interface}
  *     option's FQN strings.
- * @param protobufJava the java_package that hosts the equivalent protobuf-java reference {@code X}
- *     for a Layer B structural converter ({@code Interop.from}/{@code Interop.to}), or {@code null}
- *     when no converter is opt-ed in. {@code null} for every message except those that declare
- *     {@code recordbuf.protobuf_java}.
+ * @param protobufJava the java_package hosting the protobuf-java reference {@code X} that the
+ *     {@code Interop} converter maps to, or {@code null}. Set only when the message declares {@code
+ *     recordbuf.protobuf_java}
  * @param entity the resolved {@code recordbuf.entity} option — this message is an Apollo Federation
  *     entity with a single-field key — or {@code null} when absent
  * @param graphqlUsage the declared {@code recordbuf.graphql_usage} option (never {@code null});

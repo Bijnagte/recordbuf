@@ -59,17 +59,6 @@ public final class IdentityCases {
   }
 
   /**
-   * A predicate under which no case is an identity subtype: the wrapper shape, used when a loader
-   * is not part of a generation run.
-   *
-   * @param table the type table, unused by the empty predicate but kept so every caller holds the
-   *     same shape
-   */
-  public static IdentityCases none(FileTable table) {
-    return new IdentityCases(table, List.of(), Map.of());
-  }
-
-  /**
    * Index every oneof member of the files being generated in this run.
    *
    * @param table the run-wide type table, used to resolve the case type's declaring file
@@ -83,6 +72,57 @@ public final class IdentityCases {
       }
     }
     return new IdentityCases(table, List.copyOf(generated.keySet()), byCaseType);
+  }
+
+  /**
+   * Applies the identity decisions to a loaded file: each oneof records its identity members, and
+   * each message and enum lists the sealed interfaces it implements after its declared interfaces.
+   *
+   * @param file a file loaded without identity decisions
+   * @return the file with the decisions applied, at every nesting depth
+   */
+  public ProtoFile apply(ProtoFile file) {
+    return ProtoFileBuilder.builder(file)
+        .messages(file.messages().stream().map(m -> apply(file.fileName(), m)).toList())
+        .enums(
+            file.enums().stream()
+                .map(e -> apply(TypeRef.named(file.javaPackage(), JavaNames.cap(e.name())), e))
+                .toList())
+        .build();
+  }
+
+  private Message apply(String file, Message m) {
+    List<Oneof> oneofs =
+        m.oneofs().stream()
+            .map(oneof ->
+                OneofBuilder.builder(oneof)
+                    .identityMembers(
+                        oneof.members().stream()
+                            .filter(member -> isIdentity(file, oneof.iface(), member))
+                            .map(Field::name)
+                            .toList())
+                    .build())
+            .toList();
+    return MessageBuilder.builder(m)
+        .oneofs(oneofs)
+        .nestedMessages(m.nestedMessages().stream().map(nested -> apply(file, nested)).toList())
+        .nestedEnums(
+            m.nestedEnums().stream()
+                .map(e -> apply(m.type().sub(JavaNames.cap(e.name())), e))
+                .toList())
+        .interfaces(withIdentity(m.interfaces(), m.type()))
+        .build();
+  }
+
+  private Enum apply(TypeRef.Named type, Enum e) {
+    return EnumBuilder.builder(e).interfaces(withIdentity(e.interfaces(), type)).build();
+  }
+
+  /** The declared interfaces followed by the identity sealed interfaces, in that order. */
+  private List<TypeRef> withIdentity(List<TypeRef> declared, TypeRef.Named type) {
+    List<TypeRef> out = new ArrayList<>(declared);
+    out.addAll(implementedBy(type.fqn()));
+    return List.copyOf(out);
   }
 
   private static void index(String file, Message m, Map<String, List<Occurrence>> out) {
@@ -162,11 +202,7 @@ public final class IdentityCases {
     return true;
   }
 
-  /**
-   * One DEBUG line per wrapper decision, with the rule branch that forced it: when a wrapper
-   * appears in the generated output and the caller expected an identity subtype (or vice versa),
-   * this line says which condition failed without re-running the generator.
-   */
+  /** Logs at DEBUG the rule branch that forced a case to keep its wrapper. */
   private static void wrapper(Field member, TypeRef.Named iface, String reason) {
     if (LOG.isDebugEnabled()) {
       LOG.debug("oneof {} case {} gets a wrapper: {}", iface.fqn(), member.type().fqn(), reason);

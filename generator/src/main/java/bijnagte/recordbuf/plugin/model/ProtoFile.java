@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin.model;
 
 import io.soabase.recordbuilder.core.RecordBuilder;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,30 +11,20 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code javaPackage} may be empty — callers decide how to fall back (typically to the proto
  * package, then to the file stem).
  *
- * <p>{@code jackson} is the resolved per-file Jackson surface (2026-11-20 Jackson plan, default
- * ON): a file without the {@code recordbuf.jackson} option generates the Jackson annotation
- * surface; only an explicit {@code recordbuf.jackson = false} generates the byte-identical,
- * dependency-free output.
+ * <p>{@code jackson} is the resolved per-file Jackson surface, ON by default. A file without the
+ * {@code recordbuf.jackson} option generates the Jackson annotation surface; only an explicit
+ * {@code recordbuf.jackson = false} generates the byte-identical, dependency-free output.
  *
- * <p>{@code graphqlToggle} is the raw per-file {@code recordbuf.graphql} option: {@code null} when
- * the file does not set it, so the {@code graphql} plugin flag and then the built-in default (off)
- * decide; see {@code BridgeContext#graphqlEnabled}.
- *
- * <p>{@code jsonSchemaToggle} is the raw per-file {@code recordbuf.json_schema} option, resolved
- * the same way: {@code null} defers to the {@code jsonschema} plugin flag, then off; see {@code
- * BridgeContext#jsonSchemaEnabled}.
- *
- * <p>{@code avroLogicalTypesToggle} is the raw per-file {@code recordbuf.avro_logical_types}
- * option: {@code null} defers to the {@code avro_logical_types} plugin flag, then on; see {@code
- * BridgeContext#avroLogicalTypes}.
+ * <p>{@code featureOptions} holds the per-file {@code recordbuf.*} settings of the {@link Feature}s
+ * the file sets explicitly; a feature the file leaves out is decided by its plugin parameter, then
+ * its default (see {@code BridgeContext#enabled}).
  *
  * <p>{@code serviceRequestTypes} holds the proto FQN (no leading dot) of the request type of every
  * rpc in the file's service declarations, in declaration order and de-duplicated; a well-known
  * request type such as {@code google.protobuf.Empty} is left out. Each is a GraphQL input root.
  *
- * <p>{@code grpcToggle} is the raw per-file {@code recordbuf.grpc} option: {@code null} defers to
- * the {@code grpc} plugin flag, then on; see {@code BridgeContext#grpcEnabled}. {@code services}
- * holds the file's service declarations, in declaration order, for the gRPC bridge.
+ * <p>{@code services} holds the file's service declarations, in declaration order, for the gRPC
+ * bridge.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -44,18 +35,14 @@ public record ProtoFile(
     List<Enum> enums,
     boolean javaMultipleFiles,
     @Nullable String comment,
-    AvroToggle avroToggle,
     boolean jackson,
-    @Nullable Boolean graphqlToggle,
-    @Nullable Boolean jsonSchemaToggle,
-    @Nullable Boolean avroLogicalTypesToggle,
+    Map<Feature, Boolean> featureOptions,
     List<String> serviceRequestTypes,
-    @Nullable Boolean grpcToggle,
     List<Service> services) {
 
   /**
-   * Take defensive copies of {@link #messages}, {@link #enums}, {@link #serviceRequestTypes} and
-   * {@link #services}; a {@code null} list becomes empty.
+   * Take defensive copies of {@link #messages}, {@link #enums}, {@link #serviceRequestTypes},
+   * {@link #services} and {@link #featureOptions}; a {@code null} list or map becomes empty.
    */
   public ProtoFile {
     messages = (messages == null) ? List.of() : List.copyOf(messages);
@@ -63,6 +50,14 @@ public record ProtoFile(
     serviceRequestTypes =
         (serviceRequestTypes == null) ? List.of() : List.copyOf(serviceRequestTypes);
     services = (services == null) ? List.of() : List.copyOf(services);
+    featureOptions = (featureOptions == null) ? Map.of() : Map.copyOf(featureOptions);
+  }
+
+  /**
+   * The file's explicit setting of {@code feature}, or {@code null} when the file leaves it out.
+   */
+  public @Nullable Boolean featureOption(Feature feature) {
+    return featureOptions.get(feature);
   }
 
   /**

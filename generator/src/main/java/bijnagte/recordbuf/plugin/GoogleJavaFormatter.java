@@ -6,19 +6,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The Google Java Format (GJF)-backed {@link Formatter} -- the plugin's default formatter.
+ * The Google Java Format (GJF)-backed {@link Formatter}, the plugin's default formatter.
  *
  * <p>This is the concrete implementation of the {@code :recordbuf-codegen} {@link Formatter} SPI
  * that the {@link CodeGenerator} threads its rendered source through. It lives here (not in {@code
  * :recordbuf-codegen}) so that the formatter is a generation-time concern only: the module the
  * generated {@code .rec} records compile against stays formatter-free, and the generated surface
- * stays dependency-free (R22).
+ * stays dependency-free.
  *
  * <p>It uses GJF's <i>default</i> {@code Formatter} (Google style, cleanups enabled) so the
  * generated {@code .java} output matches the formatting Spotless applies with {@code
- * googleJavaFormat()} -- the R4 "spotless parity" bar. The formatter is only ever applied to
- * generated Java source ({@code .rec} records and their {@code package-info.java}); the Avro
- * bridge's {@code .avsc} (JSON) is emitted by Avro's external compiler and is not run through GJF.
+ * googleJavaFormat()}. The formatter is only ever applied to generated Java source ({@code .rec}
+ * records and their {@code package-info.java}); the Avro bridge's {@code .avsc} output is JSON and
+ * is not run through GJF.
  *
  * <p>GJF's own {@code com.google.googlejavaformat.java.Formatter} is referenced by fully-qualified
  * name on purpose: it collides with our SPI's {@link Formatter} simple name, and qualifying keeps
@@ -37,7 +37,7 @@ public final class GoogleJavaFormatter implements Formatter {
   /** GJF's {@code Formatter} is stateless, so one instance serves all files. */
   private static final GoogleJavaFormatter INSTANCE = new GoogleJavaFormatter();
 
-  /** The shared GJF formatter (GJF's {@code Formatter} is stateless, so one instance is reused). */
+  /** The GJF formatter this class delegates to. */
   private final com.google.googlejavaformat.java.Formatter inner;
 
   private GoogleJavaFormatter() {
@@ -53,9 +53,7 @@ public final class GoogleJavaFormatter implements Formatter {
   public String format(String source) {
     try {
       String formatted = inner.formatSource(source);
-      // The rendered-source dump the developer used to hand-strip as temporary debug: same
-      // info, but gated behind slf4j's debug level (off by default, so the launched plugin
-      // stays quiet).
+      // Rendered source is logged at debug level, so the launched plugin stays quiet.
       LOG.debug("formatted source ({} chars):\n{}", formatted.length(), formatted);
       return formatted;
     } catch (FormatterException e) {

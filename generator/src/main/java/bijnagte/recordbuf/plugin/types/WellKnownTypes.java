@@ -11,26 +11,25 @@ import org.jspecify.annotations.Nullable;
  * native Java types — the seam that lets a {@code google.protobuf.*} field resolve to a plain Java
  * / {@link bijnagte.recordbuf.runtime} type instead of its protobuf record.
  *
- * <p>Each WKT is one of five classifications, each with its own native type and wire framing a
+ * <p>Each WKT is one of four classifications, each with its own native type and wire framing that a
  * generated codec delegates to {@link bijnagte.recordbuf.runtime.wkt.Wkt}:
  *
  * <ul>
  *   <li><b>structured</b> &mdash; carries real fields and maps to a native time/holder type: {@code
  *       Timestamp} &rarr; {@link java.time.Instant}, {@code Duration} &rarr; {@link
  *       java.time.Duration}, {@code FieldMask} &rarr; {@code bijnagte.recordbuf.runtime.FieldMask},
- *       {@code Empty} &rarr; {@code bijnagte.recordbuf.runtime.Empty} (KTD3: a WKT that owns its
- *       fields and has no Avro analogue maps to a native / new-runtime type, and is
- *       non-null-with-a-zero default on the record).
+ *       {@code Empty} &rarr; {@code bijnagte.recordbuf.runtime.Empty}. A structured WKT is non-null
+ *       with a zero default on the record.
  *   <li><b>wrapper</b> &mdash; the {@code *Value} scalar wrappers map to the boxed primitive they
- *       wrap (KTD3: the simplest possible wrapper IS the primitive). A wrapper is present iff the
- *       wrapper is present, so the record field is {@code @Nullable}.
+ *       wrap. A wrapper is present iff the wrapper is present, so the record field is
+ *       {@code @Nullable}.
  *   <li><b>bytes wrapper</b> &mdash; {@code BytesValue} maps to {@code bijnagte.recordbuf.runtime.
  *       Bytes} (the runtime already models {@code bytes} as {@code Bytes}), likewise
  *       present-iff-set.
  *   <li><b>dynamic</b> &mdash; {@code Struct}/{@code Value}/{@code ListValue}/{@code Any} carry
- *       arbitrary/unstructured shape; they carry <b>no canonical wire shape</b> (AE4). Per R11 the
- *       generator fails <em>loud</em> on these rather than coercing them (see {@code
- *       TypeResolver}).
+ *       arbitrary/unstructured shape and have <b>no canonical wire shape</b>. A reference to one
+ *       fails <em>loud</em> at generation rather than being coerced; a jackson-enabled file carries
+ *       it through a JSON envelope instead.
  * </ul>
  */
 public final class WellKnownTypes {
@@ -55,10 +54,10 @@ public final class WellKnownTypes {
    * A WKT entry: its canonical FQN, how it is handled, the native Java type it resolves to, and
    * (for a wrapper / bytes wrapper) {@link #wire} &mdash; the scalar it frames on the wire.
    *
-   * <p>{@code nodeType} (2026-11-20 Jackson plan) is the Jackson databind node type a field of this
-   * WKT resolves to on a {@code recordbuf.jackson}-enabled file &mdash; set for the dynamic entries
-   * only ({@code Struct}/{@code Value}/{@code ListValue}/{@code Any}/{@code NullValue}); every
-   * other classification resolves to its {@link #javaType} regardless of the toggle.
+   * <p>{@code nodeType} is the Jackson databind node type a field of this WKT resolves to on a
+   * {@code recordbuf.jackson}-enabled file &mdash; set for the dynamic entries only ({@code
+   * Struct}/{@code Value}/{@code ListValue}/{@code Any}/{@code NullValue}); every other
+   * classification resolves to its {@link #javaType} regardless of the toggle.
    */
   public record Entry(
       String fqn,
@@ -68,7 +67,7 @@ public final class WellKnownTypes {
       @Nullable String zeroDefault,
       @Nullable TypeRef nodeType) {
 
-    /** Whether a reference to this WKT in a field fails loud at generation (R11 dynamic). */
+    /** Whether a reference to this WKT in a field fails loud at generation. */
     public boolean isDynamic() {
       return kind == Kind.DYNAMIC_UNSUPPORTED;
     }
@@ -160,9 +159,9 @@ public final class WellKnownTypes {
 
   /**
    * The Jackson node type a field of the (possibly slashed) WKT type-URL resolves to on a {@code
-   * recordbuf.jackson}-enabled file &mdash; the node table of the 2026-11-20 Jackson plan. Returns
-   * {@code null} for every non-dynamic WKT (those keep their native Java type) and for a value that
-   * is not a well-known type.
+   * recordbuf.jackson}-enabled file &mdash; the Jackson node table. Returns {@code null} for every
+   * non-dynamic WKT (those keep their native Java type) and for a value that is not a well-known
+   * type.
    */
   @Nullable
   public static TypeRef nodeType(String typeUrl) {

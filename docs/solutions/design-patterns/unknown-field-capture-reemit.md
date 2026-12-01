@@ -12,7 +12,8 @@ applies_when:
   - "Deciding how a record represents data its own schema does not model"
 related_components:
   - "bijnagte.recordbuf.runtime"
-  - "bijnagte.recordbuf.plugin.writer.CodecGenerator"
+  - "bijnagte.recordbuf.plugin.core.CodecSourceMapping"
+  - "bijnagte.recordbuf.plugin.core.RecordSourceMapping"
 tags:
   - protobuf
   - wire-format
@@ -22,6 +23,7 @@ tags:
   - round-trip
   - re-emit
   - recordbuf
+last_refreshed: 2026-12-01
 ---
 
 # Never-silent unknown-field capture and byte-exact re-emit via an always-on carrier
@@ -51,7 +53,7 @@ never sees the wire).
 The carrier is a last component on **every** generated record:
 
 ```java
-// generated record (CodecGenerator / CodeGenerator.java:176-182)
+// generated record (RecordSourceMapping)
 public record Compat(
         int i,
         long fx,
@@ -67,35 +69,33 @@ public record Compat(
 // or a no-capture decode (see below).
 ```
 
-Java records cannot give a component a default on the *canonical* or *compact*
-constructor, so the `empty()` default lives on the **builder** and on the
-**decode path**, not in the ctor: the builder's slot defaults to `empty()`
-(`CodeGenerator.java:270`), and a decode that saw nothing yields `empty()`
-through `unknown.build()` (`CodecGenerator.java:365`). Either way `empty()` is the
-shared singleton instance, not a fresh collection per record — so the common
+The record's compact constructor turns a null carrier into the shared `empty()`
+(`RecordSourceMapping`). The builder's `unknownFields` slot also defaults to `empty()`, and a
+decode that saw nothing yields `empty()` through `unknown.build()` (`CodecSourceMapping`).
+Either way `empty()` is the shared singleton instance, not a fresh collection per record — so the common
 "no unknown fields" case adds **no payload and no allocation**.
 
 Decode captures every field the schema does not model, in wire order, into that
-carrier (`CodecGenerator.java:333-334` opens the capture, `:352` is the
-`default` arm, `:365` closes the ctor with `unknown.build()`):
+carrier (`CodecSourceMapping`: the decode opens a local builder, its `default` arm captures,
+and the ctor closes with `unknown.build()`):
 
 ```java
 // generated decode
 var unknown = UnknownFields.builder();
 ... decode loop, dispatching on tag:
-default -> Wire.capture(in, unknown, tag);   // CodecGenerator.java:352
+default -> unknown.add(in, tag);
 ...
 return new Compat(...known fields..., unknown.build());
 ```
 
 Encode re-emits the carrier after the known fields, but **only when non-empty**
-(`CodecGenerator.java:95-98`):
+(`CodecSourceMapping`, the `writeBody` guard):
 
 ```java
 // generated encode
 ... write the known fields in ascending field-number order ...
 if (!v.unknownFields().isEmpty())
-    Wire.writeUnknown(out, v.unknownFields());   // CodecGenerator.java:97-98
+    v.unknownFields().writeTo(out);
 return ...;
 ```
 
@@ -106,8 +106,8 @@ carrier.
 
 ### 2. Capture the raw post-tag bytes; never guess the proto type
 
-Capture is wire-honest and type-agnostic (`bijnagte.recordbuf.runtime.UnknownFields.Builder.add`,
-`UnknownFields.java:132`): it reads each unknown field's value by its on-wire
+Capture is wire-honest and type-agnostic (`bijnagte.recordbuf.runtime.UnknownFields.Builder.add`):
+it reads each unknown field's value by its on-wire
 `WireType` and stores the raw bytes — a varint field its varint bytes, an
 `I64` its 8 raw bytes, a length-delimited field its length prefix plus content.
 It does **not** infer that this field "was a string" or "was a nested message".
@@ -131,11 +131,12 @@ surfaces content. This split is the one non-obvious part of the feature.
 
 A `map<K,V>` is a `repeated` length-delimited entry message; on the wire a
 stray entry has no field number of its own, so it cannot be re-emitted as a real
-field. A map entry's decoder therefore has **no carrier** and keeps the old
-`Wire.skip` behavior for un-modeled entry sub-fields — re-emitting a stray entry
-as a bare tag would corrupt a *modeled* field number sharing that tag. The
-carrier reaches every message record; map entry records are the deliberate
-exception (their ctor is `(key, value)` — `CodecGenerator.java:196, 280`).
+field. A map entry's decoder therefore has **no carrier** on its record: the entry record is
+`(key, value)`. The entry codec still captures un-modeled entry sub-fields into a local
+builder (its `default` arm calls `unknown.add(in, tag)`), but `entryResult` builds the entry
+from key and value only, so those bytes are read and dropped. Re-emitting a stray entry as a
+bare tag would corrupt a *modeled* field number sharing that tag. The carrier reaches every
+message record; map entry records are the deliberate exception.
 
 ### 4. A Java-to-Java converter converts the carrier, it does not decode a stream
 
@@ -152,7 +153,8 @@ _b.setUnknownFields(r.unknownFields().toProto())
 ```
 
 `fromProto` rebuilds each field's exact post-tag value bytes. Wire order is not
-preserved (protobuf-java groups by field number) and group fields are not captured.
+preserved (protobuf-java groups by field number) and group fields are not captured. For a record with an enum field, `from` also merges the enum
+numbers no constant has into the carrier as varints.
 
 ### 5. Ergonomics: keep the single canonical ctor; use the builder in callers
 
@@ -223,6 +225,9 @@ the encode guard makes the empty path observably free.
 
 ## Examples
 
+Illustrative sketch (`UnknownFieldRoundTripTest` is the executable form, built through
+`CompatCases`).
+
 **End-to-end round-trip — the guard that proves the invariant** (a record that
 decoded unknown bytes re-encodes byte-for-byte; this is the shape
 `UnknownFieldRoundTripTest` holds, and it belongs in the per-family interop
@@ -269,4 +274,4 @@ The empty path is observably free:
   layout, KTD3 single canonical ctor).
 - `docs/plans/2026-11-02-005-feat-protobuf-interop-bridge-plan.md` — the prior
   "Layer B interop bridge" plan this feature's Layer B `empty()` seeding
-  (`InteropGenerator.java:154`) extends.
+  (`InteropSourceMapping`) extends.

@@ -17,10 +17,8 @@ import org.jspecify.annotations.Nullable;
  *     {@code null}); empty when none are declared. Parsed from the {@code
  *     recordbuf.java_enum_interface} option's FQN strings.
  */
-// The record is deliberately named `Enum` because it is the first-class, 1:1 model of a protobuf
-// `enum` keyword; the clash with `java.lang.Enum` is accepted rather than rename-rippling it
-// through
-// the whole model + generators.
+// Named Enum as the 1:1 model of the protobuf `enum` keyword. The clash with java.lang.Enum is
+// accepted to avoid renaming it through the model and the generators.
 @SuppressWarnings("AvoidCommonTypeNames")
 @RecordBuilder
 public record Enum(

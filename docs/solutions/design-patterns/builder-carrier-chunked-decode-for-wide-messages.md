@@ -2,7 +2,7 @@
 title: Decode wide messages through the builder carrier in chunked parts
 date: 2026-11-27
 category: docs/solutions/design-patterns
-module: bijnagte.recordbuf.plugin.writer
+module: bijnagte.recordbuf.plugin.core
 problem_type: design_pattern
 component: tooling
 severity: high
@@ -11,6 +11,7 @@ applies_when:
   - "A record has too many components for one tag-switch method to stay under HotSpot's huge-method limit"
   - "Removing a defensive copy changes iteration order that a golden depends on"
 tags: [codegen, decode, builder, hotspot, chunking, compact-constructor, goldens]
+last_refreshed: 2026-12-01
 ---
 
 # Decode wide messages through the builder carrier in chunked parts
@@ -21,7 +22,7 @@ Encode was split into `writeBodyPartN` helpers because it only reads the record 
 ## Guidance
 Give the decode a mutable carrier that outlives one method: the record's generated `Builder`.
 
-- **Shape (wide messages only):** `decodeBody` is a short loop that calls `decodeField(in, fieldNo, carrier)`, which routes by field-number range to `decodePartN`. Each arm reads the builder field into a local, runs the ordinary arm, and writes it back. Unknown tags still go to the unknown-field carrier. The code is in `generator/src/main/java/bijnagte/recordbuf/plugin/writer/CodecSourceMapping.java` (`decodeWideBody`, `decodeParts`). "Wide" is the same `CHUNK_SLOTS` (16) threshold as encode (`isWide`).
+- **Shape (wide messages only):** `decodeBody` is a short loop that calls `decodeField(in, decodeFieldNo, tag, unknown, decodeCarrier)`, which routes by field-number range to `decodePartN` and returns `false` for an unmodeled field. Each arm reads the builder field into a local, runs the ordinary arm, and writes it back. Unknown tags still go to the unknown-field carrier. The code is in `generator/src/main/java/bijnagte/recordbuf/plugin/core/CodecSourceMapping.java` (`decodeWideBody`, `decodeParts`). "Wide" is the same `CHUNK_SLOTS` (16) threshold as encode (`isWide`).
 - **Narrow messages are untouched.** They keep the local-variable path (small-message decode runs at about 15.6M ops/s, ahead of native protobuf), so no builder allocation is added there.
 - **Collections stay null until used.** Repeated and map builder fields have no initializer and are `@Nullable`; the arm allocates on the first element. The record's compact constructor (emitted by `RecordSourceMapping` whenever a record has a collection) turns null into an immutable `List.of()`/`Map.of()`. So the builder neither allocates nor defensively copies collections, and `toBuilder()` shares the record's.
 - **Names:** the part-method parameters are `decodeFieldNo` and `decodeCarrier`. A leading underscore fails the project's `ParameterName` Checkstyle rule, and short names could collide with a proto field of the same name.
