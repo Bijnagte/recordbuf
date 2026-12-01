@@ -71,9 +71,6 @@ class WellKnownTypeLiteralGuardTest {
     try (Stream<Path> walk = Files.walk(PLUGIN_SOURCES)) {
       return walk.filter(p -> p.toString().endsWith(".java"))
           .filter(p -> !PLUGIN_SOURCES.relativize(p).startsWith("types"))
-          // TODO(U3 merge): remove this exclusion. The Avro package is converted in another
-          // worktree; the supervisor removes this line when the Avro change is merged.
-          .filter(p -> !PLUGIN_SOURCES.relativize(p).startsWith("avro"))
           .sorted()
           .toList();
     }
