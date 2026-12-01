@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  * source AST. Handles all field families: scalars, repeated scalars, optional scalars/strings,
  * maps, nested messages, singular/repeated enums, oneofs, and WKT fields.
  *
- * <p>Wires into {@link RecordSourceMapping} by appending {@code .nested(codec)} to the record's
+ * <p>Wires into {@code RecordSourceMapping} by appending {@code .nested(codec)} to the record's
  * member list.
  */
 public final class CodecSourceMapping {
@@ -110,9 +110,6 @@ public final class CodecSourceMapping {
         .build();
   }
 
-  /** Messages with more field/oneof slots than this get their encode/size bodies chunked. */
-  private static final int CHUNK_SLOTS = 16;
-
   /** Write slots in ascending field-number order. */
   private static List<EncodeSlot> writeSlots(Message m) {
     List<EncodeSlot> slots = new ArrayList<>();
@@ -143,10 +140,10 @@ public final class CodecSourceMapping {
   private static List<Method> chunkParts(Message m) {
     List<Method> parts = new ArrayList<>();
     List<EncodeSlot> w = writeSlots(m);
-    if (w.size() <= CHUNK_SLOTS) {
+    if (w.size() <= CodecTraits.CHUNK_SLOTS) {
       return parts;
     }
-    for (int i = 0; i * CHUNK_SLOTS < w.size(); i++) {
+    for (int i = 0; i * CodecTraits.CHUNK_SLOTS < w.size(); i++) {
       var write =
           Method.named("writeBodyPart" + i)
               .private_()
@@ -155,13 +152,14 @@ public final class CodecSourceMapping {
               .param(m.type(), "v")
               .thrown(TypeRef.IO_EXCEPTION);
       for (EncodeSlot slot :
-          w.subList(i * CHUNK_SLOTS, Math.min(w.size(), (i + 1) * CHUNK_SLOTS))) {
+          w.subList(
+              i * CodecTraits.CHUNK_SLOTS, Math.min(w.size(), (i + 1) * CodecTraits.CHUNK_SLOTS))) {
         write.body(slot.element());
       }
       parts.add(write.build());
     }
     List<EncodeSlot> z = sizeSlots(m);
-    for (int i = 0; i * CHUNK_SLOTS < z.size(); i++) {
+    for (int i = 0; i * CodecTraits.CHUNK_SLOTS < z.size(); i++) {
       var size =
           Method.named("sizePart" + i)
               .private_()
@@ -171,7 +169,8 @@ public final class CodecSourceMapping {
               .thrown(TypeRef.IO_EXCEPTION)
               .body(Element.expr("int size = 0"));
       for (EncodeSlot slot :
-          z.subList(i * CHUNK_SLOTS, Math.min(z.size(), (i + 1) * CHUNK_SLOTS))) {
+          z.subList(
+              i * CodecTraits.CHUNK_SLOTS, Math.min(z.size(), (i + 1) * CodecTraits.CHUNK_SLOTS))) {
         size.body(slot.element());
       }
       size.body(Element.ret("size"));
@@ -215,7 +214,7 @@ public final class CodecSourceMapping {
             .thrown(TypeRef.IO_EXCEPTION);
 
     List<EncodeSlot> slots = writeSlots(m);
-    if (slots.size() <= CHUNK_SLOTS) {
+    if (slots.size() <= CodecTraits.CHUNK_SLOTS) {
       for (EncodeSlot slot : slots) {
         method.body(slot.element());
       }
@@ -223,7 +222,7 @@ public final class CodecSourceMapping {
       // Wide message: HotSpot does not JIT-compile a method over 8000 bytecodes by default
       // (HugeMethodLimit), so split the field writes into bounded private parts that the main
       // method calls in order.
-      for (int i = 0; i * CHUNK_SLOTS < slots.size(); i++) {
+      for (int i = 0; i * CodecTraits.CHUNK_SLOTS < slots.size(); i++) {
         method.body(Element.expr("writeBodyPart@0(out, v)", i));
       }
     }
@@ -249,12 +248,12 @@ public final class CodecSourceMapping {
             .body(Element.expr("int size = 0"));
 
     List<EncodeSlot> slots = sizeSlots(m);
-    if (slots.size() <= CHUNK_SLOTS) {
+    if (slots.size() <= CodecTraits.CHUNK_SLOTS) {
       for (EncodeSlot slot : slots) {
         method.body(slot.element());
       }
     } else {
-      for (int i = 0; i * CHUNK_SLOTS < slots.size(); i++) {
+      for (int i = 0; i * CodecTraits.CHUNK_SLOTS < slots.size(); i++) {
         method.body(Element.expr("size += sizePart@0(v)", i));
       }
     }
@@ -312,7 +311,7 @@ public final class CodecSourceMapping {
                       f.number(),
                       memberValue(o, f, bnd));
                 }
-                if (isFormatField(f)) {
+                if (CodecTraits.isFormatField(f)) {
                   yield Element.expr(
                       "size += Wire.lenDelimSize(@0, @1)",
                       f.number(),
@@ -368,14 +367,9 @@ public final class CodecSourceMapping {
             .build());
   }
 
-  /** A repeated or map field: its decode local is allocated lazily on the first element. */
-  static boolean isLazyCollection(Field f) {
-    return f.kind() == FieldKind.MAP || f.label() == FieldLabel.REPEATED;
-  }
-
   /** A field's decode arm, first allocating its collection local if it is still null. */
   private static Case lazyGuarded(Field f, Case c) {
-    if (!isLazyCollection(f)) {
+    if (!CodecTraits.isLazyCollection(f)) {
       return c;
     }
     TypeRef impl = f.kind() == FieldKind.MAP ? TypeRefs.HASH_MAP : TypeRefs.ARRAY_LIST;
@@ -421,7 +415,7 @@ public final class CodecSourceMapping {
             };
       }
       if (c != null) {
-        boolean catches = catches(f);
+        boolean catches = CodecTraits.catches(f);
         Case arm = catches ? catching(m, f, f.javaName(), c) : c;
         arms.add(
             new DecodeArm(f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches));
@@ -432,44 +426,12 @@ public final class CodecSourceMapping {
         int number = Integer.parseInt(c.patterns().get(0));
         Field member =
             o.members().stream().filter(x -> x.number() == number).findFirst().orElseThrow();
-        boolean catches = catches(member);
+        boolean catches = CodecTraits.catches(member);
         Case arm = catches ? catching(m, member, member.javaName(), c) : c;
         arms.add(new DecodeArm(number, o.componentName(), wireGuarded(member, arm), catches));
       }
     }
     return arms;
-  }
-
-  /**
-   * Whether a field's decode can raise a violation: a format value that may not parse, or a nested
-   * record (message field or map value) whose own decode may report violations.
-   */
-  static boolean catches(Field f) {
-    if (WktSourceMapping.resolve(f) != null) return false;
-    if (f.kind() == FieldKind.MAP) {
-      return f.mapKeyJavaType() != null
-          || f.mapValueJavaType() != null
-          || f.mapValueKind() == FieldKind.MESSAGE;
-    }
-    return isFormatField(f) || f.kind() == FieldKind.MESSAGE;
-  }
-
-  /** Whether any decode arm of the message can raise a violation. */
-  static boolean collectsDecode(Message m) {
-    return m.fields().stream().anyMatch(CodecSourceMapping::catches)
-        || m.oneofs().stream()
-            .flatMap(o -> o.members().stream())
-            .anyMatch(CodecSourceMapping::catches);
-  }
-
-  /** Whether the record's constructor can report violations decode must merge with its own. */
-  static boolean hasRequired(Message m) {
-    return m.fields().stream().anyMatch(RecordSourceMapping::isRequired);
-  }
-
-  /** Whether a wide message's builder carries the decode's violations between its parts. */
-  static boolean carrierCollects(Message m) {
-    return isWide(m) && (collectsDecode(m) || hasRequired(m));
   }
 
   /**
@@ -481,14 +443,14 @@ public final class CodecSourceMapping {
         f.isRepeated()
             ? RawExpr.of(
                 "@0 = @1.nestedElement(@0, @2.class, \"@3\", @4.size(), violation$)",
-                RecordSourceMapping.VIOLATIONS,
+                CodecTraits.VIOLATIONS,
                 TypeRefs.VIOLATION_COLLECTOR,
                 m.type(),
                 property,
                 f.javaName())
             : RawExpr.of(
                 "@0 = @1.nested(@0, @2.class, \"@3\", violation$)",
-                RecordSourceMapping.VIOLATIONS,
+                CodecTraits.VIOLATIONS,
                 TypeRefs.VIOLATION_COLLECTOR,
                 m.type(),
                 property);
@@ -542,11 +504,6 @@ public final class CodecSourceMapping {
     };
   }
 
-  /** Wide messages decode through the builder in bounded parts (see {@link #decodeWideBody}). */
-  static boolean isWide(Message m) {
-    return writeSlots(m).size() > CHUNK_SLOTS;
-  }
-
   /** The record-constructor argument for a lazy collection: the local, or an immutable empty. */
   private static Object lazyResult(Field f) {
     TypeRef empty = f.kind() == FieldKind.MAP ? TypeRefs.MAP : TypeRefs.LIST;
@@ -586,7 +543,7 @@ public final class CodecSourceMapping {
             construct(
                 m,
                 RawExpr.of("decodeCarrier.build()"),
-                "decodeCarrier." + RecordSourceMapping.CARRIER_VIOLATIONS))
+                "decodeCarrier." + CodecTraits.CARRIER_VIOLATIONS))
         .build();
   }
 
@@ -596,7 +553,7 @@ public final class CodecSourceMapping {
    * together with any the constructor reports for a missing not_null field.
    */
   private static List<Element> construct(Message m, RawExpr construction, String violations) {
-    if (hasRequired(m)) {
+    if (CodecTraits.hasRequired(m)) {
       return List.of(
           new LocalVar(List.of(Annotation.NULLABLE), m.type(), "decoded$", RawExpr.of("null")),
           Try.of(
@@ -613,7 +570,7 @@ public final class CodecSourceMapping {
           Element.ret(
               RawExpr.of("@0.result(@1, decoded$)", TypeRefs.VIOLATION_COLLECTOR, violations)));
     }
-    if (collectsDecode(m)) {
+    if (CodecTraits.collectsDecode(m)) {
       return List.of(
           Element.expr(RawExpr.of("@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, violations)),
           Element.ret(construction));
@@ -626,8 +583,8 @@ public final class CodecSourceMapping {
     List<DecodeArm> arms = new ArrayList<>(decodeArms(m));
     arms.sort(Comparator.comparingInt(DecodeArm::number));
     List<List<DecodeArm>> chunks = new ArrayList<>();
-    for (int i = 0; i < arms.size(); i += CHUNK_SLOTS) {
-      chunks.add(arms.subList(i, Math.min(arms.size(), i + CHUNK_SLOTS)));
+    for (int i = 0; i < arms.size(); i += CodecTraits.CHUNK_SLOTS) {
+      chunks.add(arms.subList(i, Math.min(arms.size(), i + CodecTraits.CHUNK_SLOTS)));
     }
     return chunks;
   }
@@ -639,7 +596,7 @@ public final class CodecSourceMapping {
    */
   private static List<Method> decodeParts(Message m) {
     List<Method> methods = new ArrayList<>();
-    if (!isWide(m)) {
+    if (!CodecTraits.isWide(m)) {
       return methods;
     }
     TypeRef.Named builder = m.type().sub("Builder");
@@ -675,17 +632,15 @@ public final class CodecSourceMapping {
           body.add(
               Element.expr(
                   "var @0 = decodeCarrier.@1",
-                  RecordSourceMapping.VIOLATIONS,
-                  RecordSourceMapping.CARRIER_VIOLATIONS));
+                  CodecTraits.VIOLATIONS,
+                  CodecTraits.CARRIER_VIOLATIONS));
         }
         body.addAll(a.arm().body());
         body.add(Element.expr("decodeCarrier.@0 = @0", a.local()));
         if (a.catches()) {
           body.add(
               Element.expr(
-                  "decodeCarrier.@1 = @0",
-                  RecordSourceMapping.VIOLATIONS,
-                  RecordSourceMapping.CARRIER_VIOLATIONS));
+                  "decodeCarrier.@1 = @0", CodecTraits.VIOLATIONS, CodecTraits.CARRIER_VIOLATIONS));
         }
         body.add(Element.ret("true"));
         sw.caseArm(new Case(a.arm().patterns(), body));
@@ -712,7 +667,7 @@ public final class CodecSourceMapping {
 
   /** The private {@code decodeBody} the scoped {@code decode} runs: one level's tag loop. */
   private static Method decodeBody(Message m, boolean jackson) {
-    if (isWide(m)) {
+    if (CodecTraits.isWide(m)) {
       return decodeWideBody(m);
     }
     var method =
@@ -733,9 +688,9 @@ public final class CodecSourceMapping {
     // first element (see lazyGuarded); an absent collection is passed as an immutable empty one.
     for (Field f : m.fields()) {
       WellKnownType wktEntry = WktSourceMapping.resolve(f);
-      if (isLazyCollection(f)) {
+      if (CodecTraits.isLazyCollection(f)) {
         method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
-      } else if (wktEntry != null && RecordSourceMapping.isRequired(f)) {
+      } else if (wktEntry != null && CodecTraits.isRequired(f)) {
         // A not_null well-known type starts absent, so a missing value reaches the constructor.
         method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
       } else if (wktEntry != null) {
@@ -771,7 +726,8 @@ public final class CodecSourceMapping {
               method.body(emitRepeatedLocalInit(f));
             } else if (f.isNullable()) {
               // Optional scalar starts at null and is set on its tag.
-              TypeRef localType = isFormatField(f) ? f.type() : TypeRef.boxedFor(f.typeUrl());
+              TypeRef localType =
+                  CodecTraits.isFormatField(f) ? f.type() : TypeRef.boxedFor(f.typeUrl());
               method.body(Element.expr("@0 @1 = null", localType, f.javaName()));
             } else {
               TypeRef localTypeRef = decodeLocalType(f);
@@ -793,13 +749,13 @@ public final class CodecSourceMapping {
     for (Oneof o : m.oneofs()) {
       method.body(Element.expr("@0 @1 = null", o.iface(), o.componentName()));
     }
-    if (collectsDecode(m) || hasRequired(m)) {
+    if (CodecTraits.collectsDecode(m) || CodecTraits.hasRequired(m)) {
       // Created on the first violation only, so a valid decode allocates nothing for it.
       method.body(
           new LocalVar(
               List.of(Annotation.NULLABLE),
               TypeRefs.VIOLATION_COLLECTOR,
-              RecordSourceMapping.VIOLATIONS,
+              CodecTraits.VIOLATIONS,
               RawExpr.of("null")));
     }
 
@@ -823,18 +779,19 @@ public final class CodecSourceMapping {
 
     // Construct the record, passing the carrier as the last argument.
     List<Object> allNames = new ArrayList<>();
-    for (Field f : m.fields()) allNames.add(isLazyCollection(f) ? lazyResult(f) : f.javaName());
+    for (Field f : m.fields())
+      allNames.add(CodecTraits.isLazyCollection(f) ? lazyResult(f) : f.javaName());
     // oneof components: pass the oneof local (assigned in the tag loop, or null).
     for (var oneof : m.oneofs()) allNames.add(oneof.componentName());
     if (jackson) allNames.add("null");
     allNames.add("unknown.build()");
-    if (hasRequired(m)) {
+    if (CodecTraits.hasRequired(m)) {
       // A missing not_null field reaches its @NonNull component as null; the constructor reports
       // it at runtime, merged with the decode's own violations below.
       method.annotation(Annotation.suppressWarnings("NullAway"));
     }
     RawExpr construction = RawExpr.of("new @0(@1)", m.type(), CommaList.of(allNames));
-    return method.body(construct(m, construction, RecordSourceMapping.VIOLATIONS)).build();
+    return method.body(construct(m, construction, CodecTraits.VIOLATIONS)).build();
   }
 
   // --- Per-field encode ---
@@ -856,7 +813,10 @@ public final class CodecSourceMapping {
       return If.condition("@0 != null", getter)
           .body(
               Element.expr(
-                  "out.@0(@1, @2)", call, num, isFormatField(f) ? formatWrite(f, getter) : getter))
+                  "out.@0(@1, @2)",
+                  call,
+                  num,
+                  CodecTraits.isFormatField(f) ? formatWrite(f, getter) : getter))
           .build();
     }
     Element encoded =
@@ -1031,7 +991,7 @@ public final class CodecSourceMapping {
     String pattern = String.valueOf(num);
     return switch (wireScalar(f)) {
       case STRING ->
-          isFormatField(f)
+          CodecTraits.isFormatField(f)
               ? Case.of(
                   pattern,
                   Element.expr(
@@ -1121,15 +1081,6 @@ public final class CodecSourceMapping {
       case STRING -> "writeString";
       case BYTES -> "writeByteArray";
     };
-  }
-
-  /**
-   * Whether the field is a format field: a {@code string} scalar (singular or repeated) carrying
-   * the {@code java_type} option (map, enum and message fields cannot carry it). The wire stays
-   * STRING end to end; only the record component changes shape.
-   */
-  private static boolean isFormatField(Field f) {
-    return f.javaType() != null;
   }
 
   /**
@@ -1305,7 +1256,7 @@ public final class CodecSourceMapping {
     WireScalar wire = wireScalar(f);
     String call = sizeCall(wire);
     if (f.isNullable()) {
-      if (isFormatField(f)) {
+      if (CodecTraits.isFormatField(f)) {
         return If.condition("@0 != null", getter)
             .body(
                 Element.expr("size += Wire.lenDelimSize(@0, @1)", num, formatWireBytes(f, getter)))
@@ -1399,7 +1350,7 @@ public final class CodecSourceMapping {
     }
     if (wire == WireScalar.STRING) {
       // One tagged field per element (not packed).
-      if (isFormatField(f)) {
+      if (CodecTraits.isFormatField(f)) {
         // A format element sizes from its rendered wire string (UUID/ULID: a fixed constant).
         return For.enhanced("var _x", getter)
             .body(Element.expr("size += Wire.lenDelimSize(@0, @1)", num, formatWireBytes(f, "_x")))
@@ -1571,7 +1522,7 @@ public final class CodecSourceMapping {
     // Length-delimited scalars are never packed: one tagged field per element, the empty string /
     // bytes included (unlike a singular field, a repeated element has no default to elide).
     if (wire == WireScalar.STRING || wire == WireScalar.BYTES) {
-      if (isFormatField(f)) {
+      if (CodecTraits.isFormatField(f)) {
         // A format element encodes through its rendered wire string (the registry formats it).
         return For.enhanced("var _x", getter)
             .body(Element.expr("out.@0(@1, @2)", encodeCall(wire), num, formatWrite(f, "_x")))
@@ -1603,7 +1554,7 @@ public final class CodecSourceMapping {
     WireScalar wire = wireScalar(f);
     // Length-delimited scalars: each tag occurrence carries exactly one element.
     if (wire == WireScalar.STRING) {
-      if (isFormatField(f)) {
+      if (CodecTraits.isFormatField(f)) {
         return Case.of(
             String.valueOf(num),
             Element.expr(
@@ -1623,7 +1574,7 @@ public final class CodecSourceMapping {
 
   private static Element emitRepeatedLocalInit(Field f) {
     TypeRef element =
-        isFormatField(f)
+        CodecTraits.isFormatField(f)
             ? TypeRef.of(f.javaType())
             : wireScalar(f) == WireScalar.BYTES ? TypeRefs.BYTES : TypeRef.boxedFor(f.typeUrl());
     return LocalVar.builder(TypeRefs.LIST.withGenerics(element), f.javaName())
@@ -2007,7 +1958,7 @@ public final class CodecSourceMapping {
       } else if (f.kind() == FieldKind.ENUM) {
         write =
             Element.expr("out.writeEnum(@0, @1.getNumber())", f.number(), memberValue(o, f, bnd));
-      } else if (isFormatField(f)) {
+      } else if (CodecTraits.isFormatField(f)) {
         // A format member writes the registry-formatted string: the wire stays STRING.
         write =
             Element.expr(
@@ -2125,7 +2076,7 @@ public final class CodecSourceMapping {
     String readCall = decodeCall(wire);
     return switch (wire) {
       case STRING ->
-          isFormatField(f)
+          CodecTraits.isFormatField(f)
               ? RawExpr.of(
                   "new @0(@1)", wrapper, formatParse(f, RawExpr.of("in.readStringRequireUtf8()")))
               : RawExpr.of("new @0(in.readStringRequireUtf8())", wrapper);
