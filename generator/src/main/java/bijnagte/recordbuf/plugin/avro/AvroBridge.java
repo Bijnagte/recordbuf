@@ -92,16 +92,23 @@ public final class AvroBridge implements FormatBridge {
       Set<String> alreadyEmitted,
       boolean logicalTypes) {
 
-    // The reachable type graph (the registry) drives the whole .avsc document.
+    // The reachable type graph (the registry) drives the whole .avsc document. A shape with no Avro
+    // mapping fails the run rather than silently dropping this root's Avro output.
     final String schema;
     final AvroRegistry registry;
     try {
       registry = AvroRegistry.build(file, root, table, logicalTypes);
       schema = AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, root, registry));
-    } catch (AvroUnsupportedException notYetSupported) {
-      // The mapping fails loud (see its unit tests). Here the root is skipped, so an unsupported
-      // shape does not abort the rest of the generation.
-      return;
+    } catch (AvroUnsupportedException e) {
+      throw new IllegalStateException(
+          file.fileName()
+              + ": message "
+              + root.name()
+              + " has no Avro mapping ("
+              + e.getMessage()
+              + "); set `option (recordbuf.avro) = RECORDBUF_AVRO_OFF;` on the file or pass"
+              + " avro=off to generate it without the Avro bridge",
+          e);
     }
     if (schema.isEmpty()) return;
 
