@@ -14,6 +14,7 @@ import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,15 +98,20 @@ public final class ModelLoader {
         .javaPackage(javaPkgOf)
         .messages(topMsgs)
         .enums(topEnums)
-        .avroToggle(ProtoOptions.avro(options))
         .jackson(jacksonEnabled)
-        .graphqlToggle(ProtoOptions.graphql(options))
-        .jsonSchemaToggle(ProtoOptions.jsonSchema(options))
-        .avroLogicalTypesToggle(ProtoOptions.avroLogicalTypes(options))
+        .featureOptions(featureOptions(options))
         .serviceRequestTypes(serviceRequestTypes(fdp))
-        .grpcToggle(ProtoOptions.grpc(options))
         .services(loadServices(fdp))
         .build();
+  }
+
+  private static Map<Feature, Boolean> featureOptions(FileOptions options) {
+    Map<Feature, Boolean> explicit = new EnumMap<>(Feature.class);
+    for (Feature feature : Feature.values()) {
+      Boolean value = feature.fileOption(options);
+      if (value != null) explicit.put(feature, value);
+    }
+    return explicit;
   }
 
   /**

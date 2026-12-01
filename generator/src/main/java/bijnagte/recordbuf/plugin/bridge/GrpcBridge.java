@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -22,8 +23,8 @@ import java.util.Set;
  * records stay the messages; the class only adds the gRPC plumbing around them.
  *
  * <p>Resolution is {@code per-file recordbuf.grpc option > grpc plugin flag > on}, via {@link
- * BridgeContext#grpcEnabled}. A file without a {@code service} emits nothing either way, so the
- * default only affects files that declare one.
+ * BridgeContext#enabled}. A file without a {@code service} emits nothing either way, so the default
+ * only affects files that declare one.
  *
  * <p>The class name must be free in its package: a generated record or enum with the same name, or
  * a second service of the request generating the same class, fails generation. The registry is
@@ -38,7 +39,7 @@ public final class GrpcBridge implements FormatBridge {
 
   @Override
   public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
-    return ctx.grpcEnabled(file);
+    return ctx.enabled(Feature.GRPC, file);
   }
 
   @Override

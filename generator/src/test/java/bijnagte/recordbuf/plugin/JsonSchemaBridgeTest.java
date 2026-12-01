@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.plugin.bridge.BridgeContext;
+import bijnagte.recordbuf.plugin.bridge.JsonSchemaVersion;
 import bijnagte.recordbuf.plugin.writer.GraphQlFixtures;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
@@ -196,6 +198,31 @@ class JsonSchemaBridgeTest {
 
     String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
     assertTrue(message.contains(OTHER_FILE) && message.contains("recordbuf.json_schema"), message);
+  }
+
+  @Test
+  void versionDefaultsToLatest() {
+    assertEquals(JsonSchemaVersion.latest(), BridgeContext.empty().jsonSchemaVersion());
+    assertEquals(
+        JsonSchemaVersion.latest(),
+        BridgeContext.parse("jsonschema_version=latest").jsonSchemaVersion());
+    assertEquals(
+        JsonSchemaVersion.V2020_12,
+        BridgeContext.parse("jsonschema_version=2020-12").jsonSchemaVersion());
+    assertEquals(
+        "https://json-schema.org/draft/2020-12/schema", JsonSchemaVersion.latest().schemaUri());
+  }
+
+  @Test
+  void unknownVersionListsSupportedValues() {
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> BridgeContext.parse("jsonschema_version=draft-99").jsonSchemaVersion());
+    String message = String.valueOf(e.getMessage());
+    assertTrue(message.contains("draft-99"), message);
+    assertTrue(message.contains("2020-12"), message);
+    assertTrue(message.contains("latest"), message);
   }
 
   /** A file in package {@code shop} with a single message named after its path. */

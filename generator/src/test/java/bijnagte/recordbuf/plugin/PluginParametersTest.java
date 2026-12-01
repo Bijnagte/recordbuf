@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.plugin.model.Feature;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import java.util.List;
 import java.util.Objects;
@@ -14,35 +15,39 @@ import org.junit.jupiter.api.Test;
 
 class PluginParametersTest {
 
+  private static final String AVRO = Feature.AVRO.parameterKey();
+  private static final String GRAPHQL = Feature.GRAPHQL.parameterKey();
+  private static final String JSON_SCHEMA = Feature.JSON_SCHEMA.parameterKey();
+
   @Test
   void blankAndNullParseToNoParameters() {
     for (String parameter : List.of("", "   ", ",", " , ")) {
       PluginParameters params = PluginParameters.parse(parameter);
-      assertNull(params.raw(PluginParameters.AVRO), parameter);
+      assertNull(params.raw(AVRO), parameter);
       assertEquals("", params.packageSuffix(), parameter);
       assertTrue(params.unknownKeys().isEmpty(), parameter);
     }
-    assertNull(PluginParameters.parse(null).raw(PluginParameters.AVRO));
-    assertNull(PluginParameters.empty().raw(PluginParameters.AVRO));
+    assertNull(PluginParameters.parse(null).raw(AVRO));
+    assertNull(PluginParameters.empty().raw(AVRO));
   }
 
   @Test
   void bareKeyHasAnEmptyValue() {
     PluginParameters params = PluginParameters.parse("graphql");
-    assertEquals("", params.raw(PluginParameters.GRAPHQL));
+    assertEquals("", params.raw(GRAPHQL));
   }
 
   @Test
   void keysAndValuesAreTrimmedAndEmptyKeysDropped() {
     PluginParameters params = PluginParameters.parse(" ,=x, package_suffix = .rec ,avro=off, ");
     assertEquals(".rec", params.raw(PluginParameters.PACKAGE_SUFFIX));
-    assertEquals("off", params.raw(PluginParameters.AVRO));
+    assertEquals("off", params.raw(AVRO));
     assertTrue(params.unknownKeys().isEmpty());
   }
 
   @Test
   void lastOccurrenceOfAKeyWins() {
-    assertEquals("off", PluginParameters.parse("avro=on,avro=off").raw(PluginParameters.AVRO));
+    assertEquals("off", PluginParameters.parse("avro=on,avro=off").raw(AVRO));
   }
 
   @Test
@@ -58,23 +63,36 @@ class PluginParametersTest {
   @Test
   void flagIsOffForOffFalseAndZeroIgnoringCase() {
     for (String off : List.of("off", "false", "0", "OFF", "False")) {
-      assertFalse(PluginParameters.parse("avro=" + off).flag(PluginParameters.AVRO, true), off);
+      assertFalse(PluginParameters.parse("avro=" + off).flag(AVRO, true), off);
     }
   }
 
   @Test
-  void flagIsOnForOnTrueOneBareAndUnrecognised() {
-    for (String on : List.of("on", "true", "1", "ON", "yes", "")) {
+  void flagIsOnForOnTrueOneAndBare() {
+    for (String on : List.of("on", "true", "1", "ON", "")) {
       String parameter = on.isEmpty() ? "avro" : "avro=" + on;
-      assertTrue(PluginParameters.parse(parameter).flag(PluginParameters.AVRO, false), parameter);
+      assertTrue(PluginParameters.parse(parameter).flag(AVRO, false), parameter);
+    }
+  }
+
+  @Test
+  void flagRejectsAnyOtherValueNamingTheKeyAndValue() {
+    for (String bad : List.of("yes", "no", "2", "enabled")) {
+      IllegalStateException e =
+          assertThrows(
+              IllegalStateException.class,
+              () -> PluginParameters.parse("avro=" + bad).flag(AVRO, true),
+              bad);
+      String message = Objects.requireNonNull(e.getMessage());
+      assertTrue(message.contains("\"avro\"") && message.contains("\"" + bad + "\""), message);
     }
   }
 
   @Test
   void flagFallsBackToTheDefaultWhenAbsent() {
     PluginParameters params = PluginParameters.parse("graphql=on");
-    assertTrue(params.flag(PluginParameters.AVRO, true));
-    assertFalse(params.flag(PluginParameters.JSON_SCHEMA, false));
+    assertTrue(params.flag(AVRO, true));
+    assertFalse(params.flag(JSON_SCHEMA, false));
   }
 
   @Test

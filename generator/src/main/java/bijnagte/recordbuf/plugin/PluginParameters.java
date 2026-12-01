@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin;
 
+import bijnagte.recordbuf.plugin.model.Feature;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,40 +22,26 @@ public final class PluginParameters {
   /** Suffix appended to every generated Java package. */
   public static final String PACKAGE_SUFFIX = "package_suffix";
 
-  /** Global switch for the Avro bridge. */
-  public static final String AVRO = "avro";
-
-  /** Global switch for Avro logical types on format fields. */
-  public static final String AVRO_LOGICAL_TYPES = "avro_logical_types";
-
-  /** Global switch for the GraphQL bridge. */
-  public static final String GRAPHQL = "graphql";
-
   /** Java types the GraphQL bridge keeps as {@code String}, joined with {@code +}. */
   public static final String GRAPHQL_PLAIN_TYPES = "graphql_plain_types";
-
-  /** Global switch for the gRPC bridge. */
-  public static final String GRPC = "grpc";
-
-  /** Global switch for the JSON Schema bridge. */
-  public static final String JSON_SCHEMA = "jsonschema";
 
   /** The JSON Schema specification version. */
   public static final String JSON_SCHEMA_VERSION = "jsonschema_version";
 
-  /** Every key the plugin reads, sorted so a message naming them is stable. */
-  public static final SortedSet<String> KNOWN_KEYS =
-      Collections.unmodifiableSortedSet(
-          new TreeSet<>(
-              List.of(
-                  PACKAGE_SUFFIX,
-                  AVRO,
-                  AVRO_LOGICAL_TYPES,
-                  GRAPHQL,
-                  GRAPHQL_PLAIN_TYPES,
-                  GRPC,
-                  JSON_SCHEMA,
-                  JSON_SCHEMA_VERSION)));
+  /**
+   * Every key the plugin reads: the {@link Feature} switches and the keys above, sorted so a
+   * message naming them is stable.
+   */
+  public static final SortedSet<String> KNOWN_KEYS = knownKeys();
+
+  private static SortedSet<String> knownKeys() {
+    SortedSet<String> keys =
+        new TreeSet<>(List.of(PACKAGE_SUFFIX, GRAPHQL_PLAIN_TYPES, JSON_SCHEMA_VERSION));
+    for (Feature feature : Feature.values()) {
+      keys.add(feature.parameterKey());
+    }
+    return Collections.unmodifiableSortedSet(keys);
+  }
 
   private final Map<String, String> values;
 
@@ -108,28 +95,26 @@ public final class PluginParameters {
   }
 
   /**
-   * The tri-state resolution of a single flag to a boolean: present-and-off → {@code false},
-   * present-and-on → {@code true}, absent → {@code defaultWhenAbsent}. An "off" is any of {@code
-   * off}/{@code false}/{@code 0} (case-insensitive); anything else is "on", including a blank value
-   * (a bare flag).
+   * The resolution of a single on/off flag: absent → {@code defaultWhenAbsent}; {@code on}, {@code
+   * true}, {@code 1} or a blank value (a bare flag) → {@code true}; {@code off}, {@code false} or
+   * {@code 0} → {@code false}. Values are case-insensitive.
+   *
+   * @throws IllegalStateException when the value is none of those
    */
   public boolean flag(String key, boolean defaultWhenAbsent) {
     String v = values.get(key);
     if (v == null) return defaultWhenAbsent;
-    switch (v.toLowerCase(Locale.ROOT)) {
-      case "off":
-      case "false":
-      case "0":
-        return false;
-      case "on":
-      case "true":
-      case "1":
-        return true;
-      case "":
-      default:
-        // A bare flag key (blank value) or any unrecognized-but-present value: on.
-        return true;
-    }
+    return switch (v.toLowerCase(Locale.ROOT)) {
+      case "", "on", "true", "1" -> true;
+      case "off", "false", "0" -> false;
+      default ->
+          throw new IllegalStateException(
+              "plugin parameter \""
+                  + key
+                  + "\" has value \""
+                  + v
+                  + "\"; use on, true, 1, off, false or 0");
+    };
   }
 
   /** The parameter keys the plugin does not read, in the order they appear. */

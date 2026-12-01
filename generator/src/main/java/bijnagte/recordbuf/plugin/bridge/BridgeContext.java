@@ -1,7 +1,7 @@
 package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.plugin.PluginParameters;
-import bijnagte.recordbuf.plugin.model.AvroToggle;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.writer.GraphQlNames;
@@ -12,14 +12,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The per-invocation, run-wide context a {@link FormatBridge} resolves its enablement against: the
- * plugin parameters ({@link PluginParameters}, e.g. {@code package_suffix=.rec,avro=off}) that a
- * bridge reads by its own key name.
- *
- * <p>For the {@code recordbuf.avro} bridge the relevant key is {@code avro}, a tri-state read as:
- * absent → the built-in default of <em>on</em>; {@code avro=on} (or {@code avro=true}/{@code
- * avro=1}) → on; {@code avro=off} (or {@code avro=false}/{@code avro=0}) → off. A per-file {@code
- * recordbuf.avro} option (in {@link ProtoFile#avroToggle()}) overrides this flag, which in turn
- * sits above the built-in default — the R1 resolution order {@code file > flag > default(on)}.
+ * plugin parameters ({@link PluginParameters}, e.g. {@code package_suffix=.rec,avro=off}), the
+ * {@link Feature} switches among them, and the request-wide GraphQL input index.
  */
 public final class BridgeContext {
 
@@ -60,38 +54,23 @@ public final class BridgeContext {
     return graphqlInputs;
   }
 
+  /**
+   * Whether {@code feature} is on for {@code file}: the file's explicit option, else the feature's
+   * plugin parameter, else the feature's default. The parameter is read even when the file option
+   * decides, so a malformed value always fails.
+   *
+   * @throws IllegalStateException when the parameter's value is not an on/off value
+   */
+  public boolean enabled(Feature feature, ProtoFile file) {
+    boolean flag = params.flag(feature.parameterKey(), feature.defaultEnabled());
+    Boolean explicit = file.featureOption(feature);
+    return explicit != null ? explicit : flag;
+  }
+
   /** The raw value of a plugin-parameter key, or {@code null} when the key is absent. */
   @Nullable
   public String raw(@Nullable String key) {
     return key == null ? null : params.raw(key);
-  }
-
-  /**
-   * The Avro bridge's per-file enablement, applying R1's resolution order {@code file > flag >
-   * default(on)}: a per-file {@code recordbuf.avro} option (an explicit {@code ON}/ {@code OFF} in
-   * {@link ProtoFile#avroToggle()}) wins; otherwise the plugin's global {@code avro} flag decides
-   * if present, else the built-in default of on.
-   */
-  public boolean avroEnabled(ProtoFile file) {
-    AvroToggle toggle = file.avroToggle();
-    if (toggle.isExplicitControl()) {
-      return toggle.enabled();
-    }
-    return params.flag(PluginParameters.AVRO, true);
-  }
-
-  /**
-   * The GraphQL bridge's per-file enablement, resolving {@code file > flag > default(on)}: an
-   * explicit {@code recordbuf.graphql} option on the file ({@link ProtoFile#graphqlToggle()}, true
-   * or false) wins; otherwise the plugin's {@code graphql} flag decides if present, else the bridge
-   * is off. Unlike Avro the default is off, because the generated wiring references graphql-java.
-   */
-  public boolean graphqlEnabled(ProtoFile file) {
-    Boolean toggle = file.graphqlToggle();
-    if (toggle != null) {
-      return toggle;
-    }
-    return params.flag(PluginParameters.GRAPHQL, false);
   }
 
   /**
@@ -125,37 +104,6 @@ public final class BridgeContext {
   }
 
   /**
-   * Whether format fields map to Avro logical types, resolving {@code file > flag > default(on)}:
-   * an explicit {@code recordbuf.avro_logical_types} option on the file wins, then the {@code
-   * avro_logical_types} plugin flag. When on, it maps singular {@code recordbuf.java_type} format
-   * fields of {@code LocalDate}, {@code LocalTime}, {@code LocalDateTime}, {@code Instant} and
-   * {@code UUID} to Avro logical types instead of plain strings. On by default; opt out with {@code
-   * avro_logical_types = false} on a file or {@code avro_logical_types=off} for the run. The micros
-   * types reject sub-microsecond values.
-   */
-  public boolean avroLogicalTypes(ProtoFile file) {
-    Boolean toggle = file.avroLogicalTypesToggle();
-    if (toggle != null) {
-      return toggle;
-    }
-    return params.flag(PluginParameters.AVRO_LOGICAL_TYPES, true);
-  }
-
-  /**
-   * The JSON Schema bridge's per-file enablement, resolving {@code file > flag > default(on)}: an
-   * explicit {@code recordbuf.json_schema} option on the file ({@link
-   * ProtoFile#jsonSchemaToggle()}) wins; otherwise the plugin's {@code jsonschema} flag decides if
-   * present, else the bridge is off.
-   */
-  public boolean jsonSchemaEnabled(ProtoFile file) {
-    Boolean toggle = file.jsonSchemaToggle();
-    if (toggle != null) {
-      return toggle;
-    }
-    return params.flag(PluginParameters.JSON_SCHEMA, false);
-  }
-
-  /**
    * The JSON Schema spec version the {@code jsonschema_version} parameter selects: absent, blank or
    * {@code latest} resolves to the newest supported version.
    *
@@ -163,19 +111,5 @@ public final class BridgeContext {
    */
   public JsonSchemaVersion jsonSchemaVersion() {
     return JsonSchemaVersion.parse(params.raw(PluginParameters.JSON_SCHEMA_VERSION));
-  }
-
-  /**
-   * The gRPC bridge's per-file enablement, resolving {@code file > flag > default(on)}: an explicit
-   * {@code recordbuf.grpc} option on the file ({@link ProtoFile#grpcToggle()}) wins; otherwise the
-   * plugin's {@code grpc} flag decides if present, else the bridge is on. The bridge still emits
-   * nothing for a file without a {@code service}.
-   */
-  public boolean grpcEnabled(ProtoFile file) {
-    Boolean toggle = file.grpcToggle();
-    if (toggle != null) {
-      return toggle;
-    }
-    return params.flag(PluginParameters.GRPC, true);
   }
 }

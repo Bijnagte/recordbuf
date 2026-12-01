@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.writer.GraphQlNames;
@@ -17,7 +18,7 @@ import java.util.Map;
  * the Avro bridge it adds no conversion of the records: GraphQL serves them as they are.
  *
  * <p>Resolution is {@code per-file recordbuf.graphql option > graphql plugin flag > off}, via
- * {@link BridgeContext#graphqlEnabled}; the default is off because the generated wiring references
+ * {@link BridgeContext#enabled}; the default is off because the generated wiring references
  * graphql-java. GraphQL requires the Jackson surface: leaf rendering, {@code json_name} and {@code
  * json_ignored} and dynamic well-known types all come from it, so an enabled file with {@code
  * recordbuf.jackson = false} fails generation.
@@ -40,7 +41,7 @@ public final class GraphQlBridge implements FormatBridge {
 
   @Override
   public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
-    return ctx.graphqlEnabled(file);
+    return ctx.enabled(Feature.GRAPHQL, file);
   }
 
   @Override

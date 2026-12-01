@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import bijnagte.recordbuf.plugin.model.AvroToggle;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
@@ -13,6 +13,7 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class AvroConverterSourceMappingTest {
@@ -80,7 +81,7 @@ class AvroConverterSourceMappingTest {
             .protoPackage("sample")
             .javaPackage("bijnagte.recordbuf.fixture")
             .messages(List.of(m))
-            .avroToggle(AvroToggle.ON)
+            .featureOptions(Map.of(Feature.AVRO, true))
             .build();
     return AvroRegistry.build(file, m, null);
   }
@@ -214,7 +215,7 @@ class AvroConverterSourceMappingTest {
             .protoPackage("sample")
             .javaPackage("bijnagte.recordbuf.fixture")
             .messages(List.of(m))
-            .avroToggle(AvroToggle.ON)
+            .featureOptions(Map.of(Feature.AVRO, true))
             .jackson(true)
             .build();
 
@@ -473,7 +474,7 @@ class AvroConverterSourceMappingTest {
             .protoPackage("p")
             .javaPackage("")
             .messages(List.of(node))
-            .avroToggle(AvroToggle.ON)
+            .featureOptions(Map.of(Feature.AVRO, true))
             .build();
     AvroRegistry registry = AvroRegistry.build(file, node, null);
 

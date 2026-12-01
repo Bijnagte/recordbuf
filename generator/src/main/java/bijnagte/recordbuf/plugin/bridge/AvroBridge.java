@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -30,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
  * touched; the bridge only adds the conversion.
  *
  * <p>Resolution (R1): enablement is {@code per-file recordbuf.avro option > global --avro flag >
- * built-in default(on)}, via {@link BridgeContext#avroEnabled}.
+ * built-in default(on)}, via {@link BridgeContext#enabled}.
  *
  * <p><b>Wiring (R5, ref'd 2026-11-06; structural twin, 2026-11-17):</b> for an enabled file the
  * bridge emits, into the SAME output dir as the record/codec, a per-file {@code .avsc} (R6) — the
@@ -49,7 +50,7 @@ public final class AvroBridge implements FormatBridge {
 
   @Override
   public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
-    return ctx.avroEnabled(file);
+    return ctx.enabled(Feature.AVRO, file);
   }
 
   @Override
@@ -67,7 +68,14 @@ public final class AvroBridge implements FormatBridge {
       List<CodeGeneratorResponse.File> rootFiles = new ArrayList<>();
       Set<String> rootFqns = new HashSet<>();
       emitRoot(
-          file, root, table, formatter, rootFiles, rootFqns, seenFqns, ctx.avroLogicalTypes(file));
+          file,
+          root,
+          table,
+          formatter,
+          rootFiles,
+          rootFqns,
+          seenFqns,
+          ctx.enabled(Feature.AVRO_LOGICAL_TYPES, file));
       seenFqns.addAll(rootFqns);
       for (CodeGeneratorResponse.File f : rootFiles) {
         // The shared records (unknown-field entry, oneof value) come out of every root's document.

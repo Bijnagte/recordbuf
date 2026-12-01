@@ -11,6 +11,7 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.BridgeRegistry;
 import bijnagte.recordbuf.plugin.model.Enum;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
@@ -23,7 +24,6 @@ import bijnagte.recordbuf.plugin.writer.RecordSourceMapping;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
-import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse.Feature;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -131,7 +131,8 @@ public final class CodeGenerator {
     // The GraphQL input types are indexed the same way: an input root's closure crosses files, so
     // it is computed over every generated file before any is written, and fails on a conflict.
     this.bridgeContext =
-        ctx.withGraphQlInputs(GraphQlInputs.of(table, plainModels, ctx::graphqlEnabled));
+        ctx.withGraphQlInputs(
+            GraphQlInputs.of(table, plainModels, file -> ctx.enabled(Feature.GRAPHQL, file)));
 
     List<CodeGeneratorResponse.File> outFiles = new ArrayList<>();
     for (String fileName : files) {
@@ -139,7 +140,7 @@ public final class CodeGenerator {
     }
 
     CodeGeneratorResponse.Builder resp = CodeGeneratorResponse.newBuilder();
-    resp.setSupportedFeatures(Feature.FEATURE_PROTO3_OPTIONAL_VALUE);
+    resp.setSupportedFeatures(CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL_VALUE);
     // A file's multiple bridged messages can share a package and thus compile to the same
     // class names (each message's own specific class AND the shared unknown-field entry record),
     // so the same output file can be emitted more than once; protoc rejects a response with

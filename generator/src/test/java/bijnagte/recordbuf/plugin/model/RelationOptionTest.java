@@ -378,6 +378,6 @@ class RelationOptionTest {
     ProtoFile loaded = load(file("shop.proto", false, petWithUuidId(), order));
 
     assertEquals("pet", refOf(messageNamed(loaded, "Order"), "pet_id").edge());
-    assertEquals(false, loaded.graphqlToggle());
+    assertEquals(false, loaded.featureOption(Feature.GRAPHQL));
   }
 }

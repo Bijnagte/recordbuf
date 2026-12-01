@@ -55,41 +55,10 @@ public final class ProtoOptions {
 
   // --- file options ---
 
-  static AvroToggle avro(FileOptions o) {
-    if (!o.hasExtension(RecordbufOptions.avro)) return AvroToggle.NEUTRAL;
-    return switch (o.getExtension(RecordbufOptions.avro)) {
-      case RECORDBUF_AVRO_ON -> AvroToggle.ON;
-      case RECORDBUF_AVRO_OFF -> AvroToggle.OFF;
-      case RECORDBUF_AVRO_NONE -> AvroToggle.NEUTRAL;
-    };
-  }
-
   static @Nullable Boolean jackson(FileOptions o) {
     return o.hasExtension(RecordbufOptions.jackson)
         ? o.getExtension(RecordbufOptions.jackson)
         : null;
-  }
-
-  static @Nullable Boolean graphql(FileOptions o) {
-    return o.hasExtension(RecordbufOptions.graphql)
-        ? o.getExtension(RecordbufOptions.graphql)
-        : null;
-  }
-
-  static @Nullable Boolean jsonSchema(FileOptions o) {
-    return o.hasExtension(RecordbufOptions.jsonSchema)
-        ? o.getExtension(RecordbufOptions.jsonSchema)
-        : null;
-  }
-
-  static @Nullable Boolean avroLogicalTypes(FileOptions o) {
-    return o.hasExtension(RecordbufOptions.avroLogicalTypes)
-        ? o.getExtension(RecordbufOptions.avroLogicalTypes)
-        : null;
-  }
-
-  static @Nullable Boolean grpc(FileOptions o) {
-    return o.hasExtension(RecordbufOptions.grpc) ? o.getExtension(RecordbufOptions.grpc) : null;
   }
 
   // --- message and enum options ---

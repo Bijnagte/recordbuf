@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.bridge;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.writer.JsonSchemaGenerator;
@@ -16,9 +17,9 @@ import java.util.Map;
  * whole deliverable, for clients that generate from it or validate against it.
  *
  * <p>Resolution is {@code per-file recordbuf.json_schema option > jsonschema plugin flag > off},
- * via {@link BridgeContext#jsonSchemaEnabled}. The spec version comes from the {@code
- * jsonschema_version} parameter, defaulting to the newest supported one. The schema describes the
- * Jackson JSON, so an enabled file with {@code recordbuf.jackson = false} fails generation.
+ * via {@link BridgeContext#enabled}. The spec version comes from the {@code jsonschema_version}
+ * parameter, defaulting to the newest supported one. The schema describes the Jackson JSON, so an
+ * enabled file with {@code recordbuf.jackson = false} fails generation.
  *
  * <p>The schema is written to {@code jsonschema/<java package path>/<FileStem>.schema.json}, away
  * from the Java sources, so a build can package {@code **}{@code /*.schema.json} as classpath
@@ -35,7 +36,7 @@ public final class JsonSchemaBridge implements FormatBridge {
 
   @Override
   public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
-    return ctx.jsonSchemaEnabled(file);
+    return ctx.enabled(Feature.JSON_SCHEMA, file);
   }
 
   @Override
@@ -73,7 +74,7 @@ public final class JsonSchemaBridge implements FormatBridge {
 
   /** Whether {@code file} gets a schema of its own, so a reference into it can resolve. */
   private static boolean emitsSchema(ProtoFile file, BridgeContext ctx) {
-    return ctx.jsonSchemaEnabled(file)
+    return ctx.enabled(Feature.JSON_SCHEMA, file)
         && file.jackson()
         && !(file.messages().isEmpty() && file.enums().isEmpty());
   }

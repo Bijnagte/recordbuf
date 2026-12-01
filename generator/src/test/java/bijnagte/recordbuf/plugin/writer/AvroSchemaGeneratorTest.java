@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.bridge.AvroBridge;
 import bijnagte.recordbuf.plugin.bridge.AvroUnsupportedException;
-import bijnagte.recordbuf.plugin.model.AvroToggle;
 import bijnagte.recordbuf.plugin.model.Enum;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
@@ -22,6 +22,7 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.avro.Schema;
 import org.apache.avro.Schema.Parser;
 import org.jspecify.annotations.Nullable;
@@ -95,7 +96,7 @@ class AvroSchemaGeneratorTest {
         .protoPackage(pkg)
         .javaPackage("")
         .messages(List.of(messages))
-        .avroToggle(AvroToggle.OFF)
+        .featureOptions(Map.of(Feature.AVRO, false))
         .build();
   }
 
@@ -214,7 +215,7 @@ class AvroSchemaGeneratorTest {
             .javaPackage("")
             .messages(List.of(root))
             .enums(List.of(color))
-            .avroToggle(AvroToggle.OFF)
+            .featureOptions(Map.of(Feature.AVRO, false))
             .build();
 
     JsonNode doc = tree(pf, root, null);
@@ -498,7 +499,7 @@ class AvroSchemaGeneratorTest {
             .javaPackage("")
             .messages(List.of(root, card))
             .enums(List.of(status))
-            .avroToggle(AvroToggle.OFF)
+            .featureOptions(Map.of(Feature.AVRO, false))
             .build();
 
     JsonNode doc = tree(pf, root, null);
@@ -528,7 +529,7 @@ class AvroSchemaGeneratorTest {
             .protoPackage("p")
             .javaPackage("")
             .messages(List.of(root))
-            .avroToggle(AvroToggle.OFF)
+            .featureOptions(Map.of(Feature.AVRO, false))
             .jackson(true)
             .build();
 

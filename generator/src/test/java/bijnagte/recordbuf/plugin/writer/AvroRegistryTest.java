@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.bridge.AvroUnsupportedException;
-import bijnagte.recordbuf.plugin.model.AvroToggle;
 import bijnagte.recordbuf.plugin.model.Enum;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
@@ -23,6 +23,7 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -75,7 +76,7 @@ class AvroRegistryTest {
         .protoPackage(pkg)
         .javaPackage("")
         .messages(List.of(messages))
-        .avroToggle(AvroToggle.OFF)
+        .featureOptions(Map.of(Feature.AVRO, false))
         .build();
   }
 
@@ -86,7 +87,7 @@ class AvroRegistryTest {
         .protoPackage(pkg)
         .javaPackage("")
         .messages(List.of(messages))
-        .avroToggle(AvroToggle.OFF)
+        .featureOptions(Map.of(Feature.AVRO, false))
         .jackson(true)
         .build();
   }
@@ -187,7 +188,7 @@ class AvroRegistryTest {
             .javaPackage("")
             .messages(List.of(root))
             .enums(List.of(color))
-            .avroToggle(AvroToggle.OFF)
+            .featureOptions(Map.of(Feature.AVRO, false))
             .build();
 
     AvroRegistry registry = AvroRegistry.build(pf, root, null);
@@ -362,7 +363,7 @@ class AvroRegistryTest {
             .javaPackage("")
             .messages(List.of(root))
             .enums(List.of(color))
-            .avroToggle(AvroToggle.OFF)
+            .featureOptions(Map.of(Feature.AVRO, false))
             .build();
 
     AvroRegistry registry = AvroRegistry.build(pf, root, null);
