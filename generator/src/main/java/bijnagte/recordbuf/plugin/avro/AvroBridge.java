@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.avro;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -56,28 +57,22 @@ public final class AvroBridge implements FormatBridge {
     if (file.messages().isEmpty()) return List.of(); // no top-level message: nothing to bridge
     // The first top-level message is the root, and so is every later one that no earlier root
     // reaches: a message already in an earlier root's graph is emitted with it, not again.
+    // The shared records (unknown-field entry, oneof value) repeat in every root's document; the
+    // response keeps the first copy of each file.
     List<CodeGeneratorResponse.File> all = new ArrayList<>();
     Set<String> seenFqns = new HashSet<>();
-    Set<String> seenPaths = new HashSet<>();
     for (Message root : file.messages()) {
-      List<CodeGeneratorResponse.File> rootFiles = new ArrayList<>();
       Set<String> rootFqns = new HashSet<>();
       emitRoot(
           file,
           root,
           table,
           formatter,
-          rootFiles,
+          all,
           rootFqns,
           seenFqns,
           ctx.enabled(Feature.AVRO_LOGICAL_TYPES, file));
       seenFqns.addAll(rootFqns);
-      for (CodeGeneratorResponse.File f : rootFiles) {
-        // The shared records (unknown-field entry, oneof value) come out of every root's document.
-        if (seenPaths.add(f.getName())) {
-          all.add(f);
-        }
-      }
     }
     return all;
   }
@@ -132,11 +127,7 @@ public final class AvroBridge implements FormatBridge {
       String dir = avroNsPath.isEmpty() ? "" : avroNsPath + "/";
       String base =
           fqn.equals(rootFqn) ? root.name() : AvroSchemaGenerator.specificRecordName(m.name());
-      out.add(
-          CodeGeneratorResponse.File.newBuilder()
-              .setName(dir + base + "AvroSchema.avsc")
-              .setContent(avsc)
-              .build());
+      out.add(GeneratedFiles.file(dir + base + "AvroSchema.avsc", avsc));
     }
     // The specific record (option B): generate it in-process by delegating to Avro's own
     // SpecificCompiler over the just-emitted .avsc, read back the generated source, and emit it as
@@ -149,15 +140,10 @@ public final class AvroBridge implements FormatBridge {
       for (SpecificFile specific : generateSpecifics(schema)) {
         // The recordbuf output router keeps a response file's dotted name dotted (it does NOT
         // split dotted segments into subdirs), so route as a SLASHED package path.
-        String path =
-            specific.packageName().isEmpty()
-                ? specific.className()
-                : specific.packageName().replace('.', '/') + "/" + specific.className();
         out.add(
-            CodeGeneratorResponse.File.newBuilder()
-                .setName(path + ".java")
-                .setContent(specific.source())
-                .build());
+            GeneratedFiles.file(
+                GeneratedFiles.javaPath(specific.packageName(), specific.className()),
+                specific.source()));
       }
     } catch (Exception generationFailed) {
       return;
@@ -179,12 +165,8 @@ public final class AvroBridge implements FormatBridge {
       String converterSource =
           AvroConverterSourceMapping.generate(
               m.name(), file.fileName(), m, name, specPkg, mRecordPkg, registry, formatter);
-      String converterPkg = mRecordPkg.isEmpty() ? converterName : mRecordPkg + "." + converterName;
       out.add(
-          CodeGeneratorResponse.File.newBuilder()
-              .setName(converterPkg.replace('.', '/') + ".java")
-              .setContent(converterSource)
-              .build());
+          GeneratedFiles.file(GeneratedFiles.javaPath(mRecordPkg, converterName), converterSource));
     }
   }
 

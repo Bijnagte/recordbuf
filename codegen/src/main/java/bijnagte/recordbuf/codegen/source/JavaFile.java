@@ -29,6 +29,16 @@ public record JavaFile(
     this(packageName, header, top, ci, Set.of());
   }
 
+  /** A file with its own {@link TypeCollector} for {@code packageName} and no external refs. */
+  public JavaFile(String packageName, Javadoc header, Type top) {
+    this(packageName, header, top, new TypeCollector(packageName), Set.of());
+  }
+
+  /** A file with its own {@link TypeCollector} for {@code packageName}. */
+  public JavaFile(String packageName, Javadoc header, Type top, Set<TypeRef> externalRefs) {
+    this(packageName, header, top, new TypeCollector(packageName), externalRefs);
+  }
+
   /** A {@code null} external-ref set is treated as empty. */
   public JavaFile {
     externalRefs = externalRefs == null ? Set.of() : externalRefs;

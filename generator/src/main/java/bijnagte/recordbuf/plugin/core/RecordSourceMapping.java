@@ -272,7 +272,7 @@ public final class RecordSourceMapping {
             .javadoc(
                 Javadoc.builder()
                     .text(
-                        GeneratedDocs.MARKER
+                        GeneratedFiles.MARKER
                             + " Checks and normalizes the components on every construction"
                             + " path (a direct `new`, the builder, the JSON creator and decode):"
                             + (hasStrict
@@ -933,7 +933,7 @@ public final class RecordSourceMapping {
             .javadoc(
                 Javadoc.builder()
                     .text(
-                        GeneratedDocs.MARKER
+                        GeneratedFiles.MARKER
                             + " The JSON value of the "
                             + member.name()
                             + " oneof case, or null when another case is set.\n")
@@ -1000,7 +1000,7 @@ public final class RecordSourceMapping {
             .javadoc(
                 Javadoc.builder()
                     .text(
-                        GeneratedDocs.MARKER
+                        GeneratedFiles.MARKER
                             + " The JSON creator: turns a JSON null into the proto3 default,"
                             + " reports a null on a not_null field"
                             + (m.oneofs().isEmpty()
@@ -1079,7 +1079,7 @@ public final class RecordSourceMapping {
               .javadoc(
                   Javadoc.builder()
                       .text(
-                          GeneratedDocs.MARKER
+                          GeneratedFiles.MARKER
                               + " The JSON discriminator of the "
                               + oneof.name()
                               + " oneof: the set member's JSON name, or null when unset.\n")

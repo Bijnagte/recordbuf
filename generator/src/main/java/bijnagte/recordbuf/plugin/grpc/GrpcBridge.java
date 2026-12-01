@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.grpc;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
@@ -64,15 +65,13 @@ public final class GrpcBridge implements FormatBridge {
                 + " already generates a type with that name; rename one of them, or turn"
                 + " recordbuf.grpc off for this file");
       }
-      String path = (pkg.isEmpty() ? "" : pkg.replace('.', '/') + "/") + className + ".java";
+      String path = GeneratedFiles.javaPath(pkg, className);
       claim(path, file);
       out.add(
-          CodeGeneratorResponse.File.newBuilder()
-              .setName(path)
-              .setContent(
-                  GrpcServiceSourceMapping.generate(
-                      service, pkg, file.fileName(), descriptor, formatter))
-              .build());
+          GeneratedFiles.file(
+              path,
+              GrpcServiceSourceMapping.generate(
+                  service, pkg, file.fileName(), descriptor, formatter)));
     }
     return out;
   }

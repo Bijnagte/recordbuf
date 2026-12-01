@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.graphql;
 
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -215,8 +216,7 @@ public final class GraphQlNames {
 
   /** The response path of the file's wiring class source. */
   public static String wiringPath(ProtoFile file) {
-    String pkg = file.javaPackage().replace('.', '/');
-    return (pkg.isEmpty() ? "" : pkg + "/") + wiringClassName(file) + ".java";
+    return GeneratedFiles.javaPath(file.javaPackage(), wiringClassName(file));
   }
 
   /** Claims each GraphQL type name once per file; a second claim fails generation. */

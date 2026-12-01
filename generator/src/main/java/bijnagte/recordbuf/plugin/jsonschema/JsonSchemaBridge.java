@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.jsonschema;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
 import bijnagte.recordbuf.plugin.bridge.PluginParameters;
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
@@ -63,8 +64,7 @@ public final class JsonSchemaBridge implements FormatBridge {
     }
     String content =
         JsonSchemaGenerator.generate(file, ctx.table(), version, other -> emitsSchema(other, ctx));
-    return List.of(
-        CodeGeneratorResponse.File.newBuilder().setName(path).setContent(content).build());
+    return List.of(GeneratedFiles.file(path, content));
   }
 
   /** Whether {@code file} gets a schema of its own, so a reference into it can resolve. */

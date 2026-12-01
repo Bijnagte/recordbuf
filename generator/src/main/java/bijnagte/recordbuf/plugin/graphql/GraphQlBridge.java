@@ -4,6 +4,7 @@ import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
 import bijnagte.recordbuf.plugin.bridge.PluginParameters;
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -63,10 +64,10 @@ public final class GraphQlBridge implements FormatBridge {
     claim(schemaPath, file);
     claim(wiringPath, file);
     return List.of(
-        file(
+        GeneratedFiles.file(
             schemaPath,
             GraphQlSchemaGenerator.generate(file, table, plainTypes(ctx), ctx.graphqlInputs())),
-        file(
+        GeneratedFiles.file(
             wiringPath,
             GraphQlWiringSourceMapping.generate(
                 file, table, plainTypes(ctx), ctx.graphqlInputs(), formatter)));
@@ -115,9 +116,5 @@ public final class GraphQlBridge implements FormatBridge {
               + " (the same file name in the same Java package); give one of them another file name"
               + " or java_package, or turn recordbuf.graphql off for one");
     }
-  }
-
-  private static CodeGeneratorResponse.File file(String name, String content) {
-    return CodeGeneratorResponse.File.newBuilder().setName(name).setContent(content).build();
   }
 }
