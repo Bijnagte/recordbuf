@@ -8,8 +8,7 @@ import java.util.List;
  * The extension slot a non-protobuf wire-format bridge plugs into: the record/codec generator owns
  * the protobuf wire format (a message's {@code Codec} is never touched), and a {@code FormatBridge}
  * <em>adds</em> a same-shaped conversion of every message/enum into its own format — a per-type
- * representation, a per-type converter, and the per-type schema — alongside the record's output,
- * with no new user-facing flag per format.
+ * representation, a per-type converter, and the per-type schema, alongside the record's output.
  *
  * <p>Each bridge decides per file whether it is enabled: the file's own option, else the bridge's
  * plugin parameter, else its built-in default. {@link BridgeRegistry} calls {@link #enabledFor} and

@@ -14,8 +14,8 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The GraphQL names of a file's generated schema: type names (KTD6), their validity and collisions,
- * the scalar a proto scalar maps to (KTD7), and the file's output names.
+ * The GraphQL names of a file's generated schema: type names, their validity and collisions, the
+ * scalar a proto scalar maps to, and the file's output names.
  *
  * <ul>
  *   <li>A top-level message or enum keeps its proto name; a nested type joins its outer names

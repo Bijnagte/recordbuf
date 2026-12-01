@@ -77,8 +77,6 @@ public final class IdentityCases {
   /**
    * Applies the identity decisions to a loaded file: each oneof records its identity members, and
    * each message and enum lists the sealed interfaces it implements after its declared interfaces.
-   * Applying the result of {@code ModelLoader#load} gives the same model the loader produced when
-   * it consulted these decisions itself.
    *
    * @param file a file loaded without identity decisions
    * @return the file with the decisions applied, at every nesting depth
@@ -204,11 +202,7 @@ public final class IdentityCases {
     return true;
   }
 
-  /**
-   * One DEBUG line per wrapper decision, with the rule branch that forced it: when a wrapper
-   * appears in the generated output and the caller expected an identity subtype (or vice versa),
-   * this line says which condition failed without re-running the generator.
-   */
+  /** Logs at DEBUG the rule branch that forced a case to keep its wrapper. */
   private static void wrapper(Field member, TypeRef.Named iface, String reason) {
     if (LOG.isDebugEnabled()) {
       LOG.debug("oneof {} case {} gets a wrapper: {}", iface.fqn(), member.type().fqn(), reason);

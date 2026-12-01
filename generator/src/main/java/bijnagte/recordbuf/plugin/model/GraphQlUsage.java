@@ -7,9 +7,6 @@ package bijnagte.recordbuf.plugin.model;
  * the message is an output type only, unless a GraphQL input root reaches it, and then it is both.
  * {@link #OUTPUT} forbids input use. {@link #INPUT} is an input type only, with no regular type.
  * {@link #BOTH} is both. Only the GraphQL bridge reads it.
- *
- * <p>Reads from the message options' unknown-field varint at tag 50019 (a resolved extension lands
- * there) or an uninterpreted option by name (the only path for a hand-constructed descriptor).
  */
 public enum GraphQlUsage {
 

@@ -3,7 +3,7 @@ package bijnagte.recordbuf.plugin.model;
 /**
  * The per-field {@code recordbuf.jackson_format} option as resolved from the descriptor — the JSON
  * rendering for a temporal WKT field ({@code google.protobuf.Timestamp} / {@code Duration}) on a
- * {@code recordbuf.jackson}-enabled file (2026-11-20 Jackson plan).
+ * {@code recordbuf.jackson}-enabled file.
  *
  * <p>{@link #JSON} is ISO-8601 text (the default when the option is absent on an enabled file);
  * {@link #CANONICAL} is the documented proto3 canonical shape — the {@code {seconds: "<int64>",

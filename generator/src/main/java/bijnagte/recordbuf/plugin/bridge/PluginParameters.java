@@ -60,8 +60,7 @@ public final class PluginParameters {
    * {@code key} (no {@code =}) maps to an empty string. Whitespace is trimmed from each key and
    * value. An absent or blank string yields no parameters.
    */
-  // The comma-split keeps its default (drop trailing empty) behavior; the per-pair `key.isEmpty()`
-  // guard below makes that intent explicit, so the `StringSplitter` surprise is a non-issue here.
+  // A trailing empty pair is harmless: the key.isEmpty() check below drops it.
   @SuppressWarnings("StringSplitter")
   public static PluginParameters parse(@Nullable String parameter) {
     Map<String, String> values = new LinkedHashMap<>();

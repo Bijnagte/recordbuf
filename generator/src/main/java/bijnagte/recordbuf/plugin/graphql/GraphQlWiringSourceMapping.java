@@ -32,9 +32,9 @@ import java.util.Set;
  * makes the file's {@code .graphqls} executable over its records.
  *
  * <p>Every field of every object type gets an explicit data fetcher, so graphql-java never falls
- * back to reflective property access (KTD9): the fetcher reads the record accessor and applies what
- * the field needs, such as a format conversion, the map-to-entry adaptation, the oneof's unwrapping
- * or an edge's loader lookup. A oneof union gets a type resolver over the permitted Java types, a
+ * back to reflective property access: the fetcher reads the record accessor and applies what the
+ * field needs, such as a format conversion, the map-to-entry adaptation, the oneof's unwrapping or
+ * an edge's loader lookup. A oneof union gets a type resolver over the permitted Java types, a
  * wrapper object type reads its {@code value} from the {@code Unwrapable} record, and an enum gets
  * its values provider. The class only references graphql-java and the recordbuf runtime modules.
  *

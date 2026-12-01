@@ -52,19 +52,12 @@ public record Constraints(
 
   /** {@code jakarta.validation.constraints.Pattern.Flag}, one for one and in proto enum order. */
   public enum PatternFlag {
-    /** {@code UNIX_LINES}. */
     UNIX_LINES,
-    /** {@code CASE_INSENSITIVE}. */
     CASE_INSENSITIVE,
-    /** {@code COMMENTS}. */
     COMMENTS,
-    /** {@code MULTILINE}. */
     MULTILINE,
-    /** {@code DOTALL}. */
     DOTALL,
-    /** {@code UNICODE_CASE}. */
     UNICODE_CASE,
-    /** {@code CANON_EQ}. */
     CANON_EQ
   }
 

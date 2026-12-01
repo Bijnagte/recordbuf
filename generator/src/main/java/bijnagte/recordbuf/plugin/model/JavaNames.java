@@ -34,7 +34,7 @@ public final class JavaNames {
 
   public static String camel(String s) {
     if (s == null || s.isEmpty()) return s;
-    // Split on `_`, capitalize each segment except the first, re-join.
+    // Drop each '_' and capitalize the letter after it.
     StringBuilder out = new StringBuilder(s.length());
     boolean capNext = false;
     for (int i = 0; i < s.length(); i++) {

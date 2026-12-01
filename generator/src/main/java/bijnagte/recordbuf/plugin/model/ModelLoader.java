@@ -48,9 +48,9 @@ public final class ModelLoader {
   // the writers HTML-escape at emit time, so the model stores the user's raw text. Empty by
   // default so the nested load* helpers (which read it) never dereference null.
   private Map<List<Integer>, String> commentPaths = Map.of();
-  // Per-file Jackson toggle (2026-11-20 plan, default ON): resolved in load() — an absent
-  // recordbuf.jackson means the Jackson JSON surface is enabled, and only an explicit false opts
-  // this file out; a per-field/oneof Jackson knob on an opted-out file fails loud against it.
+  // Per-file Jackson toggle, ON by default. An absent recordbuf.jackson enables the Jackson JSON
+  // surface; only an explicit false opts this file out. A per-field or oneof Jackson knob on an
+  // opted-out file fails loud.
   private boolean jacksonEnabled = true;
   private final Relations relations;
 
@@ -68,9 +68,8 @@ public final class ModelLoader {
   public ProtoFile load(FileDescriptorProto descriptor) {
     FileDescriptorProto fdp = ProtoOptions.resolve(descriptor);
     FileOptions options = fdp.getOptions();
-    // Leading comments are looked up by the element's source_code_info location path; build the
-    // index up front so every nested load* helper can attach a comment to its target. The
-    // file-level location (path []) is deliberately NOT rendered here (D3: file-level dropped).
+    // Index leading comments by source_code_info path up front, so each nested load* helper can
+    // attach its target's comment. The file-level location (path []) is never looked up.
     this.commentPaths = indexComments(fdp);
     Boolean jackson = ProtoOptions.jackson(options);
     this.jacksonEnabled = jackson == null || jackson;
@@ -220,28 +219,21 @@ public final class ModelLoader {
 
   private Message loadMessageWithParent(
       DescriptorProto m, TypeRef.Named type, String protoScope, List<Integer> basePath) {
-    // Real oneof members are routed OUT of the flat fields() list and grouped by
-    // their (raw) oneofIndex into Oneof entries (K1): a proto3 oneof{...} becomes
-    // one nested sealed interface, and its members live only there. A proto3-optional
-    // scalar/enum carries a SYNTHETIC oneofIndex (oneofDecl synthetic == true) whose
-    // member must stay a top-level field, so a real oneof member is exactly
-    // hasOneofIndex() && !proto3Optional().
+    // Real oneof members are routed out of the flat fields list, grouped by their raw oneofIndex.
+    // A proto3-optional scalar or enum also carries a synthetic oneofIndex, but its member stays a
+    // top-level field: a real oneof member is exactly hasOneofIndex() && !proto3Optional().
     Map<Integer, List<Field>> oneofMembersByIndex = new LinkedHashMap<>();
     List<Field> fields = new ArrayList<>();
     for (int i = 0; i < m.getFieldCount(); i++) {
-      // Skip the synthesized "Entry" fields inside map-entry messages:
-      // they should never appear as fields of a user-declared message,
-      // but defensively skip them anyway. `i` is the raw field index, which
-      // is what source_code_info locations key on, so it is used even on skip.
+      // Map-entry fields are not surfaced; the parent's map field stands for them. The raw index i
+      // is what source_code_info locations key on, so it is used even when skipping.
       if (isMapEntryDescriptor(m)) {
-        // skip — we represent maps as a single "map" Field on the parent
         continue;
       }
       FieldDescriptorProto raw = m.getField(i);
       Field f = loadField(m, raw, protoScope, child(basePath, 2, i));
       if (raw.hasOneofIndex() && !raw.getProto3Optional()) {
-        // A real oneof member: group it on its oneofIndex (a top-level field is
-        // not routed here, so its flat field list keeps its declaration order).
+        // Group by oneofIndex. Top-level fields stay in declaration order in the flat list.
         oneofMembersByIndex.computeIfAbsent(raw.getOneofIndex(), k -> new ArrayList<>()).add(f);
       } else {
         fields.add(f);
@@ -255,11 +247,11 @@ public final class ModelLoader {
         .values()
         .forEach(ms -> ms.forEach(ModelLoader::requireApplicableConstraints));
 
-    // A SINGULAR java_type field on a message that opts into the protobuf-java reference must be
-    // `optional`: a bare proto3 string's reference getter returns "" for both "absent" and
-    // "explicitly empty", so the Interop converter could not map absent to null without also
-    // swallowing an explicit empty string, which a format field must fail loud on (R3). A repeated
-    // format field needs no `optional`: the reference's repeated getter is always present.
+    // A singular java_type field on a message that opts into the protobuf-java reference must be
+    // `optional`. A bare proto3 string's reference getter returns "" for both absent and explicitly
+    // empty, so the Interop converter cannot map absent to null without also swallowing an explicit
+    // empty string, which a format field must fail loud on. A repeated format field needs no
+    // `optional`: the reference's repeated getter is always present.
     String refPkg = ProtoOptions.protobufJava(m.getOptions());
     if (!refPkg.isEmpty()) {
       for (Field f : fields) {
@@ -273,12 +265,11 @@ public final class ModelLoader {
         }
       }
     }
-    // One entry per REAL oneof_decl, in declaration order. A proto3-optional scalar/
-    // enum is a *synthetic* oneof whose sole member carries proto3Optional == true and
-    // therefore routed NO member here; its absence of routed members is the gate that
-    // skips it (a real oneof group always has routed members, and proto3 rejects empty
-    // groups). NOTE: protobuf-java 4.36.2 does not expose OneofDescriptorProto.synthetic,
-    // so the "has routed members" test is used in place of a synthetic flag.
+    // One entry per real oneof_decl, in declaration order. A proto3-optional scalar or enum is a
+    // synthetic oneof whose only member stays top-level, so it has no routed members and is
+    // skipped.
+    // A real oneof always has routed members, since proto3 rejects empty groups. protobuf-java does
+    // not expose the synthetic flag, so the routed-member test stands in for it.
     List<Oneof> oneofs = new ArrayList<>();
     for (int oi = 0; oi < m.getOneofDeclCount(); oi++) {
       List<Field> members = oneofMembersByIndex.get(oi);
@@ -426,12 +417,9 @@ public final class ModelLoader {
     // entry.field(0) = key, entry.field(1) = value
     FieldDescriptorProto keyP = entry.getField(0);
     FieldDescriptorProto valP = entry.getField(1);
-    // Store the PROTO TYPE NAME (e.g. "int32"/"string"/"bool") for the scalar
-    // key/value, not the Java type. The codec needs the proto name to pick the
-    // right wire scalar (int32 vs uint32 vs sint32 are all "int" in Java but
-    // differ on the wire); RecordSourceMapping boxes that name to the record component
-    // type (e.g. Map<String, Integer>). A message/enum value (out of scope for
-    // this family) is resolved to its proto FQN for later resolution.
+    // Store the proto type name (e.g. "int32", "string") for a scalar key or value, not the Java
+    // type. The codec needs it to pick the wire scalar: int32, uint32 and sint32 are all int in
+    // Java but differ on the wire. A message or enum value is stored as its resolved proto FQN.
     String keyProtoType = mapMemberProtoType(keyP, typeScope(entry, protoScope));
     String valProtoType = mapMemberProtoType(valP, typeScope(entry, protoScope));
     String keyJavaType = synthetic.mapKeyJavaType();
@@ -454,9 +442,8 @@ public final class ModelLoader {
               + valProtoType
               + ")");
     }
-    // For maps, we keep the synthetic field's name but mark as MAP. The synthetic map field IS
-    // the user's field (e.g. `map<string,int32> users = 1;`), so its comment/deprecation must
-    // carry through from the field loadField already built -- not be re-defaulted to null/false.
+    // The map keeps the synthetic field's name, comment and deprecation: those come from the field
+    // loadField already built, not from defaults.
     return Field.builder()
         .name(synthetic.name())
         .javaName(synthetic.javaName())
@@ -524,8 +511,7 @@ public final class ModelLoader {
   }
 
   private static String typeScope(DescriptorProto entry, String protoScope) {
-    // entry is nested in protoScope's enclosing; the typeUrl for the entry
-    // itself lives at protoScope + "." + entry.name().
+    // The entry message's own scope: protoScope + "." + entry.name().
     return join(protoScope, entry.getName());
   }
 
@@ -533,12 +519,8 @@ public final class ModelLoader {
   private String resolveType(String raw, String protoScope) {
     if (raw == null || raw.isBlank()) return raw;
     if (raw.startsWith(".")) return raw.substring(1);
-    // Try scope-walking resolution. Outer-most first... actually inner-most
-    // first per proto3 rules.
+    // Innermost enclosing scope first, then each outer scope, then the root.
     List<String> scopes = new ArrayList<>();
-    // Collect enclosing scopes from inner-most to outer-most.
-    // We approximate: try parent (implied by caller's protoScope) and
-    // progressively shorter prefixes.
     String[] parts = protoScope.split("\\.");
     scopes.add(protoScope);
     for (int i = parts.length; i > 0; i--) {
@@ -549,7 +531,7 @@ public final class ModelLoader {
       String cand = sc.isEmpty() ? raw : sc + "." + raw;
       if (table.javaFqn(cand) != null) return cand;
     }
-    // Last resort: relative to package root.
+    // Not declared in the request: fall back to the innermost scope.
     return protoScope.isEmpty() ? raw : protoScope + "." + raw;
   }
 
@@ -624,14 +606,14 @@ public final class ModelLoader {
     }
 
     Object defaultVal = extractDefault(f);
-    // `proto3Optional` carries ONLY the `optional` keyword flag; presence is
-    // decided by Field.isNullable() (which also treats singular messages as
-    // present and repeated/map as always-defaulted). We must NOT fold the
-    // label in here: in proto3 every singular field is LABEL_OPTIONAL, so
-    // `proto3Optional || label == OPTIONAL` would wrongly mark plain scalars
-    // as present-able (the root cause of the bogus Optional<int>).
+    // proto3Optional carries only the optional keyword. Presence is decided by Field.isNullable(),
+    // which also treats singular messages as present and repeated or map fields as always
+    // defaulted.
+    // The label must not be folded in: in proto3 every singular field is LABEL_OPTIONAL, so that
+    // would
+    // mark plain scalars as present-able.
     boolean proto3Opt = f.getProto3Optional();
-    // The Jackson JSON-surface knob (2026-11-20 plan): the per-field temporal-format option.
+    // Per-field temporal rendering for a Timestamp or Duration (recordbuf.jackson_format).
     JacksonTemporalFormat jacksonFormat = ProtoOptions.jacksonFormat(f.getOptions());
     if (jacksonFormat != null && !jacksonEnabled) {
       throw new IllegalStateException(
@@ -639,9 +621,9 @@ public final class ModelLoader {
               + f.getName()
               + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
     }
-    // The per-field JSON-surface knobs (50006/50007), read from both option paths (mirrors the
-    // jackson_format pair) and validated against the file toggle. jsonName defaults to the
-    // proto3 JSON mapping (the camelCased field name) when the option is absent.
+    // json_name and json_ignored are validated against the file's Jackson toggle. json_name
+    // defaults
+    // to the proto3 JSON mapping (the camelCased field name) when the option is absent.
     String jsonNameOpt = ProtoOptions.jsonName(f.getOptions());
     boolean jsonIgnored = ProtoOptions.jsonIgnored(f.getOptions());
     if ((!jsonNameOpt.isEmpty() || jsonIgnored) && !jacksonEnabled) {
@@ -650,10 +632,8 @@ public final class ModelLoader {
               + f.getName()
               + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
     }
-    // The per-field format option (recordbuf.java_type, 50010): a `string` field (singular or
-    // repeated) opts into holding the named Java type (R1/R3). Oneof members ride the same path —
-    // they are singular by definition and their options are read exactly like a top-level field's;
-    // the oneof's own presence stays on the oneof component (KTD2).
+    // A string field (singular or repeated) may hold a named Java type (recordbuf.java_type). Oneof
+    // members take the same path; the oneof's own presence stays on the oneof component.
     String javaType = ProtoOptions.javaType(f.getOptions());
     if (javaType != null && javaType.isEmpty()) {
       throw new IllegalStateException(
@@ -676,8 +656,8 @@ public final class ModelLoader {
               + ")");
     }
     String jsonName = !jsonNameOpt.isEmpty() ? jsonNameOpt : JavaNames.camel(f.getName());
-    // The relationship option (recordbuf.ref, 50016): validated against the request whether or not
-    // any bridge is on, because a relationship is model metadata.
+    // recordbuf.ref is validated whether or not a bridge is on, because a relationship is model
+    // metadata.
     Relations.RefOption refOption = ProtoOptions.ref(f.getOptions());
     Ref ref =
         refOption == null
@@ -840,8 +820,7 @@ public final class ModelLoader {
 
   /** Returns the lowercased proto type name for a scalar, e.g. "int32". */
   static String scalarTypeName(FieldDescriptorProto.Type t) {
-    // The enum constants are TYPE_DOUBLE, TYPE_INT32, etc. — strip the
-    // prefix to get the wire-level name.
+    // Strip the TYPE_ prefix of the protobuf enum constant.
     String n = t.name();
     if (n.startsWith("TYPE_")) n = n.substring(5);
     return n.toLowerCase(Locale.ROOT);
@@ -968,12 +947,11 @@ public final class ModelLoader {
     WellKnownTypes.Entry wkt = WellKnownTypes.resolve(typeUrl);
     if (wkt != null) {
       if (wkt.isDynamic()) {
-        // The dynamic family has no native Java type: it ONLY resolves on a jackson-enabled
-        // file, where the component is the WKT's Jackson node type (the node table of the
-        // 2026-11-20 Jackson plan). Opted out (recordbuf.jackson = false), the feature is absent
-        // and generation fails loud (R11) with the option that would fix it.
-        // Any resolves like the rest of the family (a JsonNode carrying {typeUrl, value}).
-        // NullValue stays out of v1: it is a zero-arity enum whose node is always JSON null.
+        // The dynamic WKTs have no native Java type. They resolve only on a Jackson-enabled file,
+        // where the component is the WKT's Jackson node type. With recordbuf.jackson = false,
+        // generation fails. Any resolves like the rest of the family, as a JsonNode carrying
+        // {typeUrl, value}.
+        // NullValue is not supported: it is a zero-arity enum whose node would always be JSON null.
         if (typeUrl.endsWith(".NullValue")) {
           throw new IllegalStateException(
               "well-known type "

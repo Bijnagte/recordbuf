@@ -10,38 +10,32 @@ import org.jspecify.annotations.Nullable;
 /**
  * Immutable view of a real protobuf {@code oneof} inside a {@link Message}.
  *
- * <p>The oneof's members live here — and here only — and are routed <em>out</em> of the parent
- * {@link Message}'s flat {@link Message#fields() fields} list by the loader: one proto3 {@code
- * oneof {...}} group becomes exactly one nested sealed interface on the generated record (one
- * {@code @Nullable} component, K4), and a proto3-<em>optional</em> scalar/enum's <i>synthetic</i>
- * {@code oneofIndex} is NOT a real oneof, so its member stays a top-level field and no entry is
- * created for it.
+ * <p>The members live here and only here: the loader routes them out of the parent {@link
+ * Message}'s flat {@link Message#fields() fields} list. One proto3 {@code oneof {...}} group
+ * becomes one nested sealed interface on the generated record, with one {@code @Nullable}
+ * component. A proto3-<em>optional</em> scalar or enum has a <i>synthetic</i> {@code oneofIndex},
+ * which is not a real oneof: its member stays a top-level field and no entry is created for it.
  *
  * <p>The oneof's Java surface: a nested {@code sealed interface} named {@link #ifaceName()
- * ifaceName()} (one record component of that type per oneof) that permits, per member, either the
- * member's own message record (an identity subtype) or the one {@link #componentName()} wrapper
- * record that carries a scalar/enum member's value plus its discriminant (the member's field tag).
+ * ifaceName()}, with one record component of that type per oneof. It permits, per member, either
+ * the member's own message or enum (an identity subtype) or a nested value record, named by {@link
+ * #valueRecordName(Field)}, that carries a scalar or enum member's value.
  *
  * @param name the oneof's proto name
  * @param iface the nested sealed interface's fully-typed reference — the owner record's reference
  *     with the capitalized oneof name as the final segment (e.g. {@code Compat.Choice}); the loader
  *     owns it, so writers consume it instead of re-deriving a name string
- * @param descriptor the raw protobuf {@link OneofDescriptorProto} for this group loader so the
- *     codec can recover a member field's raw protobuf type (e.g. whether a member is an {@code
- *     enum}) for encode/decode casts without leaking protobuf classes into the writers; never
- *     {@code null}
- * @param parentDescriptor the raw {@link DescriptorProto} of the enclosing (owner) message, carried
- *     so the codec can resolve a member's raw field descriptor by tag via {@code
- *     parentDescriptor.getField(number)} (each oneof member's tag is also registered on the owner
- *     message, which is how a scalar/enum member's wire type is recovered without walking the oneof
- *     itself); never {@code null}
- * @param members the oneof's declared members in declaration order, routed out of the parent's flat
- *     fields list; never {@code null} (empty is the never-actually-emitted case: proto3 rejects
- *     empty oneof groups)
- * @param jsonOneof the per-oneof {@code recordbuf.json_oneof} discriminator property name override,
- *     or {@code null} when the option is absent (the default is {@code <oneofName>}); never
- *     meaningful on a file without the {@code recordbuf.jackson} option (the loader fails loud on a
- *     knob without the toggle)
+ * @param descriptor the raw {@link OneofDescriptorProto}. The codec uses it to recover a member's
+ *     raw protobuf type (for example whether the member is an {@code enum}), so the writers need no
+ *     protobuf classes; never {@code null}
+ * @param parentDescriptor the raw {@link DescriptorProto} of the owner message. The codec finds a
+ *     member's raw field by tag through it, which is how a scalar or enum member's wire type is
+ *     recovered; never {@code null}
+ * @param members the declared members in declaration order, routed out of the parent's flat fields
+ *     list; never {@code null} (empty is never emitted, since proto3 rejects empty oneof groups)
+ * @param jsonOneof the {@code recordbuf.json_oneof} discriminator property name, or {@code null}
+ *     when absent (the default is {@code <oneofName>}). The loader rejects it on a file without the
+ *     Jackson surface
  */
 @RecordBuilder
 public record Oneof(
@@ -80,20 +74,17 @@ public record Oneof(
   }
 
   /**
-   * The nested sealed interface's Java type name for this oneof — the first-letter capitalization
-   * of the oneof's camelCased proto name. E.g. oneof {@code choice} -> {@code Choice}, oneof {@code
-   * my_member} -> {@code MyMember}. One record component of this type per oneof (K4) and the
-   * permits/implements surface (K6) key off it.
+   * The nested sealed interface's Java type name: the first-letter capitalization of the oneof's
+   * camel-cased proto name. E.g. oneof {@code choice} -> {@code Choice}, oneof {@code my_member} ->
+   * {@code MyMember}.
    */
   public String ifaceName() {
     return iface.shortName();
   }
 
   /**
-   * The one record component's Java name and the value wrapper's nested record name for this oneof
-   * — the camelCased proto name of the group. E.g. oneof {@code choice} -> component {@code
-   * choice}; oneof {@code my_member} -> {@code myMember}. The wrapper record is nested inside
-   * {@link #ifaceName()} as the shared {@code <iface>.Scalar(Object value, int tag)} type.
+   * The one record component's Java name: the camel-cased proto name of the group. E.g. oneof
+   * {@code choice} -> {@code choice}; oneof {@code my_member} -> {@code myMember}.
    */
   public String componentName() {
     return JavaNames.camel(name);

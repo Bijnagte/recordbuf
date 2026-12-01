@@ -29,9 +29,9 @@ import org.jspecify.annotations.Nullable;
  * GraphQlWiringSourceMapping}). Every GraphQL type, field, union case and edge the two outputs name
  * is read from this model, so they cannot disagree.
  *
- * <p>Building the model validates the file: GraphQL names must be valid and unique within the file
- * (KTD6), an entity key must be visible, and a oneof whose generated Java shape cannot be told
- * apart by a type resolver fails generation.
+ * <p>Building the model validates the file: GraphQL names must be valid and unique within the file,
+ * an entity key must be visible, and a oneof whose generated Java shape cannot be told apart by a
+ * GraphQL type resolver fails generation.
  */
 final class GraphQlModel {
 
@@ -144,7 +144,7 @@ final class GraphQlModel {
     }
   }
 
-  /** The {@code _: Boolean} field of a message without visible fields (KTD8). */
+  /** The {@code _: Boolean} field of a message without visible fields. */
   record PlaceholderSlot() implements Slot {
     @Override
     public String name() {
