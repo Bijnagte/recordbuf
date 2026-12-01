@@ -442,27 +442,28 @@ public final class GrpcServiceSourceMapping {
     if (wkt == null) {
       return RawExpr.of("@0.marshaller(@1::fromBytes)", RECORDBUF_GRPC, javaType);
     }
-    return switch (wkt.kind()) {
-      case STRUCTURED ->
-          RawExpr.of("@0.@1()", RECORDBUF_GRPC, structuredMarshaller(type.protoFqn()));
-      case WRAPPER, BYTES_WRAPPER ->
+    return switch (wkt) {
+      case EMPTY -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "empty");
+      case TIMESTAMP -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "timestamp");
+      case DURATION -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "duration");
+      case FIELD_MASK -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "fieldMask");
+      case BOOL_VALUE,
+          INT32_VALUE,
+          UINT32_VALUE,
+          INT64_VALUE,
+          UINT64_VALUE,
+          FLOAT_VALUE,
+          DOUBLE_VALUE,
+          STRING_VALUE,
+          BYTES_VALUE ->
           RawExpr.of(
               "@0.wrapper(@1.@2, @3.class)",
               RECORDBUF_GRPC,
               WKT_WRAP,
               Objects.requireNonNull(wkt.wire(), type.protoFqn()).name(),
               javaType);
-      case DYNAMIC_UNSUPPORTED -> throw new IllegalStateException(type.protoFqn());
-    };
-  }
-
-  private static String structuredMarshaller(String protoFqn) {
-    return switch (protoFqn) {
-      case "google.protobuf.Empty" -> "empty";
-      case "google.protobuf.Timestamp" -> "timestamp";
-      case "google.protobuf.Duration" -> "duration";
-      case "google.protobuf.FieldMask" -> "fieldMask";
-      default -> throw new IllegalStateException("no gRPC marshaller for " + protoFqn);
+      case STRUCT, VALUE, LIST_VALUE, ANY, NULL_VALUE ->
+          throw new IllegalStateException(type.protoFqn());
     };
   }
 

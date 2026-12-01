@@ -76,3 +76,12 @@ Found while building the GraphQL fixtures. A message `Choice` with a oneof `choi
 record `Choice` with a nested sealed interface `Choice`, and Java rejects a nested type that has the
 same name as its enclosing class. Generation succeeds and the output fails to compile. The generator
 should either rename the interface or fail generation with a clear message.
+
+## `UInt32Value` takes the `Int32Value` range in JSON Schema
+
+`JsonSchemaGenerator` gives `google.protobuf.UInt32Value` the schema `integer` with the signed
+32-bit range (`-2147483648` to `2147483647`), because the wrapper maps on the Java type
+`java.lang.Integer` that both wrappers share. The protobuf JSON mapping allows a `UInt32Value` up to
+`4294967295`, so the schema rejects a valid value above `2147483647`. The generator keeps this output
+unchanged until the fix lands as its own change with a regression test; the fix changes the
+`UInt32Value` schema in every `.schema.json` that carries one.

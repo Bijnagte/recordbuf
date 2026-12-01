@@ -552,34 +552,17 @@ final class GraphQlModel {
     if (wkt == null) {
       return Leaf.plain(GraphQlNames.typeNameOf(table, typeUrl));
     }
-    return switch (wkt.kind()) {
-      case DYNAMIC_UNSUPPORTED -> Leaf.plain("JSON");
-      case BYTES_WRAPPER -> Leaf.plain("Bytes");
-      case WRAPPER -> Leaf.plain(wrapperScalar(wkt));
-      case STRUCTURED ->
-          switch (wkt.fqn()) {
-            case "google.protobuf.Timestamp" -> Leaf.plain("DateTime");
-            case "google.protobuf.Duration" -> Leaf.plain("Duration");
-            case "google.protobuf.FieldMask" -> new Leaf("String", null, true);
-            default -> Leaf.plain("JSON");
-          };
-    };
-  }
-
-  private static String wrapperScalar(WellKnownType wkt) {
-    TypeRef javaType = wkt.javaType();
-    if (javaType == null) {
-      throw new IllegalStateException("GraphQL: wrapper " + wkt.fqn() + " has no Java type");
-    }
-    return switch (javaType.fqn()) {
-      case "java.lang.Boolean" -> "Boolean";
-      case "java.lang.Integer" -> "Int";
-      case "java.lang.Long" -> "Long";
-      case "java.lang.Float", "java.lang.Double" -> "Float";
-      case "java.lang.String" -> "String";
-      default ->
-          throw new IllegalStateException(
-              "GraphQL: wrapper " + wkt.fqn() + " has no GraphQL type for " + javaType.fqn());
+    return switch (wkt) {
+      case TIMESTAMP -> Leaf.plain("DateTime");
+      case DURATION -> Leaf.plain("Duration");
+      case FIELD_MASK -> new Leaf("String", null, true);
+      case EMPTY, STRUCT, VALUE, LIST_VALUE, ANY, NULL_VALUE -> Leaf.plain("JSON");
+      case BYTES_VALUE -> Leaf.plain("Bytes");
+      case BOOL_VALUE -> Leaf.plain("Boolean");
+      case INT32_VALUE, UINT32_VALUE -> Leaf.plain("Int");
+      case INT64_VALUE, UINT64_VALUE -> Leaf.plain("Long");
+      case FLOAT_VALUE, DOUBLE_VALUE -> Leaf.plain("Float");
+      case STRING_VALUE -> Leaf.plain("String");
     };
   }
 

@@ -756,7 +756,7 @@ public final class ModelLoader {
       throw constraintMisuse(f, "positive", "it applies only to a signed numeric field");
     }
     boolean timestamp =
-        singular && f.isMessage() && "google.protobuf.Timestamp".equals(f.typeUrl());
+        singular && f.isMessage() && WellKnownTypes.resolve(f.typeUrl()) == WellKnownType.TIMESTAMP;
     if (c.past() && !timestamp) {
       throw constraintMisuse(f, "past", "it applies only to a google.protobuf.Timestamp field");
     }
@@ -953,7 +953,7 @@ public final class ModelLoader {
         // generation fails. Any resolves like the rest of the family, as a JsonNode carrying
         // {typeUrl, value}.
         // NullValue is not supported: it is a zero-arity enum whose node would always be JSON null.
-        if (typeUrl.endsWith(".NullValue")) {
+        if (wkt == WellKnownType.NULL_VALUE) {
           throw new IllegalStateException(
               "well-known type "
                   + typeUrl
