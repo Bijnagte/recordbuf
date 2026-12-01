@@ -73,9 +73,12 @@ class AvroSchemaGeneratorTest {
         .label(FieldLabel.OPTIONAL)
         .kind(FieldKind.MAP)
         .typeUrl(keyType)
-        .type(TypeRef.of(keyType))
+        .type(
+            TypeRef.named("java.util", "Map")
+                .withGenerics(TypeRef.of(keyType), TypeRef.of(valueType)))
         .mapKey(keyType)
         .mapValue(valueType)
+        .mapValueKind(kindFor(valueType))
         .jsonName("jsonName")
         .build();
   }
@@ -451,13 +454,6 @@ class AvroSchemaGeneratorTest {
 
     assertEquals(1, doc.get("message").get("fields").size());
     assertEquals("unknownFields", doc.get("message").get("fields").get(0).get("name").asString());
-  }
-
-  @Test
-  void unknownScalarStillFailsLoud() {
-    // KTD7: the one surviving v1 fail-loud — a proto scalar with no Avro mapping.
-    assertThrows(
-        AvroUnsupportedException.class, () -> AvroSchemaGenerator.scalarAvro("quaternion"));
   }
 
   @Test

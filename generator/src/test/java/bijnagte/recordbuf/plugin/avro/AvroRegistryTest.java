@@ -54,9 +54,12 @@ class AvroRegistryTest {
         .label(FieldLabel.OPTIONAL)
         .kind(FieldKind.MAP)
         .typeUrl(keyType)
-        .type(TypeRef.of(keyType))
+        .type(
+            TypeRef.named("java.util", "Map")
+                .withGenerics(TypeRef.of(keyType), TypeRef.of(valueType)))
         .mapKey(keyType)
         .mapValue(valueType)
+        .mapValueKind(kindFor(valueType))
         .jsonName("jsonName")
         .build();
   }

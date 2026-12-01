@@ -3,7 +3,7 @@ package bijnagte.recordbuf.plugin.graphql;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.JavaNames;
@@ -14,7 +14,6 @@ import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.model.Ref;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -388,14 +387,14 @@ final class GraphQlModel {
         addEdge(f, slots);
         continue;
       }
-      if (f.isMap()) {
-        EntryDecl entry = entryOf(name, f, "Entry", false);
+      FieldShape shape = f.shape();
+      if (shape instanceof FieldShape.Map map) {
+        EntryDecl entry = entryOf(name, f, map, "Entry", false);
         typeNames.claim(entry.name(), "the map entry of field " + where + "." + f.name());
         entries.add(entry);
         slots.add(new MapSlot(f, f.jsonName(), entry));
       } else {
-        Leaf leaf = leafOf(f.kind(), f.typeUrl(), f.javaType());
-        slots.add(new PlainSlot(f, f.jsonName(), leaf));
+        slots.add(new PlainSlot(f, f.jsonName(), leafOf(shape)));
       }
       addEdge(f, slots);
     }
@@ -431,14 +430,14 @@ final class GraphQlModel {
     List<InputSlot> slots = new ArrayList<>();
     for (Field f : m.fields()) {
       if (f.jsonIgnored()) continue;
-      if (f.isMap()) {
-        EntryDecl entry = entryOf(name, f, "EntryInput", true);
+      FieldShape shape = f.shape();
+      if (shape instanceof FieldShape.Map map) {
+        EntryDecl entry = entryOf(name, f, map, "EntryInput", true);
         typeNames.claim(entry.name(), "the map entry input of field " + where + "." + f.name());
         inputEntries.add(entry);
         slots.add(new InputMapSlot(f, f.jsonName(), entry));
       } else {
-        slots.add(
-            new InputPlainSlot(f, f.jsonName(), inputLeafOf(f.kind(), f.typeUrl(), f.javaType())));
+        slots.add(new InputPlainSlot(f, f.jsonName(), inputLeafOf(shape)));
       }
     }
     List<InputOneofDecl> oneofInputs = new ArrayList<>();
@@ -461,11 +460,7 @@ final class GraphQlModel {
     List<InputOneofMember> members = new ArrayList<>();
     for (Field member : oneof.members()) {
       if (member.jsonIgnored()) continue;
-      members.add(
-          new InputOneofMember(
-              member,
-              member.jsonName(),
-              inputLeafOf(member.kind(), member.typeUrl(), member.javaType())));
+      members.add(new InputOneofMember(member, member.jsonName(), inputLeafOf(member.shape())));
     }
     if (members.isEmpty()) return null;
     String inputName = ownerName + oneof.ifaceName() + INPUT_SUFFIX;
@@ -502,11 +497,11 @@ final class GraphQlModel {
    * The leaf of one input element: as {@link #leafOf}, except that a generated message is its input
    * type. A well-known type keeps its scalar.
    */
-  private Leaf inputLeafOf(FieldKind kind, String typeUrl, @Nullable String javaType) {
-    if (kind == FieldKind.MESSAGE && WellKnownTypes.resolve(typeUrl) == null) {
-      return Leaf.plain(GraphQlNames.typeNameOf(table, typeUrl) + INPUT_SUFFIX);
+  private Leaf inputLeafOf(FieldShape shape) {
+    if (shape instanceof FieldShape.Message(String protoFqn)) {
+      return Leaf.plain(GraphQlNames.typeNameOf(table, protoFqn) + INPUT_SUFFIX);
     }
-    return leafOf(kind, typeUrl, javaType);
+    return leafOf(shape);
   }
 
   private static List<String> append(List<String> path, String name) {
@@ -528,17 +523,21 @@ final class GraphQlModel {
 
   // --- fields ---
 
-  /** The leaf of one element: a scalar, an enum or a message (a well-known type included). */
-  Leaf leafOf(FieldKind kind, String typeUrl, @Nullable String javaType) {
-    return switch (kind) {
-      case SCALAR ->
-          javaType != null
-              ? new Leaf(formatScalar(javaType), TypeRef.of(javaType), false)
-              : Leaf.plain(GraphQlNames.scalarOf(typeUrl));
-      case ENUM -> Leaf.plain(GraphQlNames.typeNameOf(table, typeUrl));
-      case MESSAGE -> messageLeaf(typeUrl);
-      case MAP ->
-          throw new IllegalStateException("GraphQL: no GraphQL type for a " + kind + " element");
+  /** The leaf of one element: a scalar, an enum, a message or a well-known type. */
+  Leaf leafOf(FieldShape shape) {
+    return switch (shape) {
+      case FieldShape.Scalar scalar -> {
+        String javaType = scalar.formatJavaType();
+        yield javaType != null
+            ? new Leaf(formatScalar(javaType), TypeRef.of(javaType), false)
+            : Leaf.plain(GraphQlNames.scalarOf(scalar.proto()));
+      }
+      case FieldShape.Enum(String protoFqn) -> Leaf.plain(GraphQlNames.typeNameOf(table, protoFqn));
+      case FieldShape.Message(String protoFqn) ->
+          Leaf.plain(GraphQlNames.typeNameOf(table, protoFqn));
+      case FieldShape.Wkt(WellKnownType wkt) -> wktLeaf(wkt);
+      case FieldShape.Map _ ->
+          throw new IllegalStateException("GraphQL: no GraphQL type for a MAP element");
     };
   }
 
@@ -547,11 +546,7 @@ final class GraphQlModel {
     return scalar != null ? scalar : "String";
   }
 
-  private Leaf messageLeaf(String typeUrl) {
-    WellKnownType wkt = WellKnownTypes.resolve(typeUrl);
-    if (wkt == null) {
-      return Leaf.plain(GraphQlNames.typeNameOf(table, typeUrl));
-    }
+  private static Leaf wktLeaf(WellKnownType wkt) {
     return switch (wkt) {
       case TIMESTAMP -> Leaf.plain("DateTime");
       case DURATION -> Leaf.plain("Duration");
@@ -570,20 +565,18 @@ final class GraphQlModel {
    * The entry type of a map field: {@code <Owner><Field><suffix>}. On input its message values are
    * input types.
    */
-  private EntryDecl entryOf(String ownerName, Field f, String suffix, boolean input) {
+  private EntryDecl entryOf(
+      String ownerName, Field f, FieldShape.Map map, String suffix, boolean input) {
     String entryName = ownerName + GraphQlNames.pascal(f.name()) + suffix;
-    FieldKind valueKind = f.mapValueKind();
-    String mapKey = f.mapKey();
-    String mapValue = f.mapValue();
-    if (valueKind == null || mapKey == null || mapValue == null) {
-      throw new IllegalStateException("GraphQL: map field " + f.name() + " has no entry types");
-    }
-    Leaf key = leafOf(FieldKind.SCALAR, mapKey, f.mapKeyJavaType());
-    Leaf value =
-        input
-            ? inputLeafOf(valueKind, mapValue, f.mapValueJavaType())
-            : leafOf(valueKind, mapValue, f.mapValueJavaType());
-    return new EntryDecl(entryName, f, key, value, valueKind != FieldKind.MESSAGE);
+    Leaf key = leafOf(map.key());
+    Leaf value = input ? inputLeafOf(map.value()) : leafOf(map.value());
+    // A message or well-known-type value is nullable; a scalar or enum value is not.
+    boolean valueNonNull =
+        switch (map.value()) {
+          case FieldShape.Message _, FieldShape.Wkt _ -> false;
+          case FieldShape.Scalar _, FieldShape.Enum _ -> true;
+        };
+    return new EntryDecl(entryName, f, key, value, valueNonNull);
   }
 
   // --- edges and entities ---
@@ -641,16 +634,17 @@ final class GraphQlModel {
 
     Map<String, Integer> casesPerType = new HashMap<>();
     for (Field member : visible) {
-      casesPerType.merge(member.typeUrl(), 1, Integer::sum);
+      casesPerType.merge(typeKey(member), 1, Integer::sum);
     }
     List<UnionCase> cases = new ArrayList<>();
     for (Field member : visible) {
       boolean identity = oneof.isIdentity(member);
-      boolean shared = casesPerType.getOrDefault(member.typeUrl(), 0) > 1;
-      boolean direct =
-          member.kind() == FieldKind.MESSAGE
-              && WellKnownTypes.resolve(member.typeUrl()) == null
-              && !shared;
+      boolean shared = casesPerType.getOrDefault(typeKey(member), 0) > 1;
+      String directFqn =
+          member.shape() instanceof FieldShape.Message(String protoFqn) && !shared
+              ? protoFqn
+              : null;
+      boolean direct = directFqn != null;
       if (identity && shared) {
         throw new IllegalStateException(
             "GraphQL: oneof "
@@ -658,14 +652,14 @@ final class GraphQlModel {
                 + "."
                 + oneof.name()
                 + " has several cases of type "
-                + member.typeUrl()
+                + typeKey(member)
                 + ", and the case "
                 + member.name()
                 + " is an identity subtype, so a GraphQL type resolver could not tell the cases apart");
       }
       String typeName =
-          direct
-              ? GraphQlNames.typeNameOf(table, member.typeUrl())
+          directFqn != null
+              ? GraphQlNames.typeNameOf(table, directFqn)
               : unionName + GraphQlNames.pascal(member.name());
       if (!direct) {
         typeNames.claim(
@@ -673,10 +667,26 @@ final class GraphQlModel {
             "the wrapper of case " + member.name() + " of oneof " + where + "." + oneof.name());
       }
       TypeRef.Named wrapperRecord = oneof.iface().sub(Oneof.valueRecordName(member));
-      Leaf valueLeaf = leafOf(member.kind(), member.typeUrl(), member.javaType());
+      Leaf valueLeaf = leafOf(member.shape());
       cases.add(new UnionCase(member, typeName, !direct, identity, wrapperRecord, valueLeaf));
     }
     return new UnionDecl(unionName, oneof, List.copyOf(cases), List.copyOf(hidden));
+  }
+
+  /**
+   * The type a oneof member holds, as a string: the proto scalar name or the message, enum or
+   * well-known-type FQN. Two members with the same key are cases of one type, whatever their
+   * format.
+   */
+  private static String typeKey(Field member) {
+    return switch (member.shape()) {
+      case FieldShape.Scalar scalar -> scalar.proto().protoName();
+      case FieldShape.Enum(String protoFqn) -> protoFqn;
+      case FieldShape.Message(String protoFqn) -> protoFqn;
+      case FieldShape.Wkt(WellKnownType wkt) -> wkt.fqn();
+      case FieldShape.Map _ ->
+          throw new IllegalStateException("GraphQL: a map cannot be a oneof member");
+    };
   }
 
   // --- lookup of messages in other files ---

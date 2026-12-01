@@ -15,12 +15,12 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
-import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -190,27 +190,29 @@ public final class AvroConverterSourceMapping {
     if (wkt != null) {
       return wktToRecord(wkt, var, getter, f.isRepeated());
     }
-    if (f.isMap()) {
-      return mapToRecord(f, var, getter, registry, specificRecordPkg);
-    }
-    if (f.kind() == FieldKind.MESSAGE) {
-      if (f.isRepeated()) {
-        return repeatedMessageToRecord(f, var, getter, registry);
-      }
-      return messageToRecord(f, var, getter, registry);
-    }
-    if (f.kind() == FieldKind.ENUM) {
-      return enumToRecord(f, var, getter);
-    }
+    return switch (f.shape()) {
+      case FieldShape.Map map -> mapToRecord(f, map, var, getter, registry, specificRecordPkg);
+      // A well-known type with no static Avro mapping reaches the message arm and fails there, on
+      // its unresolvable record reference.
+      case FieldShape.Message _, FieldShape.Wkt _ ->
+          f.isRepeated()
+              ? repeatedMessageToRecord(f, var, getter, registry)
+              : messageToRecord(f, var, getter, registry);
+      case FieldShape.Enum _ -> enumToRecord(f, var, getter);
+      case FieldShape.Scalar scalar -> scalarToRecord(f, scalar, var, getter, registry);
+    };
+  }
+
+  private static Element scalarToRecord(
+      Field f, FieldShape.Scalar scalar, String var, String getter, AvroRegistry registry) {
+    ProtoScalar proto = scalar.proto();
+    String javaType = scalar.formatJavaType();
     // Repeated length-delimited scalars convert per element: Avro's array of string is a
     // List<CharSequence>, its array of bytes a List<ByteBuffer>.
-    if (f.kind() == FieldKind.SCALAR
-        && f.isRepeated()
-        && "string".equals(f.typeUrl())
-        && f.javaType() == null) {
+    if (f.isRepeated() && proto == ProtoScalar.STRING && javaType == null) {
       return Element.expr("@0(@1().stream().map(CharSequence::toString).toList())", var, getter);
     }
-    if (f.kind() == FieldKind.SCALAR && f.isRepeated() && "bytes".equals(f.typeUrl())) {
+    if (f.isRepeated() && proto == ProtoScalar.BYTES) {
       return Element.expr(
           "@0(@1().stream().map(e -> @2.of(@3.copyOfRange(e.array(), e.arrayOffset()"
               + " + e.position(), e.arrayOffset() + e.limit()))).toList())",
@@ -219,7 +221,7 @@ public final class AvroConverterSourceMapping {
           TypeRefs.BYTES,
           TypeRefs.ARRAYS);
     }
-    if (f.kind() == FieldKind.SCALAR && "bytes".equals(f.typeUrl())) {
+    if (proto == ProtoScalar.BYTES) {
       return Element.expr(
           "@0(@1() != null ? @2.of(@3.copyOf(@1().array(), @1().remaining())) : "
               + (f.isNullable() ? "null" : "@2.empty()")
@@ -234,7 +236,7 @@ public final class AvroConverterSourceMapping {
       // the java.time value or UUID), and a null union branch is the null component.
       return Element.expr("@0(@1())", var, getter);
     }
-    if (f.javaType() != null) {
+    if (javaType != null) {
       if (f.isRepeated()) {
         // A repeated format field: each avsc string element is parsed into the named type.
         return Element.expr(
@@ -242,7 +244,7 @@ public final class AvroConverterSourceMapping {
             var,
             getter,
             TypeRefs.FORMAT_REGISTRY,
-            TypeRef.of(f.javaType()));
+            TypeRef.of(javaType));
       }
       // A format field: the avsc string is parsed into the named type through the runtime
       // registry; a null Avro value maps to the null component (format fields are presentable).
@@ -254,7 +256,7 @@ public final class AvroConverterSourceMapping {
           f.type());
     }
 
-    if (f.kind() == FieldKind.SCALAR && "string".equals(f.typeUrl())) {
+    if (proto == ProtoScalar.STRING) {
       if (f.isNullable()) {
         return Element.expr("@0(@1() == null ? null : @1().toString())", var, getter);
       }
@@ -262,14 +264,10 @@ public final class AvroConverterSourceMapping {
     }
     // A repeated scalar's Avro elements are never null, so a plain List.copyOf holds them: the
     // record gets a plain list, not Avro's GenericData.Array.
-    if (f.kind() == FieldKind.SCALAR && f.isRepeated()) {
+    if (f.isRepeated()) {
       return Element.expr("@0(@1.copyOf(@2()))", var, TypeRefs.LIST, getter);
     }
-    if (f.kind() == FieldKind.SCALAR) {
-      return Element.expr("@0(@1())", var, getter);
-    }
-    throw new AvroUnsupportedException(
-        f.name(), "cannot map Avro field to a record component ('" + f.typeUrl() + "')");
+    return Element.expr("@0(@1())", var, getter);
   }
 
   /**
@@ -372,7 +370,7 @@ public final class AvroConverterSourceMapping {
 
   private static Element messageToRecord(
       Field f, String var, String getter, AvroRegistry registry) {
-    String fqn = f.typeUrl();
+    String fqn = AvroSchemaGenerator.referencedFqn(f);
     Message ref = registry.messageOf(fqn);
     String refName = registry.nameOf(fqn);
     String refNs = registry.namespaceOf(fqn);
@@ -388,7 +386,7 @@ public final class AvroConverterSourceMapping {
 
   private static Element repeatedMessageToRecord(
       Field f, String var, String getter, AvroRegistry registry) {
-    String fqn = f.typeUrl();
+    String fqn = AvroSchemaGenerator.referencedFqn(f);
     Message ref = registry.messageOf(fqn);
     String refName = registry.nameOf(fqn);
     String refNs = registry.namespaceOf(fqn);
@@ -402,7 +400,12 @@ public final class AvroConverterSourceMapping {
   }
 
   private static Element mapToRecord(
-      Field f, String var, String getter, AvroRegistry registry, String specificRecordPkg) {
+      Field f,
+      FieldShape.Map map,
+      String var,
+      String getter,
+      AvroRegistry registry,
+      String specificRecordPkg) {
     // A string-key proto map is an Avro map (keys are CharSequence); a non-string key is a list of
     // pair-entry records. Rebuild the record's Map so its key/value Java types line up, converting
     // each value the way a repeated element of its kind converts.
@@ -412,14 +415,15 @@ public final class AvroConverterSourceMapping {
     // short names (EP's UnnecessarilyFullyQualified forbids inline FQN literals).
     TypeRef collectors = TypeRef.named("java.util.stream", "Collectors");
     String g = getter + "()";
-    RawExpr valueMapper = mapValueToRecord(f, "e.getValue()", registry);
-    if ("string".equals(f.mapKey())) {
+    RawExpr valueMapper = mapValueToRecord(f, map.value(), "e.getValue()", registry);
+    if (map.key().proto() == ProtoScalar.STRING) {
+      String keyJavaType = map.key().formatJavaType();
       // An Avro string key is a CharSequence: toString() it, then parse it into the key's format
       // type when the field carries key_java_type. Keys that parse alike collapse, the later one
       // winning, as duplicate wire keys do.
       RawExpr keyMapper =
-          f.mapKeyJavaType() != null
-              ? formatParse(f.mapKeyJavaType(), "e.getKey().toString()")
+          keyJavaType != null
+              ? formatParse(keyJavaType, "e.getKey().toString()")
               : RawExpr.of("e.getKey().toString()");
       RawExpr stream =
           RawExpr.of(
@@ -441,38 +445,80 @@ public final class AvroConverterSourceMapping {
    * Bytes}, a message through its converter, an enum by constant name with the first-constant
    * fallback, any other scalar as it is.
    */
-  private static RawExpr mapValueToRecord(Field f, String value, AvroRegistry registry) {
-    if (f.mapValueJavaType() != null) {
-      return formatParse(f.mapValueJavaType(), value + ".toString()");
-    }
-    return switch (Objects.requireNonNull(f.mapValueKind())) {
-      case MESSAGE -> RawExpr.of("@0.toRecord(" + value + ")", mapValueConverter(f, registry));
-      case ENUM -> enumFromName(f.mapValueType(), value);
-      default ->
-          switch (Objects.requireNonNull(f.mapValue())) {
-            case "string" -> RawExpr.of(value + ".toString()");
-            case "bytes" ->
-                RawExpr.of(
-                    "@0.of(@1.bytes(" + value + "))", TypeRefs.BYTES, TypeRefs.WKT_AVRO_BRIDGE);
-            default -> RawExpr.of(value);
-          };
+  private static RawExpr mapValueToRecord(
+      Field f, FieldShape.ElementShape valueShape, String value, AvroRegistry registry) {
+    return switch (valueShape) {
+      case FieldShape.Scalar scalar -> {
+        String javaType = scalar.formatJavaType();
+        if (javaType != null) {
+          yield formatParse(javaType, value + ".toString()");
+        }
+        yield switch (scalar.proto()) {
+          case STRING -> RawExpr.of(value + ".toString()");
+          case BYTES ->
+              RawExpr.of(
+                  "@0.of(@1.bytes(" + value + "))", TypeRefs.BYTES, TypeRefs.WKT_AVRO_BRIDGE);
+          case INT32,
+              UINT32,
+              SINT32,
+              FIXED32,
+              SFIXED32,
+              INT64,
+              UINT64,
+              SINT64,
+              FIXED64,
+              SFIXED64,
+              FLOAT,
+              DOUBLE,
+              BOOL ->
+              RawExpr.of(value);
+        };
+      }
+      case FieldShape.Message(String protoFqn) ->
+          RawExpr.of("@0.toRecord(" + value + ")", mapValueConverter(protoFqn, registry));
+      // A well-known type value has no converter: it fails on the unresolvable message reference.
+      case FieldShape.Wkt(WellKnownType wkt) ->
+          RawExpr.of("@0.toRecord(" + value + ")", mapValueConverter(wkt.fqn(), registry));
+      case FieldShape.Enum _ -> enumFromName(f.mapValueType(), value);
     };
   }
 
   /**
    * The Avro value of one record map value {@code value}: the inverse of {@link #mapValueToRecord}.
    */
-  private static RawExpr mapValueFromRecord(Field f, String value, AvroRegistry registry) {
-    if (f.mapValueJavaType() != null) {
-      return formatWrite(f.mapValueJavaType(), value);
-    }
-    return switch (Objects.requireNonNull(f.mapValueKind())) {
-      case MESSAGE -> RawExpr.of("@0.fromRecord(" + value + ")", mapValueConverter(f, registry));
-      case ENUM -> RawExpr.of(value + ".name()");
-      default ->
-          "bytes".equals(f.mapValue())
-              ? RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER)
-              : RawExpr.of(value);
+  private static RawExpr mapValueFromRecord(
+      FieldShape.ElementShape valueShape, String value, AvroRegistry registry) {
+    return switch (valueShape) {
+      case FieldShape.Scalar scalar -> {
+        String javaType = scalar.formatJavaType();
+        if (javaType != null) {
+          yield formatWrite(javaType, value);
+        }
+        yield switch (scalar.proto()) {
+          case BYTES -> RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER);
+          case INT32,
+              UINT32,
+              SINT32,
+              FIXED32,
+              SFIXED32,
+              INT64,
+              UINT64,
+              SINT64,
+              FIXED64,
+              SFIXED64,
+              FLOAT,
+              DOUBLE,
+              BOOL,
+              STRING ->
+              RawExpr.of(value);
+        };
+      }
+      case FieldShape.Message(String protoFqn) ->
+          RawExpr.of("@0.fromRecord(" + value + ")", mapValueConverter(protoFqn, registry));
+      // A well-known type value has no converter: it fails on the unresolvable message reference.
+      case FieldShape.Wkt(WellKnownType wkt) ->
+          RawExpr.of("@0.fromRecord(" + value + ")", mapValueConverter(wkt.fqn(), registry));
+      case FieldShape.Enum _ -> RawExpr.of(value + ".name()");
     };
   }
 
@@ -489,8 +535,7 @@ public final class AvroConverterSourceMapping {
   }
 
   /** The {@code <X>AvroConverter} of a message map value. */
-  private static TypeRef mapValueConverter(Field f, AvroRegistry registry) {
-    String fqn = Objects.requireNonNull(f.mapValue());
+  private static TypeRef mapValueConverter(String fqn, AvroRegistry registry) {
     Message ref = registry.messageOf(fqn);
     String refRecPkg = registry.recordPackageOf(fqn);
     if (ref == null || refRecPkg == null) {
@@ -501,16 +546,20 @@ public final class AvroConverterSourceMapping {
   }
 
   private static Element mapFromRecord(
-      Field f, String setter, String accessor, AvroRegistry registry, String specificRecordPkg) {
+      Field f,
+      FieldShape.Map map,
+      String setter,
+      String accessor,
+      AvroRegistry registry,
+      String specificRecordPkg) {
     // Collectors and the entry-record are TypeRefs so the collector imports them and uses their
     // short names (EP's UnnecessarilyFullyQualified forbids inline FQN literals).
     TypeRef collectors = TypeRef.named("java.util.stream", "Collectors");
-    RawExpr valueMapper = mapValueFromRecord(f, "e.getValue()", registry);
-    if ("string".equals(f.mapKey())) {
+    RawExpr valueMapper = mapValueFromRecord(map.value(), "e.getValue()", registry);
+    if (map.key().proto() == ProtoScalar.STRING) {
+      String keyJavaType = map.key().formatJavaType();
       RawExpr keyMapper =
-          f.mapKeyJavaType() != null
-              ? formatWrite(f.mapKeyJavaType(), "e.getKey()")
-              : RawExpr.of("e.getKey()");
+          keyJavaType != null ? formatWrite(keyJavaType, "e.getKey()") : RawExpr.of("e.getKey()");
       RawExpr stream =
           RawExpr.of(
               accessor + ".entrySet().stream().collect(@0.toMap(e -> @1, e -> @2))",
@@ -542,7 +591,7 @@ public final class AvroConverterSourceMapping {
       if (AvroSchemaGenerator.ridesValueWrapper(member, registry)) {
         continue;
       }
-      String fqn = member.typeUrl();
+      String fqn = AvroSchemaGenerator.referencedFqn(member);
       String refName = registry.nameOf(fqn);
       String refNs = registry.namespaceOf(fqn);
       String refRecPkg = registry.recordPackageOf(fqn);
@@ -618,40 +667,60 @@ public final class AvroConverterSourceMapping {
    * #toWrapperValue}.
    */
   private static RawExpr fromWrapperValue(Field member, String value, AvroRegistry registry) {
-    if (member.kind() == FieldKind.ENUM) {
+    return switch (member.shape()) {
       // The wrapper stores the enum number (an int); recover the enum via forNumber.
-      return RawExpr.of("@0.forNumber((Integer) " + value + ")", enumType(member));
-    }
-    if (member.javaType() != null) {
-      // A format member: the wrapper value is the avsc string; parse it into the named type.
-      return RawExpr.of(
-          "@0.format(@1.class).parse(@2.toString())",
-          TypeRefs.FORMAT_REGISTRY,
-          member.type(),
-          value);
-    }
+      case FieldShape.Enum _ ->
+          RawExpr.of("@0.forNumber((Integer) " + value + ")", enumType(member));
+      case FieldShape.Scalar scalar -> {
+        if (scalar.formatJavaType() != null) {
+          // A format member: the wrapper value is the avsc string; parse it into the named type.
+          yield RawExpr.of(
+              "@0.format(@1.class).parse(@2.toString())",
+              TypeRefs.FORMAT_REGISTRY,
+              member.type(),
+              value);
+        }
+        yield switch (scalar.proto()) {
+          // Avro decodes a string as a CharSequence (Utf8), not a String; materialize via
+          // toString.
+          case STRING -> RawExpr.of(value + ".toString()");
+          case BYTES -> bytesFromAvro(value);
+          // Numeric scalars: the wrapper value is the boxed primitive; downcast to the record's
+          // type.
+          case INT32,
+              UINT32,
+              SINT32,
+              FIXED32,
+              SFIXED32,
+              INT64,
+              UINT64,
+              SINT64,
+              FIXED64,
+              SFIXED64,
+              FLOAT,
+              DOUBLE,
+              BOOL ->
+              RawExpr.of("(@0) " + value, scalarWrapperType(scalar.proto()));
+        };
+      }
+      case FieldShape.Wkt(WellKnownType wkt) -> wktFromWrapperValue(member, wkt, value, registry);
+      case FieldShape.Message _, FieldShape.Map _ ->
+          throw new AvroUnsupportedException(
+              member.name(), "a oneof member of this shape does not ride the value wrapper");
+    };
+  }
 
+  private static RawExpr wktFromWrapperValue(
+      Field member, WellKnownType wkt, String value, AvroRegistry registry) {
     if (registry.isEnvelopeField(member)) {
       TypeRef envelope =
           TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName());
-      TypeRef nodeType =
-          Objects.requireNonNull(
-              Objects.requireNonNull(WellKnownTypes.resolve(member.typeUrl())).nodeType());
+      TypeRef nodeType = Objects.requireNonNull(wkt.nodeType());
       String parse = "@0.node(@1.of(((@2) " + value + ").getPayload().toString()))";
       return nodeType.equals(TypeRefs.JSON_NODE)
           ? RawExpr.of(parse, TypeRefs.DYNAMIC_WKT, TypeRefs.JSON_PAYLOAD, envelope)
           : RawExpr.of(
               "(@3) " + parse, TypeRefs.DYNAMIC_WKT, TypeRefs.JSON_PAYLOAD, envelope, nodeType);
-    }
-    WellKnownType wkt = AvroSchemaGenerator.typeUrlIfWkt(member);
-    if (wkt == null) {
-      return switch (member.typeUrl()) {
-        // Avro decodes a string as a CharSequence (Utf8), not a String; materialize via toString.
-        case "string" -> RawExpr.of(value + ".toString()");
-        case "bytes" -> bytesFromAvro(value);
-        // Numeric scalars: the wrapper value is the boxed primitive; downcast to the record's type.
-        default -> RawExpr.of("(@0) " + value, scalarWrapperType(member));
-      };
     }
     return switch (wkt) {
       case TIMESTAMP ->
@@ -691,21 +760,31 @@ public final class AvroConverterSourceMapping {
    * records, a FieldMask as its path string), a dynamic WKT as the JSON envelope.
    */
   private static RawExpr toWrapperValue(Field member, String value, AvroRegistry registry) {
-    if (member.kind() == FieldKind.ENUM) {
-      return RawExpr.of(value + ".getNumber()");
-    }
-    if (member.javaType() != null) {
-      // A format member: the record's named value formats to the avsc string.
-      return RawExpr.of(
-          "@0.format(@1.class).format(@2)", TypeRefs.FORMAT_REGISTRY, member.type(), value);
-    }
+    return switch (member.shape()) {
+      case FieldShape.Enum _ -> RawExpr.of(value + ".getNumber()");
+      case FieldShape.Scalar scalar -> {
+        if (scalar.formatJavaType() != null) {
+          // A format member: the record's named value formats to the avsc string.
+          yield RawExpr.of(
+              "@0.format(@1.class).format(@2)", TypeRefs.FORMAT_REGISTRY, member.type(), value);
+        }
+        yield scalar.proto() == ProtoScalar.BYTES
+            ? RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER)
+            : RawExpr.of(value);
+      }
+      case FieldShape.Wkt(WellKnownType wkt) -> wktToWrapperValue(member, wkt, value, registry);
+      case FieldShape.Message _, FieldShape.Map _ ->
+          throw new AvroUnsupportedException(
+              member.name(), "a oneof member of this shape does not ride the value wrapper");
+    };
+  }
 
+  private static RawExpr wktToWrapperValue(
+      Field member, WellKnownType wkt, String value, AvroRegistry registry) {
     if (registry.isEnvelopeField(member)) {
-      WellKnownType envelopeWkt =
-          Objects.requireNonNull(WellKnownTypes.resolve(member.typeUrl()), "dynamic WKT");
       return RawExpr.of(
           "new @0(\"json\", @1.contentType(\""
-              + envelopeWkt.fqn()
+              + wkt.fqn()
               + "\", "
               + value
               + "), @1.payload("
@@ -713,12 +792,6 @@ public final class AvroConverterSourceMapping {
               + ").jsonText())",
           TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName()),
           TypeRefs.DYNAMIC_WKT);
-    }
-    WellKnownType wkt = AvroSchemaGenerator.typeUrlIfWkt(member);
-    if (wkt == null) {
-      return "bytes".equals(member.typeUrl())
-          ? RawExpr.of("@0.wrap(" + value + ".toByteArray())", TypeRefs.BYTE_BUFFER)
-          : RawExpr.of(value);
     }
     return switch (wkt) {
       case TIMESTAMP -> RawExpr.of("@0.instantToMicros(" + value + ")", TypeRefs.WKT_AVRO_BRIDGE);
@@ -770,15 +843,14 @@ public final class AvroConverterSourceMapping {
         : oneof.iface().sub(Oneof.valueRecordName(member));
   }
 
-  private static TypeRef scalarWrapperType(Field f) {
-    return switch (f.typeUrl()) {
-      case "int32", "uint32", "sint32", "fixed32", "sfixed32" ->
-          TypeRef.named("java.lang", "Integer");
-      case "int64", "uint64", "sint64", "fixed64", "sfixed64" -> TypeRef.named("java.lang", "Long");
-      case "float" -> TypeRef.named("java.lang", "Float");
-      case "double" -> TypeRef.named("java.lang", "Double");
-      case "bool" -> TypeRef.named("java.lang", "Boolean");
-      default -> TypeRef.OBJECT;
+  private static TypeRef scalarWrapperType(ProtoScalar proto) {
+    return switch (proto) {
+      case INT32, UINT32, SINT32, FIXED32, SFIXED32 -> TypeRef.named("java.lang", "Integer");
+      case INT64, UINT64, SINT64, FIXED64, SFIXED64 -> TypeRef.named("java.lang", "Long");
+      case FLOAT -> TypeRef.named("java.lang", "Float");
+      case DOUBLE -> TypeRef.named("java.lang", "Double");
+      case BOOL -> TypeRef.named("java.lang", "Boolean");
+      case STRING, BYTES -> TypeRef.OBJECT;
     };
   }
 
@@ -832,48 +904,56 @@ public final class AvroConverterSourceMapping {
     if (wkt != null) {
       return wktFromRecord(wkt, setter, accessor, f.isRepeated());
     }
-    if (f.isMap()) {
-      return mapFromRecord(f, setter, accessor, registry, specificRecordPkg);
+    return switch (f.shape()) {
+      case FieldShape.Map map ->
+          mapFromRecord(f, map, setter, accessor, registry, specificRecordPkg);
+      // A well-known type with no static Avro mapping reaches the message arm and fails there, on
+      // its unresolvable record reference.
+      case FieldShape.Message _, FieldShape.Wkt _ ->
+          messageFromRecord(f, setter, accessor, registry);
+      case FieldShape.Enum _ -> enumFromRecord(f, setter, accessor);
+      case FieldShape.Scalar scalar -> scalarFromRecord(f, scalar, setter, accessor, registry);
+    };
+  }
+
+  private static Element messageFromRecord(
+      Field f, String setter, String accessor, AvroRegistry registry) {
+    String fqn = AvroSchemaGenerator.referencedFqn(f);
+    String refName = registry.nameOf(fqn);
+    String refNs = registry.namespaceOf(fqn);
+    String refRecPkg = registry.recordPackageOf(fqn);
+    Message ref = registry.messageOf(fqn);
+    if (ref == null || refName == null || refNs == null || refRecPkg == null) {
+      throw new AvroUnsupportedException(fqn, "unresolvable message reference");
     }
-    if (f.kind() == FieldKind.MESSAGE) {
-      String fqn = f.typeUrl();
-      String refName = registry.nameOf(fqn);
-      String refNs = registry.namespaceOf(fqn);
-      String refRecPkg = registry.recordPackageOf(fqn);
-      Message ref = registry.messageOf(fqn);
-      if (ref == null || refName == null || refNs == null || refRecPkg == null) {
-        throw new AvroUnsupportedException(fqn, "unresolvable message reference");
-      }
-      TypeRef refConverter =
-          TypeRef.named(
-              refRecPkg, AvroSchemaGenerator.specificRecordName(ref.name()) + "Converter");
-      if (f.isRepeated()) {
-        return Element.expr(
-            "@0(@2.stream().map(@1::fromRecord).toList())", setter, refConverter, accessor);
-      }
-      // A singular message is always presence-tracked (@Nullable); null-check before the nested
-      // converter (a @NonNull target) and pass null to the (un-annotated) Avro setter when absent.
+    TypeRef refConverter =
+        TypeRef.named(refRecPkg, AvroSchemaGenerator.specificRecordName(ref.name()) + "Converter");
+    if (f.isRepeated()) {
       return Element.expr(
-          "@0(@2 == null ? null : @1.fromRecord(@2))", setter, refConverter, accessor);
+          "@0(@2.stream().map(@1::fromRecord).toList())", setter, refConverter, accessor);
     }
-    if (f.kind() == FieldKind.ENUM) {
-      return enumFromRecord(f, setter, accessor);
-    }
+    // A singular message is always presence-tracked (@Nullable); null-check before the nested
+    // converter (a @NonNull target) and pass null to the (un-annotated) Avro setter when absent.
+    return Element.expr(
+        "@0(@2 == null ? null : @1.fromRecord(@2))", setter, refConverter, accessor);
+  }
+
+  private static Element scalarFromRecord(
+      Field f, FieldShape.Scalar scalar, String setter, String accessor, AvroRegistry registry) {
+    ProtoScalar proto = scalar.proto();
+    String javaType = scalar.formatJavaType();
     // Repeated length-delimited scalars convert per element (see the toRecord arms).
-    if (f.kind() == FieldKind.SCALAR
-        && f.isRepeated()
-        && "string".equals(f.typeUrl())
-        && f.javaType() == null) {
+    if (f.isRepeated() && proto == ProtoScalar.STRING && javaType == null) {
       return Element.expr("@0(@1.copyOf(@2))", setter, TypeRefs.LIST, accessor);
     }
-    if (f.kind() == FieldKind.SCALAR && f.isRepeated() && "bytes".equals(f.typeUrl())) {
+    if (f.isRepeated() && proto == ProtoScalar.BYTES) {
       return Element.expr(
           "@0(@2.stream().map(e -> @1.wrap(e.toByteArray())).toList())",
           setter,
           TypeRefs.BYTE_BUFFER,
           accessor);
     }
-    if (f.kind() == FieldKind.SCALAR && "bytes".equals(f.typeUrl())) {
+    if (proto == ProtoScalar.BYTES) {
       if (f.isNullable()) {
         return Element.expr(
             "@0(@2 == null ? null : @1.wrap(@2.toByteArray()))",
@@ -890,7 +970,7 @@ public final class AvroConverterSourceMapping {
           ? Element.expr("@0(@1)", setter, accessor)
           : Element.expr("@0(@2." + guard + "(@1))", setter, accessor, TypeRefs.EXACT_MICROS);
     }
-    if (f.javaType() != null) {
+    if (javaType != null) {
       if (f.isRepeated()) {
         // A repeated format field: each element formats to an avsc string.
         return Element.expr(
@@ -898,7 +978,7 @@ public final class AvroConverterSourceMapping {
             setter,
             accessor,
             TypeRefs.FORMAT_REGISTRY,
-            TypeRef.of(f.javaType()));
+            TypeRef.of(javaType));
       }
       // A format field: the record's named value formats to the avsc string; null stays null.
       return Element.expr(
@@ -909,16 +989,14 @@ public final class AvroConverterSourceMapping {
           f.type());
     }
 
-    if (f.kind() == FieldKind.SCALAR && "string".equals(f.typeUrl())) {
-      return Element.expr("@0(@1)", setter, accessor);
-    }
-    if (f.kind() == FieldKind.SCALAR) {
-      // A presence-tracked scalar is a @Nullable boxed primitive and the Avro twin's field a
-      // null-first union of it, so it passes straight through: absent stays null.
-      return Element.expr("@0(@1)", setter, accessor);
-    }
-    throw new AvroUnsupportedException(
-        f.name(), "cannot map record field to an Avro field ('" + f.typeUrl() + "')");
+    // A presence-tracked scalar is a @Nullable boxed primitive and the Avro twin's field a
+    // null-first union of it, so it passes straight through: absent stays null.
+    return Element.expr("@0(@1)", setter, accessor);
+  }
+
+  private static WellKnownType envelopeWkt(Field f) {
+    if (f.shape() instanceof FieldShape.Wkt(WellKnownType wkt)) return wkt;
+    throw new IllegalStateException("field " + f.name() + " is not a dynamic WKT");
   }
 
   /**
@@ -946,8 +1024,7 @@ public final class AvroConverterSourceMapping {
   private static Element envelopeArm(
       String target, String source, Field f, boolean toRecord, AvroRegistry registry) {
     TypeRef envelope = TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName());
-    WellKnownType entry =
-        Objects.requireNonNull(WellKnownTypes.resolve(f.typeUrl()), "dynamic WKT");
+    WellKnownType entry = envelopeWkt(f);
     String wktFqn = entry.fqn();
     TypeRef nodeType = Objects.requireNonNull(entry.nodeType(), "dynamic WKT node type");
     // `%s` is the per-value operand: the lambda parameter for a repeated field (mapped per
@@ -1100,7 +1177,7 @@ public final class AvroConverterSourceMapping {
     for (Field member : oneof.members()) {
       TypeRef valueRec = memberValueRef(oneof, member);
       if (!AvroSchemaGenerator.ridesValueWrapper(member, registry)) {
-        String fqn = member.typeUrl();
+        String fqn = AvroSchemaGenerator.referencedFqn(member);
         String refName = registry.nameOf(fqn);
         String refNs = registry.namespaceOf(fqn);
         String refRecPkg = registry.recordPackageOf(fqn);
@@ -1124,8 +1201,9 @@ public final class AvroConverterSourceMapping {
         // A member whose Avro form ignores the value (Empty) binds no pattern variable. A format
         // member defeats the template check: its bound rides a placeholder ARG, not the literal
         // template text, so the pattern variable is required whether or not the template shows it.
-        String binding =
-            wrapperValue.template().contains(bound) || member.javaType() != null ? " w" : "";
+        boolean formatMember =
+            member.shape() instanceof FieldShape.Scalar scalar && scalar.formatJavaType() != null;
+        String binding = wrapperValue.template().contains(bound) || formatMember ? " w" : "";
         b.elseIf(
             RawExpr.of(accessor + " instanceof @0" + binding, valueRec),
             Element.expr(
