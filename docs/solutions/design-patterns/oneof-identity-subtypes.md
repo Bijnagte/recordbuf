@@ -2,6 +2,7 @@
 title: "Oneof identity subtypes: same-run, same-package generated messages and enums are the sealed-interface subtype themselves; every other case keeps an Unwrapable<T> wrapper"
 date: "2026-11-28"
 last_updated: 2026-11-29
+last_refreshed: 2026-12-01
 category: docs/solutions/design-patterns
 module: "bijnagte.recordbuf.plugin.model.IdentityCases"
 problem_type: design_pattern
@@ -49,11 +50,12 @@ pair. A case is an identity subtype iff all of:
 3. the member type's Java package equals the sealed interface's Java package;
 4. the member type is **not** the message that declares the oneof — the sealed interface is nested in the declaring record, and a class cannot implement its own member type, so a direct self-reference keeps its wrapper.
 
-Every writer evaluates the same predicate on the same pair, so the case type's
-`implements` clause and the interface's `permits` clause always agree, even
-when generation is split across invocations (a pair whose files are not both
-in the run falls back to the wrapper *on both sides* — silently, but
-consistently, since both sides run the same predicate). Results are sorted, so
+The predicate is decided in `IdentityCases.apply` (called by `GenerationRun` for each loaded
+file) and stored on the model (`Oneof.identityMembers`). Every writer reads
+`oneof.isIdentity(member)`, so the case type's `implements` clause and the interface's
+`permits` clause always agree, even when generation is split across invocations (a pair whose
+files are not both in the run falls back to the wrapper *on both sides* — silently, but
+consistently, since both sides read the same stored result). Results are sorted, so
 output does not depend on file order in the request.
 
 The GraphQL bridge is a consumer of the same predicate: `GraphQlModel` calls
@@ -143,11 +145,11 @@ default `value()` that shipped first):
 ## References
 
 - `generator/src/main/java/bijnagte/recordbuf/plugin/model/IdentityCases.java` — the rule, the debug logging
-- `generator/src/main/java/bijnagte/recordbuf/plugin/writer/RecordSourceMapping.java` — `emitOneof`: interface marker, wrapper `Unwrapable<T>`, `implements`/`permits`
+- `generator/src/main/java/bijnagte/recordbuf/plugin/core/RecordSourceMapping.java` — `emitOneof`: interface marker, wrapper `Unwrapable<T>`, `implements`/`permits`
 - `generator/src/main/java/bijnagte/recordbuf/plugin/types/TypeRefs.java` — `unwrapableOf`
 - `codegen/src/main/java/bijnagte/recordbuf/codegen/source/TypeRef.java` — `renderedInScope`
 - `fixtures/src/test/java/bijnagte/recordbuf/fixture/identity/IdentitySubtypeTest.java` — the locking tests
 - `docs/plans/2026-11-27-003-feat-oneof-identity-subtypes-plan.md` — requirements R1–R8, key decisions, U7 status
-- `generator/src/main/java/bijnagte/recordbuf/plugin/writer/GraphQlModel.java` — union members decided by `isIdentity`; the several-cases-of-one-type check
+- `generator/src/main/java/bijnagte/recordbuf/plugin/graphql/GraphQlModel.java` — union members decided by `isIdentity`; the several-cases-of-one-type check
 - `docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md` — the oneof-to-union mapping that consumes this rule
 - `docs/known-findings.md` — the two-identity-cases ambiguity

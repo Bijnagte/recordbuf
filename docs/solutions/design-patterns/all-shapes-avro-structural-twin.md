@@ -2,6 +2,7 @@
 title: "All-shapes Avro structural-twin generation: a reachable-type schema + specific record + bidirectional converter"
 date: "2026-11-20"
 last_updated: 2026-11-29
+last_refreshed: 2026-12-01
 category: docs/solutions/design-patterns
 module: "bijnagte.recordbuf.generator + bijnagte.recordbuf.avro + bijnagte.recordbuf.fixtures"
 problem_type: design_pattern
@@ -30,10 +31,9 @@ tags:
 ## Context
 
 recordbuf's Avro bridge turns a generated record into a third-party-consumable
-Avro type. It is one `FormatBridge` (`generator/.../bridge/AvroBridge.java`), on by default
-and switched off per file (`recordbuf.avro`) or with the `avro=off` plugin flag; the GraphQL bridge is
-the second one and is off by default (see
-`docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`). Its v1 was a deliberate subset: it bridged only scalars, WKTs, and
+Avro type. It is one `FormatBridge` (`generator/.../avro/AvroBridge.java`), on by default
+and switched off per file (`recordbuf.avro`) or with the `avro=off` plugin flag. The other bridges are GraphQL (off by default; see
+`docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`), JSON Schema (off) and gRPC (on). Its v1 was a deliberate subset: it bridged only scalars, WKTs, and
 repeated-scalars of the *first* top-level message, and **failed loud** on anything else
 (oneof groups, map fields, nested or repeated non-WKT messages, `uint64`) — which the
 bridge caught and turned into a silent skip of the whole file. The asymmetry was the cost:
@@ -60,7 +60,7 @@ artifacts into the type's own package:
 - a **bidirectional converter** — `toRecord`/`fromRecord` mapping the record to that
   specific record field-by-field.
 
-All three read one **name registry** (`AvroRegistry`) — a per-run map from each reachable
+All three read one **name registry** (`AvroRegistry`) — a per-bridged-root map from each reachable
 message to its Avro name and namespace (`nameOf` / `namespaceOf`; e.g. `Sample` →
 `SampleAvro`, with short-name collisions disambiguated by the enclosing chain) — so the
 `.avsc`, the specific class, and the converter can never disagree.
@@ -92,10 +92,9 @@ Two representational choices carry the design:
   no schema change, and the converter resolves unknown names through the record-side
   `forNumber` fallback rather than failing.
 
-A WKT with no static Avro schema (the dynamic `Struct`/`Any`/`Value`/`ListValue`, and the
-v1-unmapped wrappers) still **fails loud** rather than silently dropping the file — the
-record itself cannot represent those shapes, so the twin cannot either (see the WKT doc
-under Related).
+A dynamic WKT (`Struct`/`Any`/`Value`/`ListValue`) rides the shared `RecordbufDynamicWkt`
+envelope on a Jackson-enabled file, and **fails loud** on a `jackson=false` file or as a map
+value (`AvroRegistry`; see CONCEPTS *Opaque envelope*).
 
 ## What Didn't Work
 
@@ -105,8 +104,8 @@ under Related).
   dead end: the library's `Schema` JSON round-trip rejected the recordbuf-emitted document.
   The `.avsc` therefore stays hand-rolled JSON — do not route it through the `Schema`
   model, and do not add the `avro` runtime dependency just to render the document.
-  *(per this session's testing; the generator does not put `avro` on its own main classpath
-  for the document)*
+  *(the generator does have `avro-compiler` for `SpecificCompiler`, but `AvroSchemaGenerator`
+  builds the `.avsc` as a Jackson tree)*
 - **Bringing the converter up to the full shape set.** The all-shapes `toRecord`/`fromRecord`
   lines had to be added per shape (map, oneof, repeated, nested message, enum, `uint64`,
   and the `unknownFields` carrier) rather than generalizing the v1 scalar lines. Each new
