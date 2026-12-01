@@ -85,3 +85,13 @@ should either rename the interface or fail generation with a clear message.
 `4294967295`, so the schema rejects a valid value above `2147483647`. The generator keeps this output
 unchanged until the fix lands as its own change with a regression test; the fix changes the
 `UInt32Value` schema in every `.schema.json` that carries one.
+
+## Avro specific records are not reproducible byte for byte
+
+The plugin runs Avro's `SpecificCompiler` in process and ships the `<Name>Specific`/`<Name>Avro`
+source it produces. For a record with logical-type fields, the compiler emits the
+`addLogicalTypeConversion` lines in hash-set order, so two runs over the same input can order those
+lines differently (seen on `avrologicaltypes/LogicalFieldsAvro.java`). The code is equivalent, but
+the output is not reproducible, which defeats build caching and makes diffs noisy. Scheduled with
+the other findings after the WKT registry / field shape / codec refactor
+(`docs/plans/2026-12-01-001-refactor-wkt-registry-field-shape-codec-plan.md`, D13).
