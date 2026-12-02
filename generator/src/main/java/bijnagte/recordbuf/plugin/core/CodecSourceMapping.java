@@ -47,9 +47,9 @@ public final class CodecSourceMapping {
   static final UnmigratedCodec UNMIGRATED = new UnmigratedCodec();
 
   /**
-   * The strategy for the shapes that have none of their own yet. It holds the dispatch the enum,
-   * message, well-known-type and map families still run through, and goes as each moves into its
-   * own strategy.
+   * The strategy for the shapes that have none of their own yet. It holds the dispatch the
+   * well-known-type and map families still run through, and goes as each moves into its own
+   * strategy.
    */
   static final class UnmigratedCodec implements FieldCodec {
 
@@ -60,10 +60,7 @@ public final class CodecSourceMapping {
       return switch (f.shape()) {
         case FieldShape.Wkt wkt -> WktSourceMapping.emitEncode(f, wkt.wkt(), "out", "v");
         case FieldShape.Map _ -> emitMapEncode(f);
-        case FieldShape.Message _ ->
-            f.isRepeated() ? emitRepeatedMessageEncode(f) : emitMessageEncode(f);
-        case FieldShape.Enum _ -> f.isRepeated() ? emitRepeatedEnumEncode(f) : emitEnumEncode(f);
-        case FieldShape.Scalar _ -> throw scalar(f);
+        case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Message _ -> throw migrated(f);
       };
     }
 
@@ -72,10 +69,7 @@ public final class CodecSourceMapping {
       return switch (f.shape()) {
         case FieldShape.Wkt wkt -> sizeWktEncode(f, wkt.wkt());
         case FieldShape.Map _ -> sizeMapEncode(f);
-        case FieldShape.Message _ ->
-            f.isRepeated() ? sizeRepeatedMessageEncode(f) : sizeMessageEncode(f);
-        case FieldShape.Enum _ -> f.isRepeated() ? sizeRepeatedEnumEncode(f) : sizeEnumEncode(f);
-        case FieldShape.Scalar _ -> throw scalar(f);
+        case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Message _ -> throw migrated(f);
       };
     }
 
@@ -83,11 +77,9 @@ public final class CodecSourceMapping {
     public Element decodeLocal(Field f) {
       return switch (f.shape()) {
         case FieldShape.Wkt wkt -> WktSourceMapping.localInitElement(f, wkt.wkt());
-        case FieldShape.Message _, FieldShape.Enum _ ->
-            LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null"));
         case FieldShape.Map _ ->
             throw new IllegalStateException("a map's local is a lazy collection: " + f.name());
-        case FieldShape.Scalar _ -> throw scalar(f);
+        case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Message _ -> throw migrated(f);
       };
     }
 
@@ -96,38 +88,32 @@ public final class CodecSourceMapping {
       return switch (f.shape()) {
         case FieldShape.Wkt wkt -> WktSourceMapping.emitDecodeCase(f, wkt.wkt(), "in");
         case FieldShape.Map _ -> emitMapDecodeCase(f);
-        case FieldShape.Message _ ->
-            f.isRepeated() ? emitRepeatedMessageDecodeCase(f) : emitMessageDecodeCase(f);
-        case FieldShape.Enum _ ->
-            f.isRepeated() ? emitRepeatedEnumDecodeCase(f) : emitEnumDecodeCase(f);
-        case FieldShape.Scalar _ -> throw scalar(f);
+        case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Message _ -> throw migrated(f);
       };
     }
 
     @Override
     public int wireType(Field f) {
       return switch (f.shape()) {
-        case FieldShape.Wkt _, FieldShape.Message _, FieldShape.Map _ -> 2;
-        case FieldShape.Enum _ -> 0;
-        case FieldShape.Scalar _ -> throw scalar(f);
+        case FieldShape.Wkt _, FieldShape.Map _ -> 2;
+        case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Message _ -> throw migrated(f);
       };
     }
 
     @Override
     public boolean catchesViolations(Field f) {
       return switch (f.shape()) {
-        case FieldShape.Wkt _, FieldShape.Enum _ -> false;
+        case FieldShape.Wkt _ -> false;
         case FieldShape.Map _ ->
             f.mapKeyJavaType() != null
                 || f.mapValueJavaType() != null
                 || f.mapValueKind() == FieldKind.MESSAGE;
-        case FieldShape.Message _ -> true;
-        case FieldShape.Scalar _ -> throw scalar(f);
+        case FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Message _ -> throw migrated(f);
       };
     }
 
-    private static IllegalStateException scalar(Field f) {
-      return new IllegalStateException("scalar field " + f.name() + " goes through ScalarCodec");
+    private static IllegalStateException migrated(Field f) {
+      return new IllegalStateException(f.shape() + " field " + f.name() + " has its own codec");
     }
   }
 
@@ -381,7 +367,7 @@ public final class CodecSourceMapping {
                   Element.expr(
                       "size += Wire.lenDelimSize(@0, @1.getSerializedSize(@2))",
                       f.number(),
-                      codecRef(f),
+                      MessageCodec.codecRef(f),
                       memberValue(o, f, bnd));
               case FieldKind.ENUM ->
                   Element.expr(
@@ -806,132 +792,7 @@ public final class CodecSourceMapping {
 
   // --- Per-field MESSAGE encode/decode ---
 
-  /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
-  private static Element emitMessageEncode(Field f) {
-    return If.condition("v.@0() != null", f.javaName())
-        .body(Element.expr("@1.encodeTo(out, @0, v.@2())", f.number(), codecRef(f), f.javaName()))
-        .build();
-  }
-
-  /** Repeated MESSAGE encode: one encodeTo per element. */
-  private static Element emitRepeatedMessageEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    return For.enhanced("var _m", getter)
-        .body(Element.expr("@1.encodeTo(out, @0, _m)", f.number(), codecRef(f)))
-        .build();
-  }
-
-  /**
-   * The guard for a singular enum: an {@code optional} (presence-tracking) field is written
-   * whenever it is set, and a plain proto3 field only when it is not its default, as protobuf-java
-   * does.
-   */
-  private static If.Builder enumPresent(Field f, String getter) {
-    return f.isNullable()
-        ? If.condition("@0 != null", getter)
-        : If.condition("@0 != null && @0.getNumber() != 0", getter);
-  }
-
-  /** Singular ENUM encode: skip null, else writeEnum with getNumber(). */
-  private static Element emitEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    int num = f.number();
-    return enumPresent(f, getter)
-        .body(Element.expr("out.writeEnum(@0, @1.getNumber())", num, getter))
-        .build();
-  }
-
-  /** Repeated ENUM encode: one writeEnum per element. */
-  private static Element emitRepeatedEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    int num = f.number();
-    if (f.unpacked()) {
-      return For.enhanced("var _e", getter)
-          .body(Element.expr("out.writeEnum(@0, _e.getNumber())", num))
-          .build();
-    }
-    // Packed (the proto3 default): one length-delimited group of the enum numbers.
-    List<Element> body =
-        new ArrayList<>(
-            ScalarCodec.summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
-    body.add(Element.expr("byte[] bodyBuf = new byte[bodySize]"));
-    body.add(Element.expr("var _o = @0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
-    body.add(
-        For.enhanced("var _x", getter)
-            .body(Element.expr("_o.writeEnumNoTag(_x.getNumber())"))
-            .build());
-    body.add(Element.expr("out.writeByteArray(@0, bodyBuf)", num));
-    return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
-  }
-
-  /** Singular ENUM decode: assign EnumName.forNumber(in.readEnum()). */
-  private static Case emitEnumDecodeCase(Field f) {
-    int num = f.number();
-    String local = f.javaName();
-    // A number no constant has stays in the unknown-field carrier, so it re-emits on encode.
-    return Case.of(
-        String.valueOf(num),
-        Element.expr(
-            "@0 = @1.enumOrUnknown(unknown, @2, in.readEnum(), @3::forNumberOrNull, @0)",
-            local,
-            TypeRefs.WIRE,
-            num,
-            codecRef(f)));
-  }
-
-  /** Repeated ENUM decode: add EnumName.forNumber(in.readEnum()) to the list. */
-  private static Case emitRepeatedEnumDecodeCase(Field f) {
-    int num = f.number();
-    String local = f.javaName();
-    // A packed group (wire type 2) or one tagged element, whichever the writer chose.
-    return Case.of(
-        String.valueOf(num),
-        ScalarCodec.packedOrSingle(
-            Element.expr(
-                "@0.addEnum(unknown, @1, in.readEnum(), @2::forNumberOrNull, @3)",
-                TypeRefs.WIRE,
-                num,
-                codecRef(f),
-                local)));
-  }
-
   // --- Per-field MESSAGE decode case ---
-
-  /** Singular MESSAGE decode: read length-delimited and decode via the codec. */
-  private static Case emitMessageDecodeCase(Field f) {
-    return Case.of(
-        String.valueOf(f.number()),
-        Element.expr("@0 = @1.decodeInto(@0, in.readByteArray())", f.javaName(), codecRef(f)));
-  }
-
-  /** Repeated MESSAGE decode: read length-delimited, add to the list. */
-  private static Case emitRepeatedMessageDecodeCase(Field f) {
-    return Case.of(
-        String.valueOf(f.number()),
-        Element.expr("@0.add(@1.decode(in.readByteArray()))", f.javaName(), codecRef(f)));
-  }
-
-  /**
-   * The typed reference a codec body expression uses for a message/enum field, derived from the
-   * field's typed model: a message field references the {@code <Element>Codec} nested inside the
-   * element's type (a field's {@code type} is {@code List<Element>} for a repeated field, so the
-   * element is its generic argument — NOT the {@code List} itself), and an enum field references
-   * the type itself. The renderer resolves the reference (import, collision, in-scope drop); no
-   * name string is built here.
-   */
-  private static TypeRef codecRef(Field f) {
-    TypeRef element = f.type();
-    if (f.label() == FieldLabel.REPEATED && element instanceof TypeRef.Named n) {
-      // A repeated field's type is List<Element> with the element as its generic argument.
-      // (A hand-built test field may omit it; then the element IS the type.)
-      element = n.generics().isEmpty() ? element : n.generics().get(0);
-    }
-    if (f.kind() == FieldKind.MESSAGE && element instanceof TypeRef.Named n) {
-      // The codec is nested inside the element's own type: <Element>.<Element>Codec.
-      return n.sub(n.shortName() + "Codec");
-    }
-    return element;
-  }
 
   // --- Per-field decode case ---
 
@@ -1028,57 +889,6 @@ public final class CodecSourceMapping {
         .build();
   }
 
-  private static Element sizeMessageEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    return If.condition("@0 != null", getter)
-        .body(
-            Element.expr(
-                "size += Wire.lenDelimSize(@0, @1.getSerializedSize(@2))",
-                f.number(),
-                codecRef(f),
-                getter))
-        .build();
-  }
-
-  private static Element sizeRepeatedMessageEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    return For.enhanced("var _m", getter)
-        .body(
-            Element.expr(
-                "size += Wire.lenDelimSize(@0, @1.getSerializedSize(_m))", f.number(), codecRef(f)))
-        .build();
-  }
-
-  private static Element sizeEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    return enumPresent(f, getter)
-        .body(
-            Element.expr(
-                "size += @0.computeInt32Size(@1, @2.getNumber())",
-                TypeRefs.CODED_OUTPUT_STREAM,
-                f.number(),
-                getter))
-        .build();
-  }
-
-  private static Element sizeRepeatedEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    if (!f.unpacked()) {
-      List<Element> body =
-          new ArrayList<>(
-              ScalarCodec.summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
-      body.add(Element.expr("size += Wire.lenDelimSize(@0, bodySize)", f.number()));
-      return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
-    }
-    return For.enhanced("var _e", getter)
-        .body(
-            Element.expr(
-                "size += @0.computeInt32Size(@1, _e.getNumber())",
-                TypeRefs.CODED_OUTPUT_STREAM,
-                f.number()))
-        .build();
-  }
-
   // --- Repeated scalar encode / decode ---
 
   /** Decode case for a MAP field: read the length-delimited entry, decode via its entry codec. */
@@ -1137,7 +947,10 @@ public final class CodecSourceMapping {
       } else if (f.isMessage()) {
         write =
             Element.expr(
-                "@1.encodeTo(out, @0, @2)", f.number(), codecRef(f), memberValue(o, f, bnd));
+                "@1.encodeTo(out, @0, @2)",
+                f.number(),
+                MessageCodec.codecRef(f),
+                memberValue(o, f, bnd));
       } else if (f.kind() == FieldKind.ENUM) {
         write =
             Element.expr("out.writeEnum(@0, @1.getNumber())", f.number(), memberValue(o, f, bnd));
@@ -1237,7 +1050,7 @@ public final class CodecSourceMapping {
           ? RawExpr.of(
               "@1.decodeInto(@2 instanceof @0 _w ? _w : null, in.readByteArray())",
               f.type(),
-              codecRef(f),
+              MessageCodec.codecRef(f),
               o.componentName())
           : RawExpr.of("@0.forNumber(in.readEnum())", f.type());
     }
@@ -1246,7 +1059,7 @@ public final class CodecSourceMapping {
       return RawExpr.of(
           "new @0(@1.decodeInto(@2 instanceof @0 _w ? _w.value() : null, in.readByteArray()))",
           wrapper,
-          codecRef(f),
+          MessageCodec.codecRef(f),
           o.componentName());
     }
     // Scalar or enum member: wrap the decoded value in the per-member record.

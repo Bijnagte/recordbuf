@@ -21,6 +21,10 @@ class FieldCodecDispatchTest {
     return Field.builder().name("f").javaName("f").number(1).jsonName("f");
   }
 
+  private static Field withShape(FieldShape shape) {
+    return base().label(FieldLabel.OPTIONAL).shape(shape).type(TypeRef.named("p", "M")).build();
+  }
+
   private static Field scalar(String proto, FieldLabel label) {
     return base()
         .label(label)
@@ -36,22 +40,56 @@ class FieldCodecDispatchTest {
   }
 
   @Test
-  void of_otherShapes_returnTheUnmigratedCodec() {
+  void of_enumShape_returnsEnumCodec() {
+    assertSame(EnumCodec.INSTANCE, FieldCodecs.of(withShape(FieldTestShapes.enumOf("p.E"))));
+  }
+
+  @Test
+  void of_messageShape_returnsMessageCodec() {
+    assertSame(MessageCodec.INSTANCE, FieldCodecs.of(withShape(FieldTestShapes.message("p.M"))));
+  }
+
+  @Test
+  void of_wktAndMapShapes_returnTheUnmigratedCodec() {
     FieldShape[] shapes = {
-      FieldTestShapes.enumOf("p.E"),
-      FieldTestShapes.message("p.M"),
       FieldTestShapes.message("google.protobuf.Timestamp"),
       FieldTestShapes.map("string", FieldTestShapes.scalar("int32"))
     };
     for (FieldShape shape : shapes) {
-      Field f =
-          base()
-              .label(FieldLabel.OPTIONAL)
-              .shape(shape)
-              .type(TypeRefs.LIST.withGenerics(TypeRef.OBJECT))
-              .build();
-      assertSame(CodecSourceMapping.UNMIGRATED, FieldCodecs.of(f), shape.toString());
+      assertSame(CodecSourceMapping.UNMIGRATED, FieldCodecs.of(withShape(shape)), shape.toString());
     }
+  }
+
+  @Test
+  void wireType_enumIsVarintAndMessageIsLengthDelimited() {
+    assertEquals(0, EnumCodec.INSTANCE.wireType(withShape(FieldTestShapes.enumOf("p.E"))));
+    assertEquals(2, MessageCodec.INSTANCE.wireType(withShape(FieldTestShapes.message("p.M"))));
+  }
+
+  @Test
+  void catchesViolations_messageOnly() {
+    assertTrue(MessageCodec.INSTANCE.catchesViolations(withShape(FieldTestShapes.message("p.M"))));
+    assertFalse(EnumCodec.INSTANCE.catchesViolations(withShape(FieldTestShapes.enumOf("p.E"))));
+  }
+
+  @Test
+  void elementType_repeatedUnwrapsTheListArgument() {
+    TypeRef element = TypeRef.named("p", "M");
+    Field repeated =
+        base()
+            .label(FieldLabel.REPEATED)
+            .shape(FieldTestShapes.message("p.M"))
+            .type(TypeRefs.LIST.withGenerics(element))
+            .build();
+    assertEquals(element, FieldCodecs.elementType(repeated));
+    assertEquals(
+        element,
+        FieldCodecs.elementType(
+            base()
+                .label(FieldLabel.OPTIONAL)
+                .shape(FieldTestShapes.message("p.M"))
+                .type(element)
+                .build()));
   }
 
   @Test

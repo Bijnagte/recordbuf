@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.core;
 
+import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 
@@ -12,8 +13,22 @@ final class FieldCodecs {
   static FieldCodec of(Field f) {
     return switch (f.shape()) {
       case FieldShape.Scalar _ -> ScalarCodec.INSTANCE;
-      case FieldShape.Enum _, FieldShape.Message _, FieldShape.Wkt _, FieldShape.Map _ ->
-          CodecSourceMapping.UNMIGRATED;
+      case FieldShape.Enum _ -> EnumCodec.INSTANCE;
+      case FieldShape.Message _ -> MessageCodec.INSTANCE;
+      case FieldShape.Wkt _, FieldShape.Map _ -> CodecSourceMapping.UNMIGRATED;
     };
+  }
+
+  /**
+   * The Java type of one value of a field: for a repeated field the generic argument of its {@code
+   * List<Element>} type, else the type itself. (A hand-built test field may omit the argument; then
+   * the element is the type.)
+   */
+  static TypeRef elementType(Field f) {
+    TypeRef element = f.type();
+    if (f.isRepeated() && element instanceof TypeRef.Named n && !n.generics().isEmpty()) {
+      return n.generics().get(0);
+    }
+    return element;
   }
 }
