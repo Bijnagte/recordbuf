@@ -57,7 +57,7 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code toSourceWithCodec} extends the shell with a nested {@link ClassSpec} codec that
  * dispatches through {@link CodecSourceMapping} (encode/decode for all field families: scalars,
  * repeated, map, optional, nested-message, singular/repeated-enum, oneof, and WKT via {@link
- * WktSourceMapping}).
+ * WktCodec}).
  */
 public final class RecordSourceMapping {
 

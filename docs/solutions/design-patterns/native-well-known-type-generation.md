@@ -59,7 +59,7 @@ Each `WellKnownTypes.Entry(fqn, kind, javaType, wire, zeroDefault, nodeType)` de
 - **WRAPPER / BYTES_WRAPPER** fields are `@Nullable` presence — proto3 singular-wrapper semantics: null when the wrapper is absent on the wire.
 - **DYNAMIC_UNSUPPORTED** WKTs have no canonical native encoding and no native Java type. On a `recordbuf.jackson` file (the default) a field of one holds its Jackson node type; with `recordbuf.jackson = false` a reference **fails loud at generation** (rule R11), and `NullValue` always does, since it is unsupported.
 
-The registry lives in `generator/.../plugin/types/WellKnownTypes.java`; field resolution reads it so a field *of* a recognised WKT type is declared with the native type above. The codec emitters read it through `core/WktSourceMapping`. Living in one place is what keeps the design coherent — adding a WKT is a one-row change, and the codec + interop code both read the same table.
+The registry lives in `generator/.../plugin/types/WellKnownTypes.java`; field resolution reads it so a field *of* a recognised WKT type is declared with the native type above. The codec emitters read it through `core/WktCodec`. Living in one place is what keeps the design coherent — adding a WKT is a one-row change, and the codec + interop code both read the same table.
 
 ### 2. A runtime helper surface that bridges native ⇋ the WKT wire shape
 

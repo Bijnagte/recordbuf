@@ -15,7 +15,8 @@ final class FieldCodecs {
       case FieldShape.Scalar _ -> ScalarCodec.INSTANCE;
       case FieldShape.Enum _ -> EnumCodec.INSTANCE;
       case FieldShape.Message _ -> MessageCodec.INSTANCE;
-      case FieldShape.Wkt _, FieldShape.Map _ -> CodecSourceMapping.UNMIGRATED;
+      case FieldShape.Wkt _ -> WktCodec.INSTANCE;
+      case FieldShape.Map _ -> MapCodec.INSTANCE;
     };
   }
 

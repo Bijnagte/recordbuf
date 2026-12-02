@@ -50,14 +50,17 @@ class FieldCodecDispatchTest {
   }
 
   @Test
-  void of_wktAndMapShapes_returnTheUnmigratedCodec() {
-    FieldShape[] shapes = {
-      FieldTestShapes.message("google.protobuf.Timestamp"),
-      FieldTestShapes.map("string", FieldTestShapes.scalar("int32"))
-    };
-    for (FieldShape shape : shapes) {
-      assertSame(CodecSourceMapping.UNMIGRATED, FieldCodecs.of(withShape(shape)), shape.toString());
-    }
+  void of_wktShape_returnsWktCodec() {
+    assertSame(
+        WktCodec.INSTANCE,
+        FieldCodecs.of(withShape(FieldTestShapes.message("google.protobuf.Timestamp"))));
+  }
+
+  @Test
+  void of_mapShape_returnsMapCodec() {
+    assertSame(
+        MapCodec.INSTANCE,
+        FieldCodecs.of(withShape(FieldTestShapes.map("string", FieldTestShapes.scalar("int32")))));
   }
 
   @Test
@@ -70,6 +73,36 @@ class FieldCodecDispatchTest {
   void catchesViolations_messageOnly() {
     assertTrue(MessageCodec.INSTANCE.catchesViolations(withShape(FieldTestShapes.message("p.M"))));
     assertFalse(EnumCodec.INSTANCE.catchesViolations(withShape(FieldTestShapes.enumOf("p.E"))));
+  }
+
+  @Test
+  void wktCodec_isLengthDelimitedAndNeverCatches() {
+    Field timestamp = withShape(FieldTestShapes.message("google.protobuf.Timestamp"));
+    assertEquals(2, WktCodec.INSTANCE.wireType(timestamp));
+    assertFalse(WktCodec.INSTANCE.catchesViolations(timestamp));
+  }
+
+  @Test
+  void mapCodec_isLengthDelimitedAndCatchesFormatKeysAndValuesAndMessageValues() {
+    Field scalars = withShape(FieldTestShapes.map("string", FieldTestShapes.scalar("int32")));
+    assertEquals(2, MapCodec.INSTANCE.wireType(scalars));
+    assertFalse(MapCodec.INSTANCE.catchesViolations(scalars));
+    assertFalse(
+        MapCodec.INSTANCE.catchesViolations(
+            withShape(FieldTestShapes.map("string", FieldTestShapes.enumOf("p.E")))));
+    assertTrue(
+        MapCodec.INSTANCE.catchesViolations(
+            withShape(FieldTestShapes.map("string", FieldTestShapes.message("p.M")))));
+    assertTrue(
+        MapCodec.INSTANCE.catchesViolations(
+            withShape(
+                FieldTestShapes.map("string", FieldTestShapes.formatString("java.util.UUID")))));
+    assertTrue(
+        MapCodec.INSTANCE.catchesViolations(
+            withShape(
+                FieldTestShapes.map(
+                    FieldTestShapes.formatString("java.util.UUID"),
+                    FieldTestShapes.scalar("int32")))));
   }
 
   @Test

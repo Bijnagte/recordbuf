@@ -10,8 +10,7 @@ import bijnagte.recordbuf.plugin.model.Field;
  * type and lazy-collection wrappers around a decode arm. A strategy is stateless and gets the field
  * on every call; {@link FieldCodecs#of} picks it from the field's shape.
  */
-sealed interface FieldCodec
-    permits ScalarCodec, EnumCodec, MessageCodec, CodecSourceMapping.UnmigratedCodec {
+sealed interface FieldCodec permits ScalarCodec, EnumCodec, MessageCodec, WktCodec, MapCodec {
 
   /** The statement that writes the field in {@code writeBody}. */
   Element writeSlot(Field f);
