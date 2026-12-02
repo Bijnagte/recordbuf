@@ -20,6 +20,7 @@ import bijnagte.recordbuf.codegen.source.While;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -29,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Maps a proto {@link Message} model into a nested {@link ClassSpec} {@code Codec} node for the
@@ -42,6 +42,94 @@ import org.jspecify.annotations.Nullable;
 public final class CodecSourceMapping {
 
   private CodecSourceMapping() {}
+
+  /** The shared instance of {@link UnmigratedCodec}. */
+  static final UnmigratedCodec UNMIGRATED = new UnmigratedCodec();
+
+  /**
+   * The strategy for the shapes that have none of their own yet. It holds the dispatch the enum,
+   * message, well-known-type and map families still run through, and goes as each moves into its
+   * own strategy.
+   */
+  static final class UnmigratedCodec implements FieldCodec {
+
+    private UnmigratedCodec() {}
+
+    @Override
+    public Element writeSlot(Field f) {
+      return switch (f.shape()) {
+        case FieldShape.Wkt wkt -> WktSourceMapping.emitEncode(f, wkt.wkt(), "out", "v");
+        case FieldShape.Map _ -> emitMapEncode(f);
+        case FieldShape.Message _ ->
+            f.isRepeated() ? emitRepeatedMessageEncode(f) : emitMessageEncode(f);
+        case FieldShape.Enum _ -> f.isRepeated() ? emitRepeatedEnumEncode(f) : emitEnumEncode(f);
+        case FieldShape.Scalar _ -> throw scalar(f);
+      };
+    }
+
+    @Override
+    public Element sizeSlot(Field f) {
+      return switch (f.shape()) {
+        case FieldShape.Wkt wkt -> sizeWktEncode(f, wkt.wkt());
+        case FieldShape.Map _ -> sizeMapEncode(f);
+        case FieldShape.Message _ ->
+            f.isRepeated() ? sizeRepeatedMessageEncode(f) : sizeMessageEncode(f);
+        case FieldShape.Enum _ -> f.isRepeated() ? sizeRepeatedEnumEncode(f) : sizeEnumEncode(f);
+        case FieldShape.Scalar _ -> throw scalar(f);
+      };
+    }
+
+    @Override
+    public Element decodeLocal(Field f) {
+      return switch (f.shape()) {
+        case FieldShape.Wkt wkt -> WktSourceMapping.localInitElement(f, wkt.wkt());
+        case FieldShape.Message _, FieldShape.Enum _ ->
+            LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null"));
+        case FieldShape.Map _ ->
+            throw new IllegalStateException("a map's local is a lazy collection: " + f.name());
+        case FieldShape.Scalar _ -> throw scalar(f);
+      };
+    }
+
+    @Override
+    public Case decodeCase(Field f) {
+      return switch (f.shape()) {
+        case FieldShape.Wkt wkt -> WktSourceMapping.emitDecodeCase(f, wkt.wkt(), "in");
+        case FieldShape.Map _ -> emitMapDecodeCase(f);
+        case FieldShape.Message _ ->
+            f.isRepeated() ? emitRepeatedMessageDecodeCase(f) : emitMessageDecodeCase(f);
+        case FieldShape.Enum _ ->
+            f.isRepeated() ? emitRepeatedEnumDecodeCase(f) : emitEnumDecodeCase(f);
+        case FieldShape.Scalar _ -> throw scalar(f);
+      };
+    }
+
+    @Override
+    public int wireType(Field f) {
+      return switch (f.shape()) {
+        case FieldShape.Wkt _, FieldShape.Message _, FieldShape.Map _ -> 2;
+        case FieldShape.Enum _ -> 0;
+        case FieldShape.Scalar _ -> throw scalar(f);
+      };
+    }
+
+    @Override
+    public boolean catchesViolations(Field f) {
+      return switch (f.shape()) {
+        case FieldShape.Wkt _, FieldShape.Enum _ -> false;
+        case FieldShape.Map _ ->
+            f.mapKeyJavaType() != null
+                || f.mapValueJavaType() != null
+                || f.mapValueKind() == FieldKind.MESSAGE;
+        case FieldShape.Message _ -> true;
+        case FieldShape.Scalar _ -> throw scalar(f);
+      };
+    }
+
+    private static IllegalStateException scalar(Field f) {
+      return new IllegalStateException("scalar field " + f.name() + " goes through ScalarCodec");
+    }
+  }
 
   /**
    * Map a message model to a nested {@code Codec} class node. The codec is scoped statically inside
@@ -114,7 +202,7 @@ public final class CodecSourceMapping {
   private static List<EncodeSlot> writeSlots(Message m) {
     List<EncodeSlot> slots = new ArrayList<>();
     for (Field f : m.fields()) {
-      slots.add(new EncodeSlot(f.number(), regularFieldEncode(f)));
+      slots.add(new EncodeSlot(f.number(), FieldCodecs.of(f).writeSlot(f)));
     }
     for (Oneof o : m.oneofs()) {
       slots.addAll(oneofEncodeSlots(o));
@@ -127,7 +215,7 @@ public final class CodecSourceMapping {
   private static List<EncodeSlot> sizeSlots(Message m) {
     List<EncodeSlot> slots = new ArrayList<>();
     for (Field f : m.fields()) {
-      slots.add(new EncodeSlot(f.number(), sizeFieldEncode(f)));
+      slots.add(new EncodeSlot(f.number(), FieldCodecs.of(f).sizeSlot(f)));
     }
     for (Oneof o : m.oneofs()) {
       slots.addAll(oneofSizeSlots(o));
@@ -302,7 +390,7 @@ public final class CodecSourceMapping {
                       f.number(),
                       memberValue(o, f, bnd));
               case FieldKind.SCALAR -> {
-                WireScalar wire = wireScalar(f);
+                WireScalar wire = ScalarCodec.wireScalar(f);
                 if (wire == WireScalar.BYTES) {
                   yield Element.expr(
                       "size += @0.computeTagSize(@1) + @0.computeInt32Size(1, @2.size()) - 1"
@@ -317,7 +405,7 @@ public final class CodecSourceMapping {
                       f.number(),
                       FormatConversions.formatWireBytes(f, memberValue(o, f, bnd)));
                 }
-                String call = sizeCall(wire);
+                String call = ScalarCodec.sizeCall(wire);
                 yield Element.expr(
                     "size += @0.@1(@2, @3)",
                     TypeRefs.CODED_OUTPUT_STREAM,
@@ -392,34 +480,11 @@ public final class CodecSourceMapping {
   private static List<DecodeArm> decodeArms(Message m) {
     List<DecodeArm> arms = new ArrayList<>();
     for (Field f : m.fields()) {
-      WellKnownType wktEntry = WktSourceMapping.resolve(f);
-      Case c;
-      if (wktEntry != null) {
-        c = WktSourceMapping.emitDecodeCase(f, Objects.requireNonNull(wktEntry), "in");
-      } else {
-        c =
-            switch (f.kind()) {
-              case FieldKind.MAP -> emitMapDecodeCase(f);
-              case FieldKind.MESSAGE ->
-                  f.label() == FieldLabel.REPEATED
-                      ? emitRepeatedMessageDecodeCase(f)
-                      : emitMessageDecodeCase(f);
-              case FieldKind.ENUM ->
-                  f.label() == FieldLabel.REPEATED
-                      ? emitRepeatedEnumDecodeCase(f)
-                      : emitEnumDecodeCase(f);
-              case FieldKind.SCALAR ->
-                  f.label() == FieldLabel.REPEATED
-                      ? emitRepeatedScalarDecodeCase(f)
-                      : emitScalarDecodeCase(f);
-            };
-      }
-      if (c != null) {
-        boolean catches = CodecTraits.catches(f);
-        Case arm = catches ? catching(m, f, f.javaName(), c) : c;
-        arms.add(
-            new DecodeArm(f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches));
-      }
+      Case c = FieldCodecs.of(f).decodeCase(f);
+      boolean catches = CodecTraits.catches(f);
+      Case arm = catches ? catching(m, f, f.javaName(), c) : c;
+      arms.add(
+          new DecodeArm(f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches));
     }
     for (Oneof o : m.oneofs()) {
       for (Case c : emitOneofDecodeCase(o, m.type())) {
@@ -469,9 +534,10 @@ public final class CodecSourceMapping {
    * as an unknown field, as protobuf-java does, instead of being misread.
    */
   private static Case wireGuarded(Field f, Case c) {
-    int wt = expectedWireType(f);
-    boolean packable =
-        f.isRepeated() && wt != 2 && (f.kind() == FieldKind.SCALAR || f.kind() == FieldKind.ENUM);
+    int wt = FieldCodecs.of(f).wireType(f);
+    // A repeated field that is not length-delimited (a numeric scalar or an enum) may arrive
+    // packed.
+    boolean packable = f.isRepeated() && wt != 2;
     RawExpr mismatch =
         packable
             ? RawExpr.of(
@@ -488,20 +554,16 @@ public final class CodecSourceMapping {
                 .build()));
   }
 
-  /** The wire type a field's value is written with (a packed repeated field also accepts 2). */
-  private static int expectedWireType(Field f) {
-    if (WktSourceMapping.resolve(f) != null
-        || f.kind() == FieldKind.MESSAGE
-        || f.kind() == FieldKind.MAP) {
-      return 2;
+  /** The initializer of a field's decode local in a narrow message. */
+  private static Element decodeLocal(Field f) {
+    if (CodecTraits.isLazyCollection(f)) {
+      return LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null"));
     }
-    if (f.kind() == FieldKind.ENUM) return 0;
-    return switch (f.typeUrl()) {
-      case "string", "bytes" -> 2;
-      case "double", "fixed64", "sfixed64" -> 1;
-      case "float", "fixed32", "sfixed32" -> 5;
-      default -> 0;
-    };
+    if (WktSourceMapping.isWkt(f) && CodecTraits.isRequired(f)) {
+      // A not_null well-known type starts absent, so a missing value reaches the constructor.
+      return LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null"));
+    }
+    return FieldCodecs.of(f).decodeLocal(f);
   }
 
   /** The record-constructor argument for a lazy collection: the local, or an immutable empty. */
@@ -687,61 +749,7 @@ public final class CodecSourceMapping {
     // Per-field local default-init. Repeated and map locals start null and are allocated on the
     // first element (see lazyGuarded); an absent collection is passed as an immutable empty one.
     for (Field f : m.fields()) {
-      WellKnownType wktEntry = WktSourceMapping.resolve(f);
-      if (CodecTraits.isLazyCollection(f)) {
-        method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
-      } else if (wktEntry != null && CodecTraits.isRequired(f)) {
-        // A not_null well-known type starts absent, so a missing value reaches the constructor.
-        method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
-      } else if (wktEntry != null) {
-        var wkt0 = Objects.requireNonNull(wktEntry);
-        method.body(WktSourceMapping.localInitElement(f, wkt0));
-      } else {
-        switch (f.kind()) {
-          case FieldKind.MAP -> {
-            method.body(
-                Element.expr("@0 @1 = new @2<>()", f.type(), f.javaName(), TypeRefs.HASH_MAP));
-          }
-          case FieldKind.MESSAGE -> {
-            if (f.label() == FieldLabel.REPEATED) {
-              method.body(
-                  LocalVar.builder(f.type(), f.javaName())
-                      .assigned(RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST)));
-            } else {
-              method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
-            }
-          }
-          case FieldKind.ENUM -> {
-            // Singular enum starts at null; repeated enum starts at an ArrayList.
-            if (f.label() == FieldLabel.REPEATED) {
-              method.body(
-                  LocalVar.builder(f.type(), f.javaName())
-                      .assigned(RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST)));
-            } else {
-              method.body(LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null")));
-            }
-          }
-          case FieldKind.SCALAR -> {
-            if (f.label() == FieldLabel.REPEATED) {
-              method.body(emitRepeatedLocalInit(f));
-            } else if (f.isNullable()) {
-              // Optional scalar starts at null and is set on its tag.
-              TypeRef localType =
-                  CodecTraits.isFormatField(f) ? f.type() : TypeRef.boxedFor(f.typeUrl());
-              method.body(Element.expr("@0 @1 = null", localType, f.javaName()));
-            } else {
-              TypeRef localTypeRef = decodeLocalType(f);
-              method.body(
-                  Element.expr(
-                      "@0 @1 = @2.@3()",
-                      localTypeRef,
-                      f.javaName(),
-                      TypeRefs.CODEC_DEFAULTS,
-                      defaultMethod(f)));
-            }
-          }
-        }
-      }
+      method.body(decodeLocal(f));
     }
 
     // Oneof locals: each defaults to null (the absent case). Proto3 oneof semantics: last
@@ -796,45 +804,6 @@ public final class CodecSourceMapping {
 
   // --- Per-field encode ---
 
-  private static Element emitScalarEncode(Field f) {
-    // MAP fields are encoded by emitMapEncode and never reach this arm.
-    if (f.kind() == FieldKind.MAP) {
-      return Element.comment("M4-C2b-2b-13: MAP encode for field " + f.javaName() + " deferred");
-    }
-    if (f.kind() != FieldKind.SCALAR) {
-      return Element.comment("unsupported kind " + f.kind() + " for field " + f.javaName());
-    }
-    String getter = "v." + f.javaName() + "()";
-    int num = f.number();
-    WireScalar wire = wireScalar(f);
-    String call = encodeCall(wire);
-    if (f.isNullable()) {
-      // Optional scalar or string: @Nullable wrapper, skipped when null.
-      return If.condition("@0 != null", getter)
-          .body(
-              Element.expr(
-                  "out.@0(@1, @2)",
-                  call,
-                  num,
-                  CodecTraits.isFormatField(f) ? FormatConversions.formatWrite(f, getter) : getter))
-          .build();
-    }
-    Element encoded =
-        switch (wire) {
-          case STRING ->
-              If.condition("!@0.isEmpty()", getter)
-                  .body(Element.expr("out.@0(@1, @2)", call, num, getter))
-                  .build();
-          case BYTES ->
-              If.condition("!@0.isEmpty()", getter)
-                  .body(Element.expr("out.@0(@1, @2.toByteArray())", call, num, getter))
-                  .build();
-          default ->
-              nonDefault(f, getter).body(Element.expr("out.@0(@1, @2)", call, num, getter)).build();
-        };
-    return encoded;
-  }
-
   // --- Per-field MESSAGE encode/decode ---
 
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
@@ -883,7 +852,8 @@ public final class CodecSourceMapping {
     }
     // Packed (the proto3 default): one length-delimited group of the enum numbers.
     List<Element> body =
-        new ArrayList<>(summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
+        new ArrayList<>(
+            ScalarCodec.summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
     body.add(Element.expr("byte[] bodyBuf = new byte[bodySize]"));
     body.add(Element.expr("var _o = @0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
     body.add(
@@ -895,7 +865,6 @@ public final class CodecSourceMapping {
   }
 
   /** Singular ENUM decode: assign EnumName.forNumber(in.readEnum()). */
-  @Nullable
   private static Case emitEnumDecodeCase(Field f) {
     int num = f.number();
     String local = f.javaName();
@@ -911,14 +880,13 @@ public final class CodecSourceMapping {
   }
 
   /** Repeated ENUM decode: add EnumName.forNumber(in.readEnum()) to the list. */
-  @Nullable
   private static Case emitRepeatedEnumDecodeCase(Field f) {
     int num = f.number();
     String local = f.javaName();
     // A packed group (wire type 2) or one tagged element, whichever the writer chose.
     return Case.of(
         String.valueOf(num),
-        packedOrSingle(
+        ScalarCodec.packedOrSingle(
             Element.expr(
                 "@0.addEnum(unknown, @1, in.readEnum(), @2::forNumberOrNull, @3)",
                 TypeRefs.WIRE,
@@ -927,26 +895,9 @@ public final class CodecSourceMapping {
                 local)));
   }
 
-  /**
-   * A repeated numeric field's decode arm body: a packed group (wire type 2, read element by
-   * element up to its limit) or one tagged element, whichever the writer chose. {@code add} appends
-   * one element read from {@code in}.
-   */
-  private static Element packedOrSingle(Element add) {
-    return If.condition("@0.tagWireType(tag) == 2", TypeRefs.WIRE)
-        .body(
-            LocalVar.builder(TypeRef.Primitive.INT, "_lim")
-                .assigned("in.pushLimit(in.readRawVarint32())"),
-            While.condition("in.getBytesUntilLimit() > 0").body(add).build(),
-            Element.expr("in.popLimit(_lim)"))
-        .else_(add)
-        .build();
-  }
-
   // --- Per-field MESSAGE decode case ---
 
   /** Singular MESSAGE decode: read length-delimited and decode via the codec. */
-  @Nullable
   private static Case emitMessageDecodeCase(Field f) {
     return Case.of(
         String.valueOf(f.number()),
@@ -954,7 +905,6 @@ public final class CodecSourceMapping {
   }
 
   /** Repeated MESSAGE decode: read length-delimited, add to the list. */
-  @Nullable
   private static Case emitRepeatedMessageDecodeCase(Field f) {
     return Case.of(
         String.valueOf(f.number()),
@@ -985,28 +935,6 @@ public final class CodecSourceMapping {
 
   // --- Per-field decode case ---
 
-  private static Case emitScalarDecodeCase(Field f) {
-    int num = f.number();
-    String local = f.javaName();
-    String pattern = String.valueOf(num);
-    return switch (wireScalar(f)) {
-      case STRING ->
-          CodecTraits.isFormatField(f)
-              ? Case.of(
-                  pattern,
-                  Element.expr(
-                      "@0 = @1",
-                      local,
-                      FormatConversions.formatParse(f, RawExpr.of("in.readStringRequireUtf8()"))))
-              : Case.of(pattern, Element.expr("@0 = in.readStringRequireUtf8()", local));
-      case BYTES ->
-          Case.of(
-              pattern,
-              Element.expr("@0 = @1.of(in.readBytes().toByteArray())", local, TypeRefs.BYTES));
-      default -> Case.of(pattern, Element.expr("@0 = @1", local, decodeCall(wireScalar(f))));
-    };
-  }
-
   /** MAP encode: iterate the map's entry set, encode each entry via its entry codec. */
   private static Element emitMapEncode(Field f) {
     String entryName = mapEntryName(f);
@@ -1027,101 +955,6 @@ public final class CodecSourceMapping {
     String entryName =
         javaName.isEmpty() ? "" : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1);
     return entryName + "Entry";
-  }
-
-  /**
-   * The local type a decoded field's accumulator starts from. For the scalar primitive types, the
-   * type matches the record component type; for {@code Bytes}, the local is the {@code
-   * bijnagte.recordbuf.runtime.Bytes} wrapper type.
-   */
-  private static TypeRef decodeLocalType(Field f) {
-    if (f.kind() != FieldKind.SCALAR) return TypeRef.OBJECT;
-    return switch (wireScalar(f)) {
-      case STRING -> TypeRef.STRING;
-      case BYTES -> TypeRefs.BYTES;
-      case INT32, UINT32, SINT_32, FIXED32 -> TypeRef.Primitive.INT;
-      case INT64, UINT64, SINT_64, FIXED64 -> TypeRef.Primitive.LONG;
-      case FLOAT -> TypeRef.Primitive.FLOAT;
-      case DOUBLE -> TypeRef.Primitive.DOUBLE;
-      case BOOL -> TypeRef.Primitive.BOOLEAN;
-      default -> TypeRef.OBJECT;
-    };
-  }
-
-  /** The wire scalar type of a proto scalar field, by its typeUrl. */
-  private static WireScalar wireScalar(Field f) {
-    return switch (f.typeUrl()) {
-      case "int32" -> WireScalar.INT32;
-      case "uint32" -> WireScalar.UINT32;
-      case "sint32" -> WireScalar.SINT_32;
-      case "fixed32", "sfixed32" -> WireScalar.FIXED32;
-      case "int64", "uint64" -> WireScalar.INT64;
-      case "sint64" -> WireScalar.SINT_64;
-      case "fixed64", "sfixed64" -> WireScalar.FIXED64;
-      case "float" -> WireScalar.FLOAT;
-      case "double" -> WireScalar.DOUBLE;
-      case "bool" -> WireScalar.BOOL;
-      case "string" -> WireScalar.STRING;
-      case "bytes" -> WireScalar.BYTES;
-      default -> throw new UnsupportedOperationException("wireScalar for typeUrl=" + f.typeUrl());
-    };
-  }
-
-  /** The {@code CodedOutputStream.*} write primitive for a wire scalar. */
-  static String encodeCall(WireScalar wire) {
-    return switch (wire) {
-      case INT32 -> "writeInt32";
-      case UINT32 -> "writeUInt32";
-      case SINT_32 -> "writeSInt32";
-      case FIXED32 -> "writeFixed32";
-      case INT64, UINT64 -> "writeInt64";
-      case SINT_64 -> "writeSInt64";
-      case FIXED64 -> "writeFixed64";
-      case FLOAT -> "writeFloat";
-      case DOUBLE -> "writeDouble";
-      case BOOL -> "writeBool";
-      case STRING -> "writeString";
-      case BYTES -> "writeByteArray";
-    };
-  }
-
-  /** The {@code CodedOutputStream.computeXxxSize} static method name for a wire scalar. */
-  static String sizeCall(WireScalar wire) {
-    return switch (wire) {
-      case INT32 -> "computeInt32Size";
-      case UINT32 -> "computeUInt32Size";
-      case SINT_32 -> "computeSInt32Size";
-      case FIXED32 -> "computeFixed32Size";
-      case INT64, UINT64 -> "computeInt64Size";
-      case SINT_64 -> "computeSInt64Size";
-      case FIXED64 -> "computeFixed64Size";
-      case FLOAT -> "computeFloatSize";
-      case DOUBLE -> "computeDoubleSize";
-      case BOOL -> "computeBoolSize";
-      case STRING -> "computeStringSize";
-      case BYTES -> "computeBytesSize";
-    };
-  }
-
-  /**
-   * Size-computation element for a regular (non-oneof) field: mirrors {@link #regularFieldEncode}
-   * but emits {@code size += CodedOutputStream.computeXxxSize(...)} instead of {@code
-   * out.writeXxx(...)}.
-   */
-  private static Element sizeFieldEncode(Field f) {
-    WellKnownType wktEntry = WktSourceMapping.resolve(f);
-    if (wktEntry != null) {
-      return sizeWktEncode(f, wktEntry);
-    }
-    return switch (f.kind()) {
-      case FieldKind.MAP -> sizeMapEncode(f);
-      case FieldKind.MESSAGE ->
-          f.label() == FieldLabel.REPEATED ? sizeRepeatedMessageEncode(f) : sizeMessageEncode(f);
-      case FieldKind.ENUM ->
-          f.label() == FieldLabel.REPEATED ? sizeRepeatedEnumEncode(f) : sizeEnumEncode(f);
-      case FieldKind.SCALAR ->
-          f.label() == FieldLabel.REPEATED ? sizeRepeatedScalarEncode(f) : sizeScalarEncode(f);
-    };
   }
 
   /** Size computation for a WKT field: mirrors {@code WktSourceMapping.emitEncode}. */
@@ -1195,47 +1028,6 @@ public final class CodecSourceMapping {
         .build();
   }
 
-  private static Element sizeScalarEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    int num = f.number();
-    WireScalar wire = wireScalar(f);
-    String call = sizeCall(wire);
-    if (f.isNullable()) {
-      if (CodecTraits.isFormatField(f)) {
-        return If.condition("@0 != null", getter)
-            .body(
-                Element.expr(
-                    "size += Wire.lenDelimSize(@0, @1)",
-                    num,
-                    FormatConversions.formatWireBytes(f, getter)))
-            .build();
-      }
-      return If.condition("@0 != null", getter)
-          .body(
-              Element.expr(
-                  "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
-          .build();
-    }
-    return switch (wire) {
-      case STRING ->
-          If.condition("!@0.isEmpty()", getter)
-              .body(
-                  Element.expr(
-                      "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
-              .build();
-      case BYTES ->
-          If.condition("!@0.isEmpty()", getter)
-              .body(Element.expr("size += Wire.lenDelimSize(@0, @1.size())", num, getter))
-              .build();
-      default ->
-          nonDefault(f, getter)
-              .body(
-                  Element.expr(
-                      "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
-              .build();
-    };
-  }
-
   private static Element sizeMessageEncode(Field f) {
     String getter = "v." + f.javaName() + "()";
     return If.condition("@0 != null", getter)
@@ -1273,7 +1065,8 @@ public final class CodecSourceMapping {
     String getter = "v." + f.javaName() + "()";
     if (!f.unpacked()) {
       List<Element> body =
-          new ArrayList<>(summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
+          new ArrayList<>(
+              ScalarCodec.summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
       body.add(Element.expr("size += Wire.lenDelimSize(@0, bodySize)", f.number()));
       return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
     }
@@ -1286,259 +1079,7 @@ public final class CodecSourceMapping {
         .build();
   }
 
-  private static Element sizeRepeatedScalarEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    int num = f.number();
-    WireScalar wire = wireScalar(f);
-    if (wire == WireScalar.BYTES) {
-      // One tagged field per element (not packed).
-      return For.enhanced("var _x", getter)
-          .body(Element.expr("size += Wire.lenDelimSize(@0, _x.size())", num))
-          .build();
-    }
-    if (wire == WireScalar.STRING) {
-      // One tagged field per element (not packed).
-      if (CodecTraits.isFormatField(f)) {
-        // A format element sizes from its rendered wire string (UUID/ULID: a fixed constant).
-        return For.enhanced("var _x", getter)
-            .body(
-                Element.expr(
-                    "size += Wire.lenDelimSize(@0, @1)",
-                    num,
-                    FormatConversions.formatWireBytes(f, "_x")))
-            .build();
-      }
-      return For.enhanced("var _x", getter)
-          .body(
-              Element.expr(
-                  "size += @0.computeStringSize(@1, _x)", TypeRefs.CODED_OUTPUT_STREAM, num))
-          .build();
-    }
-    if (f.unpacked()) {
-      return For.enhanced("var _x", getter)
-          .body(
-              Element.expr(
-                  "size += @0.@1(@2, _x)", TypeRefs.CODED_OUTPUT_STREAM, sizeCall(wire), num))
-          .build();
-    }
-    // Packed scalar: one length-delimited group — tag + varint(bodySize) + bodySize.
-    // Fixed-size types: bodySize = count * fixedSize (no per-element iteration needed).
-    // Varint types: bodySize = sum of per-element varint sizes.
-    String fixedSize =
-        switch (wire) {
-          case FIXED32, FLOAT -> "4";
-          case FIXED64, DOUBLE -> "8";
-          case BOOL -> "1";
-          default -> null;
-        };
-    if (fixedSize != null) {
-      return If.condition("!@0.isEmpty()", getter)
-          .body(
-              Element.expr(
-                  "size += @0.computeTagSize(@1) + @0.computeInt32Size(1, @2.size() * @3) - 1"
-                      + " + @2.size() * @3",
-                  TypeRefs.CODED_OUTPUT_STREAM,
-                  num,
-                  getter,
-                  fixedSize))
-          .build();
-    }
-    // Varint types: iterate to sum per-element varint sizes.
-    Element bodySizeExpr =
-        switch (wire) {
-          case INT32 ->
-              Element.expr(
-                  "_bodySize += @0.computeInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
-          case UINT32 ->
-              Element.expr(
-                  "_bodySize += @0.computeUInt32SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM);
-          case SINT_32 ->
-              Element.expr(
-                  "_bodySize += @0.computeSInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
-          case INT64 ->
-              Element.expr(
-                  "_bodySize += @0.computeInt64Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
-          case UINT64 ->
-              Element.expr(
-                  "_bodySize += @0.computeUInt64SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM);
-          case SINT_64 ->
-              Element.expr(
-                  "_bodySize += @0.computeSInt64Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
-          default -> throw new IllegalStateException("not a packed varint scalar: " + wire);
-        };
-    return If.condition("!@0.isEmpty()", getter)
-        .body(
-            Element.expr("int _bodySize = 0"),
-            For.enhanced("var _x", getter).body(bodySizeExpr).build(),
-            Element.expr("size += Wire.lenDelimSize(@0, _bodySize)", num))
-        .build();
-  }
-
-  /**
-   * Size computation for a packed scalar body, as statements that declare {@code int bodySize}:
-   * fixed-size types use count * N, varint types sum per-element sizes.
-   */
-  private static List<Element> packedBodySizeExpr(WireScalar wire, String getter) {
-    return switch (wire) {
-      case FIXED32, FLOAT -> List.of(Element.expr("int bodySize = @0.size() * 4", getter));
-      case FIXED64, DOUBLE -> List.of(Element.expr("int bodySize = @0.size() * 8", getter));
-      case BOOL -> List.of(Element.expr("int bodySize = @0.size()", getter));
-      case INT32 -> summedBodySize(getter, "@0.computeInt32Size(1, _x) - 1");
-      case UINT32 -> summedBodySize(getter, "@0.computeUInt32SizeNoTag(_x)");
-      case SINT_32 -> summedBodySize(getter, "@0.computeSInt32Size(1, _x) - 1");
-      case INT64 -> summedBodySize(getter, "@0.computeInt64Size(1, _x) - 1");
-      case UINT64 -> summedBodySize(getter, "@0.computeUInt64SizeNoTag(_x)");
-      case SINT_64 -> summedBodySize(getter, "@0.computeUInt64SizeNoTag((_x << 1) ^ (_x >> 63))");
-      default -> throw new IllegalStateException(wire + " is not a packed numeric type");
-    };
-  }
-
-  /** {@code int bodySize = 0;} then a loop adding {@code perElement} (using {@code @0} = CIS). */
-  private static List<Element> summedBodySize(String getter, String perElement) {
-    return List.of(
-        Element.expr("int bodySize = 0"),
-        For.enhanced("var _x", getter)
-            .body(
-                Element.expr(
-                    "bodySize += @0", RawExpr.of(perElement, TypeRefs.CODED_OUTPUT_STREAM)))
-            .build());
-  }
-
-  /** The no-tag write primitive for a packed scalar's element. */
-  private static String packedNoTag(WireScalar wire) {
-    return switch (wire) {
-      case INT32 -> "writeInt32NoTag";
-      case UINT32 -> "writeUInt32NoTag";
-      case SINT_32 -> "writeSInt32NoTag";
-      case FIXED32 -> "writeFixed32NoTag";
-      case INT64 -> "writeInt64NoTag";
-      case UINT64 -> "writeUInt64NoTag";
-      case SINT_64 -> "writeSInt64NoTag";
-      case FIXED64 -> "writeFixed64NoTag";
-      case FLOAT -> "writeFloatNoTag";
-      case DOUBLE -> "writeDoubleNoTag";
-      case BOOL -> "writeBoolNoTag";
-      default -> throw new IllegalStateException(wire + " is not a packed numeric type");
-    };
-  }
-
-  /** The {@code in.read*()} read call for a wire scalar, without the receiver prefix. */
-  static String decodeCall(WireScalar wire) {
-    return switch (wire) {
-      case INT32, UINT32 -> "in.readInt32()";
-      case SINT_32 -> "in.readSInt32()";
-      case FIXED32 -> "in.readFixed32()";
-      case INT64, UINT64 -> "in.readInt64()";
-      case SINT_64 -> "in.readSInt64()";
-      case FIXED64 -> "in.readFixed64()";
-      case FLOAT -> "in.readFloat()";
-      case DOUBLE -> "in.readDouble()";
-      case BOOL -> "in.readBool()";
-      case STRING -> "in.readStringRequireUtf8()";
-      case BYTES -> "in.readBytes().toByteArray()";
-    };
-  }
-
-  /**
-   * The "field is not at its default" guard. Floating-point compares raw bits, as protobuf-java
-   * does, so negative zero is written (IEEE {@code !=} treats {@code -0.0} as equal to {@code
-   * 0.0}).
-   */
-  private static If.Builder nonDefault(Field f, String getter) {
-    return switch (wireScalar(f)) {
-      case DOUBLE -> If.condition("Double.doubleToRawLongBits(@0) != 0L", getter);
-      case FLOAT -> If.condition("Float.floatToRawIntBits(@0) != 0", getter);
-      default -> If.condition("@0 != CodecDefaults.@1()", getter, defaultMethod(f));
-    };
-  }
-
-  /** The {@code CodecDefaults.*()} method name for a wire scalar's default. */
-  private static String defaultMethod(Field f) {
-    return switch (wireScalar(f)) {
-      case INT32, UINT32, SINT_32, FIXED32 -> "int32";
-      case INT64, UINT64, SINT_64, FIXED64 -> "int64";
-      case FLOAT -> "float_";
-      case DOUBLE -> "double_";
-      case BOOL -> "bool";
-      case STRING -> "string";
-      case BYTES -> "bytes";
-    };
-  }
-
   // --- Repeated scalar encode / decode ---
-
-  private static Element emitRepeatedScalarEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    int num = f.number();
-    WireScalar wire = wireScalar(f);
-    // Length-delimited scalars are never packed: one tagged field per element, the empty string /
-    // bytes included (unlike a singular field, a repeated element has no default to elide).
-    if (wire == WireScalar.STRING || wire == WireScalar.BYTES) {
-      if (CodecTraits.isFormatField(f)) {
-        // A format element encodes through its rendered wire string (the registry formats it).
-        return For.enhanced("var _x", getter)
-            .body(
-                Element.expr(
-                    "out.@0(@1, @2)",
-                    encodeCall(wire),
-                    num,
-                    FormatConversions.formatWrite(f, "_x")))
-            .build();
-      }
-      String element = wire == WireScalar.BYTES ? "_x.toByteArray()" : "_x";
-      return For.enhanced("var _x", getter)
-          .body(Element.expr("out.@0(@1, @2)", encodeCall(wire), num, element))
-          .build();
-    }
-    if (f.unpacked()) {
-      return For.enhanced("var _x", getter)
-          .body(Element.expr("out.@0(@1, _x)", encodeCall(wire), num))
-          .build();
-    }
-    // Packed scalar: emit one length-delimited group when the list is non-empty.
-    List<Element> body = new ArrayList<>(packedBodySizeExpr(wire, getter));
-    body.add(Element.expr("byte[] bodyBuf = new byte[bodySize]"));
-    body.add(Element.expr("var _o = @0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
-    body.add(
-        For.enhanced("var _x", getter).body(Element.expr("_o.@0(_x)", packedNoTag(wire))).build());
-    body.add(Element.expr("out.writeByteArray(@0, bodyBuf)", num));
-    return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
-  }
-
-  private static Case emitRepeatedScalarDecodeCase(Field f) {
-    int num = f.number();
-    String local = f.javaName();
-    WireScalar wire = wireScalar(f);
-    // Length-delimited scalars: each tag occurrence carries exactly one element.
-    if (wire == WireScalar.STRING) {
-      if (CodecTraits.isFormatField(f)) {
-        return Case.of(
-            String.valueOf(num),
-            Element.expr(
-                "@0.add(@1)",
-                local,
-                FormatConversions.formatParse(f, RawExpr.of("in.readStringRequireUtf8()"))));
-      }
-      return Case.of(
-          String.valueOf(num), Element.expr("@0.add(in.readStringRequireUtf8())", local));
-    }
-    if (wire == WireScalar.BYTES) {
-      return Case.of(
-          String.valueOf(num),
-          Element.expr("@0.add(@1.of(in.readBytes().toByteArray()))", local, TypeRefs.BYTES));
-    }
-    return Case.of(
-        String.valueOf(num), packedOrSingle(Element.expr("@0.add(@1)", local, decodeCall(wire))));
-  }
-
-  private static Element emitRepeatedLocalInit(Field f) {
-    TypeRef element =
-        CodecTraits.isFormatField(f)
-            ? TypeRef.of(f.javaType())
-            : wireScalar(f) == WireScalar.BYTES ? TypeRefs.BYTES : TypeRef.boxedFor(f.typeUrl());
-    return LocalVar.builder(TypeRefs.LIST.withGenerics(element), f.javaName())
-        .assigned(RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST));
-  }
 
   /** Decode case for a MAP field: read the length-delimited entry, decode via its entry codec. */
   private static Case emitMapDecodeCase(Field f) {
@@ -1555,23 +1096,6 @@ public final class CodecSourceMapping {
 
   /** One field's (or one oneof member's) encode statement, keyed by its field number. */
   private record EncodeSlot(int number, Element element) {}
-
-  /** The encode statement of a regular (non-oneof) field. */
-  private static Element regularFieldEncode(Field f) {
-    WellKnownType wktEntry = WktSourceMapping.resolve(f);
-    if (wktEntry != null) {
-      return WktSourceMapping.emitEncode(f, wktEntry, "out", "v");
-    }
-    return switch (f.kind()) {
-      case FieldKind.MAP -> emitMapEncode(f);
-      case FieldKind.MESSAGE ->
-          f.label() == FieldLabel.REPEATED ? emitRepeatedMessageEncode(f) : emitMessageEncode(f);
-      case FieldKind.ENUM ->
-          f.label() == FieldLabel.REPEATED ? emitRepeatedEnumEncode(f) : emitEnumEncode(f);
-      case FieldKind.SCALAR ->
-          f.label() == FieldLabel.REPEATED ? emitRepeatedScalarEncode(f) : emitScalarEncode(f);
-    };
-  }
 
   /**
    * One encode slot per oneof member: {@code if (v.<oneof>() instanceof <Wrapper> x_) { write }}.
@@ -1622,15 +1146,15 @@ public final class CodecSourceMapping {
         write =
             Element.expr(
                 "out.@0(@1, @2)",
-                encodeCall(wireScalar(f)),
+                ScalarCodec.encodeCall(ScalarCodec.wireScalar(f)),
                 f.number(),
                 FormatConversions.formatWrite(f, memberValue(o, f, bnd)));
       } else {
-        WireScalar wire = wireScalar(f);
+        WireScalar wire = ScalarCodec.wireScalar(f);
         write =
             Element.expr(
                 "out.@0(@1, @2" + (wire == WireScalar.BYTES ? ".toByteArray()" : "") + ")",
-                encodeCall(wire),
+                ScalarCodec.encodeCall(wire),
                 f.number(),
                 memberValue(o, f, bnd));
       }
@@ -1731,8 +1255,8 @@ public final class CodecSourceMapping {
       return RawExpr.of("new @0(@1.forNumber(in.readEnum()))", wrapper, f.type());
     }
     // Scalar member.
-    WireScalar wire = wireScalar(f);
-    String readCall = decodeCall(wire);
+    WireScalar wire = ScalarCodec.wireScalar(f);
+    String readCall = ScalarCodec.decodeCall(wire);
     return switch (wire) {
       case STRING ->
           CodecTraits.isFormatField(f)

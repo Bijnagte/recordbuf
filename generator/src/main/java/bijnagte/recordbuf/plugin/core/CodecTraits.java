@@ -59,13 +59,7 @@ final class CodecTraits {
    * record (message field or map value) whose own decode may report violations.
    */
   static boolean catches(Field f) {
-    if (WktSourceMapping.resolve(f) != null) return false;
-    if (f.kind() == FieldKind.MAP) {
-      return f.mapKeyJavaType() != null
-          || f.mapValueJavaType() != null
-          || f.mapValueKind() == FieldKind.MESSAGE;
-    }
-    return isFormatField(f) || f.kind() == FieldKind.MESSAGE;
+    return FieldCodecs.of(f).catchesViolations(f);
   }
 
   /** Whether any decode arm of the message can raise a violation. */

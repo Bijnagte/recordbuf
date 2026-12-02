@@ -1,0 +1,83 @@
+package bijnagte.recordbuf.plugin.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldBuilder;
+import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
+import bijnagte.recordbuf.plugin.types.TypeRefs;
+import org.junit.jupiter.api.Test;
+
+/** {@link FieldCodecs#of} picks a strategy by shape, and the scalar strategy's wire facts. */
+class FieldCodecDispatchTest {
+
+  private static FieldBuilder base() {
+    return Field.builder().name("f").javaName("f").number(1).jsonName("f");
+  }
+
+  private static Field scalar(String proto, FieldLabel label) {
+    return base()
+        .label(label)
+        .shape(FieldTestShapes.scalar(proto))
+        .type(TypeRef.Primitive.INT)
+        .build();
+  }
+
+  @Test
+  void of_scalarShape_returnsScalarCodec() {
+    assertSame(ScalarCodec.INSTANCE, FieldCodecs.of(scalar("int32", FieldLabel.OPTIONAL)));
+    assertSame(ScalarCodec.INSTANCE, FieldCodecs.of(scalar("string", FieldLabel.REPEATED)));
+  }
+
+  @Test
+  void of_otherShapes_returnTheUnmigratedCodec() {
+    FieldShape[] shapes = {
+      FieldTestShapes.enumOf("p.E"),
+      FieldTestShapes.message("p.M"),
+      FieldTestShapes.message("google.protobuf.Timestamp"),
+      FieldTestShapes.map("string", FieldTestShapes.scalar("int32"))
+    };
+    for (FieldShape shape : shapes) {
+      Field f =
+          base()
+              .label(FieldLabel.OPTIONAL)
+              .shape(shape)
+              .type(TypeRefs.LIST.withGenerics(TypeRef.OBJECT))
+              .build();
+      assertSame(CodecSourceMapping.UNMIGRATED, FieldCodecs.of(f), shape.toString());
+    }
+  }
+
+  @Test
+  void wireType_scalars_followTheProtoWireType() {
+    assertEquals(0, ScalarCodec.INSTANCE.wireType(scalar("int32", FieldLabel.OPTIONAL)));
+    assertEquals(0, ScalarCodec.INSTANCE.wireType(scalar("sint64", FieldLabel.OPTIONAL)));
+    assertEquals(0, ScalarCodec.INSTANCE.wireType(scalar("bool", FieldLabel.OPTIONAL)));
+    assertEquals(1, ScalarCodec.INSTANCE.wireType(scalar("double", FieldLabel.OPTIONAL)));
+    assertEquals(1, ScalarCodec.INSTANCE.wireType(scalar("fixed64", FieldLabel.OPTIONAL)));
+    assertEquals(1, ScalarCodec.INSTANCE.wireType(scalar("sfixed64", FieldLabel.OPTIONAL)));
+    assertEquals(2, ScalarCodec.INSTANCE.wireType(scalar("string", FieldLabel.OPTIONAL)));
+    assertEquals(2, ScalarCodec.INSTANCE.wireType(scalar("bytes", FieldLabel.OPTIONAL)));
+    assertEquals(5, ScalarCodec.INSTANCE.wireType(scalar("float", FieldLabel.OPTIONAL)));
+    assertEquals(5, ScalarCodec.INSTANCE.wireType(scalar("fixed32", FieldLabel.OPTIONAL)));
+    assertEquals(5, ScalarCodec.INSTANCE.wireType(scalar("sfixed32", FieldLabel.OPTIONAL)));
+  }
+
+  @Test
+  void catchesViolations_scalar_onlyForAFormatField() {
+    assertFalse(ScalarCodec.INSTANCE.catchesViolations(scalar("string", FieldLabel.OPTIONAL)));
+    Field format =
+        base()
+            .label(FieldLabel.OPTIONAL)
+            .shape(FieldTestShapes.formatString("java.util.UUID"))
+            .type(TypeRef.of("java.util.UUID"))
+            .build();
+    assertTrue(ScalarCodec.INSTANCE.catchesViolations(format));
+  }
+}

@@ -97,7 +97,7 @@ final class MapEntryCodecSourceMapping {
                 .param(entryRef, "v")
                 .thrown(TypeRef.IO_EXCEPTION)
                 .body(
-                    Element.expr("out.@0(1, @1)", CodecSourceMapping.encodeCall(keyWire), keyArg),
+                    Element.expr("out.@0(1, @1)", ScalarCodec.encodeCall(keyWire), keyArg),
                     entryValueEncode(f, map))
                 .build())
         .method(
@@ -158,7 +158,7 @@ final class MapEntryCodecSourceMapping {
             : RawExpr.of(
                 "@0.@1(1, @2)",
                 TypeRefs.CODED_OUTPUT_STREAM,
-                CodecSourceMapping.sizeCall(keyWire),
+                ScalarCodec.sizeCall(keyWire),
                 keyArg);
     return switch (map.value()) {
       case FieldShape.Message _ ->
@@ -184,7 +184,7 @@ final class MapEntryCodecSourceMapping {
                 : RawExpr.of(
                     "@0.@1(2, @2)",
                     TypeRefs.CODED_OUTPUT_STREAM,
-                    CodecSourceMapping.sizeCall(valueWire),
+                    ScalarCodec.sizeCall(valueWire),
                     value.formatJavaType() != null
                         ? FormatConversions.formatWrite(value.formatJavaType(), "v.value()")
                         : "v.value()");
@@ -209,7 +209,7 @@ final class MapEntryCodecSourceMapping {
                 : value.formatJavaType() != null
                     ? FormatConversions.formatWrite(value.formatJavaType(), "v.value()")
                     : "v.value()";
-        yield Element.expr("out.@0(2, @1)", CodecSourceMapping.encodeCall(wire), arg);
+        yield Element.expr("out.@0(2, @1)", ScalarCodec.encodeCall(wire), arg);
       }
     };
   }
@@ -299,7 +299,7 @@ final class MapEntryCodecSourceMapping {
           case STRING -> Element.expr("@0 = in.readStringRequireUtf8()", name);
           case BYTES ->
               Element.expr("@0 = @1.of(in.readBytes().toByteArray())", name, TypeRefs.BYTES);
-          default -> Element.expr("@0 = @1", name, CodecSourceMapping.decodeCall(ws));
+          default -> Element.expr("@0 = @1", name, ScalarCodec.decodeCall(ws));
         });
   }
 
