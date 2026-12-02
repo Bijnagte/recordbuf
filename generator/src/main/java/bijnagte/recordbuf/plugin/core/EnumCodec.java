@@ -10,6 +10,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * The codec of an enum field, singular or repeated: a varint through the enum's {@code
@@ -50,6 +51,34 @@ final class EnumCodec implements FieldCodec {
   @Override
   public boolean catchesViolations(Field f) {
     return false;
+  }
+
+  @Override
+  public Element writeValue(Field f, String value) {
+    return Element.expr("out.writeEnum(@0, @1.getNumber())", f.number(), value);
+  }
+
+  @Override
+  public Element sizeValue(Field f, String value) {
+    return Element.expr(
+        "size += @0.computeInt32Size(@1, @2.getNumber())",
+        TypeRefs.CODED_OUTPUT_STREAM,
+        f.number(),
+        value);
+  }
+
+  @Override
+  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+    // A number no constant has stays in the unknown-field carrier and leaves the oneof as it was,
+    // so it re-emits on encode.
+    return Case.of(
+        String.valueOf(f.number()),
+        Element.expr("int _n = in.readEnum()"),
+        Element.expr("var _e = @0.forNumberOrNull(_n)", f.type()),
+        If.condition("_e == null")
+            .body(Element.expr("unknown.addVarint(@0, _n)", f.number()))
+            .else_(assign.apply("_e"))
+            .build());
   }
 
   /** Singular ENUM encode: skip null, else writeEnum with getNumber(). */

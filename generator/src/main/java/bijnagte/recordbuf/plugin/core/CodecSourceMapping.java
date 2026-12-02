@@ -17,15 +17,13 @@ import bijnagte.recordbuf.codegen.source.Try;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.codegen.source.While;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
-import bijnagte.recordbuf.plugin.types.WellKnownType;
-import bijnagte.recordbuf.plugin.types.WireScalar;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Maps a proto {@link Message} model into a nested {@link ClassSpec} {@code Codec} node for the
@@ -267,64 +265,11 @@ public final class CodecSourceMapping {
     List<EncodeSlot> slots = new ArrayList<>();
     for (Field f : o.members()) {
       String bnd = String.valueOf(f.name().charAt(0)) + "_";
-      Object recName = caseType(o, f);
-      WellKnownType wktMember = WktCodec.resolve(f);
-      boolean deferred = f.kind() == FieldKind.MAP;
-      String cond = deferred ? "@0 instanceof @1" : "@0 instanceof @1 " + bnd;
-      Element size;
-      if (deferred) {
-        size = Element.comment("oneof size for " + f.name() + " deferred");
-      } else if (wktMember != null) {
-        // A WKT member writes through the same expression the encode arm uses (Wkt.<method>,
-        // Wkt.wrap, or DynamicWkt.encode), so its size is tag + length + those encoded bytes.
-        size =
-            Element.expr(
-                "size += Wire.lenDelimSize(@0, @1)",
-                f.number(),
-                WktCodec.sizeValue(f, wktMember, bnd + ".value()"));
-      } else {
-        size =
-            switch (f.kind()) {
-              case FieldKind.MESSAGE ->
-                  Element.expr(
-                      "size += Wire.lenDelimSize(@0, @1.getSerializedSize(@2))",
-                      f.number(),
-                      MessageCodec.codecRef(f),
-                      memberValue(o, f, bnd));
-              case FieldKind.ENUM ->
-                  Element.expr(
-                      "size += @0.computeInt32Size(@1, @2.getNumber())",
-                      TypeRefs.CODED_OUTPUT_STREAM,
-                      f.number(),
-                      memberValue(o, f, bnd));
-              case FieldKind.SCALAR -> {
-                WireScalar wire = ScalarCodec.wireScalar(f);
-                if (wire == WireScalar.BYTES) {
-                  yield Element.expr(
-                      "size += @0.computeTagSize(@1) + @0.computeInt32Size(1, @2.size()) - 1"
-                          + " + @2.size()",
-                      TypeRefs.CODED_OUTPUT_STREAM,
-                      f.number(),
-                      memberValue(o, f, bnd));
-                }
-                if (CodecTraits.isFormatField(f)) {
-                  yield Element.expr(
-                      "size += Wire.lenDelimSize(@0, @1)",
-                      f.number(),
-                      FormatConversions.formatWireBytes(f, memberValue(o, f, bnd)));
-                }
-                String call = ScalarCodec.sizeCall(wire);
-                yield Element.expr(
-                    "size += @0.@1(@2, @3)",
-                    TypeRefs.CODED_OUTPUT_STREAM,
-                    call,
-                    f.number(),
-                    memberValue(o, f, bnd));
-              }
-              default -> Element.comment("unsupported oneof size kind " + f.kind());
-            };
-      }
-      slots.add(new EncodeSlot(f.number(), If.condition(cond, getter, recName).body(size).build()));
+      Element size = FieldCodecs.of(f).sizeValue(f, memberValue(o, f, bnd));
+      slots.add(
+          new EncodeSlot(
+              f.number(),
+              If.condition("@0 instanceof @1 @2", getter, caseType(o, f), bnd).body(size).build()));
     }
     return slots;
   }
@@ -368,7 +313,7 @@ public final class CodecSourceMapping {
     if (!CodecTraits.isLazyCollection(f)) {
       return c;
     }
-    TypeRef impl = f.kind() == FieldKind.MAP ? TypeRefs.HASH_MAP : TypeRefs.ARRAY_LIST;
+    TypeRef impl = f.isMap() ? TypeRefs.HASH_MAP : TypeRefs.ARRAY_LIST;
     List<Element> body = new ArrayList<>();
     body.add(
         If.condition("@0 == null", f.javaName())
@@ -472,7 +417,7 @@ public final class CodecSourceMapping {
 
   /** The record-constructor argument for a lazy collection: the local, or an immutable empty. */
   private static Object lazyResult(Field f) {
-    TypeRef empty = f.kind() == FieldKind.MAP ? TypeRefs.MAP : TypeRefs.LIST;
+    TypeRef empty = f.isMap() ? TypeRefs.MAP : TypeRefs.LIST;
     return RawExpr.of("@0 == null ? @1.of() : @0", f.javaName(), empty);
   }
 
@@ -714,106 +659,50 @@ public final class CodecSourceMapping {
   /**
    * One encode slot per oneof member: {@code if (v.<oneof>() instanceof <Wrapper> x_) { write }}.
    * Guarded writes (rather than one {@code switch} over the component) let each member sit at its
-   * own field number among the regular fields, so the wire order matches protobuf-java's. Message
-   * members dispatch through their nested codec; scalar / enum / well-known-type members through
-   * the wire primitive (or Wkt bridge) that matches their field type.
+   * own field number among the regular fields, so the wire order matches protobuf-java's. The
+   * member's value is written by the strategy of its shape.
    */
   private static List<EncodeSlot> oneofEncodeSlots(Oneof o) {
     String getter = "v." + o.componentName() + "()";
     List<EncodeSlot> slots = new ArrayList<>();
     for (Field f : o.members()) {
       String bnd = String.valueOf(f.name().charAt(0)) + "_";
-      Object recName = caseType(o, f);
-      WellKnownType wktMember = WktCodec.resolve(f);
-      Element write;
-      if (wktMember != null) {
-        // A well-known-type member: its native value through the Wkt / DynamicWkt bridge, written
-        // whenever set (a oneof member has presence -- no default elision).
-        String wm = wktMember.writeMethod();
-        if (wktMember.nodeType() != null) {
-          write =
-              Element.expr(
-                  "out.writeByteArray(@0, @1.encode(\"" + f.typeUrl() + "\", @2.value()))",
-                  f.number(),
-                  TypeRefs.DYNAMIC_WKT,
-                  bnd);
-        } else if (wm != null) {
-          write = Element.expr("@0.@1(out, @2, @3.value())", TypeRefs.WKT, wm, f.number(), bnd);
-        } else {
-          write =
-              Element.expr(
-                  "@0.writeWrap(out, @1, @0.Wrap.@2, @3.value())",
-                  TypeRefs.WKT,
-                  f.number(),
-                  WktCodec.wrapKind(wktMember),
-                  bnd);
-        }
-      } else if (f.isMessage()) {
-        write =
-            Element.expr(
-                "@1.encodeTo(out, @0, @2)",
-                f.number(),
-                MessageCodec.codecRef(f),
-                memberValue(o, f, bnd));
-      } else if (f.kind() == FieldKind.ENUM) {
-        write =
-            Element.expr("out.writeEnum(@0, @1.getNumber())", f.number(), memberValue(o, f, bnd));
-      } else if (CodecTraits.isFormatField(f)) {
-        // A format member writes the registry-formatted string: the wire stays STRING.
-        write =
-            Element.expr(
-                "out.@0(@1, @2)",
-                ScalarCodec.encodeCall(ScalarCodec.wireScalar(f)),
-                f.number(),
-                FormatConversions.formatWrite(f, memberValue(o, f, bnd)));
-      } else {
-        WireScalar wire = ScalarCodec.wireScalar(f);
-        write =
-            Element.expr(
-                "out.@0(@1, @2" + (wire == WireScalar.BYTES ? ".toByteArray()" : "") + ")",
-                ScalarCodec.encodeCall(wire),
-                f.number(),
-                memberValue(o, f, bnd));
-      }
+      Element write = FieldCodecs.of(f).writeValue(f, memberValue(o, f, bnd));
       slots.add(
           new EncodeSlot(
               f.number(),
-              If.condition("@0 instanceof @1 @2", getter, recName, bnd).body(write).build()));
+              If.condition("@0 instanceof @1 @2", getter, caseType(o, f), bnd)
+                  .body(write)
+                  .build()));
     }
     return slots;
   }
 
   /**
    * Emit the decode case for each member of the oneof: a {@code case fieldNumber -> { ...}} that
-   * assigns the oneof's shared local. A message member decodes via its nested codec; a scalar/enum
-   * member decodes via the wire read primitive and wraps in the per-member record.
+   * assigns the oneof's shared local. The member's shape reads the value; here it is stored as the
+   * member's own type for an identity case, else in the member's wrapper record.
    */
   private static List<Case> emitOneofDecodeCase(Oneof o, TypeRef.Named recordRef) {
     String cmp = o.componentName();
     List<Case> arms = new ArrayList<>();
     for (Field f : o.members()) {
-      if (f.kind() == FieldKind.ENUM && WktCodec.resolve(f) == null) {
-        // A number no constant has stays in the unknown-field carrier and leaves the oneof as it
-        // was, so it re-emits on encode.
-        TypeRef wrapper = recordRef.sub(o.ifaceName()).sub(Oneof.valueRecordName(f));
-        arms.add(
-            Case.of(
-                String.valueOf(f.number()),
-                Element.expr("int _n = in.readEnum()"),
-                Element.expr("var _e = @0.forNumberOrNull(_n)", f.type()),
-                If.condition("_e == null")
-                    .body(Element.expr("unknown.addVarint(@0, _n)", f.number()))
-                    .else_(
-                        o.isIdentity(f)
-                            ? Element.expr("@0 = _e", cmp)
-                            : Element.expr("@0 = new @1(_e)", cmp, wrapper))
-                    .build()));
-        continue;
-      }
-      arms.add(
-          Case.of(
-              String.valueOf(f.number()),
-              Element.expr("@0 = @1", cmp, oneofDecodeRhs(o, f, recordRef))));
+      // The per-member wrapper record, nested as <Record>.<Iface>.<Name>Value. The renderer drops
+      // the in-scope enclosing segment, so it renders as <Iface>.<Name>Value.
+      TypeRef wrapper = recordRef.sub(o.ifaceName()).sub(Oneof.valueRecordName(f));
+      boolean identity = o.isIdentity(f);
+      RawExpr held =
+          RawExpr.of(
+              identity
+                  ? "@0 instanceof @1 _w ? _w : null"
+                  : "@0 instanceof @1 _w ? _w.value() : null",
+              cmp,
+              identity ? f.type() : wrapper);
+      Function<Object, Element> assign =
+          identity
+              ? value -> Element.expr("@0 = @1", cmp, value)
+              : value -> Element.expr("@0 = new @1(@2)", cmp, wrapper, value);
+      arms.add(FieldCodecs.of(f).decodeValueCase(f, held, assign));
     }
     return arms;
   }
@@ -832,59 +721,5 @@ public final class CodecSourceMapping {
    */
   private static Object caseType(Oneof o, Field f) {
     return o.isIdentity(f) ? f.type() : o.ifaceName() + "." + Oneof.valueRecordName(f);
-  }
-
-  /**
-   * The right-hand side of a oneof member's decode assignment: the per-member wrapper record's
-   * constructor call carrying the decoded value.
-   */
-  private static RawExpr oneofDecodeRhs(Oneof o, Field f, TypeRef.Named recordRef) {
-    String iface = o.ifaceName();
-    // The per-member wrapper record, nested as <Record>.<Iface>.<Name>Value. The renderer drops
-    // the in-scope enclosing segment, so it renders as <Iface>.<Name>Value.
-    TypeRef wrapper = recordRef.sub(iface).sub(Oneof.valueRecordName(f));
-    WellKnownType wktMember = WktCodec.resolve(f);
-    if (wktMember != null) {
-      return RawExpr.of(
-          "new @0(@1)", wrapper, WktCodec.decodeValue(f, wktMember, "in.readByteArray()"));
-    }
-    if (o.isIdentity(f)) {
-      // An identity case decodes straight to the member's own type: there is no wrapper to build.
-      return f.isMessage()
-          ? RawExpr.of(
-              "@1.decodeInto(@2 instanceof @0 _w ? _w : null, in.readByteArray())",
-              f.type(),
-              MessageCodec.codecRef(f),
-              o.componentName())
-          : RawExpr.of("@0.forNumber(in.readEnum())", f.type());
-    }
-    if (f.isMessage()) {
-      // A message member that occurs again merges into the one the oneof already holds.
-      return RawExpr.of(
-          "new @0(@1.decodeInto(@2 instanceof @0 _w ? _w.value() : null, in.readByteArray()))",
-          wrapper,
-          MessageCodec.codecRef(f),
-          o.componentName());
-    }
-    // Scalar or enum member: wrap the decoded value in the per-member record.
-    if (f.kind() == FieldKind.ENUM) {
-      // The field's model type is the record enum, resolved in-package by the renderer.
-      return RawExpr.of("new @0(@1.forNumber(in.readEnum()))", wrapper, f.type());
-    }
-    // Scalar member.
-    WireScalar wire = ScalarCodec.wireScalar(f);
-    String readCall = ScalarCodec.decodeCall(wire);
-    return switch (wire) {
-      case STRING ->
-          CodecTraits.isFormatField(f)
-              ? RawExpr.of(
-                  "new @0(@1)",
-                  wrapper,
-                  FormatConversions.formatParse(f, RawExpr.of("in.readStringRequireUtf8()")))
-              : RawExpr.of("new @0(in.readStringRequireUtf8())", wrapper);
-      case BYTES ->
-          RawExpr.of("new @0(@1.of(in.readBytes().toByteArray()))", wrapper, TypeRefs.BYTES);
-      default -> RawExpr.of("new @0(@1)", wrapper, readCall);
-    };
   }
 }

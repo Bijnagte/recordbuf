@@ -14,6 +14,7 @@ import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WireScalar;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * The codec of a scalar field, singular or repeated: packed and unpacked framing, presence, format
@@ -71,6 +72,66 @@ final class ScalarCodec implements FieldCodec {
   @Override
   public boolean catchesViolations(Field f) {
     return CodecTraits.isFormatField(f);
+  }
+
+  @Override
+  public Element writeValue(Field f, String value) {
+    WireScalar wire = wireScalar(f);
+    if (CodecTraits.isFormatField(f)) {
+      // A format member writes the registry-formatted string: the wire stays STRING.
+      return Element.expr(
+          "out.@0(@1, @2)", encodeCall(wire), f.number(), FormatConversions.formatWrite(f, value));
+    }
+    return Element.expr(
+        "out.@0(@1, @2" + (wire == WireScalar.BYTES ? ".toByteArray()" : "") + ")",
+        encodeCall(wire),
+        f.number(),
+        value);
+  }
+
+  @Override
+  public Element sizeValue(Field f, String value) {
+    WireScalar wire = wireScalar(f);
+    if (wire == WireScalar.BYTES) {
+      return Element.expr(
+          "size += @0.computeTagSize(@1) + @0.computeInt32Size(1, @2.size()) - 1 + @2.size()",
+          TypeRefs.CODED_OUTPUT_STREAM,
+          f.number(),
+          value);
+    }
+    if (CodecTraits.isFormatField(f)) {
+      return Element.expr(
+          "size += Wire.lenDelimSize(@0, @1)",
+          f.number(),
+          FormatConversions.formatWireBytes(f, value));
+    }
+    return Element.expr(
+        "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, sizeCall(wire), f.number(), value);
+  }
+
+  @Override
+  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+    Object decoded =
+        switch (wireScalar(f)) {
+          case STRING ->
+              CodecTraits.isFormatField(f)
+                  ? FormatConversions.formatParse(f, RawExpr.of("in.readStringRequireUtf8()"))
+                  : "in.readStringRequireUtf8()";
+          case BYTES -> RawExpr.of("@0.of(in.readBytes().toByteArray())", TypeRefs.BYTES);
+          case INT32,
+              UINT32,
+              SINT_32,
+              FIXED32,
+              INT64,
+              UINT64,
+              SINT_64,
+              FIXED64,
+              FLOAT,
+              DOUBLE,
+              BOOL ->
+              decodeCall(wireScalar(f));
+        };
+    return Case.of(String.valueOf(f.number()), assign.apply(decoded));
   }
 
   private static FieldShape.Scalar scalarShape(Field f) {

@@ -13,7 +13,7 @@ import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
+import java.util.function.Function;
 
 /**
  * The codec of a well-known-type field, singular or repeated: length-delimited, through the {@code
@@ -63,8 +63,34 @@ final class WktCodec implements FieldCodec {
     return false;
   }
 
-  static @Nullable WellKnownType resolve(Field f) {
-    return f.shape() instanceof FieldShape.Wkt wkt ? wkt.wkt() : null;
+  /**
+   * A well-known-type member's native value through the Wkt / DynamicWkt bridge, written whenever
+   * set (a oneof member has presence: no default elision).
+   */
+  @Override
+  public Element writeValue(Field f, String value) {
+    WellKnownType entry = wkt(f);
+    if (entry.nodeType() != null) {
+      return Element.expr("out.writeByteArray(@0, @1)", f.number(), valueBytes(entry, value));
+    }
+    String writeMethod = entry.writeMethod();
+    if (writeMethod != null) {
+      return Element.expr("@0.@1(out, @2, @3)", TypeRefs.WKT, writeMethod, f.number(), value);
+    }
+    return Element.expr(
+        "@0.writeWrap(out, @1, @0.Wrap.@2, @3)", TypeRefs.WKT, f.number(), wrapKind(entry), value);
+  }
+
+  /** Its size is tag + length + the encoded bytes of the same expression the write arm uses. */
+  @Override
+  public Element sizeValue(Field f, String value) {
+    return Element.expr("size += Wire.lenDelimSize(@0, @1)", f.number(), valueSize(wkt(f), value));
+  }
+
+  @Override
+  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+    return Case.of(
+        String.valueOf(f.number()), assign.apply(valueDecoded(wkt(f), "in.readByteArray()")));
   }
 
   private static WellKnownType wkt(Field f) {
@@ -215,9 +241,9 @@ final class WktCodec implements FieldCodec {
   }
 
   static Case dynamicDecodeCase(Field f, WellKnownType entry, String in) {
-    // decodeValue() returns the node cast to the component's concrete type where it is narrower
+    // valueDecoded() returns the node cast to the component's concrete type where it is narrower
     // than JsonNode (Struct -> ObjectNode, ListValue -> ArrayNode).
-    RawExpr decoded = decodeValue(f, entry, in + ".readByteArray()");
+    RawExpr decoded = valueDecoded(entry, in + ".readByteArray()");
     Element assignment =
         f.label() == FieldLabel.REPEATED
             ? Element.expr("@0.add(@1)", f.javaName(), decoded)
@@ -232,7 +258,7 @@ final class WktCodec implements FieldCodec {
    *
    * @param value the rendered value expression
    */
-  static RawExpr encodeValue(Field f, WellKnownType entry, String value) {
+  private static RawExpr valueBytes(WellKnownType entry, String value) {
     if (entry.nodeType() != null) {
       return RawExpr.of("@0.encode(\"" + entry.fqn() + "\", @1)", TypeRefs.DYNAMIC_WKT, value);
     }
@@ -243,7 +269,7 @@ final class WktCodec implements FieldCodec {
   }
 
   /** Size expression for a WKT value (returns {@code int} directly, no allocation). */
-  static RawExpr sizeValue(Field f, WellKnownType entry, String value) {
+  private static RawExpr valueSize(WellKnownType entry, String value) {
     if (entry.nodeType() != null) {
       // Dynamic WKT: no size method yet; fall back to encode().length.
       return RawExpr.of(
@@ -257,11 +283,11 @@ final class WktCodec implements FieldCodec {
 
   /**
    * One WKT value decoded from its wire bytes, as an expression (the inverse of {@link
-   * #encodeValue}), cast to the member's Java type where the runtime returns a wider one.
+   * #valueBytes}), cast to the member's Java type where the runtime returns a wider one.
    *
    * @param bytes the rendered wire-bytes expression
    */
-  static RawExpr decodeValue(Field f, WellKnownType entry, String bytes) {
+  private static RawExpr valueDecoded(WellKnownType entry, String bytes) {
     TypeRef nodeType = entry.nodeType();
     if (nodeType != null) {
       return nodeType.equals(TypeRefs.JSON_NODE)
@@ -287,13 +313,13 @@ final class WktCodec implements FieldCodec {
         return For.enhanced("var e", getter)
             .body(
                 Element.expr(
-                    "size += Wire.lenDelimSize(@0, @1.length)", num, encodeValue(f, entry, "e")))
+                    "size += Wire.lenDelimSize(@0, @1.length)", num, valueBytes(entry, "e")))
             .build();
       }
       return If.condition("@0 != null", getter)
           .body(
               Element.expr(
-                  "size += Wire.lenDelimSize(@0, @1.length)", num, encodeValue(f, entry, getter)))
+                  "size += Wire.lenDelimSize(@0, @1.length)", num, valueBytes(entry, getter)))
           .build();
     }
     String methodName = entry.sizeMethod();

@@ -8,6 +8,7 @@ import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
+import java.util.function.Function;
 
 /**
  * The codec of a generated-message field, singular or repeated: length-delimited, through the
@@ -47,6 +48,25 @@ final class MessageCodec implements FieldCodec {
   @Override
   public boolean catchesViolations(Field f) {
     return true;
+  }
+
+  @Override
+  public Element writeValue(Field f, String value) {
+    return Element.expr("@1.encodeTo(out, @0, @2)", f.number(), codecRef(f), value);
+  }
+
+  @Override
+  public Element sizeValue(Field f, String value) {
+    return Element.expr(
+        "size += Wire.lenDelimSize(@0, @1.getSerializedSize(@2))", f.number(), codecRef(f), value);
+  }
+
+  @Override
+  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+    // A message that occurs again merges into the one the oneof already holds.
+    return Case.of(
+        String.valueOf(f.number()),
+        assign.apply(RawExpr.of("@0.decodeInto(@1, in.readByteArray())", codecRef(f), held)));
   }
 
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */

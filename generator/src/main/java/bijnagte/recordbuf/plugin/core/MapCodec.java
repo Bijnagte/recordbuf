@@ -3,8 +3,10 @@ package bijnagte.recordbuf.plugin.core;
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.For;
+import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
+import java.util.function.Function;
 
 /**
  * The codec of a map field: one length-delimited entry per key, through the entry record's own
@@ -74,6 +76,25 @@ final class MapCodec implements FieldCodec {
           case FieldShape.Message _, FieldShape.Wkt _ -> true;
           case FieldShape.Enum _ -> false;
         };
+  }
+
+  @Override
+  public Element writeValue(Field f, String value) {
+    throw notAOneofMember(f);
+  }
+
+  @Override
+  public Element sizeValue(Field f, String value) {
+    throw notAOneofMember(f);
+  }
+
+  @Override
+  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+    throw notAOneofMember(f);
+  }
+
+  private static UnsupportedOperationException notAOneofMember(Field f) {
+    return new UnsupportedOperationException("a map cannot be a oneof member: " + f.name());
   }
 
   private static FieldShape.Map mapShape(Field f) {
