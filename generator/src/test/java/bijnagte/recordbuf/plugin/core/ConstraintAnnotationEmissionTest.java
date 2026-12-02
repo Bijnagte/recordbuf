@@ -14,8 +14,8 @@ import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Constraints.PatternFlag;
 import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import java.io.File;
@@ -94,8 +94,7 @@ final class ConstraintAnnotationEmissionTest {
         render(
             field(
                 "n",
-                FieldKind.SCALAR,
-                "int64",
+                FieldTestShapes.scalar("int64"),
                 TypeRef.Primitive.LONG,
                 Constraints.builder().min(-5L).max(10_000_000_000L).positive(true)));
 
@@ -165,8 +164,7 @@ final class ConstraintAnnotationEmissionTest {
     Field child =
         field(
             "child",
-            FieldKind.MESSAGE,
-            PKG + ".Child",
+            FieldTestShapes.message(PKG + ".Child"),
             TypeRef.named(PKG, "Child"),
             Constraints.builder().valid(true));
 
@@ -176,7 +174,7 @@ final class ConstraintAnnotationEmissionTest {
   }
 
   private static Field stringField(String name, @Nullable Constraints constraints) {
-    return field(name, FieldKind.SCALAR, "string", TypeRef.STRING, constraints);
+    return field(name, FieldTestShapes.scalar("string"), TypeRef.STRING, constraints);
   }
 
   private static Field stringField(String name, ConstraintsBuilder constraints) {
@@ -184,8 +182,8 @@ final class ConstraintAnnotationEmissionTest {
   }
 
   private static Field field(
-      String name, FieldKind kind, String typeUrl, TypeRef type, ConstraintsBuilder constraints) {
-    return field(name, kind, typeUrl, type, constraints.build());
+      String name, FieldShape.ElementShape shape, TypeRef type, ConstraintsBuilder constraints) {
+    return field(name, shape, type, constraints.build());
   }
 
   private static String render(Field f) {
@@ -193,19 +191,15 @@ final class ConstraintAnnotationEmissionTest {
   }
 
   private static Field field(
-      String name,
-      FieldKind kind,
-      String typeUrl,
-      TypeRef type,
-      @Nullable Constraints constraints) {
+      String name, FieldShape.ElementShape shape, TypeRef type, @Nullable Constraints constraints) {
     return Field.builder()
         .name(name)
         .javaName(name)
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .shape(FieldTestShapes.ofToken(kind, typeUrl))
+        .shape(shape)
         .type(type)
-        .proto3Optional(kind == FieldKind.MESSAGE)
+        .proto3Optional(shape instanceof FieldShape.Message)
         .jsonName(name)
         .constraints(constraints)
         .build();

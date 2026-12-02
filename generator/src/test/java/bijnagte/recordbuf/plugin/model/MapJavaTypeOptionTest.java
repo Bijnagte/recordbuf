@@ -92,6 +92,15 @@ class MapJavaTypeOptionTest {
     return load(doc).messages().get(0).fields().get(0);
   }
 
+  private static FieldShape.Map mapShape(Field f) {
+    return (FieldShape.Map) f.shape();
+  }
+
+  /** The value of a map whose values are scalars, as every map in this test is. */
+  private static FieldShape.Scalar valueShape(Field f) {
+    return (FieldShape.Scalar) mapShape(f).value();
+  }
+
   private static ProtoFile load(DescriptorProto doc) {
     FileDescriptorProto file =
         FileDescriptorProto.newBuilder()
@@ -112,21 +121,21 @@ class MapJavaTypeOptionTest {
   void keyOnlyYieldsTypedKeyAndStringValue() {
     Field f = mapField(Type.TYPE_STRING, Type.TYPE_STRING, options(KEY_TAG, "java.util.UUID"));
 
-    assertEquals("java.util.UUID", f.mapKeyJavaType());
-    assertNull(f.mapValueJavaType());
+    assertEquals("java.util.UUID", mapShape(f).key().formatJavaType());
+    assertNull(valueShape(f).formatJavaType());
     assertEquals("java.util.UUID", f.mapKeyType().fqn());
     assertEquals("java.lang.String", f.mapValueType().fqn());
-    assertEquals("string", f.mapKey(), "the wire token stays string");
-    assertEquals("string", f.mapValue());
-    assertNull(f.javaType(), "the singular option slot stays empty on a map");
+    assertEquals("string", mapShape(f).key().proto().protoName(), "the wire token stays string");
+    assertEquals("string", valueShape(f).proto().protoName());
+    assertTrue(f.isMap(), "a map is not a singular format field");
   }
 
   @Test
   void valueOnlyYieldsTypedValueAndStringKey() {
     Field f = mapField(Type.TYPE_STRING, Type.TYPE_STRING, options(VALUE_TAG, "java.net.URI"));
 
-    assertNull(f.mapKeyJavaType());
-    assertEquals("java.net.URI", f.mapValueJavaType());
+    assertNull(mapShape(f).key().formatJavaType());
+    assertEquals("java.net.URI", valueShape(f).formatJavaType());
     assertEquals("java.lang.String", f.mapKeyType().fqn());
     assertEquals("java.net.URI", f.mapValueType().fqn());
   }
@@ -137,16 +146,16 @@ class MapJavaTypeOptionTest {
 
     assertEquals("java.util.UUID", f.mapKeyType().fqn());
     assertEquals("java.net.URI", f.mapValueType().fqn());
-    assertEquals("string", f.mapKey());
-    assertEquals("string", f.mapValue());
+    assertEquals("string", mapShape(f).key().proto().protoName());
+    assertEquals("string", valueShape(f).proto().protoName());
   }
 
   @Test
   void plainMapIsUnchanged() {
     Field f = mapField(Type.TYPE_STRING, Type.TYPE_STRING, FieldOptions.getDefaultInstance());
 
-    assertNull(f.mapKeyJavaType());
-    assertNull(f.mapValueJavaType());
+    assertNull(mapShape(f).key().formatJavaType());
+    assertNull(valueShape(f).formatJavaType());
     assertEquals("java.lang.String", f.mapKeyType().fqn());
     assertEquals("java.lang.String", f.mapValueType().fqn());
   }

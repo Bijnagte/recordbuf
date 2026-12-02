@@ -2,8 +2,8 @@ package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 
@@ -34,7 +34,7 @@ final class CodecTraits {
 
   /** A repeated or map field: its decode local is allocated lazily on the first element. */
   static boolean isLazyCollection(Field f) {
-    return f.kind() == FieldKind.MAP || f.label() == FieldLabel.REPEATED;
+    return f.isMap() || f.label() == FieldLabel.REPEATED;
   }
 
   /** Whether a singular field carries a {@code not_null} constraint: null is a violation. */
@@ -51,7 +51,7 @@ final class CodecTraits {
    * STRING end to end; only the record component changes shape.
    */
   static boolean isFormatField(Field f) {
-    return f.javaType() != null;
+    return f.shape() instanceof FieldShape.Scalar scalar && scalar.formatJavaType() != null;
   }
 
   /**

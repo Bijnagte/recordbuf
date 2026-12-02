@@ -260,7 +260,10 @@ public final class ModelLoader {
     String refPkg = ProtoOptions.protobufJava(m.getOptions());
     if (!refPkg.isEmpty()) {
       for (Field f : fields) {
-        if (f.javaType() != null && f.label() != FieldLabel.REPEATED && !f.proto3Optional()) {
+        if (f.shape() instanceof FieldShape.Scalar scalar
+            && scalar.formatJavaType() != null
+            && f.label() != FieldLabel.REPEATED
+            && !f.proto3Optional()) {
           throw new IllegalStateException(
               "recordbuf.java_type is set on field \""
                   + f.name()
@@ -615,23 +618,11 @@ public final class ModelLoader {
     String javaName = JavaNames.component(f.getName());
     FieldLabel label = label(f.getLabel());
 
-    FieldKind kind;
-    String typeUrl = null;
-
-    switch (f.getType()) {
-      case TYPE_MESSAGE, TYPE_GROUP -> {
-        typeUrl = resolveType(f.getTypeName(), protoScope);
-        kind = FieldKind.MESSAGE;
-      }
-      case TYPE_ENUM -> {
-        typeUrl = resolveType(f.getTypeName(), protoScope);
-        kind = FieldKind.ENUM;
-      }
-      default -> {
-        kind = FieldKind.SCALAR;
-        typeUrl = scalarTypeName(f.getType());
-      }
-    }
+    String typeUrl =
+        switch (f.getType()) {
+          case TYPE_MESSAGE, TYPE_GROUP, TYPE_ENUM -> resolveType(f.getTypeName(), protoScope);
+          default -> scalarTypeName(f.getType());
+        };
 
     Object defaultVal = extractDefault(f);
     // proto3Optional carries only the optional keyword. Presence is decided by Field.isNullable(),
@@ -673,9 +664,15 @@ public final class ModelLoader {
     String mapValueJavaType = ProtoOptions.valueJavaType(f.getOptions());
     requireNonEmptyMapJavaType(f.getName(), KEY_JAVA_TYPE, mapKeyJavaType);
     requireNonEmptyMapJavaType(f.getName(), VALUE_JAVA_TYPE, mapValueJavaType);
-    if (javaType != null && (kind != FieldKind.SCALAR || !"string".equals(typeUrl))) {
+    ElementShape element = elementShape(f.getType(), typeUrl, javaType);
+    if (javaType != null
+        && !(element instanceof FieldShape.Scalar scalar && scalar.proto() == ProtoScalar.STRING)) {
       String shape =
-          kind == FieldKind.SCALAR ? typeUrl : kind == FieldKind.ENUM ? "enum" : "message";
+          switch (element) {
+            case FieldShape.Scalar scalar -> scalar.proto().protoName();
+            case FieldShape.Enum _ -> "enum";
+            case FieldShape.Message _, FieldShape.Wkt _ -> "message";
+          };
       throw new IllegalStateException(
           "recordbuf.java_type is set on field \""
               + f.getName()
@@ -696,8 +693,8 @@ public final class ModelLoader {
         .javaName(javaName)
         .number(f.getNumber())
         .label(label)
-        .shape(elementShape(kind, typeUrl, javaType))
-        .type(fieldType(kind, typeUrl, label, proto3Opt, javaType))
+        .shape(element)
+        .type(fieldType(element, typeUrl, label, proto3Opt, javaType))
         .proto3Optional(proto3Opt)
         .defaultValue(defaultVal)
         .comment(commentAtPath(path))
@@ -715,12 +712,11 @@ public final class ModelLoader {
   }
 
   private static ElementShape elementShape(
-      FieldKind kind, String typeUrl, @Nullable String javaType) {
-    return switch (kind) {
-      case SCALAR -> new FieldShape.Scalar(ProtoScalar.of(typeUrl), javaType);
-      case ENUM -> new FieldShape.Enum(typeUrl);
-      case MESSAGE -> messageShape(typeUrl);
-      case MAP -> throw new IllegalStateException("a loaded field is never a map yet");
+      FieldDescriptorProto.Type type, String typeUrl, @Nullable String javaType) {
+    return switch (type) {
+      case TYPE_MESSAGE, TYPE_GROUP -> messageShape(typeUrl);
+      case TYPE_ENUM -> new FieldShape.Enum(typeUrl);
+      default -> new FieldShape.Scalar(ProtoScalar.of(typeUrl), javaType);
     };
   }
 
@@ -754,11 +750,11 @@ public final class ModelLoader {
     if (c == null) return;
     FieldShape shape = f.shape();
     boolean singular = !f.isRepeated() && !(shape instanceof FieldShape.Map);
-    boolean plainString =
+    boolean plainStringValue =
         singular
             && shape instanceof FieldShape.Scalar scalar
-            && scalar.proto() == ProtoScalar.STRING;
-    boolean plainStringValue = plainString && f.javaType() == null;
+            && scalar.proto() == ProtoScalar.STRING
+            && scalar.formatJavaType() == null;
     if (!singular) {
       String element = null;
       if (c.notNull()) element = "not_null";
@@ -945,7 +941,7 @@ public final class ModelLoader {
    * — read it from the typeUrl token.
    */
   private TypeRef fieldType(
-      FieldKind kind,
+      ElementShape shape,
       String typeUrl,
       FieldLabel label,
       boolean proto3Optional,
@@ -957,13 +953,13 @@ public final class ModelLoader {
     }
     boolean presence = label != FieldLabel.REPEATED && proto3Optional;
     TypeRef element =
-        switch (kind) {
-          case MESSAGE, ENUM -> referenceType(typeUrl);
-          default -> scalarElement(typeUrl, presence);
+        switch (shape) {
+          case FieldShape.Scalar _ -> scalarElement(typeUrl, presence);
+          case FieldShape.Message _, FieldShape.Enum _, FieldShape.Wkt _ -> referenceType(typeUrl);
         };
     if (label == FieldLabel.REPEATED) {
       // A list element is always a reference type (boxed scalar or the referenced class).
-      TypeRef listElement = kind == FieldKind.SCALAR ? scalarReference(typeUrl) : element;
+      TypeRef listElement = shape instanceof FieldShape.Scalar ? scalarReference(typeUrl) : element;
       return TypeRefs.LIST.withGenerics(listElement);
     }
     return element;

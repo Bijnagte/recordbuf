@@ -17,15 +17,16 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.UnknownFieldSet;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
  * U1 of the java_type format-field plan: the generator reads the per-field {@code
  * recordbuf.java_type} option (tag 50010) off a singular or repeated {@code string} field, puts the
- * FQCN verbatim on the model ({@link Field#javaType()}), and makes the field presentable ({@link
- * Field#isNullable()}). Non-string, map and empty-value settings fail loud (R3); oneof members take
- * the option too, and a singular string field on a message with the protobuf-java reference must be
- * declared `optional` (repeated fields are exempt).
+ * FQCN verbatim on the model ({@link FieldShape.Scalar#formatJavaType()}), and makes the field
+ * presentable ({@link Field#isNullable()}). Non-string, map and empty-value settings fail loud
+ * (R3); oneof members take the option too, and a singular string field on a message with the
+ * protobuf-java reference must be declared `optional` (repeated fields are exempt).
  */
 @SuppressWarnings("BadImport")
 class JavaTypeOptionTest {
@@ -68,6 +69,11 @@ class JavaTypeOptionTest {
     return stringField(name, number).toBuilder().setOptions(javaTypeOption(fqcn)).build();
   }
 
+  /** The format Java type of a string field; null for a plain string. */
+  private static @Nullable String formatJavaType(Field f) {
+    return ((FieldShape.Scalar) f.shape()).formatJavaType();
+  }
+
   private static FileDescriptorProto fileWith(String name, DescriptorProto message) {
     return FileDescriptorProto.newBuilder()
         .setName(name)
@@ -97,7 +103,7 @@ class JavaTypeOptionTest {
             .build();
     Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
 
-    assertEquals("java.util.UUID", f.javaType());
+    assertEquals("java.util.UUID", formatJavaType(f));
     assertEquals("java.util.UUID", f.type().fqn());
     assertTrue(f.isNullable(), "a format field is presentable regardless of `optional`");
   }
@@ -109,7 +115,7 @@ class JavaTypeOptionTest {
     DescriptorProto doc = DescriptorProto.newBuilder().setName("Doc").addField(field).build();
     Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
 
-    assertEquals("java.util.UUID", f.javaType());
+    assertEquals("java.util.UUID", formatJavaType(f));
     assertTrue(f.isNullable());
   }
 
@@ -119,7 +125,7 @@ class JavaTypeOptionTest {
         DescriptorProto.newBuilder().setName("Doc").addField(stringField("id", 1)).build();
     Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
 
-    assertNull(f.javaType());
+    assertNull(formatJavaType(f));
     assertEquals("java.lang.String", f.type().fqn());
     assertFalse(f.isNullable());
   }
@@ -150,7 +156,7 @@ class JavaTypeOptionTest {
     DescriptorProto doc = DescriptorProto.newBuilder().setName("Doc").addField(field).build();
     Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
 
-    assertEquals("java.util.UUID", f.javaType());
+    assertEquals("java.util.UUID", formatJavaType(f));
     assertTrue(f.isRepeated());
     assertTrue(
         f.type().fqn().contains("List"),
@@ -211,7 +217,7 @@ class JavaTypeOptionTest {
     Message m = file.messages().get(0);
     Field f = m.oneofs().get(0).members().get(0);
 
-    assertEquals("java.net.URI", f.javaType());
+    assertEquals("java.net.URI", formatJavaType(f));
     assertEquals("java.net.URI", f.type().fqn());
   }
 
@@ -255,6 +261,6 @@ class JavaTypeOptionTest {
         fieldWithJavaType("id", 1, "java.util.UUID").toBuilder().setProto3Optional(true).build();
     DescriptorProto doc = messageWithProtobufJava("Doc", field);
     Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
-    assertEquals("java.util.UUID", f.javaType());
+    assertEquals("java.util.UUID", formatJavaType(f));
   }
 }

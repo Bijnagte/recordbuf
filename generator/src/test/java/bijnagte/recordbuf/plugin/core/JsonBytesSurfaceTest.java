@@ -11,14 +11,13 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.List;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,22 +31,13 @@ final class JsonBytesSurfaceTest {
   private static final String DE = "JsonBytes.B64Deserializer.class";
 
   private static Field field(
-      String name,
-      int number,
-      FieldLabel label,
-      FieldKind kind,
-      String typeUrl,
-      TypeRef type,
-      @Nullable String mapValue) {
+      String name, int number, FieldLabel label, FieldShape shape, TypeRef type) {
     return Field.builder()
         .name(name)
         .javaName(name)
         .number(number)
         .label(label)
-        .shape(
-            kind == FieldKind.MAP && mapValue != null
-                ? FieldTestShapes.map("string", FieldTestShapes.scalar(mapValue))
-                : FieldTestShapes.ofToken(kind, typeUrl))
+        .shape(shape)
         .type(type)
         .jsonName(name)
         .build();
@@ -60,39 +50,31 @@ final class JsonBytesSurfaceTest {
         .fields(
             List.of(
                 field(
-                    "raw", 1, FieldLabel.OPTIONAL, FieldKind.SCALAR, "bytes", TypeRefs.BYTES, null),
+                    "raw", 1, FieldLabel.OPTIONAL, FieldTestShapes.scalar("bytes"), TypeRefs.BYTES),
                 field(
                     "wrapped",
                     2,
                     FieldLabel.OPTIONAL,
-                    FieldKind.MESSAGE,
-                    "google.protobuf.BytesValue",
-                    TypeRefs.BYTES,
-                    null),
+                    FieldTestShapes.message("google.protobuf.BytesValue"),
+                    TypeRefs.BYTES),
                 field(
                     "chunks",
                     3,
                     FieldLabel.REPEATED,
-                    FieldKind.SCALAR,
-                    "bytes",
-                    TypeRef.named("java.util", "List", List.of(TypeRefs.BYTES)),
-                    null),
+                    FieldTestShapes.scalar("bytes"),
+                    TypeRef.named("java.util", "List", List.of(TypeRefs.BYTES))),
                 field(
                     "byKey",
                     4,
                     FieldLabel.OPTIONAL,
-                    FieldKind.MAP,
-                    "com.example.Blob.ByKeyEntry",
-                    TypeRef.named("java.util", "Map", List.of(TypeRef.STRING, TypeRefs.BYTES)),
-                    "bytes"),
+                    FieldTestShapes.map("string", FieldTestShapes.scalar("bytes")),
+                    TypeRef.named("java.util", "Map", List.of(TypeRef.STRING, TypeRefs.BYTES))),
                 field(
                     "name",
                     5,
                     FieldLabel.OPTIONAL,
-                    FieldKind.SCALAR,
-                    "string",
-                    TypeRef.STRING,
-                    null)))
+                    FieldTestShapes.scalar("string"),
+                    TypeRef.STRING)))
         .build();
   }
 
@@ -153,18 +135,14 @@ final class JsonBytesSurfaceTest {
                         "mask",
                         1,
                         FieldLabel.OPTIONAL,
-                        FieldKind.MESSAGE,
-                        "google.protobuf.FieldMask",
-                        TypeRefs.FIELD_MASK,
-                        null),
+                        FieldTestShapes.message("google.protobuf.FieldMask"),
+                        TypeRefs.FIELD_MASK),
                     field(
                         "nothing",
                         2,
                         FieldLabel.OPTIONAL,
-                        FieldKind.MESSAGE,
-                        "google.protobuf.Empty",
-                        TypeRefs.EMPTY,
-                        null)))
+                        FieldTestShapes.message("google.protobuf.Empty"),
+                        TypeRefs.EMPTY)))
             .build();
     RecordSpec spec = RecordSourceMapping.toSource(m, "com.example", true);
     JavaFile file = new JavaFile("com.example", null, spec, new TypeCollector("com.example"));

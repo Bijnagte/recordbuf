@@ -42,8 +42,12 @@ that turns `.proto` files into Java records + protobuf codecs.
   `-Drecordbuf.cache.dir` so they never touch the user's cache.
 - The plugin's own source lives under
   `generator/src/main/java/bijnagte/recordbuf/plugin` (subpackages
-  `plugin.model` (proto model), `plugin.types` (type and WKT mapping), `plugin.bridge` (the format-bridge seam),
-  `plugin.core` (protobuf record, codec and enum sources), and one package per format: `plugin.avro`,
+  `plugin.model` (proto model: a `Field` holds a sealed `FieldShape`: scalar, enum, generated message,
+  well-known type or map), `plugin.types` (type mapping, the `WellKnownType` registry and
+  `ProtoScalar`), `plugin.bridge` (the format-bridge seam), `plugin.core` (protobuf record, codec and
+  enum sources; the codec picks one `FieldCodec` strategy per shape through `FieldCodecs`, with the
+  shared predicates in `CodecTraits`, the map-entry codec in `MapEntryCodecSourceMapping` and the
+  well-known-type codec in `WktCodec`), and one package per format: `plugin.avro`,
   `plugin.graphql`, `plugin.jsonschema`, `plugin.grpc`. A format package may depend on `core`, `bridge`,
   `model` and `types`, never on another format package). A `com.google.protobuf.compiler`
   shim in `generator/src/main/java/com/google/protobuf/compiler` holds the protoc

@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.core;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 
 /**
@@ -14,6 +15,14 @@ final class FormatConversions {
 
   private FormatConversions() {}
 
+  /** The named Java type a format field holds ({@code recordbuf.java_type}). */
+  private static String formatJavaType(Field f) {
+    if (f.shape() instanceof FieldShape.Scalar scalar && scalar.formatJavaType() != null) {
+      return scalar.formatJavaType();
+    }
+    throw new IllegalStateException("field " + f.name() + " is not a format field");
+  }
+
   /**
    * The decode expression for a format field: parse the raw wire string into the named type through
    * the runtime format registry.
@@ -23,7 +32,7 @@ final class FormatConversions {
         "@0.parse(@1.format(@2.class), @3)",
         TypeRefs.VIOLATION_COLLECTOR,
         TypeRefs.FORMAT_REGISTRY,
-        TypeRef.of(f.javaType()),
+        TypeRef.of(formatJavaType(f)),
         rawValue);
   }
 
@@ -35,7 +44,7 @@ final class FormatConversions {
     return RawExpr.of(
         "@0.format(@1.class).format(@2)",
         TypeRefs.FORMAT_REGISTRY,
-        TypeRef.of(f.javaType()),
+        TypeRef.of(formatJavaType(f)),
         valueExpr);
   }
 
@@ -67,7 +76,7 @@ final class FormatConversions {
     return RawExpr.of(
         "@0.format(@1.class).wireBytes(@2)",
         TypeRefs.FORMAT_REGISTRY,
-        TypeRef.of(f.javaType()),
+        TypeRef.of(formatJavaType(f)),
         valueExpr);
   }
 }

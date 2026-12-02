@@ -12,8 +12,8 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import java.io.File;
@@ -55,9 +55,15 @@ final class NullRejectionEmissionTest {
 
   @Test
   void onlyPrimitivesAndAMessageField_rejectNothingInTheConstructor() throws Exception {
-    Field count = field("count", FieldKind.SCALAR, "int32", TypeRef.Primitive.INT, false, null);
+    Field count =
+        field("count", FieldTestShapes.scalar("int32"), TypeRef.Primitive.INT, false, null);
     Field child =
-        field("child", FieldKind.MESSAGE, PKG + ".Child", TypeRef.named(PKG, "Child"), true, null);
+        field(
+            "child",
+            FieldTestShapes.message(PKG + ".Child"),
+            TypeRef.named(PKG, "Child"),
+            true,
+            null);
 
     String src = render(message("Holder", count, child), false);
 
@@ -102,13 +108,12 @@ final class NullRejectionEmissionTest {
   }
 
   private static Field plainString(String name, @Nullable Constraints constraints) {
-    return field(name, FieldKind.SCALAR, "string", TypeRef.STRING, false, constraints);
+    return field(name, FieldTestShapes.scalar("string"), TypeRef.STRING, false, constraints);
   }
 
   private static Field field(
       String name,
-      FieldKind kind,
-      String typeUrl,
+      FieldShape.ElementShape shape,
       TypeRef type,
       boolean proto3Optional,
       @Nullable Constraints constraints) {
@@ -117,7 +122,7 @@ final class NullRejectionEmissionTest {
         .javaName(name)
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .shape(FieldTestShapes.ofToken(kind, typeUrl))
+        .shape(shape)
         .type(type)
         .proto3Optional(proto3Optional)
         .jsonName(name)

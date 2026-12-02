@@ -36,7 +36,7 @@ message with about 150 fields produced methods past HotSpot's limit.
   but left an interpreted method interpreted.
 
 ## Solution
-Split bodies that exceed `CHUNK_SLOTS` (16) slots into private parts, called in order:
+Split bodies that exceed `CodecTraits.CHUNK_SLOTS` (16) slots into private parts, called in order:
 
 ```java
 // generated, only for messages with more than 16 field/oneof slots
@@ -54,7 +54,7 @@ public static int getSerializedSize(Msg v) {
 }
 ```
 
-The change is in `CodecSourceMapping` (`writeSlots`, `sizeSlots`, `chunkParts`). Messages at or under
+The change is in `CodecSourceMapping` (`writeSlots`, `sizeSlots`, `chunkParts`), with the threshold and `CodecTraits.isWide` in `CodecTraits`. Messages at or under
 the threshold generate the same code as before. Result: conformance encode 214K to 10.3M ops/s and
 2,920 to 104 B/op (`benchmarks/results/post-chunking-full.md`).
 

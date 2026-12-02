@@ -43,7 +43,7 @@ The pattern is **three coordinated layers**:
 
 ### 1. A generator-side WKT registry (the single source of truth)
 
-Each `WellKnownTypes.Entry(fqn, kind, javaType, wire, zeroDefault, nodeType)` declares how one WKT is handled; entries fall into three `Kind`s:
+Each constant of the `WellKnownType` enum is one registry row: its FQN, `Kind`, native Java type, wire scalar (wrappers), zero default, Jackson node type (dynamic WKTs) and runtime method stem (structured WKTs). The four `Kind`s are:
 
 | WKT | Kind | Native Java type | zero default |
 |-----|------|------------------|--------------|
@@ -51,7 +51,7 @@ Each `WellKnownTypes.Entry(fqn, kind, javaType, wire, zeroDefault, nodeType)` de
 | `Duration` | STRUCTURED | `java.time.Duration` | `Duration.ZERO` |
 | `FieldMask` | STRUCTURED | `bijnagte.recordbuf.runtime.FieldMask` | `FieldMask.empty()` |
 | `Empty` | STRUCTURED | `bijnagte.recordbuf.runtime.Empty` | `Empty.INSTANCE` |
-| `BoolValue` / `FloatValue` / `DoubleValue` / `Int32Value` / `UInt32Value` / `SInt32Value` / `Fixed32Value` / `SFixed32Value` / `Int64Value` / `UInt64Value` / `SInt64Value` / `Fixed64Value` / `SFixed64Value` / `StringValue` | WRAPPER | native `Boolean`/`Float`/`Double`/`Integer`/`Long`/`String` (≤ `Integer`/`Long` for the 32/64-bit int variants) | `@Nullable` (proto3 presence) |
+| `BoolValue` / `FloatValue` / `DoubleValue` / `Int32Value` / `UInt32Value` / `Int64Value` / `UInt64Value` / `StringValue` | WRAPPER | native `Boolean`/`Float`/`Double`/`Integer`/`Long`/`String` (the 32-bit int wrappers are `Integer`, the 64-bit ones `Long`) | `@Nullable` (proto3 presence) |
 | `BytesValue` | BYTES_WRAPPER | `bijnagte.recordbuf.runtime.Bytes` | `null` |
 | `Struct` / `Value` / `ListValue` / `Any` / `NullValue` | DYNAMIC_UNSUPPORTED | Jackson node on a `recordbuf.jackson` file (`ObjectNode` / `JsonNode` / `ArrayNode`); fails loud with `recordbuf.jackson = false`; `NullValue` is unsupported | _(none)_ |
 
@@ -59,7 +59,7 @@ Each `WellKnownTypes.Entry(fqn, kind, javaType, wire, zeroDefault, nodeType)` de
 - **WRAPPER / BYTES_WRAPPER** fields are `@Nullable` presence — proto3 singular-wrapper semantics: null when the wrapper is absent on the wire.
 - **DYNAMIC_UNSUPPORTED** WKTs have no canonical native encoding and no native Java type. On a `recordbuf.jackson` file (the default) a field of one holds its Jackson node type; with `recordbuf.jackson = false` a reference **fails loud at generation** (rule R11), and `NullValue` always does, since it is unsupported.
 
-The registry lives in `generator/.../plugin/types/WellKnownTypes.java`; field resolution reads it so a field *of* a recognised WKT type is declared with the native type above. The codec emitters read it through `core/WktCodec`. Living in one place is what keeps the design coherent — adding a WKT is a one-row change, and the codec + interop code both read the same table.
+The rows are the constants of `generator/.../plugin/types/WellKnownType.java`; `WellKnownTypes` looks them up by type URL. Field resolution reads the lookup so a field *of* a recognised WKT type is declared with the native type above, and the codec's WKT arms live in `core/WktCodec`. The format writers switch over the constants with no `default` arm, so a new constant fails to compile until each switch handles it. `WellKnownTypeFormatMatrixTest` has one row per constant and format, and `WellKnownTypeLiteralGuardTest` fails on a registry FQN literal outside `types/`. Living in one place is what keeps the design coherent.
 
 ### 2. A runtime helper surface that bridges native ⇋ the WKT wire shape
 
@@ -122,8 +122,8 @@ converters, with protoc's protobuf-java output as the reference.
   native ⇋ wire, the **bytes** a native-typed record produces are identical to
   the bytes a protobuf-generated class produces. Byte-equality against the
   reference is a tested invariant (`WktInteropTest`), not just an assertion.
-- **Extension is a one-row change.** Adding a new WKT is a row in
-  `WellKnownTypes` + a pair of `Wkt.*` helpers (encode/decode) + a `ProtobufJavaWkt`
+- **Extension is a one-constant change.** Adding a new WKT is a constant in
+  `WellKnownType` + a pair of `Wkt.*` helpers (encode/decode) + a `ProtobufJavaWkt`
   conversion for `Interop`. The registry pattern keeps the three layers (generator
   registry, runtime helpers, Interop conversion) in lock-step.
 - **No protobuf dependency in the record's API.** The `Wkt.*` helpers isolate
@@ -169,17 +169,14 @@ public record Widget(
 ) { /* ... codec arms call Wkt.* to bridge native <-> WKT wire shape ... */ }
 ```
 
-Generator registry entry (verbatim shape, abbreviated):
+Generator registry constants (abbreviated):
 
 ```java
-// generator/.../types/WellKnownTypes.java
-private static final Entry TIMESTAMP =
-    new Entry(TS, Kind.STRUCTURED, TypeRefs.INSTANT, null, "Instant.EPOCH", null);
-private static final Entry DURATION =
-    new Entry(DUR, Kind.STRUCTURED, TypeRefs.DURATION, null, "Duration.ZERO", null);
-private static final Entry DOUBLE_VALUE =
-    entry(Kind.WRAPPER, "DoubleValue", TypeRef.DOUBLE, WireScalar.DOUBLE);
-// ... one entry per WKT; Struct/Value/ListValue/Any/NullValue are dynamic(...).
+// generator/.../types/WellKnownType.java
+TIMESTAMP("google.protobuf.Timestamp", TypeRefs.INSTANT, "Instant.EPOCH", "timestamp"),
+DURATION("google.protobuf.Duration", TypeRefs.DURATION, "Duration.ZERO", "duration"),
+DOUBLE_VALUE("google.protobuf.DoubleValue", Kind.WRAPPER, TypeRef.DOUBLE, WireScalar.DOUBLE),
+// ... one constant per WKT; Struct/Value/ListValue/Any/NullValue are dynamic (no native type).
 ```
 
 Runtime helper (verbatim shape, abbreviated):
