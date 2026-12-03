@@ -3,7 +3,7 @@
 The plugin zip is also a command line tool, so you can try recordbuf without installing `protoc` or wiring a build. It carries its own `protoc` and Java runtime.
 
 !!! note "Where the commands run"
-    The CLI ships in the platform zips (and the fat jar) of releases that include it. Download the zip for your platform from [Install and downloads](../install.md#platform-zips) and unzip it. The launcher is `bin/protoc-gen-recordbuf` (`.bat` on Windows).
+    The CLI ships in the platform zips (and the fat jar) of releases that include it. Download the zip for your platform from [Install and downloads](../install.md#the-plugin-protoc) and unzip it. The launcher is `bin/protoc-gen-recordbuf` (`.bat` on Windows).
 
 ## Generate
 

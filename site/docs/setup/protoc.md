@@ -4,7 +4,7 @@ For shell scripts, Bazel-style setups and anything else that calls `protoc` itse
 
 ## With the platform zip
 
-The generator is only distributed as a per-platform zip on the GitHub release, with its own Java runtime. Download the one for your platform from [Install and downloads](../install.md#platform-zips), then:
+The generator is only distributed as a per-platform zip on the GitHub release, with its own Java runtime. Download the one for your platform from [Install and downloads](../install.md#the-plugin-protoc), then:
 
 ```bash
 unzip protoc-gen-recordbuf-{{ release_version }}-osx-aarch_64.zip
