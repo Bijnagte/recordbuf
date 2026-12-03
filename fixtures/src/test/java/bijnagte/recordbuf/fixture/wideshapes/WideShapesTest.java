@@ -462,8 +462,9 @@ class WideShapesTest {
   @Test
   void aWideDecodeReportsEveryViolationOnceInWireOrderThenTheAbsentNotNullFields()
       throws IOException {
-    // `owner` is reported twice over: under its nested fields (owner.ref, owner.at), and as a null
-    // not_null component, because the owner whose decode failed never reached the constructor.
+    // `owner` is reported exactly once: its failed decode is reported under its own fields
+    // (owner.ref, owner.at), and the constructor's null for the same property is not
+    // re-reported on top of them.
     byte[] wire = concat(violatingA(), violatingB());
 
     RecordViolationException e =
@@ -481,10 +482,9 @@ class WideShapesTest {
             "byLink",
             "leaves.at",
             "pickLeaf.at",
-            "owner",
             "created"),
         paths(e));
-    assertEquals(12, e.totalViolations());
+    assertEquals(11, e.totalViolations());
     assertFalse(e.truncated());
     assertSame(Wide.class, e.recordClass());
   }
@@ -507,7 +507,6 @@ class WideShapesTest {
             "byUid",
             "byLink",
             "leaves.at",
-            "owner",
             "created"),
         paths(a));
     assertEquals(List.of("pickLeaf.at"), paths(b));

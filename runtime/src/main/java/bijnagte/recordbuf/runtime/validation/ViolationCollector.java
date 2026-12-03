@@ -212,7 +212,9 @@ public final class ViolationCollector {
 
   /**
    * Records the violations of {@code violations} as they are, re-rooted at {@code recordClass}: for
-   * a violation raised for this record by a helper or by its constructor during decode.
+   * a violation raised for this record by a helper or by its constructor during decode. A not-null
+   * violation on a property the collector already reports under is not re-reported: the property's
+   * null is the same failure its nested violations report.
    */
   public static <T> ViolationCollector merge(
       @Nullable ViolationCollector collector,
@@ -277,10 +279,33 @@ public final class ViolationCollector {
   }
 
   private void accept(ConstraintViolation<?> violation) {
+    if (redundantNull(violation)) {
+      return;
+    }
     total++;
     if (violations.size() < MAX_VIOLATIONS) {
       violations.add(violation);
     }
+  }
+
+  /**
+   * Whether {@code violation} is a not-null violation on a property this collector already reports
+   * under ({@code property.…}). During decode that means the property's own value failed to decode,
+   * so the property sits null and its failure is fully reported by the nested violations; the
+   * constructor's null for the same property is the same failure and is neither recorded nor
+   * counted.
+   */
+  private boolean redundantNull(ConstraintViolation<?> violation) {
+    if (!RecordViolation.NOT_NULL_TEMPLATE.equals(violation.getMessageTemplate())) {
+      return false;
+    }
+    String property = violation.getPropertyPath().toString();
+    for (ConstraintViolation<?> recorded : violations) {
+      if (recorded.getPropertyPath().toString().startsWith(property + ".")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Where a nested message's violations attach in the parent's path. */
