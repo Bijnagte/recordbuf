@@ -64,12 +64,15 @@ record `Choice` with a nested sealed interface `Choice`, and Java rejects a nest
 same name as its enclosing class. Generation succeeds and the output fails to compile. The generator
 should either rename the interface or fail generation with a clear message.
 
-## Avro specific records are not reproducible byte for byte
+## Avro specific records are not reproducible byte for byte (fixed)
 
-The plugin runs Avro's `SpecificCompiler` in process and ships the `<Name>Specific`/`<Name>Avro`
+The plugin runs Avro's `SpecificCompiler` in-process and ships the `<Name>Specific`/`<Name>Avro`
 source it produces. For a record with logical-type fields, the compiler emits the
-`addLogicalTypeConversion` lines in hash-set order, so two runs over the same input can order those
-lines differently (seen on `avrologicaltypes/LogicalFieldsAvro.java`). The code is equivalent, but
-the output is not reproducible, which defeats build caching and makes diffs noisy. Scheduled with
-the other findings after the WKT registry / field shape / codec refactor
-(`docs/plans/2026-12-01-001-refactor-wkt-registry-field-shape-codec-plan.md`, D13).
+`addLogicalTypeConversion` lines in hash-set order, scrambled relative to the schema (seen on
+`avrologicaltypes/LogicalFieldsAvro.java`). Verified against Avro 1.12.2: the set is keyed by
+conversion class name (`String`), whose hash is stable, so the order was in fact identical across
+runs; the risk was a future Avro collecting conversion *instances* (identity hashes) and breaking
+reproducibility. `AvroBridge.stableConversionOrder` now sorts each run of those lines when the
+bridge reads the source back (registration order is semantically irrelevant), pinning the
+generated source byte-for-byte by the generator's own guarantee. Regression tests:
+`AvroBridgeTest` in `:recordbuf-generator`.

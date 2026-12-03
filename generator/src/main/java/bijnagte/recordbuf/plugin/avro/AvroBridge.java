@@ -208,7 +208,7 @@ public final class AvroBridge implements FormatBridge {
       try (var walk = Files.walk(outDir)) {
         for (Path p :
             walk.filter(q -> q.getFileName().toString().endsWith(".java")).sorted().toList()) {
-          String source = Files.readString(p);
+          String source = stableConversionOrder(Files.readString(p));
           files.add(
               new SpecificFile(
                   declaredPackage(source),
@@ -234,6 +234,43 @@ public final class AvroBridge implements FormatBridge {
         // best-effort temp cleanup
       }
     }
+  }
+
+  /**
+   * Reorder the {@code MODEL$.addLogicalTypeConversion(...)} lines of an emitted specific-record
+   * source into lexicographic order. Avro's {@code SpecificCompiler} collects the conversions the
+   * document uses in a hash set (keyed by conversion class name) and its template emits them in
+   * that set's iteration order, scrambled relative to the schema. The registration order is
+   * semantically irrelevant (each call only registers a converter on the generated {@code
+   * SpecificData} instance), so sorting pins the generated source byte-for-byte and keeps it stable
+   * if an Avro version changes how the set is collected.
+   *
+   * @param source the specific-record source as emitted by {@code SpecificCompiler}
+   * @return the source with every run of conversion-registration lines sorted
+   */
+  static String stableConversionOrder(String source) {
+    List<String> lines = new ArrayList<>(List.of(source.split("\n", -1)));
+    for (int i = 0; i < lines.size(); ) {
+      if (!isConversionCall(lines.get(i))) {
+        i++;
+        continue;
+      }
+      int end = i;
+      while (end < lines.size() && isConversionCall(lines.get(end))) {
+        end++;
+      }
+      List<String> run = new ArrayList<>(lines.subList(i, end));
+      run.sort(String::compareTo);
+      lines.subList(i, end).clear();
+      lines.addAll(i, run);
+      i = end;
+    }
+    return String.join("\n", lines);
+  }
+
+  /** The MODEL$ conversion-registration call in a generated specific record, at any indentation. */
+  private static boolean isConversionCall(String line) {
+    return line.stripLeading().startsWith("MODEL$.addLogicalTypeConversion(");
   }
 
   /**
