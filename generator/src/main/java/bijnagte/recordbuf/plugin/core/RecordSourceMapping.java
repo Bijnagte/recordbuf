@@ -26,6 +26,8 @@ import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonBytes;
 import bijnagte.recordbuf.json.JsonEmpty;
 import bijnagte.recordbuf.json.JsonFieldMask;
+import bijnagte.recordbuf.json.JsonUInt32;
+import bijnagte.recordbuf.json.JsonUInt64;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -557,6 +559,16 @@ public final class RecordSourceMapping {
   private static Class<?> @Nullable [] runtimeValuePair(WellKnownType entry) {
     if (entry.kind() == WellKnownTypes.Kind.BYTES_WRAPPER) {
       return new Class<?>[] {JsonBytes.B64Serializer.class, JsonBytes.B64Deserializer.class};
+    }
+    if (entry == WellKnownType.UINT32_VALUE) {
+      // The one 32-bit form the JSON surface renders unsigned: the record holds an Integer
+      // (signed bits), the JSON number is the re-interpreted 0..4294967295 value.
+      return new Class<?>[] {JsonUInt32.Serializer.class, JsonUInt32.Deserializer.class};
+    }
+    if (entry == WellKnownType.UINT64_VALUE) {
+      // The 64-bit twin of the arm above: the record holds a Long (signed bits), the JSON number
+      // is the re-interpreted 0..18446744073709551615 value.
+      return new Class<?>[] {JsonUInt64.Serializer.class, JsonUInt64.Deserializer.class};
     }
     if (TypeRefs.FIELD_MASK.equals(entry.javaType())) {
       return new Class<?>[] {JsonFieldMask.Serializer.class, JsonFieldMask.Deserializer.class};

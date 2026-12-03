@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.plugin.graphql.GraphQlFixtures;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
@@ -158,6 +160,54 @@ class JsonSchemaGeneratorTest {
     assertEquals("string", mask.path(1).path("type").asString());
     assertEquals(List.of("object", "null"), types(prop(doc, "Specimen", "extra")));
     assertEquals(List.of("integer", "null"), types(prop(doc, "Specimen", "rating")));
+  }
+
+  @Test
+  void aUInt32ValueTakesTheUnsignedRange() {
+    FileDescriptorProto file =
+        SHOP.toBuilder()
+            .addMessageType(
+                DescriptorProto.newBuilder()
+                    .setName("U32Holder")
+                    .addField(
+                        GraphQlFixtures.messageField("count", 1, ".google.protobuf.UInt32Value")))
+            .build();
+    FileTable table = GraphQlFixtures.table(file, OTHER);
+    ProtoFile shop = GraphQlFixtures.load(file, file, OTHER);
+    JsonNode doc =
+        MAPPER.readTree(
+            JsonSchemaGenerator.generate(shop, table, JsonSchemaVersion.latest(), f -> true));
+    JsonNode count = doc.path("$defs").path("U32Holder").path("properties").path("count");
+    assertEquals(
+        List.of("integer", "null"),
+        count.path("type").valueStream().map(JsonNode::asString).toList());
+    assertEquals(0L, count.path("minimum").asLong());
+    assertEquals(4294967295L, count.path("maximum").asLong());
+  }
+
+  @Test
+  void aUInt64ValueTakesTheUnsignedRange() {
+    FileDescriptorProto file =
+        SHOP.toBuilder()
+            .addMessageType(
+                DescriptorProto.newBuilder()
+                    .setName("U64Holder")
+                    .addField(
+                        GraphQlFixtures.messageField("count", 1, ".google.protobuf.UInt64Value")))
+            .build();
+    FileTable table = GraphQlFixtures.table(file, OTHER);
+    ProtoFile shop = GraphQlFixtures.load(file, file, OTHER);
+    JsonNode doc =
+        MAPPER.readTree(
+            JsonSchemaGenerator.generate(shop, table, JsonSchemaVersion.latest(), f -> true));
+    JsonNode count = doc.path("$defs").path("U64Holder").path("properties").path("count");
+    JsonNode number = count.path("anyOf").path(0);
+    assertEquals("integer", number.path("type").asString());
+    assertEquals(0L, number.path("minimum").asLong());
+    assertEquals(new BigDecimal("18446744073709551615"), number.path("maximum").decimalValue());
+    JsonNode quoted = count.path("anyOf").path(1);
+    assertEquals("string", quoted.path("type").asString());
+    assertEquals("^[0-9]+$", quoted.path("pattern").asString());
   }
 
   @Test
