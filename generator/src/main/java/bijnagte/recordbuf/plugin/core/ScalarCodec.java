@@ -524,7 +524,7 @@ final class ScalarCodec implements FieldCodec {
     return switch (wireScalar(f)) {
       case DOUBLE -> If.condition("Double.doubleToRawLongBits(@0) != 0L", getter);
       case FLOAT -> If.condition("Float.floatToRawIntBits(@0) != 0", getter);
-      default -> If.condition("@0 != CodecDefaults.@1()", getter, defaultMethod(f));
+      default -> If.condition("@0 != @1.@2()", getter, TypeRefs.CODEC_DEFAULTS, defaultMethod(f));
     };
   }
 
