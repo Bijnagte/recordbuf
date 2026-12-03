@@ -8,7 +8,7 @@ Libraries, latest on Maven Central: **`{{ maven_version }}`**. Plugin zips, late
 
 All artifacts are published under the group `{{ group }}`. Add the ones your enabled bindings need. See [Modules](modules/index.md) for what each one does.
 
-To keep every recordbuf jar and the libraries they share on one version, import the [bill of materials](modules/bom.md) and leave the versions off the modules:
+To keep every recordbuf jar and the libraries they share on one version, import the [bill of materials](modules/index.md#recordbuf-bom) and leave the versions off the modules:
 
 === "Gradle (Kotlin)"
 

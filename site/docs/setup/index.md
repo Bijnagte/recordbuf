@@ -12,7 +12,7 @@ Pick the recipe for your build tool. Each one gets the libraries from Maven Cent
 1. **protoc** itself, ideally the managed one the build plugin downloads (the recipes pin `4.36.2`).
 2. **The recordbuf plugin**, run by protoc as an executable: the per-platform zip from the GitHub release (not on Maven Central).
 3. **The runtime libraries** on the compile classpath. See the table below.
-4. **Optionally `recordbuf_options.proto`** on protoc's include path, if your `.proto` files use `recordbuf.*` options. The [`recordbuf-options`](../modules/options.md) jar contains it.
+4. **Optionally `recordbuf_options.proto`** on protoc's include path, if your `.proto` files use `recordbuf.*` options. The [`recordbuf-options`](../modules/index.md#recordbuf-options) jar contains it.
 5. **A JDK 25 to compile the generated records.** The plugin zip bundles its own Java runtime, so the plugin itself needs no JDK.
 
 ## Which libraries do I need?
