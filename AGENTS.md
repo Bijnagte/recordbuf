@@ -175,10 +175,11 @@ consult it when orienting to the codebase or discussing domain concepts.
     on converters was a legacy no-op (the live check is `MissingJavadocType`) and has been removed.
   - **Curated non-formatting set (chosen to pass the current codebase with zero churn):**
     `HideUtilityClassConstructor`, `MissingJavadocType(scope=public)`, `UnusedImports`,
-    `RedundantImport`, `ConstantName`, `MemberName`, `ParameterName`, `TypeName`. **Deliberately
-    *not* enforced** for now (existing test-suite style; re-enable as a small tracked
-    follow-up): `AvoidStarImport` (JUnit `Assertions.*` etc.), `MethodName` (snake_case test-method
-    names), `LocalVariableName` (`_e` sentinel).
+    `RedundantImport`, `AvoidStarImport`, `ConstantName`, `MemberName`, `ParameterName`,
+    `TypeName`. **Deliberately *not* enforced** for now (existing test-suite style):
+    `MethodName` (snake_case test-method names), `LocalVariableName` (`_e` sentinel).
+    `AvoidStarImport` was once deferred alongside those (the JUnit `Assertions.*` star imports);
+    re-enabled once the two remaining star imports were expanded to explicit imports.
   - **Config gotchas:** the XML config must carry its `<!DOCTYPE …>` (checkstyle's `XmlLoader`
     validates the root module against it; a bare root throws "Unable to create Root Module" — the
     PUBLIC DTD id resolves to a copy bundled in the checkstyle jar, so no network fetch even with
