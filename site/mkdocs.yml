@@ -61,16 +61,7 @@ nav:
           - Maven: setup/maven.md
           - protoc directly: setup/protoc.md
           - Command line: setup/cli.md
-  - Modules:
-      - Overview: modules/index.md
-      - runtime: modules/runtime.md
-      - json: modules/json.md
-      - avro: modules/avro.md
-      - graphql: modules/graphql.md
-      - grpc: modules/grpc.md
-      - options: modules/options.md
-      - bom: modules/bom.md
-      - generator: modules/generator.md
+  - Modules: modules/index.md
   - Reference:
       - Generated output: reference/generated-output.md
       - Plugin parameters: reference/plugin-parameters.md
