@@ -514,7 +514,7 @@ public final class ModelLoader {
    * type. {@code valueProtoType} is the value's proto scalar name or resolved type FQN.
    */
   private TypeRef mapValueType(FieldDescriptorProto.Type valueType, String valueProtoType) {
-    if (isScalar(valueType)) return scalarReference(valueProtoType);
+    if (isScalar(valueType)) return scalarReference(ProtoScalar.of(valueProtoType));
     return referenceType(valueProtoType);
   }
 
@@ -954,31 +954,31 @@ public final class ModelLoader {
     boolean presence = label != FieldLabel.REPEATED && proto3Optional;
     TypeRef element =
         switch (shape) {
-          case FieldShape.Scalar _ -> scalarElement(typeUrl, presence);
+          case FieldShape.Scalar s -> scalarElement(s.proto(), presence);
           case FieldShape.Message _, FieldShape.Enum _, FieldShape.Wkt _ -> referenceType(typeUrl);
         };
     if (label == FieldLabel.REPEATED) {
       // A list element is always a reference type (boxed scalar or the referenced class).
-      TypeRef listElement = shape instanceof FieldShape.Scalar ? scalarReference(typeUrl) : element;
+      TypeRef listElement =
+          shape instanceof FieldShape.Scalar s ? scalarReference(s.proto()) : element;
       return TypeRefs.LIST.withGenerics(listElement);
     }
     return element;
   }
 
   /**
-   * The reference form of a proto scalar token: the boxed {@code java.lang.*} type, {@code String},
-   * or the runtime {@code Bytes} class.
+   * The reference form of a proto scalar: the boxed {@code java.lang.*} type, {@code String}, or
+   * the runtime {@code Bytes} class.
    */
-  static TypeRef scalarReference(String typeUrl) {
-    return switch (typeUrl) {
-      case "int32", "uint32", "fixed32", "sfixed32", "sint32" -> TypeRef.INTEGER;
-      case "int64", "uint64", "fixed64", "sfixed64", "sint64" -> TypeRef.LONG;
-      case "float" -> TypeRef.FLOAT;
-      case "double" -> TypeRef.DOUBLE;
-      case "bool" -> TypeRef.BOOLEAN;
-      case "string" -> TypeRef.STRING;
-      case "bytes" -> TypeRefs.BYTES;
-      default -> TypeRef.OBJECT;
+  static TypeRef scalarReference(ProtoScalar scalar) {
+    return switch (scalar) {
+      case INT32, UINT32, FIXED32, SFIXED32, SINT32 -> TypeRef.INTEGER;
+      case INT64, UINT64, FIXED64, SFIXED64, SINT64 -> TypeRef.LONG;
+      case FLOAT -> TypeRef.FLOAT;
+      case DOUBLE -> TypeRef.DOUBLE;
+      case BOOL -> TypeRef.BOOLEAN;
+      case STRING -> TypeRef.STRING;
+      case BYTES -> TypeRefs.BYTES;
     };
   }
 
@@ -986,16 +986,16 @@ public final class ModelLoader {
    * The singular-scalar component form: the primitive keyword when the field carries no presence,
    * otherwise the reference form (a present-able component boxes).
    */
-  private static TypeRef scalarElement(String typeUrl, boolean presence) {
-    TypeRef reference = scalarReference(typeUrl);
+  private static TypeRef scalarElement(ProtoScalar scalar, boolean presence) {
+    TypeRef reference = scalarReference(scalar);
     if (presence) return reference;
-    return switch (typeUrl) {
-      case "int32", "uint32", "fixed32", "sfixed32", "sint32" -> TypeRef.Primitive.INT;
-      case "int64", "uint64", "fixed64", "sfixed64", "sint64" -> TypeRef.Primitive.LONG;
-      case "float" -> TypeRef.Primitive.FLOAT;
-      case "double" -> TypeRef.Primitive.DOUBLE;
-      case "bool" -> TypeRef.Primitive.BOOLEAN;
-      default -> reference; // string/bytes are reference types either way
+    return switch (scalar) {
+      case INT32, UINT32, FIXED32, SFIXED32, SINT32 -> TypeRef.Primitive.INT;
+      case INT64, UINT64, FIXED64, SFIXED64, SINT64 -> TypeRef.Primitive.LONG;
+      case FLOAT -> TypeRef.Primitive.FLOAT;
+      case DOUBLE -> TypeRef.Primitive.DOUBLE;
+      case BOOL -> TypeRef.Primitive.BOOLEAN;
+      case STRING, BYTES -> reference; // string/bytes are reference types either way
     };
   }
 
