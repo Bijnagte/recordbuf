@@ -1,7 +1,7 @@
 ---
 title: "Unified first-class annotation model on the generated-Java AST"
 type: refactor
-status: draft
+status: complete
 date: 2026-11-12
 depth: standard
 sources:

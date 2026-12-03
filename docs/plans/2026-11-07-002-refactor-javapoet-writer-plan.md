@@ -5,8 +5,10 @@
 - Supersedes the two-pass import design in `docs/plans/2026-11-02-001-feat-fqn-to-imports-plan.md`
   (hand-rolled `TypeImports` + collect-then-render passes) and the hand-rolled `JavaWriter`.
 - Records the JavaPoet-era rationale below it as **research/superseded**; the live decision is in
-  **DECISION**. The `:recordbuf-avro` Java-converter migration remains a tracked follow-up
-  (see `docs/plans/2026-11-05-001-feat-avro-bridge-plan.md`).
+  **DECISION**. The `:recordbuf-avro` Java-converter migration has since landed: the Avro bridge
+  emits through the recordbuf-codegen writer (see
+  `docs/plans/2026-11-17-012-feature-avro-structural-twin-plan.md`) and the generator references
+  no JavaPoet at all.
 
 ---
 
