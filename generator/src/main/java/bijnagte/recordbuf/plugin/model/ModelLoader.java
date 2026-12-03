@@ -260,7 +260,10 @@ public final class ModelLoader {
     String refPkg = ProtoOptions.protobufJava(m.getOptions());
     if (!refPkg.isEmpty()) {
       for (Field f : fields) {
-        if (f.javaType() != null && f.label() != FieldLabel.REPEATED && !f.proto3Optional()) {
+        if (f.shape() instanceof FieldShape.Scalar scalar
+            && scalar.formatJavaType() != null
+            && f.label() != FieldLabel.REPEATED
+            && !f.proto3Optional()) {
           throw new IllegalStateException(
               "recordbuf.java_type is set on field \""
                   + f.name()
@@ -511,7 +514,7 @@ public final class ModelLoader {
    * type. {@code valueProtoType} is the value's proto scalar name or resolved type FQN.
    */
   private TypeRef mapValueType(FieldDescriptorProto.Type valueType, String valueProtoType) {
-    if (isScalar(valueType)) return scalarReference(valueProtoType);
+    if (isScalar(valueType)) return scalarReference(ProtoScalar.of(valueProtoType));
     return referenceType(valueProtoType);
   }
 
@@ -615,23 +618,11 @@ public final class ModelLoader {
     String javaName = JavaNames.component(f.getName());
     FieldLabel label = label(f.getLabel());
 
-    FieldKind kind;
-    String typeUrl = null;
-
-    switch (f.getType()) {
-      case TYPE_MESSAGE, TYPE_GROUP -> {
-        typeUrl = resolveType(f.getTypeName(), protoScope);
-        kind = FieldKind.MESSAGE;
-      }
-      case TYPE_ENUM -> {
-        typeUrl = resolveType(f.getTypeName(), protoScope);
-        kind = FieldKind.ENUM;
-      }
-      default -> {
-        kind = FieldKind.SCALAR;
-        typeUrl = scalarTypeName(f.getType());
-      }
-    }
+    String typeUrl =
+        switch (f.getType()) {
+          case TYPE_MESSAGE, TYPE_GROUP, TYPE_ENUM -> resolveType(f.getTypeName(), protoScope);
+          default -> scalarTypeName(f.getType());
+        };
 
     Object defaultVal = extractDefault(f);
     // proto3Optional carries only the optional keyword. Presence is decided by Field.isNullable(),
@@ -673,9 +664,15 @@ public final class ModelLoader {
     String mapValueJavaType = ProtoOptions.valueJavaType(f.getOptions());
     requireNonEmptyMapJavaType(f.getName(), KEY_JAVA_TYPE, mapKeyJavaType);
     requireNonEmptyMapJavaType(f.getName(), VALUE_JAVA_TYPE, mapValueJavaType);
-    if (javaType != null && (kind != FieldKind.SCALAR || !"string".equals(typeUrl))) {
+    ElementShape element = elementShape(f.getType(), typeUrl, javaType);
+    if (javaType != null
+        && !(element instanceof FieldShape.Scalar scalar && scalar.proto() == ProtoScalar.STRING)) {
       String shape =
-          kind == FieldKind.SCALAR ? typeUrl : kind == FieldKind.ENUM ? "enum" : "message";
+          switch (element) {
+            case FieldShape.Scalar scalar -> scalar.proto().protoName();
+            case FieldShape.Enum _ -> "enum";
+            case FieldShape.Message _, FieldShape.Wkt _ -> "message";
+          };
       throw new IllegalStateException(
           "recordbuf.java_type is set on field \""
               + f.getName()
@@ -696,8 +693,8 @@ public final class ModelLoader {
         .javaName(javaName)
         .number(f.getNumber())
         .label(label)
-        .shape(elementShape(kind, typeUrl, javaType))
-        .type(fieldType(kind, typeUrl, label, proto3Opt, javaType))
+        .shape(element)
+        .type(fieldType(element, typeUrl, label, proto3Opt, javaType))
         .proto3Optional(proto3Opt)
         .defaultValue(defaultVal)
         .comment(commentAtPath(path))
@@ -715,12 +712,11 @@ public final class ModelLoader {
   }
 
   private static ElementShape elementShape(
-      FieldKind kind, String typeUrl, @Nullable String javaType) {
-    return switch (kind) {
-      case SCALAR -> new FieldShape.Scalar(ProtoScalar.of(typeUrl), javaType);
-      case ENUM -> new FieldShape.Enum(typeUrl);
-      case MESSAGE -> messageShape(typeUrl);
-      case MAP -> throw new IllegalStateException("a loaded field is never a map yet");
+      FieldDescriptorProto.Type type, String typeUrl, @Nullable String javaType) {
+    return switch (type) {
+      case TYPE_MESSAGE, TYPE_GROUP -> messageShape(typeUrl);
+      case TYPE_ENUM -> new FieldShape.Enum(typeUrl);
+      default -> new FieldShape.Scalar(ProtoScalar.of(typeUrl), javaType);
     };
   }
 
@@ -754,11 +750,11 @@ public final class ModelLoader {
     if (c == null) return;
     FieldShape shape = f.shape();
     boolean singular = !f.isRepeated() && !(shape instanceof FieldShape.Map);
-    boolean plainString =
+    boolean plainStringValue =
         singular
             && shape instanceof FieldShape.Scalar scalar
-            && scalar.proto() == ProtoScalar.STRING;
-    boolean plainStringValue = plainString && f.javaType() == null;
+            && scalar.proto() == ProtoScalar.STRING
+            && scalar.formatJavaType() == null;
     if (!singular) {
       String element = null;
       if (c.notNull()) element = "not_null";
@@ -945,7 +941,7 @@ public final class ModelLoader {
    * — read it from the typeUrl token.
    */
   private TypeRef fieldType(
-      FieldKind kind,
+      ElementShape shape,
       String typeUrl,
       FieldLabel label,
       boolean proto3Optional,
@@ -957,32 +953,32 @@ public final class ModelLoader {
     }
     boolean presence = label != FieldLabel.REPEATED && proto3Optional;
     TypeRef element =
-        switch (kind) {
-          case MESSAGE, ENUM -> referenceType(typeUrl);
-          default -> scalarElement(typeUrl, presence);
+        switch (shape) {
+          case FieldShape.Scalar s -> scalarElement(s.proto(), presence);
+          case FieldShape.Message _, FieldShape.Enum _, FieldShape.Wkt _ -> referenceType(typeUrl);
         };
     if (label == FieldLabel.REPEATED) {
       // A list element is always a reference type (boxed scalar or the referenced class).
-      TypeRef listElement = kind == FieldKind.SCALAR ? scalarReference(typeUrl) : element;
+      TypeRef listElement =
+          shape instanceof FieldShape.Scalar s ? scalarReference(s.proto()) : element;
       return TypeRefs.LIST.withGenerics(listElement);
     }
     return element;
   }
 
   /**
-   * The reference form of a proto scalar token: the boxed {@code java.lang.*} type, {@code String},
-   * or the runtime {@code Bytes} class.
+   * The reference form of a proto scalar: the boxed {@code java.lang.*} type, {@code String}, or
+   * the runtime {@code Bytes} class.
    */
-  static TypeRef scalarReference(String typeUrl) {
-    return switch (typeUrl) {
-      case "int32", "uint32", "fixed32", "sfixed32", "sint32" -> TypeRef.INTEGER;
-      case "int64", "uint64", "fixed64", "sfixed64", "sint64" -> TypeRef.LONG;
-      case "float" -> TypeRef.FLOAT;
-      case "double" -> TypeRef.DOUBLE;
-      case "bool" -> TypeRef.BOOLEAN;
-      case "string" -> TypeRef.STRING;
-      case "bytes" -> TypeRefs.BYTES;
-      default -> TypeRef.OBJECT;
+  static TypeRef scalarReference(ProtoScalar scalar) {
+    return switch (scalar) {
+      case INT32, UINT32, FIXED32, SFIXED32, SINT32 -> TypeRef.INTEGER;
+      case INT64, UINT64, FIXED64, SFIXED64, SINT64 -> TypeRef.LONG;
+      case FLOAT -> TypeRef.FLOAT;
+      case DOUBLE -> TypeRef.DOUBLE;
+      case BOOL -> TypeRef.BOOLEAN;
+      case STRING -> TypeRef.STRING;
+      case BYTES -> TypeRefs.BYTES;
     };
   }
 
@@ -990,16 +986,16 @@ public final class ModelLoader {
    * The singular-scalar component form: the primitive keyword when the field carries no presence,
    * otherwise the reference form (a present-able component boxes).
    */
-  private static TypeRef scalarElement(String typeUrl, boolean presence) {
-    TypeRef reference = scalarReference(typeUrl);
+  private static TypeRef scalarElement(ProtoScalar scalar, boolean presence) {
+    TypeRef reference = scalarReference(scalar);
     if (presence) return reference;
-    return switch (typeUrl) {
-      case "int32", "uint32", "fixed32", "sfixed32", "sint32" -> TypeRef.Primitive.INT;
-      case "int64", "uint64", "fixed64", "sfixed64", "sint64" -> TypeRef.Primitive.LONG;
-      case "float" -> TypeRef.Primitive.FLOAT;
-      case "double" -> TypeRef.Primitive.DOUBLE;
-      case "bool" -> TypeRef.Primitive.BOOLEAN;
-      default -> reference; // string/bytes are reference types either way
+    return switch (scalar) {
+      case INT32, UINT32, FIXED32, SFIXED32, SINT32 -> TypeRef.Primitive.INT;
+      case INT64, UINT64, FIXED64, SFIXED64, SINT64 -> TypeRef.Primitive.LONG;
+      case FLOAT -> TypeRef.Primitive.FLOAT;
+      case DOUBLE -> TypeRef.Primitive.DOUBLE;
+      case BOOL -> TypeRef.Primitive.BOOLEAN;
+      case STRING, BYTES -> reference; // string/bytes are reference types either way
     };
   }
 

@@ -2,7 +2,6 @@ package bijnagte.recordbuf.plugin.model;
 
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
-import org.jspecify.annotations.Nullable;
 
 /** Shapes for the {@link Field}s the tests build by hand, named the way the loader names them. */
 public final class FieldTestShapes {
@@ -41,15 +40,5 @@ public final class FieldTestShapes {
   /** A map with the given key and value shapes, where either may hold a format Java type. */
   public static FieldShape.Map map(FieldShape.Scalar key, FieldShape.ElementShape value) {
     return new FieldShape.Map(key, value);
-  }
-
-  /** The shape of the proto element named {@code token}: a scalar name, or a message FQN. */
-  public static FieldShape.ElementShape ofToken(@Nullable FieldKind kind, String token) {
-    return switch (kind == null ? FieldKind.SCALAR : kind) {
-      case SCALAR -> scalar(token);
-      case ENUM -> enumOf(token);
-      case MESSAGE -> message(token);
-      case MAP -> throw new IllegalArgumentException("a map has no element token");
-    };
   }
 }

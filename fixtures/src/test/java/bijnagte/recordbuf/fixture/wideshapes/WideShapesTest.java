@@ -87,7 +87,7 @@ class WideShapesTest {
         .byUid(Map.of(OTHER_UID, "x"))
         .byLink(Map.of("k", LINK))
         .leaves(Map.of("l", leaf("mapped", null, 60)))
-        .colors(Map.of(1, Color.COLOR_RED))
+        .colors(Map.of("c", Color.COLOR_RED))
         .packedInts(List.of(1, 300, -1))
         .unpackedInts(List.of(4, 5, -2))
         .shades(List.of(Color.COLOR_RED, Color.COLOR_GREEN))
@@ -186,7 +186,7 @@ class WideShapesTest {
         .putByUid(OTHER_UID.toString(), "x")
         .putByLink("k", LINK.toString())
         .putLeaves("l", referenceLeaf("mapped", null, 60))
-        .putColors(1, bijnagte.recordbuf.fixture.wideshapes.Color.COLOR_RED)
+        .putColors("c", bijnagte.recordbuf.fixture.wideshapes.Color.COLOR_RED)
         .addAllPackedInts(List.of(1, 300, -1))
         .addAllUnpackedInts(List.of(4, 5, -2))
         .addShades(bijnagte.recordbuf.fixture.wideshapes.Color.COLOR_RED)
@@ -420,7 +420,7 @@ class WideShapesTest {
     assertEquals(Map.of(OTHER_UID, "x"), decoded.byUid());
     assertEquals(Map.of("k", LINK), decoded.byLink());
     assertEquals(Map.of("l", leaf("mapped", null, 60)), decoded.leaves());
-    assertEquals(Map.of(1, Color.COLOR_RED), decoded.colors());
+    assertEquals(Map.of("c", Color.COLOR_RED), decoded.colors());
   }
 
   // --- violations ---------------------------------------------------------------------------
@@ -462,8 +462,9 @@ class WideShapesTest {
   @Test
   void aWideDecodeReportsEveryViolationOnceInWireOrderThenTheAbsentNotNullFields()
       throws IOException {
-    // `owner` is reported twice over: under its nested fields (owner.ref, owner.at), and as a null
-    // not_null component, because the owner whose decode failed never reached the constructor.
+    // `owner` is reported exactly once: its failed decode is reported under its own fields
+    // (owner.ref, owner.at), and the constructor's null for the same property is not
+    // re-reported on top of them.
     byte[] wire = concat(violatingA(), violatingB());
 
     RecordViolationException e =
@@ -481,10 +482,9 @@ class WideShapesTest {
             "byLink",
             "leaves.at",
             "pickLeaf.at",
-            "owner",
             "created"),
         paths(e));
-    assertEquals(12, e.totalViolations());
+    assertEquals(11, e.totalViolations());
     assertFalse(e.truncated());
     assertSame(Wide.class, e.recordClass());
   }
@@ -507,7 +507,6 @@ class WideShapesTest {
             "byUid",
             "byLink",
             "leaves.at",
-            "owner",
             "created"),
         paths(a));
     assertEquals(List.of("pickLeaf.at"), paths(b));

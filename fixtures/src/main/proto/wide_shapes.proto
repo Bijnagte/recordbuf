@@ -17,10 +17,6 @@
 // flags; gRPC has no service here), and no message opts into protobuf_java: the protobuf-java
 // reference the fixture build generates for every main proto is the byte oracle.
 //
-// `colors` has an int32 key on purpose. A wide message only compiles when some other site registers
-// the CodecDefaults import (docs/known-findings.md, "A wide message can miss the CodecDefaults
-// import"): the encoder of `count` writes `CodecDefaults.int32()` as text, and the int-keyed map
-// entry codec is what registers it. Keep an int-keyed map here until that finding is fixed.
 syntax = "proto3";
 
 package bijnagte.recordbuf.fixture.wideshapes;
@@ -60,7 +56,7 @@ message Wide {
   map<string, string> by_uid = 7 [(.recordbuf.key_java_type) = "java.util.UUID"];
   map<string, string> by_link = 8 [(.recordbuf.value_java_type) = "java.net.URI"];
   map<string, Leaf> leaves = 9;
-  map<int32, Color> colors = 10;
+  map<string, Color> colors = 10;
   repeated int32 packed_ints = 11;
   repeated int32 unpacked_ints = 12 [packed = false];
   repeated Color shades = 13;
@@ -97,7 +93,7 @@ message NarrowA {
   map<string, string> by_uid = 7 [(.recordbuf.key_java_type) = "java.util.UUID"];
   map<string, string> by_link = 8 [(.recordbuf.value_java_type) = "java.net.URI"];
   map<string, Leaf> leaves = 9;
-  map<int32, Color> colors = 10;
+  map<string, Color> colors = 10;
   repeated int32 packed_ints = 11;
   repeated int32 unpacked_ints = 12 [packed = false];
   repeated Color shades = 13;

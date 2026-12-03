@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.model;
 
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
@@ -284,7 +285,8 @@ final class Relations {
   private static String elementType(FieldDescriptorProto f) {
     String javaType = ProtoOptions.javaType(f.getOptions());
     if (javaType != null && !javaType.isEmpty()) return javaType;
-    return ModelLoader.scalarReference(ModelLoader.scalarTypeName(f.getType())).fqn();
+    return ModelLoader.scalarReference(ProtoScalar.of(ModelLoader.scalarTypeName(f.getType())))
+        .fqn();
   }
 
   private static String jsonName(FieldDescriptorProto f) {

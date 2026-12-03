@@ -26,6 +26,8 @@ import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonBytes;
 import bijnagte.recordbuf.json.JsonEmpty;
 import bijnagte.recordbuf.json.JsonFieldMask;
+import bijnagte.recordbuf.json.JsonUInt32;
+import bijnagte.recordbuf.json.JsonUInt64;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -57,21 +59,9 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code toSourceWithCodec} extends the shell with a nested {@link ClassSpec} codec that
  * dispatches through {@link CodecSourceMapping} (encode/decode for all field families: scalars,
  * repeated, map, optional, nested-message, singular/repeated-enum, oneof, and WKT via {@link
- * WktSourceMapping}).
+ * WktCodec}).
  */
 public final class RecordSourceMapping {
-
-  /**
-   * The local a generated constructor or JSON creator collects violations in. The {@code $} keeps
-   * it clear of every component name, which the loader derives from proto field names.
-   */
-  static final String VIOLATIONS = "violations$";
-
-  /**
-   * The wide-message builder field that carries decode violations between the decode parts. Fields
-   * must match the member-name rule, so it takes a prefix no proto-derived name is likely to.
-   */
-  static final String CARRIER_VIOLATIONS = "recordbufDecodeViolations";
 
   private RecordSourceMapping() {}
 
@@ -112,7 +102,8 @@ public final class RecordSourceMapping {
       runtimeValueAnnotation(comp, f, jackson);
       constraintAnnotations(f).forEach(comp::annotation);
       // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
-      if (isComponentNullable(f) && !isRequired(f)) comp.annotation(Annotation.NULLABLE);
+      if (isComponentNullable(f) && !CodecTraits.isRequired(f))
+        comp.annotation(Annotation.NULLABLE);
       result.component(comp.build());
     }
     // Nested enums, each with its full core and BY_NUMBER reverse-lookup cluster.
@@ -178,7 +169,8 @@ public final class RecordSourceMapping {
       runtimeValueAnnotation(comp, f, jackson);
       constraintAnnotations(f).forEach(comp::annotation);
       // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
-      if (isComponentNullable(f) && !isRequired(f)) comp.annotation(Annotation.NULLABLE);
+      if (isComponentNullable(f) && !CodecTraits.isRequired(f))
+        comp.annotation(Annotation.NULLABLE);
       Component c = comp.build();
       result.component(c);
     }
@@ -240,8 +232,9 @@ public final class RecordSourceMapping {
     Component carrierComp = carrier.build();
     result.component(carrierComp);
 
-    boolean hasCollections = m.fields().stream().anyMatch(CodecSourceMapping::isLazyCollection);
-    boolean hasStrict = m.fields().stream().anyMatch(f -> isStrictComponent(f) || isRequired(f));
+    boolean hasCollections = m.fields().stream().anyMatch(CodecTraits::isLazyCollection);
+    boolean hasStrict =
+        m.fields().stream().anyMatch(f -> isStrictComponent(f) || CodecTraits.isRequired(f));
     // Every record gets the compact constructor: it rejects a null non-@Nullable component and
     // defaults a null carrier, whatever the file's options.
     // The record-compact constructor (no parameter list, no parens) is the normalization point:
@@ -296,16 +289,16 @@ public final class RecordSourceMapping {
           new LocalVar(
               List.of(Annotation.NULLABLE),
               TypeRefs.VIOLATION_COLLECTOR,
-              VIOLATIONS,
+              CodecTraits.VIOLATIONS,
               RawExpr.of("null")));
     }
     for (Field f : m.fields()) {
       String n = f.javaName();
-      if (CodecSourceMapping.isLazyCollection(f)) {
+      if (CodecTraits.isLazyCollection(f)) {
         // Null means "no elements": an immutable empty collection, with no allocation.
         TypeRef empty = f.isMap() ? TypeRefs.MAP : TypeRefs.LIST;
         cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0.of() : " + n, empty)));
-      } else if (isStrictComponent(f) || isRequired(f)) {
+      } else if (isStrictComponent(f) || CodecTraits.isRequired(f)) {
         // A non-@Nullable component has no "absent" state, and a not_null one must be present:
         // null is bad data (the JSON creator turns a JSON null on an unconstrained field into
         // the default before it gets here).
@@ -318,7 +311,9 @@ public final class RecordSourceMapping {
     }
     if (hasStrict) {
       cc.body(
-          Element.expr(RawExpr.of("@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, VIOLATIONS)));
+          Element.expr(
+              RawExpr.of(
+                  "@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS)));
     }
     cc.body(
         If.condition("unknownFields == null")
@@ -565,6 +560,16 @@ public final class RecordSourceMapping {
     if (entry.kind() == WellKnownTypes.Kind.BYTES_WRAPPER) {
       return new Class<?>[] {JsonBytes.B64Serializer.class, JsonBytes.B64Deserializer.class};
     }
+    if (entry == WellKnownType.UINT32_VALUE) {
+      // The one 32-bit form the JSON surface renders unsigned: the record holds an Integer
+      // (signed bits), the JSON number is the re-interpreted 0..4294967295 value.
+      return new Class<?>[] {JsonUInt32.Serializer.class, JsonUInt32.Deserializer.class};
+    }
+    if (entry == WellKnownType.UINT64_VALUE) {
+      // The 64-bit twin of the arm above: the record holds a Long (signed bits), the JSON number
+      // is the re-interpreted 0..18446744073709551615 value.
+      return new Class<?>[] {JsonUInt64.Serializer.class, JsonUInt64.Deserializer.class};
+    }
     if (TypeRefs.FIELD_MASK.equals(entry.javaType())) {
       return new Class<?>[] {JsonFieldMask.Serializer.class, JsonFieldMask.Deserializer.class};
     }
@@ -645,18 +650,10 @@ public final class RecordSourceMapping {
     return Element.expr(
         RawExpr.of(
             "@0 = @1.checkNotNull(@0, @2, @3.class, \"@2\")",
-            VIOLATIONS,
+            CodecTraits.VIOLATIONS,
             TypeRefs.VIOLATION_COLLECTOR,
             name,
             recordRef));
-  }
-
-  /** Whether a singular field carries a {@code not_null} constraint: null is a violation. */
-  static boolean isRequired(Field f) {
-    return f.constraints() != null
-        && f.constraints().notNull()
-        && !CodecSourceMapping.isLazyCollection(f)
-        && !(f.type() instanceof TypeRef.Primitive);
   }
 
   /**
@@ -665,7 +662,7 @@ public final class RecordSourceMapping {
    * (normalized to empty) and primitives (never null) are not strict.
    */
   static boolean isStrictComponent(Field f) {
-    return !CodecSourceMapping.isLazyCollection(f)
+    return !CodecTraits.isLazyCollection(f)
         && !isComponentNullable(f)
         && !(f.type() instanceof TypeRef.Primitive);
   }
@@ -1015,7 +1012,7 @@ public final class RecordSourceMapping {
       }
       ctorArgs.add(n);
     }
-    if (m.fields().stream().anyMatch(RecordSourceMapping::isRequired)) {
+    if (m.fields().stream().anyMatch(CodecTraits::isRequired)) {
       // A not_null component is @NonNull, but JSON hands the creator null for a missing one; the
       // constructor reports it at runtime, as the builder's build() does.
       factory.annotation(Annotation.suppressWarnings("NullAway"));
@@ -1026,10 +1023,12 @@ public final class RecordSourceMapping {
           new LocalVar(
               List.of(Annotation.NULLABLE),
               TypeRefs.VIOLATION_COLLECTOR,
-              VIOLATIONS,
+              CodecTraits.VIOLATIONS,
               RawExpr.of("null")));
       body.add(
-          Element.expr(RawExpr.of("@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, VIOLATIONS)));
+          Element.expr(
+              RawExpr.of(
+                  "@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS)));
     }
 
     for (Oneof oneof : m.oneofs()) {
@@ -1193,7 +1192,7 @@ public final class RecordSourceMapping {
     // decode adds the first element): the record's compact constructor turns null into an
     // immutable empty collection, so the builder neither allocates nor copies them.
     for (Field f : m.fields()) {
-      boolean lazy = CodecSourceMapping.isLazyCollection(f);
+      boolean lazy = CodecTraits.isLazyCollection(f);
       var comp = Component.type(scalarComponentType(f), f.javaName()).private_();
       if (!lazy) comp.initializer(defaultFor(f));
       if (lazy || isComponentNullable(f)) comp.annotation(Annotation.NULLABLE);
@@ -1220,10 +1219,10 @@ public final class RecordSourceMapping {
             .initializer(RawExpr.of("@0.empty()", TypeRefs.UNKNOWN_FIELDS))
             .private_()
             .build());
-    if (CodecSourceMapping.carrierCollects(m)) {
+    if (CodecTraits.carrierCollects(m)) {
       // A wide message's decode parts report violations into the carrier; never set otherwise.
       builderClz.field(
-          Component.type(TypeRefs.VIOLATION_COLLECTOR, CARRIER_VIOLATIONS)
+          Component.type(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.CARRIER_VIOLATIONS)
               .annotation(Annotation.NULLABLE)
               .initializer(RawExpr.of("null"))
               .private_()
@@ -1383,7 +1382,7 @@ public final class RecordSourceMapping {
       case FieldShape.Wkt(WellKnownType wkt) -> {
         if (repeated) yield RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
         // A not_null well-known type has no default: it must be set.
-        if (isRequired(f)) yield RawExpr.of("null");
+        if (CodecTraits.isRequired(f)) yield RawExpr.of("null");
         var z = wkt.zeroDefault();
         yield z != null ? RawExpr.of("@0", z) : RawExpr.of("null");
       }
@@ -1437,7 +1436,7 @@ public final class RecordSourceMapping {
   /**
    * Emit a map entry record for a MAP field. The entry has two components: {@code key} and {@code
    * value} (the key and value types of the field's {@code Map<K, V>}). The entry's body contains a
-   * nested {@code <Entry>Codec} class via {@link CodecSourceMapping#emitEntryCodec}.
+   * nested {@code <Entry>Codec} class via {@link MapEntryCodecSourceMapping#emitEntryCodec}.
    */
   private static RecordSpec mapEntryRecord(TypeRef.Named recordRef, Field f) {
     String javaName = f.javaName();
@@ -1449,7 +1448,7 @@ public final class RecordSourceMapping {
     TypeRef valueTypeRef = f.mapValueType();
 
     var entryRef = recordRef.sub(entryName);
-    ClassSpec entryCodec = CodecSourceMapping.emitEntryCodec(entryRef, f);
+    ClassSpec entryCodec = MapEntryCodecSourceMapping.emitEntryCodec(entryRef, f);
 
     return RecordSpec.named(entryRef)
         .javadoc(

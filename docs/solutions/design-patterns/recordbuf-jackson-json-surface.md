@@ -21,7 +21,7 @@ records. Three hard constraints define it:
   discriminator property (see `jackson-oneof-discriminator-naming.md`).
 - **C2** *(superseded)* originally the output had to be readable with only plain Jackson plus
   `java.*`. Generated records now reference the `:recordbuf-json` module (`JsonOneof`,
-  `FormatSerializer`/`FormatDeserializer`, the temporal/bytes/`FieldMask` (de)serializers,
+  `FormatSerializer`/`FormatDeserializer`, the temporal/bytes/`FieldMask` (de)serializers, the `JsonUInt32`/`JsonUInt64` unsigned wrapper pair, the
   `RecordbufJsonModule`) on top of Jackson 3 databind (`tools.jackson`) and the Jackson 2.x
   annotations artifact (`com.fasterxml.jackson.annotation`).
 - **C3** byte-level interop with protobuf-java's canonical JSON is preserved where it can be.
@@ -36,7 +36,10 @@ records. Three hard constraints define it:
 - **U5 canonical shapes:** `Duration` (object canonical, string/integer accepted), `FieldMask`
   (`paths` array; a scalar path is its only member — the array form round-trips byte-for-byte),
   `Timestamp`/`Int64Value`/`FloatValue` (string, numeric accepted), `BoolValue`/`DoubleValue`
-  (`true` / a number; the wrapper object is never canonical), `Bytes` (a base64 string).
+  (`true` / a number; the wrapper object is never canonical), `Bytes` (a base64 string), and the unsigned wrappers
+  `UInt32Value`/`UInt64Value` (a number in the unsigned range — 0 to 2^32-1 / 2^64-1, a numeric string accepted) —
+  rendered by per-field `@JsonSerialize`/`@JsonDeserialize` pins carried by `JsonUInt32`/`JsonUInt64`, not a
+  `RecordbufJsonModule` registration, so a signed `int32`/`int64` field keeps its signed rendering.
 - **U6 unknowns (the current shape):** the record carries a `jsonExtras` component
   (`@JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode>`, no accessors;
   Jackson honors the annotations on the record component) and a compact constructor that builds

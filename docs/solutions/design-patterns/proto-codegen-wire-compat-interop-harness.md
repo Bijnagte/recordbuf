@@ -48,14 +48,14 @@ do not hold: the wire rules that each family test guards, and why.
 ## Guidance
 
 Each rule below was checked against the current generator
-(`core/CodecSourceMapping`) and generated output. Where a fixture exists that
+(the codec sources in `core` — `CodecSourceMapping` and its per-shape codecs) and generated output. Where a fixture exists that
 would fail if the rule regressed, it is named.
 
 ### Write every field with its tag, through the tagged write primitive
 
 Non-packed fields are written with the tag-including `CodedOutputStream.write*`
 call (`writeInt32`, `writeFixed32`, `writeString`, `writeByteArray`, and so on),
-chosen per wire scalar in `CodecSourceMapping.encodeCall`. Only the packed body
+chosen per wire scalar in `ScalarCodec.encodeCall`. Only the packed body
 uses the `*NoTag` variants (see below). Writing a raw value without its tag
 corrupts the stream silently.
 
@@ -117,7 +117,7 @@ packed group itself: it computes the body size, writes the elements with the
 Decode must accept both the packed form (wire type 2) and one tagged element per
 value, because a writer may choose either. `[packed = false]` on a field
 (`Field.unpacked`) switches the encoder to one tagged element each. The packed
-decode arm (`CodecSourceMapping.packedOrSingle`) generates:
+decode arm (`ScalarCodec.packedOrSingle`) generates:
 
 ```java
 if (Wire.tagWireType(tag) == 2) {

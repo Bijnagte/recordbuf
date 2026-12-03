@@ -48,6 +48,17 @@ The bound on one binary decode of a generated codec: a scoped value holds the cu
 ### Identity subtype
 The oneof case whose member type is itself the sealed interface's subtype rather than a `<Member>Value` wrapper record: the case type declares `implements <Iface>`, the interface's `permits` clause names it, and no wrapper is generated for the case. Eligible only when the member is a generated message or enum, the oneof's file and the member's file are both in this protoc invocation's `file_to_generate`, the member's Java package equals the sealed interface's package, and the member is not the message declaring the oneof (a class cannot implement its own member type). One type may be an identity subtype of several oneofs at once. Every emitter evaluates the same per-(oneof, case) predicate, so the case type's `implements` clause and the interface's `permits` clause always agree, even when generation is split across invocations. The sealed interface stays a bare marker: identity members are read as-is, wrapper members by unwrapping them — every wrapper implements one runtime unwrap interface typed by the member's concrete type. *Avoid:* "the oneof's value type" (the wrapper *holds* the member's value; an identity subtype *is* the value).
 
+## Proto model
+
+### Field shape
+What one value of a proto field is, as the generator sees it: a scalar, an enum, a generated message, a
+well-known type, or a map. Whether a field is optional, required or repeated is a separate label, so a
+repeated field has the shape of one element, and a map is never repeated. A map's key and value are
+shapes too: a key is always a scalar, and a value is any shape but a map. A well-known type is its own
+shape rather than a message with an extra flag, so a writer that handles a nested message cannot treat a
+well-known type as one by forgetting a check. *Avoid:* "field kind" (the retired name, under which a
+well-known type was a message).
+
 ## Format fields
 
 ### Format field
@@ -70,7 +81,10 @@ The generator's rule that a `google.protobuf.*` well-known type is generated as 
 each native type to and from the WKT wire shape so the record stays
 wire-compatible with a protoc reference. A WKT with no canonical native encoding
 (see Dynamic WKT) is never emitted as an opaque nested record: it is a Jackson
-node on a file with the Jackson surface, and generation fails loudly otherwise.
+node on a file with the Jackson surface, and generation fails loudly otherwise. The generator
+lists every well-known type once, with its native type, wire framing and zero default. Each format
+decides how it renders one, and a per-format table records which formats generate and which fail
+loudly.
 
 ### Dynamic WKT
 The `google.protobuf` WKT family that carries arbitrary, unstructured values — `Struct`, `Value`, `ListValue`, `Any`, `NullValue` — as opposed to the natively-mapped family. On a file with the Jackson surface (on by default) the record holds the value as a Jackson tree node (an object for `Struct`, any value for `Value`, an array for `ListValue`, and for `Any` a node carrying its type URL and value) and the wire Codec bridges to and from the standard embedded WKT wire shape; a file that opts out of the Jackson surface fails generation loudly. `NullValue` is not supported either way. *Avoid:* "JSON WKT" (the family is JSON-native in *shape* but the term is "dynamic" because its values are unstructured).
@@ -82,7 +96,7 @@ A generator extension that adds one non-protobuf binding of the generated record
 
 ### Avro converter
 The per-message converter class that bridges a recordbuf record to and from its
-generated Apache Avro specific record, mapping each record field field-by-field.
+generated Apache Avro specific record, mapping each record field field by field.
 A converter is generated for each message record in a file the Avro bridge
 covers. It pairs the WKT-Avro bridge surface (converting protobuf WKTs to/from Avro
 types) with field-level record↔Avro mapping, enabling Avro-native consumers to use

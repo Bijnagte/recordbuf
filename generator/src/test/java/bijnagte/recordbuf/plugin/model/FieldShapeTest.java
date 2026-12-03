@@ -1,8 +1,9 @@
 package bijnagte.recordbuf.plugin.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
@@ -25,8 +26,7 @@ import org.junit.jupiter.api.Test;
 /**
  * {@link Field#shape()} is the stored component the {@link ModelLoader} sets. The loader tests
  * check it against what the loader really produces for every kind and label; the rest build a
- * {@link Field} directly to check the constructor's rejections, the legacy accessors derived from
- * the shape, and the presence rule.
+ * {@link Field} directly to check the constructor's rejections and the presence rule.
  */
 @SuppressWarnings("BadImport")
 class FieldShapeTest {
@@ -474,184 +474,39 @@ class FieldShapeTest {
     assertEquals(expected, assertThrows(IllegalStateException.class, f::mapValueType).getMessage());
   }
 
-  // --- legacy accessors derived from the stored shape ---
-
-  @Test
-  void aScalarFieldDerivesItsLegacyAccessorsFromTheShape() {
-    Field f = scalarBase(ProtoScalar.SFIXED64).build();
-
-    assertEquals(FieldKind.SCALAR, f.kind());
-    assertEquals("sfixed64", f.typeUrl());
-    assertNull(f.javaType());
-    assertNull(f.mapKey());
-    assertNull(f.mapValue());
-    assertNull(f.mapValueKind());
-    assertNull(f.mapKeyJavaType());
-    assertNull(f.mapValueJavaType());
-  }
-
-  @Test
-  void aFormatStringDerivesItsJavaType() {
-    Field f = base(new FieldShape.Scalar(ProtoScalar.STRING, "java.util.UUID")).build();
-
-    assertEquals("string", f.typeUrl());
-    assertEquals("java.util.UUID", f.javaType());
-  }
-
-  @Test
-  void anEnumFieldDerivesKindEnumAndItsFqn() {
-    Field f = base(new FieldShape.Enum("google.protobuf.NullValue")).build();
-
-    assertEquals(FieldKind.ENUM, f.kind());
-    assertEquals("google.protobuf.NullValue", f.typeUrl());
-  }
-
-  @Test
-  void aMessageAndAWktFieldBothDeriveKindMessageWithTheirFqn() {
-    Field message = base(new FieldShape.Message("pkg.Other")).build();
-    Field wkt = base(new FieldShape.Wkt(WellKnownType.TIMESTAMP)).build();
-
-    assertEquals(FieldKind.MESSAGE, message.kind());
-    assertEquals("pkg.Other", message.typeUrl());
-    assertEquals(FieldKind.MESSAGE, wkt.kind());
-    assertEquals("google.protobuf.Timestamp", wkt.typeUrl());
-  }
-
-  @Test
-  void aMapFieldDerivesItsKeyAndValueTokensAndJavaTypes() {
-    FieldShape shape =
-        new FieldShape.Map(
-            new FieldShape.Scalar(ProtoScalar.STRING, "java.util.UUID"),
-            new FieldShape.Scalar(ProtoScalar.STRING, "java.net.URI"));
-    Field f = mapBase().shape(shape).build();
-
-    assertEquals(FieldKind.MAP, f.kind());
-    assertEquals("string", f.mapKey());
-    assertEquals("string", f.mapValue());
-    assertEquals(FieldKind.SCALAR, f.mapValueKind());
-    assertEquals("java.util.UUID", f.mapKeyJavaType());
-    assertEquals("java.net.URI", f.mapValueJavaType());
-    assertNull(f.javaType());
-  }
-
-  @Test
-  void aMapOfMessagesEnumsAndWktsDerivesTheValueKindAndFqn() {
-    Field message =
-        mapBase()
-            .shape(
-                new FieldShape.Map(
-                    new FieldShape.Scalar(ProtoScalar.INT32, null),
-                    new FieldShape.Message("pkg.Other")))
-            .build();
-    Field enumValue =
-        mapBase()
-            .shape(
-                new FieldShape.Map(
-                    new FieldShape.Scalar(ProtoScalar.INT32, null),
-                    new FieldShape.Enum("pkg.Color")))
-            .build();
-    Field wkt =
-        mapBase()
-            .shape(
-                new FieldShape.Map(
-                    new FieldShape.Scalar(ProtoScalar.INT32, null),
-                    new FieldShape.Wkt(WellKnownType.DURATION)))
-            .build();
-
-    assertEquals(FieldKind.MESSAGE, message.mapValueKind());
-    assertEquals("pkg.Other", message.mapValue());
-    assertEquals(FieldKind.ENUM, enumValue.mapValueKind());
-    assertEquals("pkg.Color", enumValue.mapValue());
-    assertEquals(FieldKind.MESSAGE, wkt.mapValueKind());
-    assertEquals("google.protobuf.Duration", wkt.mapValue());
-    assertNull(message.mapValueJavaType());
-  }
-
-  @Test
-  void aMapHasNoTypeToken() {
-    assertEquals(
-        "field f is a map and has no type token",
-        assertThrows(IllegalStateException.class, mapBase().build()::typeUrl).getMessage());
-  }
-
-  @Test
-  void theLegacyAccessorsAgreeWithTheShapeOfEveryLoadedField() {
-    DescriptorProto holder =
-        holder(
-                field("n", 1, Type.TYPE_INT32),
-                field("s", 2, Type.TYPE_STRING).setOptions(option(JAVA_TYPE_TAG, "java.util.UUID")),
-                typed("e", 3, Type.TYPE_ENUM, ".pkg.Color"),
-                typed("m", 4, Type.TYPE_MESSAGE, ".pkg.Other"),
-                typed("t", 5, Type.TYPE_MESSAGE, ".google.protobuf.Timestamp"),
-                mapOf("map", 6, "MapEntry", option(KEY_JAVA_TYPE_TAG, "java.util.UUID")))
-            .addNestedType(mapEntry("MapEntry", Type.TYPE_STRING, Type.TYPE_MESSAGE, ".pkg.Other"))
-            .build();
-    Message message = load(holder);
-
-    Field n = fieldNamed(message, "n");
-    assertEquals(new FieldShape.Scalar(ProtoScalar.of(n.typeUrl()), n.javaType()), n.shape());
-    Field s = fieldNamed(message, "s");
-    assertEquals(new FieldShape.Scalar(ProtoScalar.of(s.typeUrl()), s.javaType()), s.shape());
-    assertEquals(
-        new FieldShape.Enum(fieldNamed(message, "e").typeUrl()), fieldNamed(message, "e").shape());
-    assertEquals(FieldKind.MESSAGE, fieldNamed(message, "m").kind());
-    assertEquals("pkg.Other", fieldNamed(message, "m").typeUrl());
-    assertEquals(FieldKind.MESSAGE, fieldNamed(message, "t").kind());
-    assertEquals("google.protobuf.Timestamp", fieldNamed(message, "t").typeUrl());
-    Field map = fieldNamed(message, "map");
-    assertEquals(FieldKind.MAP, map.kind());
-    assertEquals("string", map.mapKey());
-    assertEquals("pkg.Other", map.mapValue());
-    assertEquals(FieldKind.MESSAGE, map.mapValueKind());
-    assertEquals("java.util.UUID", map.mapKeyJavaType());
-    assertNull(map.mapValueJavaType());
-  }
-
   // --- presence over the shape ---
 
-  /** The presence rule as it read before it switched over the shape. */
-  private static boolean legacyIsNullable(Field f) {
-    return switch (f.kind()) {
-      case MESSAGE -> f.label() != FieldLabel.REPEATED;
-      case SCALAR, ENUM ->
-          f.label() != FieldLabel.REPEATED && (f.proto3Optional() || f.javaType() != null);
-      case MAP -> false;
-    };
+  private static boolean nullable(FieldShape shape, FieldLabel label, boolean proto3Optional) {
+    return base(shape).label(label).proto3Optional(proto3Optional).build().isNullable();
   }
 
   @Test
-  void isNullableMatchesTheKindBasedRuleForEveryCombinationTheLoaderProduces() {
-    List<FieldBuilder> bases =
-        List.of(
-            scalarBase(ProtoScalar.INT32),
-            scalarBase(ProtoScalar.BYTES),
-            scalarBase(ProtoScalar.STRING),
-            base(new FieldShape.Scalar(ProtoScalar.STRING, "java.util.UUID")),
-            base(new FieldShape.Enum("pkg.Color")),
-            base(new FieldShape.Message("pkg.Other")),
-            base(new FieldShape.Wkt(WellKnownType.TIMESTAMP)),
-            base(new FieldShape.Wkt(WellKnownType.STRUCT)),
-            mapBase());
-    for (FieldBuilder base : bases) {
-      for (FieldLabel label : List.of(FieldLabel.OPTIONAL, FieldLabel.REQUIRED)) {
-        for (boolean proto3Optional : List.of(false, true)) {
-          Field f = base.label(label).proto3Optional(proto3Optional).build();
-          assertEquals(
-              legacyIsNullable(f),
-              f.isNullable(),
-              () -> f.shape() + " " + label + " proto3Optional=" + proto3Optional);
-        }
-      }
-    }
-    for (FieldBuilder base : bases.subList(0, bases.size() - 1)) {
-      for (boolean proto3Optional : List.of(false, true)) {
-        Field f = base.label(FieldLabel.REPEATED).proto3Optional(proto3Optional).build();
-        assertEquals(
-            legacyIsNullable(f),
-            f.isNullable(),
-            () -> f.shape() + " REPEATED proto3Optional=" + proto3Optional);
-      }
-    }
+  void aSingularMessageAndWellKnownTypeIsAlwaysNullable() {
+    assertTrue(nullable(new FieldShape.Message("pkg.Other"), FieldLabel.OPTIONAL, false));
+    assertTrue(nullable(new FieldShape.Wkt(WellKnownType.TIMESTAMP), FieldLabel.REQUIRED, false));
+    assertFalse(nullable(new FieldShape.Message("pkg.Other"), FieldLabel.REPEATED, false));
+    assertFalse(nullable(new FieldShape.Wkt(WellKnownType.TIMESTAMP), FieldLabel.REPEATED, true));
+  }
+
+  @Test
+  void aScalarOrEnumIsNullableOnlyWithOptionalOrAFormatType() {
+    FieldShape.Scalar int32 = new FieldShape.Scalar(ProtoScalar.INT32, null);
+    FieldShape.Scalar format = new FieldShape.Scalar(ProtoScalar.STRING, "java.util.UUID");
+    FieldShape.Enum color = new FieldShape.Enum("pkg.Color");
+
+    assertFalse(nullable(int32, FieldLabel.OPTIONAL, false));
+    assertTrue(nullable(int32, FieldLabel.OPTIONAL, true));
+    assertTrue(nullable(format, FieldLabel.OPTIONAL, false));
+    assertFalse(nullable(int32, FieldLabel.REPEATED, true));
+    assertFalse(nullable(format, FieldLabel.REPEATED, false));
+    assertFalse(nullable(color, FieldLabel.OPTIONAL, false));
+    assertTrue(nullable(color, FieldLabel.OPTIONAL, true));
+    assertFalse(nullable(color, FieldLabel.REPEATED, true));
+  }
+
+  @Test
+  void aMapIsNeverNullable() {
+    assertFalse(nullable(mapBase().build().shape(), FieldLabel.OPTIONAL, true));
   }
 
   @Test

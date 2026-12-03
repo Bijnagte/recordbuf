@@ -13,6 +13,7 @@ import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -331,20 +332,39 @@ public final class JsonSchemaGenerator {
       case EMPTY -> schema.put("type", "object");
       case BOOL_VALUE -> schema.put("type", "boolean");
       case STRING_VALUE -> schema.put("type", "string");
-      case INT32_VALUE, UINT32_VALUE -> {
-        // UInt32Value takes the Int32Value range here, although the protobuf JSON mapping allows
-        // up to 4294967295: a latent finding in docs/known-findings.md, kept as it is.
+      case INT32_VALUE -> {
         schema.put("type", "integer");
         schema.put("minimum", INT32_MIN);
         schema.put("maximum", INT32_MAX);
       }
-      case INT64_VALUE, UINT64_VALUE -> {
-        // Int64Value and UInt64Value read a JSON number or a quoted number.
+      case UINT32_VALUE -> {
+        // Unsigned: the JSON surface renders the stored bits re-interpreted as 0..4294967295
+        // through the :recordbuf-json JsonUInt32 pair, so the schema pins the proto3 JSON range.
+        schema.put("type", "integer");
+        schema.put("minimum", 0L);
+        schema.put("maximum", 0xFFFFFFFFL);
+      }
+      case INT64_VALUE -> {
+        // Int64Value reads a JSON number or a quoted number.
         ArrayNode any = schema.putArray("anyOf");
         any.addObject().put("type", "integer");
         ObjectNode quoted = any.addObject();
         quoted.put("type", "string");
         quoted.put("pattern", "^-?[0-9]+$");
+      }
+      case UINT64_VALUE -> {
+        // Unsigned: the JSON surface renders the stored bits re-interpreted as
+        // 0..18446744073709551615 through the :recordbuf-json JsonUInt64 pair, so the
+        // schema pins the proto3 JSON range. The maximum exceeds Long.MAX_VALUE, so it is
+        // a BigDecimal (which serializes as the exact integer literal).
+        ArrayNode any = schema.putArray("anyOf");
+        ObjectNode number = any.addObject();
+        number.put("type", "integer");
+        number.put("minimum", 0L);
+        number.put("maximum", new BigDecimal("18446744073709551615"));
+        ObjectNode quoted = any.addObject();
+        quoted.put("type", "string");
+        quoted.put("pattern", "^[0-9]+$");
       }
       case FLOAT_VALUE, DOUBLE_VALUE -> {
         ArrayNode any = schema.putArray("anyOf");

@@ -192,4 +192,34 @@ class ViolationCollectorTest {
     assertSame(violation, violation.unwrap(RecordViolation.class));
     assertThrows(ValidationException.class, () -> violation.unwrap(String.class));
   }
+
+  @Test
+  void aNullPropertyThatAlreadyReportsNestedViolationsIsNotReportedAgain() {
+    // The decode of `child` failed, so its failure is reported under child.id; the constructor
+    // then reports `child` itself as null. One failure, reported once.
+    RecordViolationException inner = thrown(ViolationCollector.notNull(null, Inner.class, "id"));
+    ViolationCollector c = ViolationCollector.nested(null, Sample.class, "child", inner);
+
+    ViolationCollector ctor = ViolationCollector.notNull(null, Sample.class, "child");
+    ctor = ViolationCollector.notNull(ctor, Sample.class, "name");
+    RecordViolationException e = thrown(ViolationCollector.merge(c, Sample.class, thrown(ctor)));
+
+    List<ConstraintViolation<?>> vs = new ArrayList<>(e.getConstraintViolations());
+    assertEquals(
+        List.of("child.id", "name"), vs.stream().map(v -> v.getPropertyPath().toString()).toList());
+    assertEquals(2, e.totalViolations());
+    assertFalse(e.truncated());
+  }
+
+  @Test
+  void aNullViolationRecordedBeforeItsNestedViolationsIsKept() {
+    // Generated code records the nested violations before the constructor's null (the decode
+    // arms run first); a null recorded before them is kept.
+    ViolationCollector c = ViolationCollector.notNull(null, Sample.class, "child");
+    RecordViolationException inner = thrown(ViolationCollector.notNull(null, Inner.class, "id"));
+    RecordViolationException e = thrown(ViolationCollector.nested(c, Sample.class, "child", inner));
+
+    assertEquals(2, e.totalViolations());
+    assertFalse(e.truncated());
+  }
 }

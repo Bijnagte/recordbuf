@@ -7,9 +7,10 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The canonical registry of the protobuf <em>well-known types</em> (WKTs) the generator turns into
- * native Java types — the seam that lets a {@code google.protobuf.*} field resolve to a plain Java
- * / {@link bijnagte.recordbuf.runtime} type instead of its protobuf record.
+ * The lookup over the registry of the protobuf <em>well-known types</em> (WKTs) the generator turns
+ * into native Java types — the seam that lets a {@code google.protobuf.*} field resolve to a plain
+ * Java / {@link bijnagte.recordbuf.runtime} type instead of its protobuf record. The registry rows
+ * are the constants of {@link WellKnownType}; this class maps a type URL to its constant.
  *
  * <p>Each WKT is one of four classifications, each with its own native type and wire framing that a
  * generated codec delegates to {@link bijnagte.recordbuf.runtime.wkt.Wkt}:

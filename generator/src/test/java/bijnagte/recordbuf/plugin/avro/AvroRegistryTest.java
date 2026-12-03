@@ -12,8 +12,8 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldKind;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -40,7 +40,7 @@ class AvroRegistryTest {
         .javaName(javaName(name))
         .number(number)
         .label(FieldLabel.OPTIONAL)
-        .shape(FieldTestShapes.ofToken(kindFor(typeUrl), typeUrl))
+        .shape(shapeFor(typeUrl))
         .type(TypeRef.of(typeUrl))
         .jsonName("jsonName")
         .build();
@@ -52,7 +52,7 @@ class AvroRegistryTest {
         .javaName(javaName(name))
         .number(1)
         .label(FieldLabel.OPTIONAL)
-        .shape(FieldTestShapes.map(keyType, FieldTestShapes.ofToken(kindFor(valueType), valueType)))
+        .shape(FieldTestShapes.map(keyType, shapeFor(valueType)))
         .type(
             TypeRef.named("java.util", "Map")
                 .withGenerics(TypeRef.of(keyType), TypeRef.of(valueType)))
@@ -105,18 +105,18 @@ class AvroRegistryTest {
     return b.build();
   }
 
-  private static FieldKind kindFor(String type) {
+  private static FieldShape.ElementShape shapeFor(String type) {
     if (type.endsWith(".Color") || type.endsWith(".Status")) {
-      return FieldKind.ENUM;
+      return FieldTestShapes.enumOf(type);
     }
     if (type.startsWith("google.protobuf.")
         || type.startsWith("p.")
         || type.startsWith("a.")
         || type.startsWith("b.")
         || type.startsWith("q.")) {
-      return FieldKind.MESSAGE;
+      return FieldTestShapes.message(type);
     }
-    return FieldKind.SCALAR;
+    return FieldTestShapes.scalar(type);
   }
 
   private static String javaName(String protoName) {
