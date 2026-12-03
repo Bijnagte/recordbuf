@@ -96,7 +96,7 @@ A generator extension that adds one non-protobuf binding of the generated record
 
 ### Avro converter
 The per-message converter class that bridges a recordbuf record to and from its
-generated Apache Avro specific record, mapping each record field field-by-field.
+generated Apache Avro specific record, mapping each record field field by field.
 A converter is generated for each message record in a file the Avro bridge
 covers. It pairs the WKT-Avro bridge surface (converting protobuf WKTs to/from Avro
 types) with field-level record↔Avro mapping, enabling Avro-native consumers to use

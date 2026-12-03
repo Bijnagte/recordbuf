@@ -4,7 +4,7 @@ date: "2026-11-07"
 last_updated: "2026-11-28"
 last_refreshed: 2026-12-01
 category: "docs/solutions/tooling-decisions"
-module: "bijnagte.recordbuf.generator + bijnagte.recordbuf.fixtures"
+module: "bijnagte.recordbuf.plugin + bijnagte.recordbuf.fixture"
 problem_type: "tooling_decision"
 component: "tooling"
 severity: "medium"

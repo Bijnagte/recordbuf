@@ -2,7 +2,7 @@
 title: "Native well-known-type generation for protoc-gen-recordbuf"
 date: "2026-11-07"
 category: "docs/solutions/design-patterns"
-module: "bijnagte.recordbuf.generator + bijnagte.recordbuf.runtime"
+module: "bijnagte.recordbuf.plugin + bijnagte.recordbuf.runtime"
 problem_type: "design_pattern"
 component: "tooling"
 severity: "medium"

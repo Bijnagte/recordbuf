@@ -13,7 +13,7 @@ applies_when:
 related_components:
   - "bijnagte.recordbuf.runtime"
   - "bijnagte.recordbuf.avro"
-  - "bijnagte.recordbuf.fixtures"
+  - "bijnagte.recordbuf.fixture"
 tags:
   - format-fields
   - java-type
