@@ -127,11 +127,11 @@ class GraphQlQueryTest {
   }
 
   @Test
-  void aRenamedFieldIsServedUnderItsJsonNameAndAnIgnoredFieldIsNotInTheSchema() {
+  void aRenamedFieldIsServedUnderItsJsonName() {
     assertTrue(run("{ pets { displayName } }").getErrors().isEmpty());
     assertFalse(run("{ pets { name } }").getErrors().isEmpty(), "the proto name is replaced");
-    assertFalse(run("{ pets { internalNote } }").getErrors().isEmpty(), "json_ignored");
-    assertFalse(run("{ pets { internal_note } }").getErrors().isEmpty(), "json_ignored");
+    assertTrue(
+        run("{ pets { internalNote } }").getErrors().isEmpty(), "every field is in the schema");
   }
 
   // --- maps ---

@@ -37,8 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
  * reverse-matches its declared expected-after-trip record and not the built one; and a jackson-off
  * record is not applicable.
  *
- * <p>No fixture proto reads {@code (recordbuf.json_ignored)} yet (the knob is reserved), so the
- * lossy case uses the {@code @JsonIgnore}d carrier, which is the same by-design loss through the
+ * <p>The lossy case uses the {@code @JsonIgnore}d carrier, which is the by-design loss through the
  * adapter.
  */
 class JacksonFormatTest {

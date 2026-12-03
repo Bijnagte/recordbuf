@@ -4,7 +4,6 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.field;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.file;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.message;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
-import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonIgnored;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -245,19 +244,6 @@ class GraphQlInputsTest {
   }
 
   @Test
-  void closureSkipsJsonIgnoredFields() {
-    GraphQlInputs inputs =
-        index(
-            on(
-                "shop.proto",
-                declared(
-                    message("Order", withJsonIgnored(ref("internal", 1, ".shop.Internal"))), INPUT),
-                message("Internal", stringField("secret", 1))));
-
-    assertFalse(inputs.emitsInput("shop.Internal"));
-  }
-
-  @Test
   void bridgeOffFileContributesNoRootsEvenWhenItDeclaresInput() {
     GraphQlInputs inputs =
         index(
@@ -365,20 +351,6 @@ class GraphQlInputsTest {
             && m.contains("order_id")
             && m.contains("INPUT"),
         m);
-  }
-
-  @Test
-  void aJsonIgnoredRefFieldMayNameAnInputMessage() {
-    GraphQlInputs inputs =
-        index(
-            on(
-                "shop.proto",
-                message(
-                    "Reply",
-                    withJsonIgnored(withRef(stringField("order_id", 1), "Order", "order", null))),
-                declared(message("Order", stringField("id", 1)), INPUT)));
-
-    assertTrue(inputs.emitsInput("shop.Order"));
   }
 
   @Test

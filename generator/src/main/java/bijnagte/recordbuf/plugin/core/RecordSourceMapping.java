@@ -76,11 +76,10 @@ public final class RecordSourceMapping {
   /**
    * Map a proto {@link Message} model into a source-AST {@link RecordSpec} for the record shell.
    *
-   * @param jackson when {@code true} (a file with {@code recordbuf.jackson = true}) every
-   *     non-ignored component carries an explicit {@code @JsonProperty} (its resolved JSON name —
-   *     the proto3 camelCase mapping, or the {@code recordbuf.json_name} override) and an ignored
-   *     field carries {@code @JsonIgnore} instead; when {@code false} no Jackson annotation is
-   *     emitted.
+   * @param jackson when {@code true} (a file with {@code recordbuf.jackson = true}) every component
+   *     carries an explicit {@code @JsonProperty} (its resolved JSON name — the proto3 camelCase
+   *     mapping, or the {@code recordbuf.json_name} override); when {@code false} no Jackson
+   *     annotation is emitted.
    */
   public static RecordSpec toSource(Message m, String pkg, boolean jackson) {
     TypeRef.Named recordRef = m.type();
@@ -582,33 +581,28 @@ public final class RecordSourceMapping {
   /**
    * Attach the Jackson JSON-surface annotation to a component when the file opts in: an explicit
    * {@code @JsonProperty("<jsonName>")} (the resolved name — the proto3 camelCase mapping or the
-   * {@code recordbuf.json_name} override), or {@code @JsonIgnore} for an ignored field. When the
-   * field's name is overridden, the camelCase default additionally stays readable as a
-   * {@code @JsonAlias} (mirroring proto3 JSON, which keeps the original field name alongside {@code
-   * json_name}). The annotation is ordered before the component's {@code @Nullable}, ahead of the
-   * type.
+   * {@code recordbuf.json_name} override}. When the field's name is overridden, the camelCase
+   * default additionally stays readable as a {@code @JsonAlias} (mirroring proto3 JSON, which keeps
+   * the original field name alongside {@code json_name}). The annotation is ordered before the
+   * component's {@code @Nullable}, ahead of the type.
    */
   private static void jacksonAnnotation(Component.Builder comp, Field f, boolean jackson) {
     if (!jackson) return;
-    if (f.jsonIgnored()) {
-      comp.annotation(Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
-    } else {
+    comp.annotation(
+        Annotation.of(
+            TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
+            Arg.of(null, f.jsonName())));
+    comp.annotations(jsonAliases(f));
+    if (f.type() instanceof TypeRef.Primitive) {
+      // A missing or null primitive is its proto3 default (0 / false): Jackson 3 otherwise fails
+      // it (FAIL_ON_NULL_FOR_PRIMITIVES is on by default), so partial JSON could not be read.
       comp.annotation(
           Annotation.of(
-              TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
-              Arg.of(null, f.jsonName())));
-      comp.annotations(jsonAliases(f));
-      if (f.type() instanceof TypeRef.Primitive) {
-        // A missing or null primitive is its proto3 default (0 / false): Jackson 3 otherwise fails
-        // it (FAIL_ON_NULL_FOR_PRIMITIVES is on by default), so partial JSON could not be read.
-        comp.annotation(
-            Annotation.of(
-                TypeRef.of("com.fasterxml.jackson.annotation.JsonSetter"),
-                Arg.of(
-                    "nulls",
-                    new ArgValue.Ref(
-                        TypeRef.named("com.fasterxml.jackson.annotation", "Nulls"), ".AS_EMPTY"))));
-      }
+              TypeRef.of("com.fasterxml.jackson.annotation.JsonSetter"),
+              Arg.of(
+                  "nulls",
+                  new ArgValue.Ref(
+                      TypeRef.named("com.fasterxml.jackson.annotation", "Nulls"), ".AS_EMPTY"))));
     }
   }
 

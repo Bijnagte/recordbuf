@@ -55,7 +55,6 @@ public record Field(
     boolean deprecated,
     @Nullable JacksonTemporalFormat jacksonFormat,
     String jsonName,
-    boolean jsonIgnored,
     boolean unpacked,
     @Nullable Constraints constraints,
     @Nullable Ref ref) {

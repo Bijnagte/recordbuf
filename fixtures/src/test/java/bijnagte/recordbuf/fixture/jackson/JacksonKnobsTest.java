@@ -14,11 +14,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The {@code (recordbuf.json_name)} and {@code (recordbuf.json_ignored)} knobs on {@link Knobs}
- * (AE2): the golden case of family {@code jackson-knobs} (see {@link JacksonKnobsCases}) pins the
- * JSON, and the tests here pin what a golden cannot say: the override is the only name WRITTEN, the
- * previous camelCase name stays readable as an alias, and the ignored field is a JSON-only loss
- * that the wire does not share.
+ * The {@code (recordbuf.json_name)} knob on {@link Knobs}: the golden case of family {@code
+ * jackson-knobs} (see {@link JacksonKnobsCases}) pins the JSON, and the tests here pin what a
+ * golden cannot say: the override is the only name WRITTEN, the previous camelCase name stays
+ * readable as an alias, and every field is emitted to every JSON surface.
  */
 class JacksonKnobsTest {
 
@@ -26,11 +25,9 @@ class JacksonKnobsTest {
 
   private static final JacksonKnobsCases SOURCE = new JacksonKnobsCases();
 
-  /**
-   * The renamed field is under its override, the ignored one is absent, and it reads back cleared.
-   */
+  /** The renamed field is under its override and every field is on every surface. */
   @TestFactory
-  Stream<DynamicNode> knobsCase_matchesItsGoldenAndReadsBackWithoutTheIgnoredField() {
+  Stream<DynamicNode> knobsCase_matchesItsGoldenAndRoundTrips() {
     return GoldenMatrix.of(GoldenStore.classpath(), SOURCE.formats()).tests(SOURCE.cases());
   }
 
@@ -62,18 +59,15 @@ class JacksonKnobsTest {
     assertEquals("shown", back.displayText());
   }
 
+  /**
+   * There is no way to keep a field off the JSON surface: {@code secret} is written to the JSON
+   * just like every other field, and it stays on the wire.
+   */
   @Test
-  void jsonIgnored_isNeverWrittenToJson() {
-    assertFalse(M.valueToTree(JacksonKnobsCases.knobs()).has("secret"));
-  }
-
-  @Test
-  void jsonIgnored_staysOnTheWire() throws Exception {
+  void everyFieldIsOnEverySurface() throws Exception {
     Knobs knobs = JacksonKnobsCases.knobs();
 
-    Knobs decoded = Knobs.fromBytes(knobs.toByteArray());
-
-    assertEquals(knobs, decoded);
-    assertEquals("hidden", decoded.secret(), "the ignored field is JSON-only");
+    assertEquals("hidden", M.valueToTree(knobs).get("secret").asString());
+    assertEquals(knobs, Knobs.fromBytes(knobs.toByteArray()));
   }
 }

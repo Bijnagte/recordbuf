@@ -120,10 +120,6 @@ public final class ProtoOptions {
     return o.getExtension(RecordbufOptions.jsonName);
   }
 
-  static boolean jsonIgnored(FieldOptions o) {
-    return o.getExtension(RecordbufOptions.jsonIgnored);
-  }
-
   /** The {@code java_type}, or {@code null} when absent. An explicit empty value is kept. */
   static @Nullable String javaType(FieldOptions o) {
     return o.hasExtension(RecordbufOptions.javaType)

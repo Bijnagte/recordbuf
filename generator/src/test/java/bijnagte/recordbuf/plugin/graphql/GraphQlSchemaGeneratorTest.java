@@ -16,7 +16,6 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.message;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withEntity;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJavaType;
-import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonIgnored;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonName;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -266,26 +265,6 @@ class GraphQlSchemaGeneratorTest {
     assertTrue(failure.contains("identity subtype"), failure);
   }
 
-  @Test
-  void aJsonIgnoredCaseIsLeftOutOfTheUnion() {
-    DescriptorProto.Builder holder = message("Holder");
-    withOneof(
-        holder,
-        "contact",
-        withJsonIgnored(messageField("home", 1, ".shop.Address")),
-        messageField("work", 2, ".shop.Address"));
-    FileDescriptorProto file =
-        shopFile(List.of(), message("Address", stringField("street", 1)), holder);
-
-    TypeDefinitionRegistry registry = parse(sdl(file));
-
-    UnionTypeDefinition union = registry.getTypeOrNull("HolderContact", UnionTypeDefinition.class);
-    assertNotNull(union);
-    assertEquals(
-        List.of("Address"),
-        union.getMemberTypes().stream().map(t -> ((TypeName) t).getName()).toList());
-  }
-
   // --- maps ---
 
   @Test
@@ -366,18 +345,13 @@ class GraphQlSchemaGeneratorTest {
   }
 
   @Test
-  void aJsonIgnoredFieldIsAbsentAndAMessageOfOnlyIgnoredFieldsGetsAPlaceholder() {
-    FileDescriptorProto file =
-        shopFile(
-            List.of(),
-            message("Hidden", withJsonIgnored(stringField("secret", 1))),
-            message("Mixed", withJsonIgnored(stringField("secret", 1)), stringField("shown", 2)));
+  void anEmptyMessageGetsAPlaceholder() {
+    FileDescriptorProto file = shopFile(List.of(), message("Empty"));
 
     TypeDefinitionRegistry registry = parse(sdl(file));
 
-    assertEquals(List.of("_"), fieldNames(object(registry, "Hidden")));
-    assertEquals("Boolean", fieldType(object(registry, "Hidden"), "_"));
-    assertEquals(List.of("shown"), fieldNames(object(registry, "Mixed")));
+    assertEquals(List.of("_"), fieldNames(object(registry, "Empty")));
+    assertEquals("Boolean", fieldType(object(registry, "Empty"), "_"));
   }
 
   // --- edges ---
@@ -518,16 +492,6 @@ class GraphQlSchemaGeneratorTest {
     FileDescriptorProto file = shopFile(List.of(color), message("Pet", stringField("name", 1)));
 
     assertTrue(sdl(file).contains("  NULL\n"));
-  }
-
-  @Test
-  void anEntityKeyThatIsJsonIgnoredFailsGeneration() {
-    FileDescriptorProto file =
-        shopFile(
-            List.of(),
-            withEntity(message("Pet", withJsonIgnored(stringField("id", 1))), "id", null));
-
-    assertTrue(failureOf(file).contains("json_ignored"));
   }
 
   @Test
@@ -866,7 +830,7 @@ class GraphQlSchemaGeneratorTest {
   }
 
   @Test
-  void anInputOmitsRefEdgesIgnoredFieldsAndTheEntityKey() {
+  void anInputOmitsRefEdgesAndTheEntityKey() {
     FileDescriptorProto file =
         shopFile(
             List.of(),
@@ -876,7 +840,6 @@ class GraphQlSchemaGeneratorTest {
                         "Order",
                         stringField("id", 1),
                         withRef(stringField("customer_id", 2), "Customer", "customer", null),
-                        withJsonIgnored(stringField("secret", 3)),
                         stringField("note", 4)),
                     "id",
                     null),
@@ -929,19 +892,14 @@ class GraphQlSchemaGeneratorTest {
 
   @Test
   void anInputMessageWithoutFieldsGetsThePlaceholder() {
-    FileDescriptorProto file =
-        shopFile(
-            List.of(),
-            withUsage(message("ListPetsRequest"), INPUT),
-            withUsage(message("Hidden", withJsonIgnored(stringField("secret", 1))), INPUT));
+    FileDescriptorProto file = shopFile(List.of(), withUsage(message("ListPetsRequest"), INPUT));
 
     String sdl = sdlWithInputs(file);
     TypeDefinitionRegistry registry = parse(sdl);
 
     assertEquals(List.of("_"), inputFieldNames(input(registry, "ListPetsRequestInput")));
     assertEquals("Boolean", inputFieldType(input(registry, "ListPetsRequestInput"), "_"));
-    assertEquals(List.of("_"), inputFieldNames(input(registry, "HiddenInput")));
-    assertDoesNotThrow(() -> build(sdl, "x(a: ListPetsRequestInput, b: HiddenInput): Boolean"));
+    assertDoesNotThrow(() -> build(sdl, "x(a: ListPetsRequestInput): Boolean"));
   }
 
   @Test

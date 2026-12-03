@@ -383,10 +383,6 @@ final class GraphQlModel {
 
     List<Slot> slots = new ArrayList<>();
     for (Field f : m.fields()) {
-      if (f.jsonIgnored()) {
-        addEdge(f, slots);
-        continue;
-      }
       FieldShape shape = f.shape();
       if (shape instanceof FieldShape.Map map) {
         EntryDecl entry = entryOf(name, f, map, "Entry", false);
@@ -408,7 +404,7 @@ final class GraphQlModel {
     }
     requireSlotNames(where, slots);
 
-    objects.add(new ObjectDecl(m, name, m.type(), List.copyOf(slots), entityOf(m, where)));
+    objects.add(new ObjectDecl(m, name, m.type(), List.copyOf(slots), entityOf(m)));
     // The unions and entries of this message were claimed above; record them in object order
     // after the object itself so the schema lists a message before what it introduces.
     for (Slot s : slots) {
@@ -429,7 +425,6 @@ final class GraphQlModel {
 
     List<InputSlot> slots = new ArrayList<>();
     for (Field f : m.fields()) {
-      if (f.jsonIgnored()) continue;
       FieldShape shape = f.shape();
       if (shape instanceof FieldShape.Map map) {
         EntryDecl entry = entryOf(name, f, map, "EntryInput", true);
@@ -459,7 +454,6 @@ final class GraphQlModel {
   private @Nullable InputOneofDecl inputOneofOf(String ownerName, Oneof oneof, String where) {
     List<InputOneofMember> members = new ArrayList<>();
     for (Field member : oneof.members()) {
-      if (member.jsonIgnored()) continue;
       members.add(new InputOneofMember(member, member.jsonName(), inputLeafOf(member.shape())));
     }
     if (members.isEmpty()) return null;
@@ -597,17 +591,9 @@ final class GraphQlModel {
             f, ref.edge(), targetType, target.type(), f.isRepeated(), stubKeyMethod, loaderKey));
   }
 
-  private @Nullable EntityDecl entityOf(Message m, String where) {
+  private @Nullable EntityDecl entityOf(Message m) {
     if (m.entity() == null) return null;
     Field key = fieldByProtoName(m, m.entity().field());
-    if (key.jsonIgnored()) {
-      throw new IllegalStateException(
-          "GraphQL: the entity key \""
-              + key.name()
-              + "\" of "
-              + where
-              + " is json_ignored, so it is not in the schema");
-    }
     return new EntityDecl(
         key.jsonName(), m.entity().resolvable(), TypeRefs.boxed(key.type()), key.javaName());
   }
@@ -624,20 +610,15 @@ final class GraphQlModel {
 
   private @Nullable UnionDecl unionOf(String ownerName, Oneof oneof, String where) {
     String unionName = ownerName + oneof.ifaceName();
-    List<Field> visible = new ArrayList<>();
-    List<Field> hidden = new ArrayList<>();
-    for (Field member : oneof.members()) {
-      (member.jsonIgnored() ? hidden : visible).add(member);
-    }
-    if (visible.isEmpty()) return null;
+    List<Field> members = oneof.members();
     typeNames.claim(unionName, "the union of oneof " + where + "." + oneof.name());
 
     Map<String, Integer> casesPerType = new HashMap<>();
-    for (Field member : visible) {
+    for (Field member : members) {
       casesPerType.merge(typeKey(member), 1, Integer::sum);
     }
     List<UnionCase> cases = new ArrayList<>();
-    for (Field member : visible) {
+    for (Field member : members) {
       boolean identity = oneof.isIdentity(member);
       boolean shared = casesPerType.getOrDefault(typeKey(member), 0) > 1;
       String directFqn =
@@ -670,7 +651,7 @@ final class GraphQlModel {
       Leaf valueLeaf = leafOf(member.shape());
       cases.add(new UnionCase(member, typeName, !direct, identity, wrapperRecord, valueLeaf));
     }
-    return new UnionDecl(unionName, oneof, List.copyOf(cases), List.copyOf(hidden));
+    return new UnionDecl(unionName, oneof, List.copyOf(cases), List.of());
   }
 
   /**

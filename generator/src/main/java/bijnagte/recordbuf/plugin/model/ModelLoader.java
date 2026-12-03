@@ -491,7 +491,6 @@ public final class ModelLoader {
         .deprecated(synthetic.deprecated())
         .jacksonFormat(synthetic.jacksonFormat())
         .jsonName(synthetic.jsonName())
-        .jsonIgnored(synthetic.jsonIgnored())
         .constraints(synthetic.constraints())
         .build();
   }
@@ -640,14 +639,22 @@ public final class ModelLoader {
               + f.getName()
               + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
     }
-    // json_name and json_ignored are validated against the file's Jackson toggle. json_name
-    // defaults
-    // to the proto3 JSON mapping (the camelCased field name) when the option is absent.
-    String jsonNameOpt = ProtoOptions.jsonName(f.getOptions());
-    boolean jsonIgnored = ProtoOptions.jsonIgnored(f.getOptions());
-    if ((!jsonNameOpt.isEmpty() || jsonIgnored) && !jacksonEnabled) {
+    // (recordbuf.json_ignored) was removed in v0.4.0; its tag (50007) is reserved. A descriptor
+    // built against an older recordbuf_options.proto still carries it as an unknown field, so fail
+    // loud with the migration story instead of silently dropping the setting.
+    if (f.getOptions().getUnknownFields().hasField(50007)) {
       throw new IllegalStateException(
-          "recordbuf.json_name / recordbuf.json_ignored is set on field \""
+          "recordbuf.json_ignored was removed in v0.4.0: field \""
+              + f.getName()
+              + "\" still sets it. The field is on every surface now; remove the option and, if it"
+              + " held a secret, move it to a separate message");
+    }
+    // json_name is validated against the file's Jackson toggle; it defaults to the proto3 JSON
+    // mapping (the camelCased field name) when the option is absent.
+    String jsonNameOpt = ProtoOptions.jsonName(f.getOptions());
+    if (!jsonNameOpt.isEmpty() && !jacksonEnabled) {
+      throw new IllegalStateException(
+          "recordbuf.json_name is set on field \""
               + f.getName()
               + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
     }
@@ -701,7 +708,6 @@ public final class ModelLoader {
         .deprecated(f.getOptions().getDeprecated())
         .jacksonFormat(jacksonFormat)
         .jsonName(jsonName)
-        .jsonIgnored(jsonIgnored)
         .unpacked(
             label == FieldLabel.REPEATED
                 && f.getOptions().hasPacked()

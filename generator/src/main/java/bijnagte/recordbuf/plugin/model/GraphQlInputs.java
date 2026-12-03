@@ -22,8 +22,7 @@ import org.jspecify.annotations.Nullable;
  * nesting depth) declared {@link GraphQlUsage#INPUT} or {@link GraphQlUsage#BOTH}, and each {@link
  * ProtoFile#serviceRequestTypes()} entry. A message emits an input type when a root reaches it
  * (roots included) through message fields, map values and oneof members; well-known types end the
- * walk, and a field that is {@link Field#jsonIgnored()} is not in an input type, so it is not
- * followed. A message emits a regular type unless it is declared {@link GraphQlUsage#INPUT}.
+ * walk.
  *
  * <p>Building the index fails with one {@link IllegalStateException} that lists every conflict:
  *
@@ -153,7 +152,7 @@ public final class GraphQlInputs {
       List<Edge> references = new ArrayList<>(edgesOf(source.message()));
       for (Field field : allFields(source.message())) {
         Ref ref = field.ref();
-        if (!field.jsonIgnored() && ref != null) {
+        if (ref != null) {
           references.add(new Edge(field, ref.target()));
         }
       }
@@ -256,7 +255,6 @@ public final class GraphQlInputs {
     }
 
     private static void addEdge(Field field, List<Edge> edges) {
-      if (field.jsonIgnored()) return;
       String target =
           switch (field.shape()) {
             case FieldShape.Message message -> message.protoFqn();

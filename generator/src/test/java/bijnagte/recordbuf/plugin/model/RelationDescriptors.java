@@ -27,7 +27,6 @@ public final class RelationDescriptors {
 
   private static final int JAVA_TYPE_TAG = 50010;
   private static final int JSON_NAME_TAG = 50006;
-  private static final int JSON_IGNORED_TAG = 50007;
   private static final int GRAPHQL_TAG = 50014;
   private static final int ENTITY_TAG = 50015;
   private static final int REF_TAG = 50016;
@@ -70,14 +69,6 @@ public final class RelationDescriptors {
       FieldDescriptorProto.Builder f, String name) {
     return withFieldOption(
         f, withString(UnknownFieldSet.newBuilder(), JSON_NAME_TAG, name).build());
-  }
-
-  public static FieldDescriptorProto.Builder withJsonIgnored(FieldDescriptorProto.Builder f) {
-    return withFieldOption(
-        f,
-        UnknownFieldSet.newBuilder()
-            .addField(JSON_IGNORED_TAG, UnknownFieldSet.Field.newBuilder().addVarint(1).build())
-            .build());
   }
 
   /** The {@code (recordbuf.ref)} option; a {@code null} key leaves the optional key unset. */
