@@ -41,14 +41,13 @@
     </module>
 
     <!--
-      Clean imports. UnusedImports and RedundantImport are formatter-agnostic and pass on
-      existing code (a malformed javadoc token that tripped a parse was fixed in place). AvoidStarImport
-      is deferred: the test suites use star imports for JUnit Assertions and the writer package
-      by choice; expanding them is pure churn, so the check is scoped out for this first cut
-      and may be re-enabled later.
+      Clean imports. All three are formatter-agnostic and pass on the whole codebase: the last two
+      star imports (JUnit Assertions in the generator tests) were expanded to explicit imports, so
+      AvoidStarImport is enabled.
     -->
     <module name="UnusedImports"/>
     <module name="RedundantImport"/>
+    <module name="AvoidStarImport"/>
 
     <!--
       Naming. The structural checks below pass on existing code and are kept. Three are deferred
