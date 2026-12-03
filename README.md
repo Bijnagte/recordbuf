@@ -188,8 +188,8 @@ applicable pair gets two tests.
   sides are parsed to a tree and pretty-printed, so member order and value types count and whitespace
   does not. Binary is compared byte for byte.
 - **reverse**: deserialize the golden and compare with the built record. A format that drops
-  information by design compares with the case's *expected-after-trip* record instead, for example a
-  `json_ignored` field, or the unknown-field carrier under proto3 JSON.
+  information by design compares with the case's *expected-after-trip* record instead, for example the
+  unknown-field carrier under proto3 JSON.
 
 The protobuf binary reverse check also parses the golden with protobuf-java and requires it to
 re-serialize to the same bytes. A pair the format does not apply to shows as **not applicable**, with

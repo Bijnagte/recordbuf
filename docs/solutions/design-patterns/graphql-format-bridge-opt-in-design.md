@@ -35,7 +35,7 @@ recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in 
 - Resolution order is per-file `recordbuf.graphql` option, then the `graphql` plugin flag, then off (`GraphQlBridge.enabledFor` → `BridgeContext.enabled(Feature.GRAPHQL, file)`; `Feature.GRAPHQL` holds the `graphql` key and defaults to off).
 - An unrecognised `graphql` flag value, and any unknown plugin parameter key, fail the run rather than being ignored (`PluginParameters.flag`; `CodeGenerator.requireKnownParameters`).
 - It is off because the generated wiring references graphql-java, so default-on would break every existing consumer's compile on upgrade.
-- Generation fails with an explanatory message when `recordbuf.jackson = false` (`GraphQlBridge.emit`). Leaf rendering, `json_name`, `json_ignored` and dynamic WKTs come from the single Jackson surface.
+- Generation fails with an explanatory message when `recordbuf.jackson = false` (`GraphQlBridge.emit`). Leaf rendering, `json_name` and dynamic WKTs come from the single Jackson surface.
 
 **2. SDL: graphql-java language AST plus `AstPrinter`, not strings and not `GraphQLSchema`.**
 - `GraphQlSchemaGenerator` builds a `Document` and prints it with `AstPrinter.printAst` (`GraphQlSchemaGenerator.render`).

@@ -5,11 +5,10 @@ import bijnagte.recordbuf.fixture.jackson.full.rec.Knobs;
 import java.util.List;
 
 /**
- * The golden case of family {@code jackson-knobs}: the per-field JSON-surface knobs {@code
- * (recordbuf.json_name)} and {@code (recordbuf.json_ignored)} on {@link Knobs}. The renamed field
- * shows under its override in the Jackson golden, the ignored one is absent from it, so the golden
- * deserializes to the record with that field cleared (AE2). The field is only dropped from JSON; it
- * stays on the wire (see {@code JacksonKnobsTest}).
+ * The golden case of family {@code jackson-knobs}: the per-field JSON-surface knob {@code
+ * (recordbuf.json_name)} on {@link Knobs}. The renamed field shows under its override in the
+ * Jackson golden and every field is emitted to every JSON surface, so the golden round-trips the
+ * record unchanged.
  */
 public final class JacksonKnobsCases extends JacksonGoldenCases {
 
@@ -18,19 +17,11 @@ public final class JacksonKnobsCases extends JacksonGoldenCases {
 
   @Override
   public List<GoldenCase> cases() {
-    return List.of(
-        build(
-            jacksonExpectedAfterTrip(
-                FAMILY, "knobs-ignored-field", knobs(), withoutIgnoredField())));
+    return List.of(build(jacksonLossless(FAMILY, "knobs", knobs())));
   }
 
-  /** A {@code Knobs} with all three fields set, among them the ignored {@code secret}. */
+  /** A {@code Knobs} with all three fields set. */
   public static Knobs knobs() {
     return Knobs.builder().label("l").displayText("shown").secret("hidden").build();
-  }
-
-  /** What the Jackson golden of {@link #knobs()} reads back as: {@code secret} cleared. */
-  public static Knobs withoutIgnoredField() {
-    return knobs().toBuilder().secret("").build();
   }
 }

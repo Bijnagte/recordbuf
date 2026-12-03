@@ -51,21 +51,10 @@ final class JsonAnySurfaceTest {
             .type(TypeRef.of("java.lang.String"))
             .jsonName("renamedName")
             .build();
-    Field hidden =
-        Field.builder()
-            .name("secret")
-            .javaName("secret")
-            .number(3)
-            .label(FieldLabel.OPTIONAL)
-            .shape(FieldTestShapes.scalar("string"))
-            .type(TypeRef.of("java.lang.String"))
-            .jsonName("secret")
-            .jsonIgnored(true)
-            .build();
     return Message.builder()
         .name("Greeting")
         .type(TypeRef.named("com.example", "Greeting"))
-        .fields(List.of(kept, renamed, hidden))
+        .fields(List.of(kept, renamed))
         .build();
   }
 

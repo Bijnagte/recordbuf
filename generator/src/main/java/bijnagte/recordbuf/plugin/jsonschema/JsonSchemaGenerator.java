@@ -138,7 +138,6 @@ public final class JsonSchemaGenerator {
     ObjectNode properties = mapper.createObjectNode();
     List<String> required = new ArrayList<>();
     for (Field f : m.fields()) {
-      if (f.jsonIgnored()) continue;
       properties.set(f.jsonName(), fieldSchema(f, f.isNullable()));
       if (JsonSchemaConstraints.requiresValue(f.constraints())) required.add(f.jsonName());
     }
@@ -160,32 +159,31 @@ public final class JsonSchemaGenerator {
   // --- oneofs ---
 
   /**
-   * A oneof is flat: each visible member is a property under its JSON name, next to a discriminator
+   * A oneof is flat: each member is a property under its JSON name, next to a discriminator
    * property naming the set member. At most one member may be present, and a discriminator that
    * names a member needs that member.
    */
   private void addOneof(Oneof oneof, ObjectNode properties, ArrayNode allOf) {
-    List<Field> visible = oneof.members().stream().filter(f -> !f.jsonIgnored()).toList();
-    if (visible.isEmpty()) return;
+    List<Field> members = oneof.members();
     String discriminator = oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName();
     ObjectNode disc = properties.putObject(discriminator);
     disc.put("type", "string");
     ArrayNode names = disc.putArray("enum");
-    for (Field member : visible) {
+    for (Field member : members) {
       names.add(member.jsonName());
       // A oneof member tracks presence: an explicit null reads as unset.
       properties.set(member.jsonName(), fieldSchema(member, true));
     }
-    for (int i = 0; i < visible.size(); i++) {
-      for (int j = i + 1; j < visible.size(); j++) {
+    for (int i = 0; i < members.size(); i++) {
+      for (int j = i + 1; j < members.size(); j++) {
         ObjectNode both = mapper.createObjectNode();
         ArrayNode pair = both.putArray("allOf");
-        pair.add(present(visible.get(i).jsonName()));
-        pair.add(present(visible.get(j).jsonName()));
+        pair.add(present(members.get(i).jsonName()));
+        pair.add(present(members.get(j).jsonName()));
         allOf.addObject().set("not", both);
       }
     }
-    for (Field member : visible) {
+    for (Field member : members) {
       ObjectNode rule = allOf.addObject();
       ObjectNode when = rule.putObject("if");
       when.putObject("properties").putObject(discriminator).put("const", member.jsonName());

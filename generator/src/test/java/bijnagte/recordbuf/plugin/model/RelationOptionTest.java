@@ -11,7 +11,6 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.repeatedString
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withEntity;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJavaType;
-import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonIgnored;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonName;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -136,18 +135,17 @@ class RelationOptionTest {
   }
 
   @Test
-  void edgeMayReuseTheJsonNameOfAJsonIgnoredField() {
+  void anEdgeMayNotReuseTheJsonNameOfASiblingField() {
     DescriptorProto.Builder order =
         message(
             "Order",
             withRef(stringField("pet", 1), "Pet", "petRef", null),
-            withJsonIgnored(stringField("pet_ref", 2)));
+            stringField("pet_ref", 2));
 
-    Message loaded =
-        messageNamed(
-            load(file("shop.proto", null, message("Pet", stringField("id", 1)), order)), "Order");
+    String m = failureOf(file("shop.proto", null, message("Pet", stringField("id", 1)), order));
 
-    assertEquals("petRef", refOf(loaded, "pet").edge());
+    assertTrue(
+        m.contains("\"petRef\"") && m.contains("already the JSON name of field \"pet_ref\""), m);
   }
 
   // --- failures ---
@@ -276,27 +274,6 @@ class RelationOptionTest {
     String m = failureOf(file("shop.proto", null, pet, order));
 
     assertTrue(m.contains("\"sku\"") && m.contains("Pet") && m.contains("oneof member"), m);
-  }
-
-  @Test
-  void refKeyThatIsJsonIgnoredFails() {
-    DescriptorProto.Builder pet =
-        message("Pet", stringField("id", 1), withJsonIgnored(stringField("sku", 2)));
-    DescriptorProto.Builder order =
-        message("Order", withRef(stringField("pet_sku", 1), "Pet", "pet", "sku"));
-
-    String m = failureOf(file("shop.proto", null, pet, order));
-
-    assertTrue(m.contains("\"sku\"") && m.contains("Pet") && m.contains("json_ignored"), m);
-  }
-
-  @Test
-  void defaultIdKeyThatIsJsonIgnoredFails() {
-    DescriptorProto.Builder pet = message("Pet", withJsonIgnored(stringField("id", 1)));
-    DescriptorProto.Builder order =
-        message("Order", withRef(stringField("pet_id", 1), "Pet", "pet", null));
-
-    assertTrue(failureOf(file("shop.proto", null, pet, order)).contains("json_ignored"));
   }
 
   @Test

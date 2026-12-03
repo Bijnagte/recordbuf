@@ -110,15 +110,6 @@ final class Relations {
               + target.getName()
               + ", which is a oneof member; a key must be a field that is always present");
     }
-    if (ProtoOptions.jsonIgnored(keyField.getOptions())) {
-      throw new IllegalStateException(
-          where
-              + " names key \""
-              + keyName
-              + "\" of message "
-              + target.getName()
-              + ", which is json_ignored; the key must be on the JSON surfaces");
-    }
     String idType = elementType(field);
     String keyType = elementType(keyField);
     if (!idType.equals(keyType)) {
@@ -134,10 +125,8 @@ final class Relations {
               + keyType
               + "; the id field and the key must have the same record type");
     }
-    // A json_ignored field is off every JSON surface, so its name is free for an edge.
     for (FieldDescriptorProto sibling : owner.getFieldList()) {
-      if (!ProtoOptions.jsonIgnored(sibling.getOptions())
-          && jsonName(sibling).equals(option.edge())) {
+      if (jsonName(sibling).equals(option.edge())) {
         throw new IllegalStateException(
             where
                 + " names edge \""

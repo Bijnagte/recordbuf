@@ -184,6 +184,43 @@ class JacksonOptionsTest {
     assertTrue(m.contains("recordbuf.json_oneof"), m);
   }
 
+  // --- legacy json_ignored tag (removed in v0.4.0) ---
+
+  @Test
+  void aLegacyJsonIgnoredTagFailsWithTheMigrationMessage() throws Exception {
+    // Tag 50007 was (recordbuf.json_ignored), removed in v0.4.0. A descriptor built against an
+    // older recordbuf_options.proto still carries it as an unknown field; it must fail loud, not
+    // silently drop the setting.
+    DescriptorProto msg =
+        DescriptorProto.newBuilder()
+            .setName("Doc")
+            .addField(
+                FieldDescriptorProto.newBuilder()
+                    .setName("secret")
+                    .setNumber(1)
+                    .setLabel(Label.LABEL_OPTIONAL)
+                    .setType(Type.TYPE_STRING)
+                    .setOptions(
+                        FieldOptions.newBuilder()
+                            .mergeFrom(
+                                UnknownFieldSet.newBuilder()
+                                    .addField(
+                                        50007,
+                                        UnknownFieldSet.Field.newBuilder().addVarint(1).build())
+                                    .build()
+                                    .toByteArray())
+                            .build())
+                    .build())
+            .build();
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> new ModelLoader(new FileTable(""), "pkg").load(fileWithField(msg, true)));
+    String m = e.getMessage();
+    assertNotNull(m, "exception message should be set");
+    assertTrue(m.contains("recordbuf.json_ignored"), m);
+  }
+
   // --- the dynamic-WKT node table (U2 contract) ---
 
   @Test

@@ -20,17 +20,18 @@ import org.junit.jupiter.api.Test;
 /**
  * U4 of the 2026-11-20 Jackson plan: the Jackson JSON-surface annotations on generated records.
  *
- * <p>Contract (J6): on a {@code recordbuf.jackson}-enabled file every non-ignored record component
- * carries an explicit {@code @JsonProperty( "<resolvedName>" )} (the proto3 camelCase default or
- * the {@code recordbuf.json_name} override) and an ignored field carries {@code @JsonIgnore}; a
- * renamed field additionally carries {@code @JsonAlias( "<camelCase default>" )} so the previous
- * name stays readable. On a file without the toggle the rendered source is byte-identical to the
- * pre-feature output (no Jackson annotation anywhere).
+ * <p>Contract (J6): on a {@code recordbuf.jackson}-enabled file every record component carries an
+ * explicit {@code @JsonProperty( "<resolvedName>" )} (the proto3 camelCase default or the {@code
+ * recordbuf.json_name} override) and a renamed field additionally carries {@code @JsonAlias(
+ * "<camelCase default>" )} so the old name stays readable. There is no {@code @JsonIgnore} on any
+ * field: every proto field is first-class on the JSON surface, mirroring the wire. On a file
+ * without the toggle the rendered source is byte-identical to the pre-feature output (no Jackson
+ * annotation anywhere).
  */
 final class JacksonSurfaceMappingTest {
 
-  /** A minimal two-field message model: a kept string + a renamed string + an ignored string. */
-  private static Message message(String jsonName, boolean ignored, boolean secondIgnored) {
+  /** A minimal two-field message model: a kept string + a renamed string. */
+  private static Message message(String jsonName) {
     Field kept =
         Field.builder()
             .name("name")
@@ -50,23 +51,11 @@ final class JacksonSurfaceMappingTest {
             .shape(FieldTestShapes.scalar("string"))
             .type(TypeRef.of("java.lang.String"))
             .jsonName(jsonName)
-            .jsonIgnored(ignored)
-            .build();
-    Field hidden =
-        Field.builder()
-            .name("secret")
-            .javaName("secret")
-            .number(3)
-            .label(FieldLabel.OPTIONAL)
-            .shape(FieldTestShapes.scalar("string"))
-            .type(TypeRef.of("java.lang.String"))
-            .jsonName("secret")
-            .jsonIgnored(secondIgnored)
             .build();
     return Message.builder()
         .name("Greeting")
         .type(TypeRef.named("com.example", "Greeting"))
-        .fields(List.of(kept, renamed, hidden))
+        .fields(List.of(kept, renamed))
         .build();
   }
 
@@ -78,7 +67,7 @@ final class JacksonSurfaceMappingTest {
 
   @Test
   void keptFieldCarriesExplicitJsonPropertyWithResolvedName() {
-    String source = render(message("renamedName", false, false), true);
+    String source = render(message("renamedName"), true);
     assertTrue(
         source.contains("@JsonProperty(\"name\")"),
         "expected the explicit @JsonProperty(default camelCase): " + source);
@@ -91,23 +80,12 @@ final class JacksonSurfaceMappingTest {
     assertEquals(
         1,
         source.split("@JsonAlias", -1).length - 1,
-        "only the overridden field carries an alias (not kept/ignored): " + source);
-  }
-
-  @Test
-  void ignoredFieldCarriesJsonIgnoreInstead() {
-    String source = render(message("renamedName", false, true), true);
-    assertTrue(
-        source.contains("@JsonIgnore"), "expected @JsonIgnore on the ignored field: " + source);
-    // the ignored field's @JsonProperty must NOT be emitted alongside the @JsonIgnore.
-    assertFalse(
-        source.contains("@JsonProperty(\"secret\")"),
-        "an ignored field must not also carry @JsonProperty: " + source);
+        "only the overridden field carries an alias: " + source);
   }
 
   @Test
   void fileWithoutTheToggleRendersNoJacksonSurfaceAtAll() {
-    String source = render(message("renamedName", true, true), false);
+    String source = render(message("renamedName"), false);
     assertFalse(
         source.contains("jackson"),
         "a jackson-off file must render byte-identical to the pre-feature output (no Jackson "
@@ -119,10 +97,10 @@ final class JacksonSurfaceMappingTest {
   void jacksonOffSourceIsByteIdenticalToThePreFeatureBaseline() {
     // The pre-feature baseline is the no-surface rendering of the same model: the two must agree
     // exactly, which is the strongest form of "off is unchanged".
-    String withSurface = render(message("displayName", false, false), true);
-    String withoutSurface = render(message("displayName", false, false), false);
+    String withSurface = render(message("displayName"), true);
+    String withoutSurface = render(message("displayName"), false);
     assertTrue(withoutSurface.length() < withSurface.length());
     // and re-rendering with the same input is stable (the renderer is deterministic).
-    assertEquals(withoutSurface, render(message("displayName", false, false), false));
+    assertEquals(withoutSurface, render(message("displayName"), false));
   }
 }

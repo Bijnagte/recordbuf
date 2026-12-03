@@ -23,9 +23,9 @@ import java.util.TreeSet;
  *
  * <p>Resolution is {@code per-file recordbuf.graphql option > graphql plugin flag > off}, via
  * {@link BridgeContext#enabled}; the default is off because the generated wiring references
- * graphql-java. GraphQL requires the Jackson surface: leaf rendering, {@code json_name} and {@code
- * json_ignored} and dynamic well-known types all come from it, so an enabled file with {@code
- * recordbuf.jackson = false} fails generation.
+ * graphql-java. GraphQL requires the Jackson surface: leaf rendering and {@code json_name}, dynamic
+ * well-known types all come from it, so an enabled file with {@code recordbuf.jackson = false}
+ * fails generation.
  *
  * <p>The schema is written to {@code graphql/<java package path>/<FileStem>.graphqls}, away from
  * the Java sources, so a build can package {@code **}{@code /*.graphqls} as classpath resources.

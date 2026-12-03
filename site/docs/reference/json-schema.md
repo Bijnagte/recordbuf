@@ -49,7 +49,7 @@ The schema is lenient. It accepts every payload the records can read:
 | wrappers | the wrapped scalar |
 | oneof | flat member properties and a discriminator property naming the set member |
 
-`json_name` renames a property and `json_ignored` leaves it out. A oneof's discriminator is `json_oneof` when set, else the oneof's name. At most one member of a oneof may be present, and a discriminator that names a member needs that member.
+`json_name` renames a property. A oneof's discriminator is `json_oneof` when set, else the oneof's name. At most one member of a oneof may be present, and a discriminator that names a member needs that member.
 
 ## Constraints
 

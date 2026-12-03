@@ -2,7 +2,7 @@
 // a file the fixtures generate with graphql=on. A oneof with message, scalar and enum cases (and a
 // oneof that reuses one message of another file for two cases), maps with message values and a formatted key,
 // singular and repeated relationships (one over a UUID id), an entity, a stub for an entity another
-// subgraph owns, an empty message, and the json_name / json_ignored knobs. Same `.rec` java_package
+// subgraph owns, an empty message, and the json_name knob. Same `.rec` java_package
 // layout as the other test protos. Also a target keyed by a non-id field (a loader named for the key),
 // unset ids, and a oneof renamed with json_oneof (its union field takes that name).
 syntax = "proto3";
@@ -41,7 +41,7 @@ message Pet {
 
   string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
   string name = 2 [(.recordbuf.json_name) = "displayName"];
-  string internal_note = 3 [(.recordbuf.json_ignored) = true];
+  string internal_note = 3;
   Status status = 4;
   google.protobuf.Timestamp added_at = 5;
   repeated string tags = 6;
