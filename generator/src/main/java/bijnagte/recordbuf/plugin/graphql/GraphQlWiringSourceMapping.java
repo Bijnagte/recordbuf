@@ -1,17 +1,13 @@
 package bijnagte.recordbuf.plugin.graphql;
 
 import bijnagte.recordbuf.codegen.source.ClassSpec;
-import bijnagte.recordbuf.codegen.source.CommaList;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.Formatter;
-import bijnagte.recordbuf.codegen.source.If;
-import bijnagte.recordbuf.codegen.source.Javadoc;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Lambda;
-import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
-import bijnagte.recordbuf.codegen.source.StringLiteral;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
@@ -41,8 +37,9 @@ import java.util.Set;
  * <p>Fetchers and type resolvers are codegen {@link Lambda}s: an expression lambda where the value
  * is one expression, a block lambda of {@link Element}s ({@code LocalVar}, {@code If}, {@code
  * Return}, {@code Throw}) where it needs statements. Expressions are {@link RawExpr} templates
- * whose types, identifiers, literals and sub-expressions are {@code @N} arguments. The templates
- * name the lambda parameters {@code env} and {@code type}, which the lambdas declare.
+ * whose types ({@code @T}), identifiers ({@code @N}), string literals ({@code @S}) and
+ * sub-expressions ({@code @E}) are kinded arguments. The templates name the lambda parameters
+ * {@code env} and {@code type}, which the lambdas declare.
  */
 public final class GraphQlWiringSourceMapping {
 
@@ -101,17 +98,14 @@ public final class GraphQlWiringSourceMapping {
     String pkg = file.javaPackage();
 
     Method.Builder configure =
-        Method.named("configure")
-            .override(true)
+        J.method("configure")
+            .override()
             .public_()
             .param(RUNTIME_WIRING_BUILDER, "wiring")
             .javadoc(
-                Javadoc.builder()
-                    .text(
-                        "Registers the data fetchers, type resolvers and enum values of ",
-                        file.fileName(),
-                        ".")
-                    .build());
+                J.doc(
+                    "Registers the data fetchers, type resolvers and enum values of @S0.",
+                    file.fileName()));
     List<Method> wireMethods = new ArrayList<>();
     for (GraphQlModel.EnumDecl e : model.enums()) {
       addWire(configure, wireMethods, e.name(), enumWiring(e));
@@ -132,7 +126,7 @@ public final class GraphQlWiringSourceMapping {
     }
 
     ClassSpec.Builder wiring =
-        ClassSpec.named(TypeRef.named(pkg, className))
+        J.classType(TypeRef.named(pkg, className))
             .public_()
             .final_()
             .javadoc(
@@ -142,7 +136,7 @@ public final class GraphQlWiringSourceMapping {
                         + file.fileName()
                         + ": its data fetchers, type resolvers"
                         + " and enum values."))
-            .impl(GRAPHQL_FILE_WIRING)
+            .implement(GRAPHQL_FILE_WIRING)
             .method(configure.build());
     if (model.hasEntities()) {
       wiring.method(entitiesMethod(model));
@@ -156,40 +150,36 @@ public final class GraphQlWiringSourceMapping {
   private static void addWire(
       Method.Builder configure, List<Method> wireMethods, String typeName, RawExpr statement) {
     String name = "wire" + typeName;
-    configure.body(Element.expr("@0(wiring)", name));
+    configure.body(J.expr("@N0(wiring)", name));
     wireMethods.add(
-        Method.named(name)
+        J.method(name)
             .private_()
             .static_()
             .param(RUNTIME_WIRING_BUILDER, "wiring")
-            .body(Element.expr(statement))
+            .body(J.expr(statement))
             .build());
   }
 
   // --- expression pieces ---
 
-  private static StringLiteral literal(String text) {
-    return new StringLiteral(text);
-  }
-
   /** {@code wiring.type("<name>", type -> <body>)}. */
   private static RawExpr wireType(String name, RawExpr typeBody) {
-    return RawExpr.of("wiring.type(@0, @1)", literal(name), Lambda.expr("type", typeBody));
+    return J.raw("wiring.type(@S0, @E1)", name, J.lambda("type", typeBody));
   }
 
   /** {@code receiver.dataFetcher("<field>", env -> ...)}: the fetcher is the lambda it is given. */
   private static RawExpr withFetcher(RawExpr receiver, String field, Formattable fetcher) {
-    return RawExpr.of("@0.dataFetcher(@1, @2)", receiver, literal(field), fetcher);
+    return J.raw("@E0.dataFetcher(@S1, @E2)", receiver, field, fetcher);
   }
 
   /** A fetcher that is the one expression {@code body} of {@code env -> body}. */
   private static Lambda fetcherOf(RawExpr body) {
-    return Lambda.expr("env", body);
+    return J.lambda("env", body);
   }
 
   /** A fetcher with the statements {@code body}: {@code env -> { body }}. */
   private static Lambda fetcherOf(Element... body) {
-    return Lambda.block("env", body);
+    return J.blockLambda("env", body);
   }
 
   // --- enums ---
@@ -197,16 +187,14 @@ public final class GraphQlWiringSourceMapping {
   private static RawExpr enumWiring(GraphQlModel.EnumDecl e) {
     return wireType(
         e.name(),
-        RawExpr.of(
-            "type.enumValues(@0)",
-            Lambda.expr("name", RawExpr.of("@0.valueOf(name)", e.javaType()))));
+        J.raw("type.enumValues(@E0)", J.lambda("name", J.raw("@T0.valueOf(name)", e.javaType()))));
   }
 
   // --- object types ---
 
   private static RawExpr objectWiring(GraphQlModel.ObjectDecl o) {
     RawExpr source = source(o.javaType());
-    RawExpr type = RawExpr.of("type");
+    RawExpr type = J.raw("type");
     for (GraphQlModel.Slot slot : o.slots()) {
       type = withFetcher(type, slot.name(), fetcher(slot, source));
     }
@@ -215,7 +203,7 @@ public final class GraphQlWiringSourceMapping {
 
   /** {@code Sources.source(env, <Record>.class)}: the non-null source of a field fetcher. */
   private static RawExpr source(TypeRef record) {
-    return RawExpr.of("@0.source(env, @1.class)", SOURCES, record);
+    return J.raw("@T0.source(env, @T1.class)", SOURCES, record);
   }
 
   private static Formattable fetcher(GraphQlModel.Slot slot, RawExpr source) {
@@ -223,15 +211,15 @@ public final class GraphQlWiringSourceMapping {
       case GraphQlModel.PlainSlot p -> plainFetcher(p, source);
       case GraphQlModel.MapSlot m ->
           fetcherOf(
-              RawExpr.of("@0.copyOf(@1.entrySet())", TypeRefs.LIST, accessor(source, m.field())));
+              J.raw("@T0.copyOf(@E1.entrySet())", TypeRefs.LIST, accessor(source, m.field())));
       case GraphQlModel.EdgeSlot e -> edgeFetcher(e, source);
       case GraphQlModel.UnionSlot u -> unionFetcher(u, source);
-      case GraphQlModel.PlaceholderSlot p -> fetcherOf(RawExpr.of("null"));
+      case GraphQlModel.PlaceholderSlot p -> fetcherOf(J.raw("null"));
     };
   }
 
   private static RawExpr accessor(RawExpr source, Field f) {
-    return RawExpr.of("@0.@1()", source, f.javaName());
+    return J.raw("@E0.@N1()", source, f.javaName());
   }
 
   private static Formattable plainFetcher(GraphQlModel.PlainSlot p, RawExpr source) {
@@ -241,23 +229,22 @@ public final class GraphQlWiringSourceMapping {
     if (f.shape() instanceof FieldShape.Enum && !f.isRepeated() && !f.isNullable()) {
       // An unset proto3 enum is a null component; the schema promises the zero value.
       return fetcherOf(
-          LocalVar.builder(f.type(), "value").assigned(read),
-          Element.ret("value == null ? @0.forNumber(0) : value", f.type()));
+          J.local(f.type(), "value", read),
+          J.ret("value == null ? @T0.forNumber(0) : value", f.type()));
     }
     if (leaf.isIdentity()) {
       return fetcherOf(read);
     }
     if (f.isRepeated()) {
       return fetcherOf(
-          RawExpr.of(
-              "@0.stream().map(@1).toList()",
+          J.raw(
+              "@E0.stream().map(@E1).toList()",
               read,
-              Lambda.expr("value", convert(leaf, RawExpr.of("value")))));
+              J.lambda("value", convert(leaf, J.raw("value")))));
     }
     return fetcherOf(
-        LocalVar.builder(leaf.fieldMask() ? TypeRefs.FIELD_MASK : formatType(leaf), "value")
-            .assigned(read),
-        Element.ret("value == null ? null : @0", convert(leaf, RawExpr.of("value"))));
+        J.local(leaf.fieldMask() ? TypeRefs.FIELD_MASK : formatType(leaf), "value", read),
+        J.ret("value == null ? null : @E0", convert(leaf, J.raw("value"))));
   }
 
   private static TypeRef formatType(GraphQlModel.Leaf leaf) {
@@ -271,14 +258,13 @@ public final class GraphQlWiringSourceMapping {
   /** The GraphQL value of the record element {@code value}: formatted to a string, or as paths. */
   private static RawExpr convert(GraphQlModel.Leaf leaf, RawExpr value) {
     if (leaf.fieldMask()) {
-      return RawExpr.of("@0.jsonPaths(@1)", JSON_FIELD_MASK, value);
+      return J.raw("@T0.jsonPaths(@E1)", JSON_FIELD_MASK, value);
     }
     TypeRef formatType = leaf.formatType();
     if (formatType == null) {
       return value;
     }
-    return RawExpr.of(
-        "@0.format(@1.class).format(@2)", TypeRefs.FORMAT_REGISTRY, formatType, value);
+    return J.raw("@T0.format(@T1.class).format(@E2)", TypeRefs.FORMAT_REGISTRY, formatType, value);
   }
 
   // --- edges ---
@@ -290,26 +276,23 @@ public final class GraphQlWiringSourceMapping {
     String stubKey = e.stubKeyMethod();
     if (stubKey != null && e.many()) {
       return fetcherOf(
-          RawExpr.of(
-              "@0.stream().map(@1).toList()",
+          J.raw(
+              "@E0.stream().map(@E1).toList()",
               read,
-              Lambda.expr("id", stubOf(target, stubKey, RawExpr.of("id")))));
+              J.lambda("id", stubOf(target, stubKey, J.raw("id")))));
     }
     if (stubKey == null && (e.many() || id.isNullable())) {
       // Edges treats a null id as no edge, so the read passes straight through.
       return fetcherOf(lookup(e, read));
     }
     RawExpr resolved =
-        stubKey == null ? lookup(e, RawExpr.of("id")) : stubOf(target, stubKey, RawExpr.of("id"));
+        stubKey == null ? lookup(e, J.raw("id")) : stubOf(target, stubKey, J.raw("id"));
     if (id.isNullable()) {
-      return fetcherOf(
-          LocalVar.builder(id.type(), "id").assigned(read),
-          Element.ret("id == null ? null : @0", resolved));
+      return fetcherOf(J.local(id.type(), "id", read), J.ret("id == null ? null : @E0", resolved));
     }
     // A singular id without presence cannot tell unset from set: the proto default is unset.
     return fetcherOf(
-        LocalVar.builder(id.type(), "id").assigned(read),
-        Element.ret("@0 ? null : @1", unsetCheck(id), resolved));
+        J.local(id.type(), "id", read), J.ret("@E0 ? null : @E1", unsetCheck(id), resolved));
   }
 
   /**
@@ -320,16 +303,16 @@ public final class GraphQlWiringSourceMapping {
     String method = e.many() ? "loadMany" : "loadOne";
     String loaderKey = e.loaderKey();
     if (loaderKey == null) {
-      return RawExpr.of("@0.@1(env, @2.class, @3)", EDGES, method, e.targetRecord(), ids);
+      return J.raw("@T0.@N1(env, @T2.class, @E3)", EDGES, method, e.targetRecord(), ids);
     }
-    return RawExpr.of(
-        "@0.@1(env, @2.class, @3, @4.name(@2.class, @5))",
+    return J.raw(
+        "@T0.@N1(env, @T2.class, @E3, @T4.name(@T2.class, @S5))",
         EDGES,
         method,
         e.targetRecord(),
         ids,
         DATA_LOADERS,
-        literal(loaderKey));
+        loaderKey);
   }
 
   /** Whether the local {@code id} holds the proto default of {@code idField}'s scalar. */
@@ -339,9 +322,9 @@ public final class GraphQlWiringSourceMapping {
           "GraphQL: the id field " + idField.name() + " is not a scalar");
     }
     return switch (scalar.proto()) {
-      case STRING -> RawExpr.of("id.isEmpty()");
-      case BOOL -> RawExpr.of("!id");
-      case BYTES -> RawExpr.of("id.length == 0");
+      case STRING -> J.raw("id.isEmpty()");
+      case BOOL -> J.raw("!id");
+      case BYTES -> J.raw("id.length == 0");
       case INT32,
           UINT32,
           SINT32,
@@ -354,31 +337,31 @@ public final class GraphQlWiringSourceMapping {
           SFIXED64,
           FLOAT,
           DOUBLE ->
-          RawExpr.of("id == 0");
+          J.raw("id == 0");
     };
   }
 
   /** A stub target record carrying only its id: {@code <Target>.builder().<key>(id).build()}. */
   private static RawExpr stubOf(TypeRef target, String keyMethod, RawExpr id) {
-    return RawExpr.of("@0.builder().@1(@2).build()", target, keyMethod, id);
+    return J.raw("@T0.builder().@N1(@E2).build()", target, keyMethod, id);
   }
 
   // --- oneofs ---
 
   private static Formattable unionFetcher(GraphQlModel.UnionSlot u, RawExpr source) {
     GraphQlModel.UnionDecl union = u.union();
-    RawExpr read = RawExpr.of("@0.@1()", source, u.oneof().componentName());
+    RawExpr read = J.raw("@E0.@N1()", source, u.oneof().componentName());
     List<GraphQlModel.UnionCase> unwrapped =
         union.cases().stream().filter(GraphQlModel.UnionCase::unwrapsToMessage).toList();
     if (unwrapped.isEmpty() && union.hiddenMembers().isEmpty()) {
       return fetcherOf(read);
     }
     List<Element> body = new ArrayList<>();
-    body.add(LocalVar.builder(u.oneof().iface(), "chosen").assigned(read));
+    body.add(J.local(u.oneof().iface(), "chosen", read));
     for (GraphQlModel.UnionCase c : unwrapped) {
       body.add(
-          new If.Builder(RawExpr.of("chosen instanceof @0 wrapper", c.wrapperRecord()))
-              .body(Element.ret("wrapper.value()"))
+          J.ifThen("chosen instanceof @T0 wrapper", c.wrapperRecord())
+              .body(J.ret("wrapper.value()"))
               .build());
     }
     RawExpr hidden = null;
@@ -389,31 +372,29 @@ public final class GraphQlWiringSourceMapping {
               : u.oneof().iface().sub(Oneof.valueRecordName(member));
       hidden =
           hidden == null
-              ? RawExpr.of("chosen instanceof @0", javaType)
-              : RawExpr.of("@0 || chosen instanceof @1", hidden, javaType);
+              ? J.raw("chosen instanceof @T0", javaType)
+              : J.raw("@E0 || chosen instanceof @T1", hidden, javaType);
     }
     if (hidden != null) {
-      body.add(new If.Builder(hidden).body(Element.ret("null")).build());
+      body.add(J.ifThen(hidden).body(J.ret("null")).build());
     }
-    body.add(Element.ret("chosen"));
-    return Lambda.block(List.of("env"), body);
+    body.add(J.ret("chosen"));
+    return J.blockLambda(List.of("env"), body);
   }
 
   private static RawExpr unionWiring(GraphQlModel.UnionDecl u) {
     List<Element> body = new ArrayList<>();
-    body.add(LocalVar.builder(TypeRef.OBJECT, "object").assigned(RawExpr.of("env.getObject()")));
+    body.add(J.local(TypeRef.OBJECT, "object", "env.getObject()"));
     for (GraphQlModel.UnionCase c : u.cases()) {
       TypeRef javaType = !c.wrapperType() || c.identity() ? c.member().type() : c.wrapperRecord();
       body.add(
-          new If.Builder(RawExpr.of("object instanceof @0", javaType))
-              .body(Element.ret("env.getSchema().getObjectType(@0)", literal(c.typeName())))
+          J.ifThen("object instanceof @T0", javaType)
+              .body(J.ret("env.getSchema().getObjectType(@S0)", c.typeName()))
               .build());
     }
     body.add(
-        Element.throwOf(
-            "new @0(@1 + object)", ILLEGAL_STATE, literal("Unexpected " + u.name() + " value: ")));
-    return wireType(
-        u.name(), RawExpr.of("type.typeResolver(@0)", Lambda.block(List.of("env"), body)));
+        J.throwing("new @T0(@S1 + object)", ILLEGAL_STATE, "Unexpected " + u.name() + " value: "));
+    return wireType(u.name(), J.raw("type.typeResolver(@E0)", J.blockLambda(List.of("env"), body)));
   }
 
   private static RawExpr wrapperWiring(GraphQlModel.UnionCase c) {
@@ -421,20 +402,19 @@ public final class GraphQlWiringSourceMapping {
     RawExpr value =
         c.identity()
             ? source(c.member().type())
-            : convert(c.valueLeaf(), RawExpr.of("@0.value()", source(c.wrapperRecord())));
-    return wireType(c.typeName(), withFetcher(RawExpr.of("type"), "value", fetcherOf(value)));
+            : convert(c.valueLeaf(), J.raw("@E0.value()", source(c.wrapperRecord())));
+    return wireType(c.typeName(), withFetcher(J.raw("type"), "value", fetcherOf(value)));
   }
 
   // --- maps ---
 
   private static RawExpr entryWiring(GraphQlModel.EntryDecl e) {
     RawExpr entry = source(MAP_ENTRY);
-    RawExpr key = entryPart(e.keyLeaf(), RawExpr.of("@0.getKey()", entry));
-    RawExpr value = entryPart(e.valueLeaf(), RawExpr.of("@0.getValue()", entry));
+    RawExpr key = entryPart(e.keyLeaf(), J.raw("@E0.getKey()", entry));
+    RawExpr value = entryPart(e.valueLeaf(), J.raw("@E0.getValue()", entry));
     return wireType(
         e.name(),
-        withFetcher(
-            withFetcher(RawExpr.of("type"), "key", fetcherOf(key)), "value", fetcherOf(value)));
+        withFetcher(withFetcher(J.raw("type"), "key", fetcherOf(key)), "value", fetcherOf(value)));
   }
 
   /** The GraphQL value of an entry's key or value, read untyped from the raw {@code Map.Entry}. */
@@ -443,7 +423,7 @@ public final class GraphQlWiringSourceMapping {
       return read;
     }
     TypeRef castTo = leaf.fieldMask() ? TypeRefs.FIELD_MASK : formatType(leaf);
-    return convert(leaf, RawExpr.of("@0.class.cast(@1)", castTo, read));
+    return convert(leaf, J.raw("@T0.class.cast(@E1)", castTo, read));
   }
 
   // --- entities ---
@@ -457,32 +437,31 @@ public final class GraphQlWiringSourceMapping {
       }
       RawExpr handler =
           entity.resolvable()
-              ? RawExpr.of(
-                  "@0.loaded(@1.class, @2, @3.class)",
+              ? J.raw(
+                  "@T0.loaded(@T1.class, @S2, @T3.class)",
                   ENTITY_HANDLER,
                   o.javaType(),
-                  literal(entity.keyName()),
+                  entity.keyName(),
                   entity.keyType())
-              : RawExpr.of(
-                  "@0.stub(@1.class, @2, @3.class, @4)",
+              : J.raw(
+                  "@T0.stub(@T1.class, @S2, @T3.class, @E4)",
                   ENTITY_HANDLER,
                   o.javaType(),
-                  literal(entity.keyName()),
+                  entity.keyName(),
                   entity.keyType(),
-                  Lambda.expr(
-                      "key", stubOf(o.javaType(), entity.keyBuilderMethod(), RawExpr.of("key"))));
-      entries.add(RawExpr.of("@0.entry(@1, @2)", TypeRefs.MAP, literal(o.name()), handler));
+                  J.lambda("key", stubOf(o.javaType(), entity.keyBuilderMethod(), J.raw("key"))));
+      entries.add(J.raw("@T0.entry(@S1, @E2)", TypeRefs.MAP, o.name(), handler));
     }
     TypeRef returnType =
         TypeRefs.MAP.withGenerics(
             TypeRef.STRING,
             TypeRef.named("bijnagte.recordbuf.graphql", "EntityHandler", TypeRef.named("", "?")));
-    return Method.named("entities")
-        .override(true)
+    return J.method("entities")
+        .override()
         .public_()
-        .returnType(returnType)
-        .javadoc(Javadoc.builder().text("Returns the federation entities of this file.").build())
-        .body(Element.ret("@0.ofEntries(@1)", TypeRefs.MAP, CommaList.of(entries)))
+        .returns(returnType)
+        .javadoc(J.doc("Returns the federation entities of this file."))
+        .body(J.ret("@T0.ofEntries(@E1)", TypeRefs.MAP, J.commaList(entries)))
         .build();
   }
 }
