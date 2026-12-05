@@ -3,18 +3,13 @@ package bijnagte.recordbuf.plugin.core;
 import bijnagte.recordbuf.codegen.TypeCollector;
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
-import bijnagte.recordbuf.codegen.source.CommaList;
-import bijnagte.recordbuf.codegen.source.Constructor;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.For;
 import bijnagte.recordbuf.codegen.source.Formattable;
-import bijnagte.recordbuf.codegen.source.If;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Javadoc;
-import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.Switch;
-import bijnagte.recordbuf.codegen.source.SwitchExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
@@ -77,25 +72,22 @@ public final class InteropSourceMapping {
         new TypeRef.Named(refPkg, recType.enclosing(), recType.shortName(), List.of());
 
     Javadoc javadoc =
-        GeneratedDocs.type(
-            null,
-            "Structural X <-> R converter between "
-                + recType.shortName()
-                + " (record) and "
-                + refType.fqn()
-                + " (protobuf-java), generated from "
-                + sourceName
-                + ". Field-by-field conversion only.");
+        GeneratedDocs.generated(
+            "Structural X <-> R converter between @S0 (record) and @S1 (protobuf-java), generated"
+                + " from @S2. Field-by-field conversion only.",
+            recType.shortName(),
+            refType.fqn(),
+            sourceName);
 
     var fromMethod = emitFrom(m, refType, recType, jackson);
     var toMethod = emitTo(m, refType, recType);
 
-    return ClassSpec.named(refType.sub("Interop"))
+    return J.classType(refType.sub("Interop"))
         .public_()
         .static_()
         .final_()
         .javadoc(javadoc)
-        .constructor(Constructor.builder().private_().build())
+        .constructor(J.constructor().private_().build())
         .method(fromMethod, toMethod)
         .build();
   }
@@ -103,19 +95,20 @@ public final class InteropSourceMapping {
   // -- from(reference) -> record ------------------------------------------------
 
   private static Method emitFrom(Message m, TypeRef ref, TypeRef rec, boolean jackson) {
-    var method = Method.named("from").public_().static_().returnType(rec).param(ref, "x");
+    var method = J.method("from").public_().static_().returns(rec).param(ref, "x");
     if (hasEnumField(m)) {
-      method.body(Element.expr("var _unknown = @0.builder()", TypeRefs.UNKNOWN_FIELDS));
+      method.body(J.var("_unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
     }
     for (Field f : m.fields()) {
       method.body(fromLocal(f));
       if (isEnum(f) && !f.isRepeated()) {
         // The enum read as absent although the reference holds a number: no constant has it.
         String cap = JavaNames.protobufJavaAccessor(f.name());
-        String held = f.isNullable() ? "x.has" + cap + "()" : "x.get" + cap + "Value() != 0";
+        RawExpr held =
+            f.isNullable() ? J.raw("x.has@N0()", cap) : J.raw("x.get@N0Value() != 0", cap);
         method.body(
-            If.condition("_@0 == null && " + held, f.javaName())
-                .body(Element.expr("_unknown.addVarint(@0, x.get@1Value())", f.number(), cap))
+            J.ifThen("_@N0 == null && @E1", f.javaName(), held)
+                .body(J.expr("_unknown.addVarint(@L0, x.get@N1Value())", f.number(), cap))
                 .build());
       }
     }
@@ -125,42 +118,42 @@ public final class InteropSourceMapping {
         if (isEnum(f)) {
           String cap = JavaNames.protobufJavaAccessor(f.name());
           method.body(
-              If.condition("_@0 == null && x.has@1()", o.name(), cap)
-                  .body(Element.expr("_unknown.addVarint(@0, x.get@1Value())", f.number(), cap))
+              J.ifThen("@N0 == null && x.has@N1()", "_" + o.name(), cap)
+                  .body(J.expr("_unknown.addVarint(@L0, x.get@N1Value())", f.number(), cap))
                   .build());
         }
       }
     }
 
-    List<Object> ctorArgs = new ArrayList<>();
+    List<Formattable> ctorArgs = new ArrayList<>();
     for (Field f : m.fields()) {
-      ctorArgs.add("_" + f.javaName());
+      ctorArgs.add(J.raw("@N0", "_" + f.javaName()));
     }
     for (Oneof o : m.oneofs()) {
-      ctorArgs.add("_" + o.name());
+      ctorArgs.add(J.raw("@N0", "_" + o.name()));
     }
     if (jackson) {
       // The record carries the jsonExtras component between the oneofs and the carrier; a
       // protobuf-java ref never has JSON extras, so pass null (the record's compact constructor
       // normalizes null to an empty mutable map).
       ctorArgs.add(
-          RawExpr.of(
-              "null")); // bare null: the record's nullable jsonExtras component target-types it
+          J.raw("null")); // bare null: the record's nullable jsonExtras component target-types it
     }
     if (hasEnumField(m)) {
       // An enum number no constant has rides the carrier as a varint.
       ctorArgs.add(
-          RawExpr.of(
-              "@0.fromProto(x.getUnknownFields()).plus(_unknown.build())",
+          J.raw(
+              "@T0.fromProto(x.getUnknownFields()).plus(_unknown.build())",
               TypeRefs.UNKNOWN_FIELDS));
     } else {
-      ctorArgs.add(RawExpr.of("@0.fromProto(x.getUnknownFields())", TypeRefs.UNKNOWN_FIELDS));
+      ctorArgs.add(J.raw("@T0.fromProto(x.getUnknownFields())", TypeRefs.UNKNOWN_FIELDS));
     }
-    return method.body(Element.ret("new @0(@1)", rec, CommaList.of(ctorArgs))).build();
+    return method.body(J.ret("new @T0(@E1)", rec, J.commaList(ctorArgs))).build();
   }
 
   private static List<Element> fromLocal(Field f) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
+    String local = "_" + f.javaName();
     List<Element> out = new ArrayList<>();
     NativeWkt wkt = nativeWkt(f);
     if (wkt != null) {
@@ -172,63 +165,49 @@ public final class InteropSourceMapping {
     if (f.shape() instanceof FieldShape.Map map) {
       if (!convertsEntries(map)) {
         // Scalar map: copy the protobuf-java map directly (compatible key/value types)
-        out.add(
-            Element.expr(
-                RawExpr.of(
-                    "var _@0 = new @1<>(x.get@2Map())", f.javaName(), TypeRefs.HASH_MAP, cap)));
+        out.add(J.var(local, "new @T0<>(x.get@N1Map())", TypeRefs.HASH_MAP, cap));
       } else {
         // A message or enum value, or a bytes key or value, converts entry by entry. The local is
         // typed from the model: `var` would infer HashMap<Object, Object> from the diamond.
+        out.add(J.local(f.type(), local, "new @T0<>()", TypeRefs.HASH_MAP));
         out.add(
-            LocalVar.builder(f.type(), "_" + f.javaName())
-                .assigned(RawExpr.of("new @0<>()", TypeRefs.HASH_MAP)));
-        out.add(
-            For.enhanced("var _e", "@0.entrySet()", mapEntriesFrom(f, map))
-                .body(
-                    Element.expr(
-                        "_@0.put(@1, @2)", f.javaName(), mapKeyFrom(map), mapValueFrom(f, map)))
+            J.forEachVar("_e", "@E0.entrySet()", mapEntriesFrom(f, map))
+                .body(J.expr("@N0.put(@E1, @E2)", local, mapKeyFrom(map), mapValueFrom(f, map)))
                 .build());
       }
       return out;
     }
     if (f.isMessage() && f.isRepeated()) {
-      return repeatedFrom(f, "x.get" + cap + "List()");
+      return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
     if (f.isMessage()) {
-      out.add(
-          Element.expr(
-              RawExpr.of(
-                  "var _@0 = x.has@1() ? @2 : null",
-                  f.javaName(),
-                  cap,
-                  valueFrom(f, "x.get" + cap + "()"))));
+      out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, valueFrom(f, J.raw("x.get@N0()", cap))));
       return out;
     }
     if (isEnum(f) && f.isRepeated()) {
       // A number no constant has stays out of the list: it rides the carrier instead.
       return List.of(
-          LocalVar.builder(f.type(), "_" + f.javaName())
-              .assigned(RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST)),
-          For.enhanced("var _e", "x.get@0ValueList()", cap)
+          J.local(f.type(), local, "new @T0<>()", TypeRefs.ARRAY_LIST),
+          J.forEachVar("_e", "x.get@N0ValueList()", cap)
               .body(
-                  Element.expr("var _v = @0.forNumberOrNull(_e)", elementType(f)),
-                  If.condition("_v != null")
-                      .body(Element.expr("_@0.add(_v)", f.javaName()))
-                      .else_(Element.expr("_unknown.addVarint(@0, _e)", f.number()))
+                  J.var("_v", "@T0.forNumberOrNull(_e)", elementType(f)),
+                  J.ifThen("_v != null")
+                      .body(J.expr("@N0.add(_v)", local))
+                      .else_(J.expr("_unknown.addVarint(@L0, _e)", f.number()))
                       .build())
               .build());
     }
     if (isEnum(f)) {
-      out.add(Element.expr("var _@0 = @1", f.javaName(), singularEnumFrom(f)));
+      out.add(J.var(local, "@E0", singularEnumFrom(f)));
       return out;
     }
     if (f.isRepeated()) {
       if (isBytes(f) || formatJavaType(f) != null) {
-        return repeatedFrom(f, "x.get" + cap + "List()");
+        return repeatedFrom(f, J.raw("x.get@N0List()", cap));
       } else {
         // For non-bytes repeated fields, use the protobuf-java list directly: var infers the
         // element type from x.get<Name>List().
-        out.add(Element.expr("var _@0 = x.get@1List()", f.javaName(), cap));
+        out.add(J.var(local, "x.get@N0List()", cap));
       }
       return out;
     }
@@ -238,17 +217,12 @@ public final class InteropSourceMapping {
         // A format field parses the present wire string into its named type through the registry;
         // an absent one maps to null.
         out.add(
-            Element.expr(
-                "var _@0 = x.has@1() ? @2 : null",
-                f.javaName(),
-                cap,
-                valueFrom(f, "x.get" + cap + "()")));
+            J.var(local, "x.has@N0() ? @E1 : null", cap, valueFrom(f, J.raw("x.get@N0()", cap))));
       } else {
-        out.add(Element.expr("var _@0 = x.has@1() ? x.get@1() : null", f.javaName(), cap));
+        out.add(J.var(local, "x.has@N0() ? x.get@N0() : null", cap));
       }
     } else {
-      out.add(
-          Element.expr("@0 _@1 = @2", f.type(), f.javaName(), valueFrom(f, "x.get" + cap + "()")));
+      out.add(J.local(f.type(), local, "@E0", valueFrom(f, J.raw("x.get@N0()", cap))));
     }
     return out;
   }
@@ -257,12 +231,12 @@ public final class InteropSourceMapping {
    * A repeated field's record list: a new list that takes {@link #valueFrom} of each element of the
    * protobuf-java list expression {@code protobufList}.
    */
-  private static List<Element> repeatedFrom(Field f, String protobufList) {
+  private static List<Element> repeatedFrom(Field f, RawExpr protobufList) {
+    String local = "_" + f.javaName();
     return List.of(
-        LocalVar.builder(f.type(), "_" + f.javaName())
-            .assigned(RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST)),
-        For.enhanced("var _e", "@0", protobufList)
-            .body(Element.expr("_@0.add(@1)", f.javaName(), valueFrom(f, "_e")))
+        J.local(f.type(), local, "new @T0<>()", TypeRefs.ARRAY_LIST),
+        J.forEachVar("_e", "@E0", protobufList)
+            .body(J.expr("@N0.add(@E1)", local, valueFrom(f, J.raw("_e"))))
             .build());
   }
 
@@ -273,14 +247,14 @@ public final class InteropSourceMapping {
    * value expression: the message, the {@code ByteString} or scalar, or, for an enum, its number
    * ({@code get<Name>Value()} or a {@code get<Name>ValueList()} element).
    */
-  private static Formattable valueFrom(Field f, String src) {
+  private static RawExpr valueFrom(Field f, RawExpr src) {
     NativeWkt wkt = nativeWkt(f);
     if (wkt != null) {
-      return RawExpr.of("@0.@1(@2)", TypeRefs.PROTOBUF_JAVA_WKT, wkt.fromProtobuf(), src);
+      return J.raw("@T0.@N1(@E2)", TypeRefs.PROTOBUF_JAVA_WKT, wkt.fromProtobuf(), src);
     }
     DynamicWktMethods dynamic = dynamicWkt(f);
     if (dynamic != null) {
-      return RawExpr.of("@0.@1(@2)", TypeRefs.DYNAMIC_WKT, dynamic.fromProtobuf(), src);
+      return J.raw("@T0.@N1(@E2)", TypeRefs.DYNAMIC_WKT, dynamic.fromProtobuf(), src);
     }
     String formatJavaType = formatJavaType(f);
     if (formatJavaType != null) {
@@ -288,11 +262,7 @@ public final class InteropSourceMapping {
       // Presence is the caller's job (the singular arm guards on {@code has}; a set oneof case is
       // present by construction), so a present empty string fails the parse, as it does on the
       // wire.
-      return RawExpr.of(
-          "@0.format(@1.class).parse(@2)",
-          TypeRefs.FORMAT_REGISTRY,
-          TypeRef.of(formatJavaType),
-          src);
+      return formatParse(formatJavaType, src);
     }
     return convertFrom(elementShape(f), elementType(f), src);
   }
@@ -302,15 +272,15 @@ public final class InteropSourceMapping {
    * Interop, an enum through {@code forNumber}, {@code bytes} through {@code Bytes}, and a scalar
    * unchanged. A singular, repeated, oneof or map value all convert through this method.
    */
-  private static Formattable convertFrom(FieldShape.ElementShape shape, TypeRef type, String src) {
+  private static RawExpr convertFrom(FieldShape.ElementShape shape, TypeRef type, RawExpr src) {
     return switch (shape) {
       // A well-known type reaches here only as a map value (a singular or repeated one converts
       // through its native or dynamic arm first), and converts like a message, as it always has.
-      case FieldShape.Message _, FieldShape.Wkt _ -> RawExpr.of("@0.Interop.from(@1)", type, src);
-      case FieldShape.Enum _ -> RawExpr.of("@0.forNumber(@1)", type, src);
+      case FieldShape.Message _, FieldShape.Wkt _ -> J.raw("@T0.Interop.from(@E1)", type, src);
+      case FieldShape.Enum _ -> J.raw("@T0.forNumber(@E1)", type, src);
       case FieldShape.Scalar scalar when scalar.proto() == ProtoScalar.BYTES ->
-          RawExpr.of("@0.of(@1.toByteArray())", TypeRefs.BYTES, src);
-      case FieldShape.Scalar _ -> RawExpr.of("@0", src);
+          J.raw("@T0.of(@E1.toByteArray())", TypeRefs.BYTES, src);
+      case FieldShape.Scalar _ -> src;
     };
   }
 
@@ -323,15 +293,15 @@ public final class InteropSourceMapping {
   private static List<Element> nativeWktFrom(Field f, NativeWkt wkt) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
     if (f.isRepeated()) {
-      return repeatedFrom(f, "x.get" + cap + "List()");
+      return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
-    String absent = wkt.entry().hasZeroDefault() ? zeroDefault(wkt) : "null";
+    RawExpr absent = wkt.entry().hasZeroDefault() ? zeroDefault(wkt) : J.raw("null");
     return List.of(
-        Element.expr(
-            "var _@0 = x.has@1() ? @2 : @3",
-            f.javaName(),
+        J.var(
+            "_" + f.javaName(),
+            "x.has@N0() ? @E1 : @E2",
             cap,
-            valueFrom(f, "x.get" + cap + "()"),
+            valueFrom(f, J.raw("x.get@N0()", cap)),
             absent));
   }
 
@@ -343,60 +313,59 @@ public final class InteropSourceMapping {
   private static List<Element> dynamicWktFrom(Field f) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
     if (f.isRepeated()) {
-      return repeatedFrom(f, "x.get" + cap + "List()");
+      return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
     return List.of(
-        Element.expr(
-            "var _@0 = x.has@1() ? @2 : null",
-            f.javaName(),
+        J.var(
+            "_" + f.javaName(),
+            "x.has@N0() ? @E1 : null",
             cap,
-            valueFrom(f, "x.get" + cap + "()")));
+            valueFrom(f, J.raw("x.get@N0()", cap))));
   }
 
   /**
    * A singular enum's record value. proto3 has no enum presence, so the default 0 reads as absent
    * (null); an explicit {@code optional} enum has presence, so its set 0 is the zero constant.
    */
-  private static Formattable singularEnumFrom(Field f) {
+  private static RawExpr singularEnumFrom(Field f) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
     // forNumberOrNull: a number no constant has reads as absent here and rides the carrier.
-    RawExpr known = RawExpr.of("@0.forNumberOrNull(x.get@1Value())", elementType(f), cap);
+    RawExpr known = J.raw("@T0.forNumberOrNull(x.get@N1Value())", elementType(f), cap);
     if (f.isNullable()) {
-      return RawExpr.of("x.has@0() ? @1 : null", cap, known);
+      return J.raw("x.has@N0() ? @E1 : null", cap, known);
     }
-    return RawExpr.of("x.get@0Value() == 0 ? null : @1", cap, known);
+    return J.raw("x.get@N0Value() == 0 ? null : @E1", cap, known);
   }
 
   // -- to(record) -> reference --------------------------------------------------
 
   private static Method emitTo(Message m, TypeRef.Named ref, TypeRef rec) {
     var method =
-        Method.named("to")
+        J.method("to")
             .public_()
             .static_()
-            .returnType(ref)
+            .returns(ref)
             .param(rec, "r")
-            .body(Element.expr("var _b = @0.newBuilder()", ref));
+            .body(J.var("_b", "@T0.newBuilder()", ref));
     for (Field f : m.fields()) {
       method.body(toStmt(f));
     }
     for (Oneof o : m.oneofs()) {
       method.body(emitOneofTo(o));
     }
-    String carrier = "r.unknownFields()";
+    RawExpr carrier = J.raw("r.unknownFields()");
     if (hasEnumField(m)) {
       // The enum numbers no constant has go back into their protobuf-java fields.
       method.body(
-          Element.expr(
-              "var _unknown = @0.restore(_b, r.unknownFields())", TypeRefs.PROTOBUF_JAVA_ENUMS));
-      carrier = "_unknown";
+          J.var("_unknown", "@T0.restore(_b, r.unknownFields())", TypeRefs.PROTOBUF_JAVA_ENUMS));
+      carrier = J.raw("_unknown");
     }
     return method
         .body(
-            If.condition("!" + carrier + ".isEmpty()")
-                .body(Element.expr("_b.setUnknownFields(" + carrier + ".toProto())"))
+            J.ifThen("!@E0.isEmpty()", carrier)
+                .body(J.expr("_b.setUnknownFields(@E0.toProto())", carrier))
                 .build())
-        .body(Element.ret("_b.build()"))
+        .body(J.ret("_b.build()"))
         .build();
   }
 
@@ -422,7 +391,7 @@ public final class InteropSourceMapping {
 
   private static Element toStmt(Field f) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
-    String src = "r." + f.javaName() + "()";
+    RawExpr src = J.raw("r.@N0()", f.javaName());
     NativeWkt wkt = nativeWkt(f);
     if (wkt != null) {
       return nativeWktTo(f, wkt);
@@ -433,25 +402,25 @@ public final class InteropSourceMapping {
     if (f.shape() instanceof FieldShape.Map map) {
       // An enum value is put by its number, as the protobuf-java map setter takes an int.
       String put = cap + (map.value() instanceof FieldShape.Enum ? "Value" : "");
-      return For.enhanced("var _e", "@0.entrySet()", src)
-          .body(Element.expr("_b.put@0(@1, @2)", put, mapKeyTo(map), mapValueTo(f, map)))
+      return J.forEachVar("_e", "@E0.entrySet()", src)
+          .body(J.expr("_b.put@N0(@E1, @E2)", put, mapKeyTo(map), mapValueTo(f, map)))
           .build();
     }
     if (f.isRepeated()) {
       if (f.isMessage() || isEnum(f) || isBytes(f) || formatJavaType(f) != null) {
-        return For.enhanced("var _e", src)
-            .body(Element.expr("_b.add@0(@1)", setterStem(f), valueTo(f, "_e")))
+        return J.forEachVar("_e", "@E0", src)
+            .body(J.expr("_b.add@N0(@E1)", setterStem(f), valueTo(f, J.raw("_e"))))
             .build();
       }
-      return Element.expr("_b.addAll@0(@1)", cap, src);
+      return J.expr("_b.addAll@N0(@E1)", cap, src);
     }
     if (f.isMessage() || isEnum(f)) {
       // Use a local variable so NullAway can track the non-null guard
       String local = "n" + cap;
-      return If.condition("@0 != null", src)
+      return J.ifThen("@E0 != null", src)
           .body(
-              Element.expr("var @0 = @1", local, src),
-              Element.expr("_b.set@0(@1)", setterStem(f), valueTo(f, local)))
+              J.var(local, "@E0", src),
+              J.expr("_b.set@N0(@E1)", setterStem(f), valueTo(f, J.raw("@N0", local))))
           .build();
     }
     return toSetStatement(f, src);
@@ -472,10 +441,10 @@ public final class InteropSourceMapping {
    * arms and the oneof member arms all convert through this one method (the inverse of {@link
    * #valueFrom}). {@code src} is the record value expression.
    */
-  private static Formattable valueTo(Field f, String src) {
+  private static RawExpr valueTo(Field f, RawExpr src) {
     NativeWkt wkt = nativeWkt(f);
     if (wkt != null) {
-      return RawExpr.of("@0.@1(@2)", TypeRefs.PROTOBUF_JAVA_WKT, wkt.toProtobuf(), src);
+      return J.raw("@T0.@N1(@E2)", TypeRefs.PROTOBUF_JAVA_WKT, wkt.toProtobuf(), src);
     }
     DynamicWktMethods dynamic = dynamicWkt(f);
     if (dynamic != null) {
@@ -484,11 +453,7 @@ public final class InteropSourceMapping {
     String formatJavaType = formatJavaType(f);
     if (formatJavaType != null) {
       // A format field: the named value formats to its wire string through the runtime registry.
-      return RawExpr.of(
-          "@0.format(@1.class).format(@2)",
-          TypeRefs.FORMAT_REGISTRY,
-          TypeRef.of(formatJavaType),
-          src);
+      return formatWrite(formatJavaType, src);
     }
     return convertTo(elementShape(f), elementType(f), src);
   }
@@ -497,15 +462,15 @@ public final class InteropSourceMapping {
    * The inverse of {@link #convertFrom}: the protobuf-java argument of a value that has no
    * well-known type. An enum is set by its number.
    */
-  private static Formattable convertTo(FieldShape.ElementShape shape, TypeRef type, String src) {
+  private static RawExpr convertTo(FieldShape.ElementShape shape, TypeRef type, RawExpr src) {
     return switch (shape) {
       // A well-known type reaches here only as a map value (a singular or repeated one converts
       // through its native or dynamic arm first), and converts like a message, as it always has.
-      case FieldShape.Message _, FieldShape.Wkt _ -> RawExpr.of("@0.Interop.to(@1)", type, src);
-      case FieldShape.Enum _ -> RawExpr.of("@0.getNumber()", src);
+      case FieldShape.Message _, FieldShape.Wkt _ -> J.raw("@T0.Interop.to(@E1)", type, src);
+      case FieldShape.Enum _ -> J.raw("@E0.getNumber()", src);
       case FieldShape.Scalar scalar when scalar.proto() == ProtoScalar.BYTES ->
-          RawExpr.of("@0.copyFrom(@1.toByteArray())", TypeRefs.BYTE_STRING, src);
-      case FieldShape.Scalar _ -> RawExpr.of("@0", src);
+          J.raw("@T0.copyFrom(@E1.toByteArray())", TypeRefs.BYTE_STRING, src);
+      case FieldShape.Scalar _ -> src;
     };
   }
 
@@ -517,24 +482,24 @@ public final class InteropSourceMapping {
    */
   private static Element nativeWktTo(Field f, NativeWkt wkt) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
-    String src = "r." + f.javaName() + "()";
+    RawExpr src = J.raw("r.@N0()", f.javaName());
     if (f.isRepeated()) {
-      return For.enhanced("var _e", src)
-          .body(Element.expr("_b.add@0(@1)", cap, valueTo(f, "_e")))
+      return J.forEachVar("_e", "@E0", src)
+          .body(J.expr("_b.add@N0(@E1)", cap, valueTo(f, J.raw("_e"))))
           .build();
     }
     if (wkt.entry().hasZeroDefault()) {
       // The record component is @Nullable (its constructor normalizes null to the zero default).
-      return If.condition("@0 != null && !@1.equals(@0)", src, zeroDefault(wkt))
-          .body(Element.expr("_b.set@0(@1)", cap, valueTo(f, src)))
+      return J.ifThen("@E0 != null && !@E1.equals(@E0)", src, zeroDefault(wkt))
+          .body(J.expr("_b.set@N0(@E1)", cap, valueTo(f, src)))
           .build();
     }
     // Use a local variable so NullAway can track the non-null guard
     String local = "n" + cap;
-    return If.condition("@0 != null", src)
+    return J.ifThen("@E0 != null", src)
         .body(
-            Element.expr("var @0 = @1", local, src),
-            Element.expr("_b.set@0(@1)", cap, valueTo(f, local)))
+            J.var(local, "@E0", src),
+            J.expr("_b.set@N0(@E1)", cap, valueTo(f, J.raw("@N0", local))))
         .build();
   }
 
@@ -545,18 +510,18 @@ public final class InteropSourceMapping {
    */
   private static Element dynamicWktTo(Field f) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
-    String src = "r." + f.javaName() + "()";
+    RawExpr src = J.raw("r.@N0()", f.javaName());
     if (f.isRepeated()) {
-      return For.enhanced("var _e", src)
-          .body(Element.expr("_b.add@0(@1)", cap, valueTo(f, "_e")))
+      return J.forEachVar("_e", "@E0", src)
+          .body(J.expr("_b.add@N0(@E1)", cap, valueTo(f, J.raw("_e"))))
           .build();
     }
     // Use a local variable so NullAway can track the non-null guard
     String local = "n" + cap;
-    return If.condition("@0 != null", src)
+    return J.ifThen("@E0 != null", src)
         .body(
-            Element.expr("var @0 = @1", local, src),
-            Element.expr("_b.set@0(@1)", cap, valueTo(f, local)))
+            J.var(local, "@E0", src),
+            J.expr("_b.set@N0(@E1)", cap, valueTo(f, J.raw("@N0", local))))
         .build();
   }
 
@@ -565,24 +530,25 @@ public final class InteropSourceMapping {
    * {@code {typeUrl, value}}, so its typeUrl comes from the node ({@code contentType}) and its
    * payload from the node's {@code value} member.
    */
-  private static Formattable dynamicToProtobuf(DynamicWktMethods dynamic, String node) {
+  private static RawExpr dynamicToProtobuf(DynamicWktMethods dynamic, RawExpr node) {
     if (dynamic.entry() == WellKnownType.ANY) {
-      return RawExpr.of(
-          "@0.anyFrom(@0.contentType(\"@1\", @2), @2.get(\"value\"))",
+      return J.raw(
+          "@T0.anyFrom(@T0.contentType(@S1, @E2), @E2.get(@S3))",
           TypeRefs.DYNAMIC_WKT,
           dynamic.entry().fqn(),
-          node);
+          node,
+          "value");
     }
-    return RawExpr.of("@0.@1(@2)", TypeRefs.DYNAMIC_WKT, dynamic.toProtobuf(), node);
+    return J.raw("@T0.@N1(@E2)", TypeRefs.DYNAMIC_WKT, dynamic.toProtobuf(), node);
   }
 
   /**
    * A singular scalar or bytes field's setter call; a nullable (optional) field is set if present.
    */
-  private static Element toSetStatement(Field f, String src) {
-    Element set = Element.expr("_b.set@0(@1)", setterStem(f), valueTo(f, src));
+  private static Element toSetStatement(Field f, RawExpr src) {
+    Element set = J.expr("_b.set@N0(@E1)", setterStem(f), valueTo(f, src));
     if (f.isNullable() && !isBytes(f)) {
-      return If.condition("@0 != null", src).body(set).build();
+      return J.ifThen("@E0 != null", src).body(set).build();
     }
     return set;
   }
@@ -595,26 +561,25 @@ public final class InteropSourceMapping {
    * at its default value.
    */
   private static Element emitOneofFrom(Oneof o) {
-    var sw = SwitchExpr.on("x.get@0Case()", JavaNames.protobufJavaAccessor(o.name()));
+    var sw = J.switchExpr("x.get@N0Case()", JavaNames.protobufJavaAccessor(o.name()));
     for (Field f : o.members()) {
       String cap = JavaNames.protobufJavaAccessor(f.name());
-      String read = isEnum(f) ? "x.get" + cap + "Value()" : "x.get" + cap + "()";
+      RawExpr read = isEnum(f) ? J.raw("x.get@N0Value()", cap) : J.raw("x.get@N0()", cap);
       RawExpr member =
           o.isIdentity(f)
-              ? RawExpr.of("@0", valueFrom(f, read))
-              : RawExpr.of(
-                  "new @0.@1(@2)", o.ifaceName(), Oneof.valueRecordName(f), valueFrom(f, read));
+              ? valueFrom(f, read)
+              : J.raw(
+                  "new @N0.@N1(@E2)", o.ifaceName(), Oneof.valueRecordName(f), valueFrom(f, read));
       if (isEnum(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =
-            RawExpr.of("@0.forNumberOrNull(@1) == null ? null : @2", elementType(f), read, member);
+            J.raw("@T0.forNumberOrNull(@E1) == null ? null : @E2", elementType(f), read, member);
       }
       sw.caseArm(JavaNames.snakeUpper(f.name()), member);
     }
-    sw.defaultArm(RawExpr.of("null"));
-    return LocalVar.builder(TypeRef.of(o.ifaceName()), "_" + o.name())
-        .annotation(Annotation.NULLABLE)
-        .assigned(sw.build());
+    sw.defaultArm(J.raw("null"));
+    return J.local(TypeRef.of(o.ifaceName()), "_" + o.name(), sw.build())
+        .annotation(Annotation.NULLABLE);
   }
 
   /**
@@ -623,7 +588,7 @@ public final class InteropSourceMapping {
    */
   private static List<Element> emitOneofTo(Oneof o) {
     String iface = o.ifaceName();
-    Switch.Builder sw = Switch.on("r.@0()", o.componentName());
+    Switch.Builder sw = J.switchOn("r.@N0()", o.componentName());
     // The null arm: an empty body auto-braces to `case null -> {}`.
     sw.caseArm("null");
     for (Field f : o.members()) {
@@ -633,10 +598,13 @@ public final class InteropSourceMapping {
       String pattern =
           identity
               ? f.type().resolved(o.iface().pkg(), Set.of(), List.of()) + " v"
-              : RawExpr.of("@0.@1 v", iface, Oneof.valueRecordName(f)).render(null);
+              : iface + "." + Oneof.valueRecordName(f) + " v";
       sw.caseArm(
           pattern,
-          Element.expr("_b.set@0(@1)", setterStem(f), valueTo(f, identity ? "v" : "v.value()")));
+          J.expr(
+              "_b.set@N0(@E1)",
+              setterStem(f),
+              valueTo(f, identity ? J.raw("v") : J.raw("v.value()"))));
     }
     return List.of(sw.build());
   }
@@ -708,8 +676,8 @@ public final class InteropSourceMapping {
   }
 
   /** The zero default of a structured WKT, as the record's field initializer spells it. */
-  private static String zeroDefault(NativeWkt wkt) {
-    return Objects.requireNonNull(wkt.entry().zeroDefault());
+  private static RawExpr zeroDefault(NativeWkt wkt) {
+    return J.raw(Objects.requireNonNull(wkt.entry().zeroDefault()));
   }
 
   /**
@@ -739,54 +707,58 @@ public final class InteropSourceMapping {
    * {@code get<Name>ValueMap()} accessor, which avoids protobuf-java's {@code UNRECOGNIZED}
    * constant.
    */
-  private static String mapEntriesFrom(Field f, FieldShape.Map map) {
+  private static RawExpr mapEntriesFrom(Field f, FieldShape.Map map) {
     String cap = JavaNames.protobufJavaAccessor(f.name());
-    return "x.get" + cap + (map.value() instanceof FieldShape.Enum ? "ValueMap()" : "Map()");
+    return map.value() instanceof FieldShape.Enum
+        ? J.raw("x.get@N0ValueMap()", cap)
+        : J.raw("x.get@N0Map()", cap);
   }
 
-  private static Object mapKeyFrom(FieldShape.Map map) {
+  private static RawExpr mapKeyFrom(FieldShape.Map map) {
     String format = map.key().formatJavaType();
     if (format != null) {
-      return formatParse(format, "_e.getKey()");
+      return formatParse(format, J.raw("_e.getKey()"));
     }
-    return map.key().proto() == ProtoScalar.BYTES ? "_e.getKey().toByteArray()" : "_e.getKey()";
+    return map.key().proto() == ProtoScalar.BYTES
+        ? J.raw("_e.getKey().toByteArray()")
+        : J.raw("_e.getKey()");
   }
 
   /** The parse of a protobuf-java string into the named format type, for a map key or value. */
-  private static RawExpr formatParse(String javaType, String src) {
-    return RawExpr.of(
-        "@0.format(@1.class).parse(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
+  private static RawExpr formatParse(String javaType, RawExpr src) {
+    return J.raw(
+        "@T0.format(@T1.class).parse(@E2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
   }
 
   /** The canonical string of a named format value, for a map key or value. */
-  private static RawExpr formatWrite(String javaType, String src) {
-    return RawExpr.of(
-        "@0.format(@1.class).format(@2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
+  private static RawExpr formatWrite(String javaType, RawExpr src) {
+    return J.raw(
+        "@T0.format(@T1.class).format(@E2)", TypeRefs.FORMAT_REGISTRY, TypeRef.of(javaType), src);
   }
 
-  private static Formattable mapValueFrom(Field f, FieldShape.Map map) {
+  private static RawExpr mapValueFrom(Field f, FieldShape.Map map) {
     if (map.value() instanceof FieldShape.Scalar(var _, var format) && format != null) {
-      return formatParse(format, "_e.getValue()");
+      return formatParse(format, J.raw("_e.getValue()"));
     }
-    return convertFrom(map.value(), f.mapValueType(), "_e.getValue()");
+    return convertFrom(map.value(), f.mapValueType(), J.raw("_e.getValue()"));
   }
 
-  private static Formattable mapKeyTo(FieldShape.Map map) {
+  private static RawExpr mapKeyTo(FieldShape.Map map) {
     String format = map.key().formatJavaType();
     if (format != null) {
-      return formatWrite(format, "_e.getKey()");
+      return formatWrite(format, J.raw("_e.getKey()"));
     }
     if (map.key().proto() == ProtoScalar.BYTES) {
-      return RawExpr.of("@0.copyFrom(_e.getKey())", TypeRefs.BYTE_STRING);
+      return J.raw("@T0.copyFrom(_e.getKey())", TypeRefs.BYTE_STRING);
     }
-    return RawExpr.of("_e.getKey()");
+    return J.raw("_e.getKey()");
   }
 
-  private static Formattable mapValueTo(Field f, FieldShape.Map map) {
+  private static RawExpr mapValueTo(Field f, FieldShape.Map map) {
     if (map.value() instanceof FieldShape.Scalar(var _, var format) && format != null) {
-      return formatWrite(format, "_e.getValue()");
+      return formatWrite(format, J.raw("_e.getValue()"));
     }
-    return convertTo(map.value(), f.mapValueType(), "_e.getValue()");
+    return convertTo(map.value(), f.mapValueType(), J.raw("_e.getValue()"));
   }
 
   /** Whether {@code f} is an enum field, singular or repeated; a map of enums is not. */

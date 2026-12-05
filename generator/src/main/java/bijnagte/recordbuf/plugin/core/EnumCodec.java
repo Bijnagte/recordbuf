@@ -2,10 +2,10 @@ package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.For;
 import bijnagte.recordbuf.codegen.source.If;
-import bijnagte.recordbuf.codegen.source.LocalVar;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
+import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
@@ -35,7 +35,7 @@ final class EnumCodec implements FieldCodec {
 
   @Override
   public Element decodeLocal(Field f) {
-    return LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null"));
+    return J.local(f.type(), f.javaName(), "null");
   }
 
   @Override
@@ -54,71 +54,69 @@ final class EnumCodec implements FieldCodec {
   }
 
   @Override
-  public Element writeValue(Field f, String value) {
-    return Element.expr("out.writeEnum(@0, @1.getNumber())", f.number(), value);
+  public Element writeValue(Field f, RawExpr value) {
+    return J.expr("out.writeEnum(@L0, @E1.getNumber())", f.number(), value);
   }
 
   @Override
-  public Element sizeValue(Field f, String value) {
-    return Element.expr(
-        "size += @0.computeInt32Size(@1, @2.getNumber())",
+  public Element sizeValue(Field f, RawExpr value) {
+    return J.expr(
+        "size += @T0.computeInt32Size(@L1, @E2.getNumber())",
         TypeRefs.CODED_OUTPUT_STREAM,
         f.number(),
         value);
   }
 
   @Override
-  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+  public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
     // A number no constant has stays in the unknown-field carrier and leaves the oneof as it was,
     // so it re-emits on encode.
-    return Case.of(
+    return J.caseArm(
         String.valueOf(f.number()),
-        Element.expr("int _n = in.readEnum()"),
-        Element.expr("var _e = @0.forNumberOrNull(_n)", f.type()),
-        If.condition("_e == null")
-            .body(Element.expr("unknown.addVarint(@0, _n)", f.number()))
-            .else_(assign.apply("_e"))
+        J.local(TypeRef.Primitive.INT, "_n", "in.readEnum()"),
+        J.var("_e", "@T0.forNumberOrNull(_n)", f.type()),
+        J.ifThen("_e == null")
+            .body(J.expr("unknown.addVarint(@L0, _n)", f.number()))
+            .else_(assign.apply(J.raw("_e")))
             .build());
   }
 
   /** Singular ENUM encode: skip null, else writeEnum with getNumber(). */
   private static Element emitEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     int num = f.number();
     return enumPresent(f, getter)
-        .body(Element.expr("out.writeEnum(@0, @1.getNumber())", num, getter))
+        .body(J.expr("out.writeEnum(@L0, @E1.getNumber())", num, getter))
         .build();
   }
 
   /** Repeated ENUM encode: one writeEnum per element. */
   private static Element emitRepeatedEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     int num = f.number();
     if (f.unpacked()) {
-      return For.enhanced("var _e", getter)
-          .body(Element.expr("out.writeEnum(@0, _e.getNumber())", num))
+      return J.forEachVar("_e", "@E0", getter)
+          .body(J.expr("out.writeEnum(@L0, _e.getNumber())", num))
           .build();
     }
     // Packed (the proto3 default): one length-delimited group of the enum numbers.
-    List<Element> body =
-        new ArrayList<>(
-            ScalarCodec.summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
-    body.add(Element.expr("byte[] bodyBuf = new byte[bodySize]"));
-    body.add(Element.expr("var _o = @0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
+    List<Element> body = new ArrayList<>(ScalarCodec.summedBodySize(getter, enumElementSize()));
+    body.add(J.local(TypeRef.BYTES, "bodyBuf", "new byte[bodySize]"));
+    body.add(J.var("_o", "@T0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
     body.add(
-        For.enhanced("var _x", getter)
-            .body(Element.expr("_o.writeEnumNoTag(_x.getNumber())"))
+        J.forEachVar("_x", "@E0", getter)
+            .body(J.expr("_o.writeEnumNoTag(_x.getNumber())"))
             .build());
-    body.add(Element.expr("out.writeByteArray(@0, bodyBuf)", num));
-    return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
+    body.add(J.expr("out.writeByteArray(@L0, bodyBuf)", num));
+    return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
   }
 
   private static Element sizeEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     return enumPresent(f, getter)
         .body(
-            Element.expr(
-                "size += @0.computeInt32Size(@1, @2.getNumber())",
+            J.expr(
+                "size += @T0.computeInt32Size(@L1, @E2.getNumber())",
                 TypeRefs.CODED_OUTPUT_STREAM,
                 f.number(),
                 getter))
@@ -126,18 +124,16 @@ final class EnumCodec implements FieldCodec {
   }
 
   private static Element sizeRepeatedEnumEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     if (!f.unpacked()) {
-      List<Element> body =
-          new ArrayList<>(
-              ScalarCodec.summedBodySize(getter, "@0.computeEnumSizeNoTag(_x.getNumber())"));
-      body.add(Element.expr("size += Wire.lenDelimSize(@0, bodySize)", f.number()));
-      return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
+      List<Element> body = new ArrayList<>(ScalarCodec.summedBodySize(getter, enumElementSize()));
+      body.add(J.expr("size += Wire.lenDelimSize(@L0, bodySize)", f.number()));
+      return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
     }
-    return For.enhanced("var _e", getter)
+    return J.forEachVar("_e", "@E0", getter)
         .body(
-            Element.expr(
-                "size += @0.computeInt32Size(@1, _e.getNumber())",
+            J.expr(
+                "size += @T0.computeInt32Size(@L1, _e.getNumber())",
                 TypeRefs.CODED_OUTPUT_STREAM,
                 f.number()))
         .build();
@@ -148,10 +144,10 @@ final class EnumCodec implements FieldCodec {
     int num = f.number();
     String local = f.javaName();
     // A number no constant has stays in the unknown-field carrier, so it re-emits on encode.
-    return Case.of(
+    return J.caseArm(
         String.valueOf(num),
-        Element.expr(
-            "@0 = @1.enumOrUnknown(unknown, @2, in.readEnum(), @3::forNumberOrNull, @0)",
+        J.expr(
+            "@N0 = @T1.enumOrUnknown(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @N0)",
             local,
             TypeRefs.WIRE,
             num,
@@ -163,15 +159,20 @@ final class EnumCodec implements FieldCodec {
     int num = f.number();
     String local = f.javaName();
     // A packed group (wire type 2) or one tagged element, whichever the writer chose.
-    return Case.of(
+    return J.caseArm(
         String.valueOf(num),
         ScalarCodec.packedOrSingle(
-            Element.expr(
-                "@0.addEnum(unknown, @1, in.readEnum(), @2::forNumberOrNull, @3)",
+            J.expr(
+                "@T0.addEnum(unknown, @L1, in.readEnum(), @T2::forNumberOrNull, @N3)",
                 TypeRefs.WIRE,
                 num,
                 FieldCodecs.elementType(f),
                 local)));
+  }
+
+  /** The packed size of one enum element, reading it as {@code _x}. */
+  private static RawExpr enumElementSize() {
+    return J.raw("@T0.computeEnumSizeNoTag(_x.getNumber())", TypeRefs.CODED_OUTPUT_STREAM);
   }
 
   /**
@@ -179,9 +180,9 @@ final class EnumCodec implements FieldCodec {
    * whenever it is set, and a plain proto3 field only when it is not its default, as protobuf-java
    * does.
    */
-  private static If.Builder enumPresent(Field f, String getter) {
+  private static If.Builder enumPresent(Field f, RawExpr getter) {
     return f.isNullable()
-        ? If.condition("@0 != null", getter)
-        : If.condition("@0 != null && @0.getNumber() != 0", getter);
+        ? J.ifThen("@E0 != null", getter)
+        : J.ifThen("@E0 != null && @E0.getNumber() != 0", getter);
   }
 }

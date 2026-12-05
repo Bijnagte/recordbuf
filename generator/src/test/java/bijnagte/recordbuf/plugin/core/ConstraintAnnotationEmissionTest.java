@@ -215,7 +215,7 @@ final class ConstraintAnnotationEmissionTest {
 
   private static String render(Message m, boolean jackson) {
     RecordSpec spec = RecordSourceMapping.toSourceWithCodec(m, jackson);
-    JavaFile file = new JavaFile(PKG, null, spec, new TypeCollector(PKG));
+    JavaFile file = new JavaFile(PKG, spec, new TypeCollector(PKG));
     return SourceRenderer.render(file, GoogleJavaFormatter.getInstance());
   }
 

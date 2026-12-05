@@ -2,12 +2,10 @@ package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.For;
 import bijnagte.recordbuf.codegen.source.If;
-import bijnagte.recordbuf.codegen.source.LocalVar;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import bijnagte.recordbuf.codegen.source.While;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -44,14 +42,10 @@ final class ScalarCodec implements FieldCodec {
       // Optional scalar starts at null and is set on its tag.
       TypeRef localType =
           CodecTraits.isFormatField(f) ? f.type() : TypeRef.boxedFor(scalar.proto().protoName());
-      return Element.expr("@0 @1 = null", localType, f.javaName());
+      return J.local(localType, f.javaName(), "null");
     }
-    return Element.expr(
-        "@0 @1 = @2.@3()",
-        decodeLocalType(f),
-        f.javaName(),
-        TypeRefs.CODEC_DEFAULTS,
-        defaultMethod(f));
+    return J.local(
+        decodeLocalType(f), f.javaName(), "@T0.@N1()", TypeRefs.CODEC_DEFAULTS, defaultMethod(f));
   }
 
   @Override
@@ -75,49 +69,56 @@ final class ScalarCodec implements FieldCodec {
   }
 
   @Override
-  public Element writeValue(Field f, String value) {
+  public Element writeValue(Field f, RawExpr value) {
     WireScalar wire = wireScalar(f);
     if (CodecTraits.isFormatField(f)) {
       // A format member writes the registry-formatted string: the wire stays STRING.
-      return Element.expr(
-          "out.@0(@1, @2)", encodeCall(wire), f.number(), FormatConversions.formatWrite(f, value));
+      return J.expr(
+          "out.@N0(@L1, @E2)",
+          encodeCall(wire),
+          f.number(),
+          FormatConversions.formatWrite(f, value));
     }
-    return Element.expr(
-        "out.@0(@1, @2" + (wire == WireScalar.BYTES ? ".toByteArray()" : "") + ")",
+    return J.expr(
+        wire == WireScalar.BYTES ? "out.@N0(@L1, @E2.toByteArray())" : "out.@N0(@L1, @E2)",
         encodeCall(wire),
         f.number(),
         value);
   }
 
   @Override
-  public Element sizeValue(Field f, String value) {
+  public Element sizeValue(Field f, RawExpr value) {
     WireScalar wire = wireScalar(f);
     if (wire == WireScalar.BYTES) {
-      return Element.expr(
-          "size += @0.computeTagSize(@1) + @0.computeInt32Size(1, @2.size()) - 1 + @2.size()",
+      return J.expr(
+          "size += @T0.computeTagSize(@L1) + @T0.computeInt32Size(1, @E2.size()) - 1 + @E2.size()",
           TypeRefs.CODED_OUTPUT_STREAM,
           f.number(),
           value);
     }
     if (CodecTraits.isFormatField(f)) {
-      return Element.expr(
-          "size += Wire.lenDelimSize(@0, @1)",
+      return J.expr(
+          "size += Wire.lenDelimSize(@L0, @E1)",
           f.number(),
           FormatConversions.formatWireBytes(f, value));
     }
-    return Element.expr(
-        "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, sizeCall(wire), f.number(), value);
+    return J.expr(
+        "size += @T0.@N1(@L2, @E3)",
+        TypeRefs.CODED_OUTPUT_STREAM,
+        sizeCall(wire),
+        f.number(),
+        value);
   }
 
   @Override
-  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
-    Object decoded =
+  public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
+    RawExpr decoded =
         switch (wireScalar(f)) {
           case STRING ->
               CodecTraits.isFormatField(f)
-                  ? FormatConversions.formatParse(f, RawExpr.of("in.readStringRequireUtf8()"))
-                  : "in.readStringRequireUtf8()";
-          case BYTES -> RawExpr.of("@0.of(in.readBytes().toByteArray())", TypeRefs.BYTES);
+                  ? FormatConversions.formatParse(f, J.raw("in.readStringRequireUtf8()"))
+                  : J.raw("in.readStringRequireUtf8()");
+          case BYTES -> J.raw("@T0.of(in.readBytes().toByteArray())", TypeRefs.BYTES);
           case INT32,
               UINT32,
               SINT_32,
@@ -131,7 +132,7 @@ final class ScalarCodec implements FieldCodec {
               BOOL ->
               decodeCall(wireScalar(f));
         };
-    return Case.of(String.valueOf(f.number()), assign.apply(decoded));
+    return J.caseArm(String.valueOf(f.number()), assign.apply(decoded));
   }
 
   private static FieldShape.Scalar scalarShape(Field f) {
@@ -142,16 +143,16 @@ final class ScalarCodec implements FieldCodec {
   }
 
   private static Element emitScalarEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     int num = f.number();
     WireScalar wire = wireScalar(f);
     String call = encodeCall(wire);
     if (f.isNullable()) {
       // Optional scalar or string: @Nullable wrapper, skipped when null.
-      return If.condition("@0 != null", getter)
+      return J.ifThen("@E0 != null", getter)
           .body(
-              Element.expr(
-                  "out.@0(@1, @2)",
+              J.expr(
+                  "out.@N0(@L1, @E2)",
                   call,
                   num,
                   CodecTraits.isFormatField(f) ? FormatConversions.formatWrite(f, getter) : getter))
@@ -160,21 +161,21 @@ final class ScalarCodec implements FieldCodec {
     Element encoded =
         switch (wire) {
           case STRING ->
-              If.condition("!@0.isEmpty()", getter)
-                  .body(Element.expr("out.@0(@1, @2)", call, num, getter))
+              J.ifThen("!@E0.isEmpty()", getter)
+                  .body(J.expr("out.@N0(@L1, @E2)", call, num, getter))
                   .build();
           case BYTES ->
-              If.condition("!@0.isEmpty()", getter)
-                  .body(Element.expr("out.@0(@1, @2.toByteArray())", call, num, getter))
+              J.ifThen("!@E0.isEmpty()", getter)
+                  .body(J.expr("out.@N0(@L1, @E2.toByteArray())", call, num, getter))
                   .build();
           default ->
-              nonDefault(f, getter).body(Element.expr("out.@0(@1, @2)", call, num, getter)).build();
+              nonDefault(f, getter).body(J.expr("out.@N0(@L1, @E2)", call, num, getter)).build();
         };
     return encoded;
   }
 
   private static Element emitRepeatedScalarEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     int num = f.number();
     WireScalar wire = wireScalar(f);
     // Length-delimited scalars are never packed: one tagged field per element, the empty string /
@@ -182,127 +183,123 @@ final class ScalarCodec implements FieldCodec {
     if (wire == WireScalar.STRING || wire == WireScalar.BYTES) {
       if (CodecTraits.isFormatField(f)) {
         // A format element encodes through its rendered wire string (the registry formats it).
-        return For.enhanced("var _x", getter)
+        return J.forEachVar("_x", "@E0", getter)
             .body(
-                Element.expr(
-                    "out.@0(@1, @2)",
+                J.expr(
+                    "out.@N0(@L1, @E2)",
                     encodeCall(wire),
                     num,
-                    FormatConversions.formatWrite(f, "_x")))
+                    FormatConversions.formatWrite(f, J.raw("_x"))))
             .build();
       }
-      String element = wire == WireScalar.BYTES ? "_x.toByteArray()" : "_x";
-      return For.enhanced("var _x", getter)
-          .body(Element.expr("out.@0(@1, @2)", encodeCall(wire), num, element))
+      RawExpr element = wire == WireScalar.BYTES ? J.raw("_x.toByteArray()") : J.raw("_x");
+      return J.forEachVar("_x", "@E0", getter)
+          .body(J.expr("out.@N0(@L1, @E2)", encodeCall(wire), num, element))
           .build();
     }
     if (f.unpacked()) {
-      return For.enhanced("var _x", getter)
-          .body(Element.expr("out.@0(@1, _x)", encodeCall(wire), num))
+      return J.forEachVar("_x", "@E0", getter)
+          .body(J.expr("out.@N0(@L1, _x)", encodeCall(wire), num))
           .build();
     }
     // Packed scalar: emit one length-delimited group when the list is non-empty.
     List<Element> body = new ArrayList<>(packedBodySizeExpr(wire, getter));
-    body.add(Element.expr("byte[] bodyBuf = new byte[bodySize]"));
-    body.add(Element.expr("var _o = @0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
+    body.add(J.local(TypeRef.BYTES, "bodyBuf", "new byte[bodySize]"));
+    body.add(J.var("_o", "@T0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
     body.add(
-        For.enhanced("var _x", getter).body(Element.expr("_o.@0(_x)", packedNoTag(wire))).build());
-    body.add(Element.expr("out.writeByteArray(@0, bodyBuf)", num));
-    return If.condition("!@0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
+        J.forEachVar("_x", "@E0", getter).body(J.expr("_o.@N0(_x)", packedNoTag(wire))).build());
+    body.add(J.expr("out.writeByteArray(@L0, bodyBuf)", num));
+    return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
   }
 
   private static Element sizeScalarEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     int num = f.number();
     WireScalar wire = wireScalar(f);
     String call = sizeCall(wire);
     if (f.isNullable()) {
       if (CodecTraits.isFormatField(f)) {
-        return If.condition("@0 != null", getter)
+        return J.ifThen("@E0 != null", getter)
             .body(
-                Element.expr(
-                    "size += Wire.lenDelimSize(@0, @1)",
+                J.expr(
+                    "size += Wire.lenDelimSize(@L0, @E1)",
                     num,
                     FormatConversions.formatWireBytes(f, getter)))
             .build();
       }
-      return If.condition("@0 != null", getter)
+      return J.ifThen("@E0 != null", getter)
           .body(
-              Element.expr(
-                  "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
+              J.expr("size += @T0.@N1(@L2, @E3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
           .build();
     }
     return switch (wire) {
       case STRING ->
-          If.condition("!@0.isEmpty()", getter)
+          J.ifThen("!@E0.isEmpty()", getter)
               .body(
-                  Element.expr(
-                      "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
+                  J.expr(
+                      "size += @T0.@N1(@L2, @E3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
               .build();
       case BYTES ->
-          If.condition("!@0.isEmpty()", getter)
-              .body(Element.expr("size += Wire.lenDelimSize(@0, @1.size())", num, getter))
+          J.ifThen("!@E0.isEmpty()", getter)
+              .body(J.expr("size += Wire.lenDelimSize(@L0, @E1.size())", num, getter))
               .build();
       default ->
           nonDefault(f, getter)
               .body(
-                  Element.expr(
-                      "size += @0.@1(@2, @3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
+                  J.expr(
+                      "size += @T0.@N1(@L2, @E3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
               .build();
     };
   }
 
   private static Element sizeRepeatedScalarEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
+    RawExpr getter = CodecTraits.accessor(f.javaName());
     int num = f.number();
     WireScalar wire = wireScalar(f);
     if (wire == WireScalar.BYTES) {
       // One tagged field per element (not packed).
-      return For.enhanced("var _x", getter)
-          .body(Element.expr("size += Wire.lenDelimSize(@0, _x.size())", num))
+      return J.forEachVar("_x", "@E0", getter)
+          .body(J.expr("size += Wire.lenDelimSize(@L0, _x.size())", num))
           .build();
     }
     if (wire == WireScalar.STRING) {
       // One tagged field per element (not packed).
       if (CodecTraits.isFormatField(f)) {
         // A format element sizes from its rendered wire string (UUID/ULID: a fixed constant).
-        return For.enhanced("var _x", getter)
+        return J.forEachVar("_x", "@E0", getter)
             .body(
-                Element.expr(
-                    "size += Wire.lenDelimSize(@0, @1)",
+                J.expr(
+                    "size += Wire.lenDelimSize(@L0, @E1)",
                     num,
-                    FormatConversions.formatWireBytes(f, "_x")))
+                    FormatConversions.formatWireBytes(f, J.raw("_x"))))
             .build();
       }
-      return For.enhanced("var _x", getter)
-          .body(
-              Element.expr(
-                  "size += @0.computeStringSize(@1, _x)", TypeRefs.CODED_OUTPUT_STREAM, num))
+      return J.forEachVar("_x", "@E0", getter)
+          .body(J.expr("size += @T0.computeStringSize(@L1, _x)", TypeRefs.CODED_OUTPUT_STREAM, num))
           .build();
     }
     if (f.unpacked()) {
-      return For.enhanced("var _x", getter)
+      return J.forEachVar("_x", "@E0", getter)
           .body(
-              Element.expr(
-                  "size += @0.@1(@2, _x)", TypeRefs.CODED_OUTPUT_STREAM, sizeCall(wire), num))
+              J.expr("size += @T0.@N1(@L2, _x)", TypeRefs.CODED_OUTPUT_STREAM, sizeCall(wire), num))
           .build();
     }
     // Packed scalar: one length-delimited group — tag + varint(bodySize) + bodySize.
     // Fixed-size types: bodySize = count * fixedSize (no per-element iteration needed).
     // Varint types: bodySize = sum of per-element varint sizes.
-    String fixedSize =
+    Integer fixedSize =
         switch (wire) {
-          case FIXED32, FLOAT -> "4";
-          case FIXED64, DOUBLE -> "8";
-          case BOOL -> "1";
+          case FIXED32, FLOAT -> 4;
+          case FIXED64, DOUBLE -> 8;
+          case BOOL -> 1;
           default -> null;
         };
     if (fixedSize != null) {
-      return If.condition("!@0.isEmpty()", getter)
+      return J.ifThen("!@E0.isEmpty()", getter)
           .body(
-              Element.expr(
-                  "size += @0.computeTagSize(@1) + @0.computeInt32Size(1, @2.size() * @3) - 1"
-                      + " + @2.size() * @3",
+              J.expr(
+                  "size += @T0.computeTagSize(@L1) + @T0.computeInt32Size(1, @E2.size() * @L3) - 1"
+                      + " + @E2.size() * @L3",
                   TypeRefs.CODED_OUTPUT_STREAM,
                   num,
                   getter,
@@ -313,30 +310,24 @@ final class ScalarCodec implements FieldCodec {
     Element bodySizeExpr =
         switch (wire) {
           case INT32 ->
-              Element.expr(
-                  "_bodySize += @0.computeInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
+              J.expr("_bodySize += @T0.computeInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
           case UINT32 ->
-              Element.expr(
-                  "_bodySize += @0.computeUInt32SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM);
+              J.expr("_bodySize += @T0.computeUInt32SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM);
           case SINT_32 ->
-              Element.expr(
-                  "_bodySize += @0.computeSInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
+              J.expr("_bodySize += @T0.computeSInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
           case INT64 ->
-              Element.expr(
-                  "_bodySize += @0.computeInt64Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
+              J.expr("_bodySize += @T0.computeInt64Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
           case UINT64 ->
-              Element.expr(
-                  "_bodySize += @0.computeUInt64SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM);
+              J.expr("_bodySize += @T0.computeUInt64SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM);
           case SINT_64 ->
-              Element.expr(
-                  "_bodySize += @0.computeSInt64Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
+              J.expr("_bodySize += @T0.computeSInt64Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM);
           default -> throw new IllegalStateException("not a packed varint scalar: " + wire);
         };
-    return If.condition("!@0.isEmpty()", getter)
+    return J.ifThen("!@E0.isEmpty()", getter)
         .body(
-            Element.expr("int _bodySize = 0"),
-            For.enhanced("var _x", getter).body(bodySizeExpr).build(),
-            Element.expr("size += Wire.lenDelimSize(@0, _bodySize)", num))
+            J.local(TypeRef.Primitive.INT, "_bodySize", "0"),
+            J.forEachVar("_x", "@E0", getter).body(bodySizeExpr).build(),
+            J.expr("size += Wire.lenDelimSize(@L0, _bodySize)", num))
         .build();
   }
 
@@ -347,18 +338,17 @@ final class ScalarCodec implements FieldCodec {
     return switch (wireScalar(f)) {
       case STRING ->
           CodecTraits.isFormatField(f)
-              ? Case.of(
+              ? J.caseArm(
                   pattern,
-                  Element.expr(
-                      "@0 = @1",
+                  J.expr(
+                      "@N0 = @E1",
                       local,
-                      FormatConversions.formatParse(f, RawExpr.of("in.readStringRequireUtf8()"))))
-              : Case.of(pattern, Element.expr("@0 = in.readStringRequireUtf8()", local));
+                      FormatConversions.formatParse(f, J.raw("in.readStringRequireUtf8()"))))
+              : J.caseArm(pattern, J.expr("@N0 = in.readStringRequireUtf8()", local));
       case BYTES ->
-          Case.of(
-              pattern,
-              Element.expr("@0 = @1.of(in.readBytes().toByteArray())", local, TypeRefs.BYTES));
-      default -> Case.of(pattern, Element.expr("@0 = @1", local, decodeCall(wireScalar(f))));
+          J.caseArm(
+              pattern, J.expr("@N0 = @T1.of(in.readBytes().toByteArray())", local, TypeRefs.BYTES));
+      default -> J.caseArm(pattern, J.expr("@N0 = @E1", local, decodeCall(wireScalar(f))));
     };
   }
 
@@ -369,23 +359,22 @@ final class ScalarCodec implements FieldCodec {
     // Length-delimited scalars: each tag occurrence carries exactly one element.
     if (wire == WireScalar.STRING) {
       if (CodecTraits.isFormatField(f)) {
-        return Case.of(
+        return J.caseArm(
             String.valueOf(num),
-            Element.expr(
-                "@0.add(@1)",
+            J.expr(
+                "@N0.add(@E1)",
                 local,
-                FormatConversions.formatParse(f, RawExpr.of("in.readStringRequireUtf8()"))));
+                FormatConversions.formatParse(f, J.raw("in.readStringRequireUtf8()"))));
       }
-      return Case.of(
-          String.valueOf(num), Element.expr("@0.add(in.readStringRequireUtf8())", local));
+      return J.caseArm(String.valueOf(num), J.expr("@N0.add(in.readStringRequireUtf8())", local));
     }
     if (wire == WireScalar.BYTES) {
-      return Case.of(
+      return J.caseArm(
           String.valueOf(num),
-          Element.expr("@0.add(@1.of(in.readBytes().toByteArray()))", local, TypeRefs.BYTES));
+          J.expr("@N0.add(@T1.of(in.readBytes().toByteArray()))", local, TypeRefs.BYTES));
     }
-    return Case.of(
-        String.valueOf(num), packedOrSingle(Element.expr("@0.add(@1)", local, decodeCall(wire))));
+    return J.caseArm(
+        String.valueOf(num), packedOrSingle(J.expr("@N0.add(@E1)", local, decodeCall(wire))));
   }
 
   /**
@@ -451,20 +440,24 @@ final class ScalarCodec implements FieldCodec {
   }
 
   /** The {@code in.read*()} read call for a wire scalar, without the receiver prefix. */
-  static String decodeCall(WireScalar wire) {
+  static RawExpr decodeCall(WireScalar wire) {
     return switch (wire) {
-      case INT32, UINT32 -> "in.readInt32()";
-      case SINT_32 -> "in.readSInt32()";
-      case FIXED32 -> "in.readFixed32()";
-      case INT64, UINT64 -> "in.readInt64()";
-      case SINT_64 -> "in.readSInt64()";
-      case FIXED64 -> "in.readFixed64()";
-      case FLOAT -> "in.readFloat()";
-      case DOUBLE -> "in.readDouble()";
-      case BOOL -> "in.readBool()";
-      case STRING -> "in.readStringRequireUtf8()";
-      case BYTES -> "in.readBytes().toByteArray()";
+      case INT32, UINT32 -> read("readInt32");
+      case SINT_32 -> read("readSInt32");
+      case FIXED32 -> read("readFixed32");
+      case INT64, UINT64 -> read("readInt64");
+      case SINT_64 -> read("readSInt64");
+      case FIXED64 -> read("readFixed64");
+      case FLOAT -> read("readFloat");
+      case DOUBLE -> read("readDouble");
+      case BOOL -> read("readBool");
+      case STRING -> read("readStringRequireUtf8");
+      case BYTES -> J.raw("in.readBytes().toByteArray()");
     };
+  }
+
+  private static RawExpr read(String method) {
+    return J.raw("in.@N0()", method);
   }
 
   /** The no-tag write primitive for a packed scalar's element. */
@@ -489,30 +482,43 @@ final class ScalarCodec implements FieldCodec {
    * Size computation for a packed scalar body, as statements that declare {@code int bodySize}:
    * fixed-size types use count * N, varint types sum per-element sizes.
    */
-  private static List<Element> packedBodySizeExpr(WireScalar wire, String getter) {
+  private static List<Element> packedBodySizeExpr(WireScalar wire, RawExpr getter) {
     return switch (wire) {
-      case FIXED32, FLOAT -> List.of(Element.expr("int bodySize = @0.size() * 4", getter));
-      case FIXED64, DOUBLE -> List.of(Element.expr("int bodySize = @0.size() * 8", getter));
-      case BOOL -> List.of(Element.expr("int bodySize = @0.size()", getter));
-      case INT32 -> summedBodySize(getter, "@0.computeInt32Size(1, _x) - 1");
-      case UINT32 -> summedBodySize(getter, "@0.computeUInt32SizeNoTag(_x)");
-      case SINT_32 -> summedBodySize(getter, "@0.computeSInt32Size(1, _x) - 1");
-      case INT64 -> summedBodySize(getter, "@0.computeInt64Size(1, _x) - 1");
-      case UINT64 -> summedBodySize(getter, "@0.computeUInt64SizeNoTag(_x)");
-      case SINT_64 -> summedBodySize(getter, "@0.computeUInt64SizeNoTag((_x << 1) ^ (_x >> 63))");
+      case FIXED32, FLOAT ->
+          List.of(J.local(TypeRef.Primitive.INT, "bodySize", "@E0.size() * @L1", getter, 4));
+      case FIXED64, DOUBLE ->
+          List.of(J.local(TypeRef.Primitive.INT, "bodySize", "@E0.size() * @L1", getter, 8));
+      case BOOL -> List.of(J.local(TypeRef.Primitive.INT, "bodySize", "@E0.size()", getter));
+      case INT32 ->
+          summedBodySize(
+              getter, J.raw("@T0.computeInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM));
+      case UINT32 ->
+          summedBodySize(
+              getter, J.raw("@T0.computeUInt32SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM));
+      case SINT_32 ->
+          summedBodySize(
+              getter, J.raw("@T0.computeSInt32Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM));
+      case INT64 ->
+          summedBodySize(
+              getter, J.raw("@T0.computeInt64Size(1, _x) - 1", TypeRefs.CODED_OUTPUT_STREAM));
+      case UINT64 ->
+          summedBodySize(
+              getter, J.raw("@T0.computeUInt64SizeNoTag(_x)", TypeRefs.CODED_OUTPUT_STREAM));
+      case SINT_64 ->
+          summedBodySize(
+              getter,
+              J.raw(
+                  "@T0.computeUInt64SizeNoTag((_x << 1) ^ (_x >> 63))",
+                  TypeRefs.CODED_OUTPUT_STREAM));
       default -> throw new IllegalStateException(wire + " is not a packed numeric type");
     };
   }
 
-  /** {@code int bodySize = 0;} then a loop adding {@code perElement} (using {@code @0} = CIS). */
-  static List<Element> summedBodySize(String getter, String perElement) {
+  /** {@code int bodySize = 0;} then a loop adding {@code perElement}, which reads the element. */
+  static List<Element> summedBodySize(RawExpr getter, RawExpr perElement) {
     return List.of(
-        Element.expr("int bodySize = 0"),
-        For.enhanced("var _x", getter)
-            .body(
-                Element.expr(
-                    "bodySize += @0", RawExpr.of(perElement, TypeRefs.CODED_OUTPUT_STREAM)))
-            .build());
+        J.local(TypeRef.Primitive.INT, "bodySize", "0"),
+        J.forEachVar("_x", "@E0", getter).body(J.expr("bodySize += @E0", perElement)).build());
   }
 
   /**
@@ -520,11 +526,11 @@ final class ScalarCodec implements FieldCodec {
    * does, so negative zero is written (IEEE {@code !=} treats {@code -0.0} as equal to {@code
    * 0.0}).
    */
-  private static If.Builder nonDefault(Field f, String getter) {
+  private static If.Builder nonDefault(Field f, RawExpr getter) {
     return switch (wireScalar(f)) {
-      case DOUBLE -> If.condition("Double.doubleToRawLongBits(@0) != 0L", getter);
-      case FLOAT -> If.condition("Float.floatToRawIntBits(@0) != 0", getter);
-      default -> If.condition("@0 != @1.@2()", getter, TypeRefs.CODEC_DEFAULTS, defaultMethod(f));
+      case DOUBLE -> J.ifThen("Double.doubleToRawLongBits(@E0) != 0L", getter);
+      case FLOAT -> J.ifThen("Float.floatToRawIntBits(@E0) != 0", getter);
+      default -> J.ifThen("@E0 != @T1.@N2()", getter, TypeRefs.CODEC_DEFAULTS, defaultMethod(f));
     };
   }
 
@@ -547,12 +553,11 @@ final class ScalarCodec implements FieldCodec {
    * one element read from {@code in}.
    */
   static Element packedOrSingle(Element add) {
-    return If.condition("@0.tagWireType(tag) == 2", TypeRefs.WIRE)
+    return J.ifThen("@T0.tagWireType(tag) == 2", TypeRefs.WIRE)
         .body(
-            LocalVar.builder(TypeRef.Primitive.INT, "_lim")
-                .assigned("in.pushLimit(in.readRawVarint32())"),
-            While.condition("in.getBytesUntilLimit() > 0").body(add).build(),
-            Element.expr("in.popLimit(_lim)"))
+            J.local(TypeRef.Primitive.INT, "_lim", "in.pushLimit(in.readRawVarint32())"),
+            J.whileLoop("in.getBytesUntilLimit() > 0").body(add).build(),
+            J.expr("in.popLimit(_lim)"))
         .else_(add)
         .build();
   }

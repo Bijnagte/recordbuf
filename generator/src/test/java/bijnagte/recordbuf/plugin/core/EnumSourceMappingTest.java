@@ -7,7 +7,6 @@ import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.TypeCollector;
 import bijnagte.recordbuf.codegen.source.EnumSpec;
 import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.plugin.model.Enum;
 import java.net.URI;
 import java.nio.file.Files;
@@ -57,7 +56,7 @@ class EnumSourceMappingTest {
   void maps_the_proto_enum_through_the_source_ast_and_compiles() throws Exception {
     TypeCollector ci = new TypeCollector(PKG);
     EnumSpec e = EnumSourceMapping.toSource(color(), PKG, false);
-    String src = SourceRenderer.render(new JavaFile(PKG, Javadoc.builder().build(), e, ci));
+    String src = SourceRenderer.render(new JavaFile(PKG, e, ci));
 
     assertTrue(src.contains("public enum Color {"), "enum header: " + src);
     assertTrue(src.contains("RED(0)"), "a constant with its number: " + src);
@@ -109,19 +108,11 @@ class EnumSourceMappingTest {
     TypeCollector withJackson = new TypeCollector(PKG);
     String jackson =
         SourceRenderer.render(
-            new JavaFile(
-                PKG,
-                Javadoc.builder().build(),
-                EnumSourceMapping.toSource(aliased, PKG, true),
-                withJackson));
+            new JavaFile(PKG, EnumSourceMapping.toSource(aliased, PKG, true), withJackson));
     TypeCollector withoutJackson = new TypeCollector(PKG);
     String plain =
         SourceRenderer.render(
-            new JavaFile(
-                PKG,
-                Javadoc.builder().build(),
-                EnumSourceMapping.toSource(aliased, PKG, false),
-                withoutJackson));
+            new JavaFile(PKG, EnumSourceMapping.toSource(aliased, PKG, false), withoutJackson));
 
     assertTrue(jackson.contains("@JsonAlias(\"moo\")"), "the alias on MOO: " + jackson);
     assertTrue(jackson.contains("MOO(2)"), "the merged constant keeps its number: " + jackson);

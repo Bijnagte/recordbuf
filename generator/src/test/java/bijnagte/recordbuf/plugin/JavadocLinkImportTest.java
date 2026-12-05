@@ -4,16 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
-import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -33,15 +32,13 @@ class JavadocLinkImportTest {
   void docOnlyLinkKeepsItsImportAndCompiles() throws IOException {
     TypeRef.Named list = (TypeRef.Named) TypeRef.of("java.util.List");
     ClassSpec linker =
-        ClassSpec.named("Linker")
+        J.classType(TypeRef.named("p", "Linker"))
             .public_()
             .final_()
-            .javadoc(Javadoc.of("Holds no @T0.", list))
+            .javadoc(J.doc("Holds no @T0.", list))
             .build();
     String source =
-        SourceRenderer.render(
-            new JavaFile("p", Javadoc.empty(), linker, new TypeCollector("p")),
-            GoogleJavaFormatter.getInstance());
+        SourceRenderer.render(J.javaFile("p", linker, Set.of()), GoogleJavaFormatter.getInstance());
 
     assertTrue(source.contains("import java.util.List;"), source);
     assertTrue(source.contains("/** Holds no {@link List}. */"), source);

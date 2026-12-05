@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.TypeCollector;
 import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -124,11 +123,7 @@ class CodecSourceMappingChunkingTest {
             .oneofs(oneofs)
             .build();
     return SourceRenderer.render(
-        new JavaFile(
-            PKG,
-            Javadoc.builder().build(),
-            RecordSourceMapping.toSourceWithCodec(m, false),
-            new TypeCollector(PKG)));
+        new JavaFile(PKG, RecordSourceMapping.toSourceWithCodec(m, false), new TypeCollector(PKG)));
   }
 
   private static void assertChunked(String codec) {

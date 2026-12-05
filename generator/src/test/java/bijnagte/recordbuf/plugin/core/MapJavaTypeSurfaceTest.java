@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.TypeCollector;
 import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -59,8 +58,7 @@ class MapJavaTypeSurfaceTest {
   }
 
   private static String render(Type rec) {
-    return SourceRenderer.render(
-        new JavaFile(PKG, Javadoc.builder().build(), rec, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, rec, new TypeCollector(PKG)));
   }
 
   @Test

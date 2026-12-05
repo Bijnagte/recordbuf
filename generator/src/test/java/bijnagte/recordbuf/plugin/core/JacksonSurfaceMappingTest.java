@@ -61,7 +61,7 @@ final class JacksonSurfaceMappingTest {
 
   private static String render(Message m, boolean jackson) {
     RecordSpec spec = RecordSourceMapping.toSource(m, "com.example", jackson);
-    JavaFile file = new JavaFile("com.example", null, spec, new TypeCollector("com.example"));
+    JavaFile file = new JavaFile("com.example", spec, new TypeCollector("com.example"));
     return SourceRenderer.render(file, GoogleJavaFormatter.getInstance());
   }
 

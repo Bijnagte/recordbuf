@@ -1,18 +1,15 @@
 package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Annotation;
-import bijnagte.recordbuf.codegen.source.Arg;
-import bijnagte.recordbuf.codegen.source.Component;
-import bijnagte.recordbuf.codegen.source.Constructor;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.EnumConstant;
 import bijnagte.recordbuf.codegen.source.EnumSpec;
-import bijnagte.recordbuf.codegen.source.Method;
-import bijnagte.recordbuf.codegen.source.RawExpr;
-import bijnagte.recordbuf.codegen.source.StaticBlock;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Maps the proto {@link Enum} model into an {@link EnumSpec} of the proto-agnostic {@code source}
@@ -46,81 +43,80 @@ public final class EnumSourceMapping {
     var selfRef = TypeRef.named(declaringPkg, name);
 
     EnumSpec.Builder result =
-        EnumSpec.named(selfRef)
+        J.enumType(selfRef)
             .public_()
             .javadoc(
                 GeneratedDocs.type(
-                    proto.comment(),
-                    "Auto-generated enum for the " + proto.name() + " proto enum."))
-            .deprecated(proto.deprecated())
-            .implementsFqns(proto.interfaces().stream().map(TypeRef::fqn).toList());
+                    proto.comment(), J.doc("Auto-generated enum for the @S0 proto enum.", name)))
+            .deprecated(proto.deprecated());
+    // Re-parsed from the FQN, as before: a nested interface then resolves by its qualified name.
+    proto.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
 
     // 1. The constants — each with its number ctor-arg, its own Javadoc, and its own @Deprecated.
     for (Enum.EnumConstant c : proto.constants()) {
       EnumConstant.Builder constant =
-          EnumConstant.named(c.name())
+          J.enumConstant(c.name())
               .ctorArgs(Integer.toString(c.number()))
-              .javadoc(GeneratedDocs.type(c.comment(), "Enum constant " + c.name() + "."))
+              .javadoc(GeneratedDocs.type(c.comment(), J.doc("Enum constant @S0.", c.name())))
               .deprecated(c.deprecated());
       if (jackson && !c.aliases().isEmpty()) {
         constant.annotation(
-            Annotation.of(
+            J.annotation(
                 TypeRef.of("com.fasterxml.jackson.annotation.JsonAlias"),
-                Arg.of(null, c.aliases().toArray(String[]::new))));
+                J.arg(null, c.aliases().toArray(String[]::new))));
       }
       result.enumConstant(constant.build());
     }
 
     // 2. The number field, constructor and accessor.
     result
-        .field(Component.named("int", "number").private_().final_().build())
+        .field(J.field(TypeRef.Primitive.INT, "number").private_().final_().build())
         .constructor(
-            Constructor.builder()
+            J.constructor()
                 .param(TypeRef.Primitive.INT, "number")
-                .body(Element.expr("this.number = number"))
+                .body(J.expr("this.number = number"))
                 .build())
         .method(
-            Method.named("getNumber")
+            J.method("getNumber")
                 .public_()
-                .returnType(TypeRef.Primitive.INT)
-                .body(Element.ret("number"))
+                .returns(TypeRef.Primitive.INT)
+                .body(J.ret("number"))
                 .build());
 
     // 3. The reverse-lookup cluster.
     TypeRef mapType = TypeRefs.MAP.withGenerics(TypeRef.INTEGER, selfRef);
     TypeRef hashMapRef = TypeRefs.HASH_MAP;
 
-    var init = StaticBlock.builder();
+    List<Element> puts = new ArrayList<>();
     for (Enum.EnumConstant c : proto.constants()) {
-      init.body(Element.expr("BY_NUMBER.put(@0, @1)", c.number(), c.name()));
+      puts.add(J.expr("BY_NUMBER.put(@L0, @N1)", c.number(), c.name()));
     }
 
     return result
         .field(
-            Component.type(mapType, "BY_NUMBER")
+            J.field(mapType, "BY_NUMBER")
                 .private_()
                 .static_()
                 .final_()
-                .initializer(RawExpr.of("new @0<>()", hashMapRef))
+                .initializer(J.raw("new @T0<>()", hashMapRef))
                 .build())
-        .staticBlock(init.build())
+        .staticBlock(J.staticBlock(puts.toArray(new Element[0])))
         .method(
-            Method.named("forNumber")
+            J.method("forNumber")
                 .public_()
                 .static_()
-                .returnType(selfRef)
+                .returns(selfRef)
                 .param(TypeRef.Primitive.INT, "number")
-                .body(
-                    Element.ret("BY_NUMBER.getOrDefault(number, " + firstConstantName(proto) + ")"))
+                .body(J.ret("BY_NUMBER.getOrDefault(number, @N0)", firstConstantName(proto)))
                 .build())
         .method(
-            Method.named("forNumberOrNull")
+            J.method("forNumberOrNull")
                 .annotation(Annotation.NULLABLE)
                 .public_()
                 .static_()
-                .returnType(selfRef)
+                .returns(selfRef)
                 .param(TypeRef.Primitive.INT, "number")
-                .body(Element.ret("BY_NUMBER.get(number)"))
+                .body(J.ret("BY_NUMBER.get(number)"))
                 .build())
         .build();
   }

@@ -2,9 +2,7 @@ package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.For;
-import bijnagte.recordbuf.codegen.source.If;
-import bijnagte.recordbuf.codegen.source.LocalVar;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -32,7 +30,7 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Element decodeLocal(Field f) {
-    return LocalVar.builder(f.type(), f.javaName()).assigned(RawExpr.of("null"));
+    return J.local(f.type(), f.javaName(), "null");
   }
 
   @Override
@@ -51,45 +49,47 @@ final class MessageCodec implements FieldCodec {
   }
 
   @Override
-  public Element writeValue(Field f, String value) {
-    return Element.expr("@1.encodeTo(out, @0, @2)", f.number(), codecRef(f), value);
+  public Element writeValue(Field f, RawExpr value) {
+    return J.expr("@T0.encodeTo(out, @L1, @E2)", codecRef(f), f.number(), value);
   }
 
   @Override
-  public Element sizeValue(Field f, String value) {
-    return Element.expr(
-        "size += Wire.lenDelimSize(@0, @1.getSerializedSize(@2))", f.number(), codecRef(f), value);
+  public Element sizeValue(Field f, RawExpr value) {
+    return J.expr(
+        "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(@E2))",
+        f.number(),
+        codecRef(f),
+        value);
   }
 
   @Override
-  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+  public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
     // A message that occurs again merges into the one the oneof already holds.
-    return Case.of(
+    return J.caseArm(
         String.valueOf(f.number()),
-        assign.apply(RawExpr.of("@0.decodeInto(@1, in.readByteArray())", codecRef(f), held)));
+        assign.apply(J.raw("@T0.decodeInto(@E1, in.readByteArray())", codecRef(f), held)));
   }
 
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
   private static Element emitMessageEncode(Field f) {
-    return If.condition("v.@0() != null", f.javaName())
-        .body(Element.expr("@1.encodeTo(out, @0, v.@2())", f.number(), codecRef(f), f.javaName()))
+    return J.ifThen("v.@N0() != null", f.javaName())
+        .body(J.expr("@T1.encodeTo(out, @L0, v.@N2())", f.number(), codecRef(f), f.javaName()))
         .build();
   }
 
   /** Repeated MESSAGE encode: one encodeTo per element. */
   private static Element emitRepeatedMessageEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    return For.enhanced("var _m", getter)
-        .body(Element.expr("@1.encodeTo(out, @0, _m)", f.number(), codecRef(f)))
+    return J.forEachVar("_m", "@E0", CodecTraits.accessor(f.javaName()))
+        .body(J.expr("@T1.encodeTo(out, @L0, _m)", f.number(), codecRef(f)))
         .build();
   }
 
   private static Element sizeMessageEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    return If.condition("@0 != null", getter)
+    RawExpr getter = CodecTraits.accessor(f.javaName());
+    return J.ifThen("@E0 != null", getter)
         .body(
-            Element.expr(
-                "size += Wire.lenDelimSize(@0, @1.getSerializedSize(@2))",
+            J.expr(
+                "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(@E2))",
                 f.number(),
                 codecRef(f),
                 getter))
@@ -97,26 +97,27 @@ final class MessageCodec implements FieldCodec {
   }
 
   private static Element sizeRepeatedMessageEncode(Field f) {
-    String getter = "v." + f.javaName() + "()";
-    return For.enhanced("var _m", getter)
+    return J.forEachVar("_m", "@E0", CodecTraits.accessor(f.javaName()))
         .body(
-            Element.expr(
-                "size += Wire.lenDelimSize(@0, @1.getSerializedSize(_m))", f.number(), codecRef(f)))
+            J.expr(
+                "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(_m))",
+                f.number(),
+                codecRef(f)))
         .build();
   }
 
   /** Singular MESSAGE decode: read length-delimited and decode via the codec. */
   private static Case emitMessageDecodeCase(Field f) {
-    return Case.of(
+    return J.caseArm(
         String.valueOf(f.number()),
-        Element.expr("@0 = @1.decodeInto(@0, in.readByteArray())", f.javaName(), codecRef(f)));
+        J.expr("@N0 = @T1.decodeInto(@N0, in.readByteArray())", f.javaName(), codecRef(f)));
   }
 
   /** Repeated MESSAGE decode: read length-delimited, add to the list. */
   private static Case emitRepeatedMessageDecodeCase(Field f) {
-    return Case.of(
+    return J.caseArm(
         String.valueOf(f.number()),
-        Element.expr("@0.add(@1.decode(in.readByteArray()))", f.javaName(), codecRef(f)));
+        J.expr("@N0.add(@T1.decode(in.readByteArray()))", f.javaName(), codecRef(f)));
   }
 
   /**

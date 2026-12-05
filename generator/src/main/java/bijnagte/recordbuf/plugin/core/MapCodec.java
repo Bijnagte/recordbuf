@@ -2,7 +2,7 @@ package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.For;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
@@ -23,10 +23,10 @@ final class MapCodec implements FieldCodec {
   @Override
   public Element writeSlot(Field f) {
     String entryName = mapEntryName(f);
-    return For.enhanced("var _e", "v.@0().entrySet()", f.javaName())
+    return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
-            Element.expr(
-                "@1.@1Codec.encodeTo(out, @0, new @1(_e.getKey(), _e.getValue()))",
+            J.expr(
+                "@N1.@N1Codec.encodeTo(out, @L0, new @N1(_e.getKey(), _e.getValue()))",
                 f.number(),
                 entryName))
         .build();
@@ -36,10 +36,11 @@ final class MapCodec implements FieldCodec {
   @Override
   public Element sizeSlot(Field f) {
     String entryName = mapEntryName(f);
-    return For.enhanced("var _e", "v.@0().entrySet()", f.javaName())
+    return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
-            Element.expr(
-                "size += Wire.lenDelimSize(@0, @1.@1Codec.getSerializedSize(new @1(_e.getKey(), _e.getValue())))",
+            J.expr(
+                "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.getSerializedSize(new @N1(_e.getKey(),"
+                    + " _e.getValue())))",
                 f.number(),
                 entryName))
         .build();
@@ -56,10 +57,10 @@ final class MapCodec implements FieldCodec {
     String entryName = mapEntryName(f);
     String local = f.javaName();
     int num = f.number();
-    return Case.of(
+    return J.caseArm(
         String.valueOf(num),
-        Element.expr("var _entry = @0.@0Codec.decode(in.readByteArray())", entryName),
-        Element.expr("@0.put(_entry.key(), _entry.value())", local));
+        J.var("_entry", "@N0.@N0Codec.decode(in.readByteArray())", entryName),
+        J.expr("@N0.put(_entry.key(), _entry.value())", local));
   }
 
   @Override
@@ -79,17 +80,17 @@ final class MapCodec implements FieldCodec {
   }
 
   @Override
-  public Element writeValue(Field f, String value) {
+  public Element writeValue(Field f, RawExpr value) {
     throw notAOneofMember(f);
   }
 
   @Override
-  public Element sizeValue(Field f, String value) {
+  public Element sizeValue(Field f, RawExpr value) {
     throw notAOneofMember(f);
   }
 
   @Override
-  public Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign) {
+  public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
     throw notAOneofMember(f);
   }
 
