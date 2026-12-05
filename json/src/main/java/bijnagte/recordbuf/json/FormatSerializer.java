@@ -2,7 +2,6 @@ package bijnagte.recordbuf.json;
 
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.SerializationContext;
@@ -38,8 +37,7 @@ public final class FormatSerializer extends ValueSerializer<Object> {
   }
 
   @Override
-  public void serialize(Object value, JsonGenerator gen, SerializationContext serializers)
-      throws JacksonException {
+  public void serialize(Object value, JsonGenerator gen, SerializationContext serializers) {
     Class<?> type = requireType();
     if (type == List.class) {
       Class<?> element = requireElementType();

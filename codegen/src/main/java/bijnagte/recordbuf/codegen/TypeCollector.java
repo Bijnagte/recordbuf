@@ -153,7 +153,9 @@ public final class TypeCollector {
   private void registerType(Named n) {
     String importFqn = n.importFqn();
     int lastDot = importFqn.lastIndexOf('.');
-    if (lastDot < 0) return; // bare name -- skip
+    if (lastDot < 0) {
+      return; // bare name -- skip
+    }
     String owner = importFqn.substring(0, lastDot);
     if (owner.equals("java.lang")) {
       return; // java.lang: short, never imported, and never a collision source
@@ -179,11 +181,15 @@ public final class TypeCollector {
   }
 
   private String genericsOf(Named n, List<String> scope) {
-    if (n.generics().isEmpty()) return "";
+    if (n.generics().isEmpty()) {
+      return "";
+    }
     StringBuilder sb = new StringBuilder();
     sb.append('<');
     for (int i = 0; i < n.generics().size(); i++) {
-      if (i > 0) sb.append(", ");
+      if (i > 0) {
+        sb.append(", ");
+      }
       sb.append(resolveTypeRef(n.generics().get(i), scope));
     }
     sb.append('>');

@@ -358,7 +358,9 @@ class WellKnownTypeFormatMatrixTest {
     List<String> rows = new ArrayList<>();
     for (String wkt : WKTS) {
       // NullValue is an enum: a descriptor cannot name it as an rpc message.
-      if (wkt.equals("NullValue")) continue;
+      if (wkt.equals("NullValue")) {
+        continue;
+      }
       rows.add(wkt + " " + grpcCell(wkt));
     }
     assertEquals(

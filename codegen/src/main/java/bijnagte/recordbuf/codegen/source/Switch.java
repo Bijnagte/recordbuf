@@ -68,7 +68,9 @@ public record Switch(RawExpr subject, List<Case> cases, List<Element> defaultBod
     /** Append an existing sequence of case arms; calls accumulate. */
     public Builder caseArm(List<Case> arms) {
       List<Case> next = new ArrayList<>(this.cases);
-      if (arms != null) next.addAll(arms);
+      if (arms != null) {
+        next.addAll(arms);
+      }
       this.cases = next;
       return this;
     }
@@ -77,7 +79,9 @@ public record Switch(RawExpr subject, List<Case> cases, List<Element> defaultBod
     public Builder caseArms(Case... arms) {
       List<Case> next = new ArrayList<>(this.cases);
       if (arms != null) {
-        for (Case c : arms) next.add(c);
+        for (Case c : arms) {
+          next.add(c);
+        }
       }
       this.cases = next;
       return this;
@@ -86,7 +90,9 @@ public record Switch(RawExpr subject, List<Case> cases, List<Element> defaultBod
     /** Append one or more default-arm body elements; calls accumulate. */
     public Builder defaultBody(Element... s) {
       List<Element> next = new ArrayList<>(this.defaultBody);
-      for (Element st : s) next.add(st);
+      for (Element st : s) {
+        next.add(st);
+      }
       this.defaultBody = next;
       return this;
     }
@@ -94,7 +100,9 @@ public record Switch(RawExpr subject, List<Case> cases, List<Element> defaultBod
     /** Append an existing sequence of default-arm body elements; calls accumulate. */
     public Builder defaultBody(List<Element> s) {
       List<Element> next = new ArrayList<>(this.defaultBody);
-      if (s != null) next.addAll(s);
+      if (s != null) {
+        next.addAll(s);
+      }
       this.defaultBody = next;
       return this;
     }

@@ -62,7 +62,9 @@ public record EnumConstant(
 
     /** Append each annotation in the list; calls accumulate. */
     public Builder annotations(List<Annotation> anns) {
-      if (anns != null) annotations.addAll(anns);
+      if (anns != null) {
+        annotations.addAll(anns);
+      }
       return this;
     }
 
@@ -74,7 +76,9 @@ public record EnumConstant(
 
     /** Mark the constant {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
     public Builder deprecated(boolean d) {
-      if (d) annotations.add(Annotation.DEPRECATED);
+      if (d) {
+        annotations.add(Annotation.DEPRECATED);
+      }
       return this;
     }
 

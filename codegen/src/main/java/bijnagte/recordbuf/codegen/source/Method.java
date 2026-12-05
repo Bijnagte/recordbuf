@@ -72,7 +72,9 @@ public record Method(
 
     /** Append each annotation in the list; calls accumulate. */
     public Builder annotations(List<Annotation> anns) {
-      if (anns != null) annotations.addAll(anns);
+      if (anns != null) {
+        annotations.addAll(anns);
+      }
       return this;
     }
 
@@ -87,7 +89,9 @@ public record Method(
      * marker).
      */
     public Builder override(boolean o) {
-      if (o) annotations.add(Annotation.OVERRIDE);
+      if (o) {
+        annotations.add(Annotation.OVERRIDE);
+      }
       return this;
     }
 

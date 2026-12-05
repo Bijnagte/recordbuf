@@ -34,7 +34,9 @@ public final class Bytes {
    * @return an equal-value {@link Bytes} that owns its own array
    */
   public static Bytes of(byte[] value) {
-    if (value == null || value.length == 0) return EMPTY;
+    if (value == null || value.length == 0) {
+      return EMPTY;
+    }
     return new Bytes(Arrays.copyOf(value, value.length));
   }
 
@@ -78,8 +80,12 @@ public final class Bytes {
 
   @Override
   public boolean equals(Object o) {
-    if (this == o) return true;
-    if (!(o instanceof Bytes that)) return false;
+    if (this == o) {
+      return true;
+    }
+    if (!(o instanceof Bytes that)) {
+      return false;
+    }
     return Arrays.equals(value, that.value);
   }
 

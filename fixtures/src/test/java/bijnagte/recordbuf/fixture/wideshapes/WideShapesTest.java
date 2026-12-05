@@ -221,7 +221,9 @@ class WideShapesTest {
       String name, @Nullable UUID ref, long seconds) {
     var leaf = bijnagte.recordbuf.fixture.wideshapes.Leaf.newBuilder();
     leaf.setName(name).setAt(timestamp(seconds, 0));
-    if (ref != null) leaf.setRef(ref.toString());
+    if (ref != null) {
+      leaf.setRef(ref.toString());
+    }
     return leaf.build();
   }
 
@@ -626,7 +628,9 @@ class WideShapesTest {
   private static byte[] packedInts(int number, int... values) throws IOException {
     byte[] body =
         bytes(out -> {
-          for (int v : values) out.writeInt32NoTag(v);
+          for (int v : values) {
+            out.writeInt32NoTag(v);
+          }
         });
     return message(number, body);
   }

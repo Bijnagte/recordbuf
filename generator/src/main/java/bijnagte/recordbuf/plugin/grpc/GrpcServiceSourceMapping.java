@@ -374,7 +374,9 @@ public final class GrpcServiceSourceMapping {
                 + service.fullName()
                 + " service, for its unary and server-streaming rpcs.");
     for (Service.Rpc rpc : service.rpcs()) {
-      if (streamsRequests(rpc)) continue;
+      if (streamsRequests(rpc)) {
+        continue;
+      }
       boolean serverStreaming = rpc.kind() == Service.Kind.SERVER_STREAMING;
       spec.method(
           Method.named(methodName(rpc))
@@ -529,7 +531,9 @@ public final class GrpcServiceSourceMapping {
               && (Character.isLowerCase(name.charAt(i - 1))
                   || Character.isDigit(name.charAt(i - 1))
                   || (i + 1 < name.length() && Character.isLowerCase(name.charAt(i + 1))));
-      if (boundary && out.charAt(out.length() - 1) != '_') out.append('_');
+      if (boundary && out.charAt(out.length() - 1) != '_') {
+        out.append('_');
+      }
       out.append(c == '_' ? '_' : Character.toUpperCase(c));
     }
     return out.toString().toUpperCase(Locale.ROOT).replaceAll("_+", "_");

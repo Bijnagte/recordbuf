@@ -109,17 +109,17 @@ public final class RecordbufGrpc {
    * @param response the response marshaller
    * @param file the embedded descriptor of the {@code .proto} file declaring the service
    * @return the method descriptor, usable by servers and clients
-   * @param <Req> the request type
-   * @param <Resp> the response type
+   * @param <ReqT> the request type
+   * @param <RespT> the response type
    */
-  public static <Req, Resp> MethodDescriptor<Req, Resp> method(
+  public static <ReqT, RespT> MethodDescriptor<ReqT, RespT> method(
       MethodType type,
       String serviceName,
       String methodName,
-      Marshaller<Req> request,
-      Marshaller<Resp> response,
+      Marshaller<ReqT> request,
+      Marshaller<RespT> response,
       FileDescriptors.Source file) {
-    return MethodDescriptor.<Req, Resp>newBuilder()
+    return MethodDescriptor.<ReqT, RespT>newBuilder()
         .setType(type)
         .setFullMethodName(MethodDescriptor.generateFullMethodName(serviceName, methodName))
         .setSampledToLocalTracing(true)

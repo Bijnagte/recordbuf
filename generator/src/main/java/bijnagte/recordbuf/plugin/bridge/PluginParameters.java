@@ -69,7 +69,9 @@ public final class PluginParameters {
         int eq = pair.indexOf('=');
         String key = (eq < 0 ? pair : pair.substring(0, eq)).trim();
         String value = (eq < 0 ? "" : pair.substring(eq + 1)).trim();
-        if (key.isEmpty()) continue;
+        if (key.isEmpty()) {
+          continue;
+        }
         values.put(key, value);
       }
     }
@@ -87,10 +89,17 @@ public final class PluginParameters {
    */
   public String packageSuffix() {
     String value = values.get(PACKAGE_SUFFIX);
-    if (value == null) return "";
-    int s = 0, e = value.length();
-    while (s < e && value.charAt(s) == '.') s++;
-    while (e > s && value.charAt(e - 1) == '.') e--;
+    if (value == null) {
+      return "";
+    }
+    int s = 0;
+    int e = value.length();
+    while (s < e && value.charAt(s) == '.') {
+      s++;
+    }
+    while (e > s && value.charAt(e - 1) == '.') {
+      e--;
+    }
     return value.substring(s, e);
   }
 
@@ -103,7 +112,9 @@ public final class PluginParameters {
    */
   public boolean flag(String key, boolean defaultWhenAbsent) {
     String v = values.get(key);
-    if (v == null) return defaultWhenAbsent;
+    if (v == null) {
+      return defaultWhenAbsent;
+    }
     return switch (v.toLowerCase(Locale.ROOT)) {
       case "", "on", "true", "1" -> true;
       case "off", "false", "0" -> false;
@@ -134,7 +145,9 @@ public final class PluginParameters {
   public Set<String> unknownKeys() {
     Set<String> unknown = new LinkedHashSet<>();
     for (String key : values.keySet()) {
-      if (!KNOWN_KEYS.contains(key)) unknown.add(key);
+      if (!KNOWN_KEYS.contains(key)) {
+        unknown.add(key);
+      }
     }
     return Collections.unmodifiableSet(unknown);
   }

@@ -1,7 +1,6 @@
 package bijnagte.recordbuf.json;
 
 import org.jspecify.annotations.Nullable;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.KeyDeserializer;
@@ -35,7 +34,7 @@ public final class FormatKeyDeserializer extends KeyDeserializer
   }
 
   @Override
-  public Object deserializeKey(String key, DeserializationContext ctxt) throws JacksonException {
+  public Object deserializeKey(String key, DeserializationContext ctxt) {
     Class<?> type = keyType;
     if (type == null) {
       throw new IllegalStateException(

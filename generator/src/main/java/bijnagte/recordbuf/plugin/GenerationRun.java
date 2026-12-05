@@ -111,7 +111,9 @@ final class GenerationRun {
 
   private FileDescriptorProto requireFile(String fileName) {
     FileDescriptorProto fdp = table.byName(fileName);
-    if (fdp == null) throw new IllegalStateException("file not found: " + fileName);
+    if (fdp == null) {
+      throw new IllegalStateException("file not found: " + fileName);
+    }
     return fdp;
   }
 

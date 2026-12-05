@@ -30,7 +30,9 @@ public record CommaList(List<Object> elements) implements Formattable {
   public String render(ResolutionContext ctx) {
     StringBuilder sb = new StringBuilder();
     for (int i = 0; i < elements().size(); i++) {
-      if (i > 0) sb.append(", ");
+      if (i > 0) {
+        sb.append(", ");
+      }
       sb.append(renderArg(elements().get(i), ctx));
     }
     return sb.toString();
@@ -40,7 +42,9 @@ public record CommaList(List<Object> elements) implements Formattable {
   public Set<TypeRef> referencedTypes() {
     Set<TypeRef> refs = new LinkedHashSet<>();
     for (Object element : elements()) {
-      if (element instanceof Formattable f) refs.addAll(f.referencedTypes());
+      if (element instanceof Formattable f) {
+        refs.addAll(f.referencedTypes());
+      }
     }
     return refs;
   }
@@ -48,9 +52,15 @@ public record CommaList(List<Object> elements) implements Formattable {
   // Mirrors RawExpr#renderArg's positional dispatch: TypeRef / RawExpr / Formattable are resolved
   // against ctx; a bare String renders verbatim (no import needed).
   private static String renderArg(Object arg, ResolutionContext ctx) {
-    if (arg instanceof TypeRef tr) return tr.render(ctx);
-    if (arg instanceof RawExpr r) return r.render(ctx);
-    if (arg instanceof Formattable f) return f.render(ctx);
+    if (arg instanceof TypeRef tr) {
+      return tr.render(ctx);
+    }
+    if (arg instanceof RawExpr r) {
+      return r.render(ctx);
+    }
+    if (arg instanceof Formattable f) {
+      return f.render(ctx);
+    }
     return String.valueOf(arg);
   }
 }

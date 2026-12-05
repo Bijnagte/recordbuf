@@ -92,8 +92,12 @@ public final class JsonSchemaNames {
       common++;
     }
     StringBuilder out = new StringBuilder();
-    for (int i = common; i < from.size(); i++) out.append("../");
-    for (int i = common; i < to.size(); i++) out.append(to.get(i)).append('/');
+    for (int i = common; i < from.size(); i++) {
+      out.append("../");
+    }
+    for (int i = common; i < to.size(); i++) {
+      out.append(to.get(i)).append('/');
+    }
     return out.append(target).toString();
   }
 }

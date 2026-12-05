@@ -224,6 +224,27 @@ tasks.withType<JavaCompile>().configureEach {
         // `OnlyNullMarked=true` restricts NullAway to our `@NullMarked` packages. 0.14.x
         // auto-detects JSpecify; `JSpecifyMode` is NOT set.
         option("NullAway:OnlyNullMarked", "true")
+        // SUGGESTION-tier EP checks escalated to error (experimental in EP 2.51.0; the
+        // error(...) calls both enable each check and make it build-failing under -Werror).
+        error("ConstantField")
+        error("FieldCanBeFinal")
+        error("FieldCanBeLocal")
+        error("FieldCanBeStatic")
+        error("MethodCanBeStatic")
+        error("MissingBraces")
+        error("MixedArrayDimensions")
+        error("MultiVariableDeclaration")
+        error("MultipleTopLevelClasses")
+        error("PublicApiNamedStreamShouldReturnStream")
+        error("SwitchDefault")
+        error("SymbolToString")
+        error("ThrowsUncheckedException")
+        error("TypeParameterNaming")
+        error("TypeToString")
+        error("UnnecessaryBoxedAssignment")
+        error("UnnecessaryBoxedVariable")
+        error("UseEnumSwitch")
+        error("VarWithPrimitive")
         // The @RecordBuilder-generated *Builder/*With interfaces live in our
         // @NullMarked `model` package but do NOT propagate @Nullable; NullAway
         // would flag ~25 lines of *generated* output, so exclude them.

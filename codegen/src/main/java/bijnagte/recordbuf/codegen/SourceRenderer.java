@@ -85,8 +85,12 @@ public final class SourceRenderer {
       out.append("package ").append(file.packageName()).append(";\n\n");
     }
     List<String> imps = file.ci().importLines();
-    for (String l : imps) out.append(l).append('\n');
-    if (!imps.isEmpty()) out.append('\n');
+    for (String l : imps) {
+      out.append(l).append('\n');
+    }
+    if (!imps.isEmpty()) {
+      out.append('\n');
+    }
     p.render(file.top(), out);
     return formatter.format(out.toString());
   }
@@ -108,7 +112,9 @@ public final class SourceRenderer {
   public static String renderBlock(List<Element> body, ResolutionContext ctx) {
     Pass pass = Pass.forContext(ctx);
     StringBuilder out = new StringBuilder();
-    for (Element statement : body) pass.renderStatement(statement, out);
+    for (Element statement : body) {
+      pass.renderStatement(statement, out);
+    }
     return out.toString();
   }
 
@@ -191,7 +197,9 @@ public final class SourceRenderer {
               .forEach(c -> {
                 accumulated.add(c.type());
                 c.annotations().forEach(this::collectAnnotation);
-                if (c.initializer() != null) accumulated.addAll(c.initializer().referencedTypes());
+                if (c.initializer() != null) {
+                  accumulated.addAll(c.initializer().referencedTypes());
+                }
               });
           r.constructors().forEach(this::collectConstructor);
           r.methods().forEach(this::collectMethod);
@@ -204,7 +212,9 @@ public final class SourceRenderer {
               .forEach(f -> {
                 accumulated.add(f.type());
                 f.annotations().forEach(this::collectAnnotation);
-                if (f.initializer() != null) accumulated.addAll(f.initializer().referencedTypes());
+                if (f.initializer() != null) {
+                  accumulated.addAll(f.initializer().referencedTypes());
+                }
               });
           c.constructors().forEach(this::collectConstructor);
           c.methods().forEach(this::collectMethod);
@@ -216,7 +226,9 @@ public final class SourceRenderer {
               .forEach(f -> {
                 accumulated.add(f.type());
                 f.annotations().forEach(this::collectAnnotation);
-                if (f.initializer() != null) accumulated.addAll(f.initializer().referencedTypes());
+                if (f.initializer() != null) {
+                  accumulated.addAll(f.initializer().referencedTypes());
+                }
               });
           e.enumConstants().forEach(x -> x.annotations().forEach(this::collectAnnotation));
           e.constructors().forEach(this::collectConstructor);
@@ -228,7 +240,9 @@ public final class SourceRenderer {
           iface.methods().forEach(this::collectMethod);
         }
       }
-      for (Type n : t.nested()) collect(n);
+      for (Type n : t.nested()) {
+        collect(n);
+      }
     }
 
     /**
@@ -274,11 +288,15 @@ public final class SourceRenderer {
         case LocalVar lv -> {
           accumulated.add(lv.type());
           lv.annotations().forEach(this::collectAnnotation);
-          if (lv.init() != null) accumulated.addAll(lv.init().referencedTypes());
+          if (lv.init() != null) {
+            accumulated.addAll(lv.init().referencedTypes());
+          }
         }
         case ExprStatement es -> collectExpr(es.expr());
         case Return r -> {
-          if (r.expr() != null) collectExpr(r.expr());
+          if (r.expr() != null) {
+            collectExpr(r.expr());
+          }
         }
         case Throw t -> collectExpr(t.expr());
         case If i -> {
@@ -334,7 +352,9 @@ public final class SourceRenderer {
     private void renderRecord(RecordSpec r, StringBuilder out) {
       enterScope(r.name().shortName());
       try {
-        if (r.javadoc().present()) out.append(javadoc(r.javadoc().raw())).append('\n');
+        if (r.javadoc().present()) {
+          out.append(javadoc(r.javadoc().raw())).append('\n');
+        }
         renderAnnotations(r.annotations(), out);
         out.append(r.mods().withSpace()).append("record ").append(r.name().shortName()).append('(');
         var comps = r.components();
@@ -420,7 +440,9 @@ public final class SourceRenderer {
     private void renderEnum(EnumSpec e, StringBuilder out) {
       enterScope(e.name().shortName());
       try {
-        if (e.javadoc().present()) out.append(javadoc(e.javadoc().raw())).append('\n');
+        if (e.javadoc().present()) {
+          out.append(javadoc(e.javadoc().raw())).append('\n');
+        }
         renderAnnotations(e.annotations(), out);
         out.append(e.mods().withSpace()).append("enum ").append(e.name().shortName());
         if (!e.implementsFqns().isEmpty()) {
@@ -439,8 +461,9 @@ public final class SourceRenderer {
           }
           renderAnnotations(c.annotations(), out);
           out.append(c.name());
-          if (!c.ctorArgs().isEmpty())
+          if (!c.ctorArgs().isEmpty()) {
             out.append("(").append(String.join(", ", c.ctorArgs())).append(")");
+          }
           out.append(i + 1 == consts.size() ? ";" : ",").append('\n');
         }
         // A member-bearing enum with NO constants still needs a `;` right after the opening brace
@@ -509,7 +532,9 @@ public final class SourceRenderer {
 
     private void renderFieldList(List<Component> fields, boolean[] first, StringBuilder out) {
       for (Component f : fields) {
-        if (!first[0]) out.append('\n');
+        if (!first[0]) {
+          out.append('\n');
+        }
         renderField(f, out);
         first[0] = false;
       }
@@ -517,7 +542,9 @@ public final class SourceRenderer {
 
     private void renderBlockList(List<StaticBlock> blocks, boolean[] first, StringBuilder out) {
       for (StaticBlock b : blocks) {
-        if (!first[0]) out.append('\n');
+        if (!first[0]) {
+          out.append('\n');
+        }
         renderStaticBlock(b, out);
         first[0] = false;
       }
@@ -526,7 +553,9 @@ public final class SourceRenderer {
     private void renderCtorList(
         List<Constructor> ctors, boolean[] first, StringBuilder out, String enclosing) {
       for (Constructor c : ctors) {
-        if (!first[0]) out.append('\n');
+        if (!first[0]) {
+          out.append('\n');
+        }
         renderConstructor(c, out, enclosing);
         first[0] = false;
       }
@@ -534,7 +563,9 @@ public final class SourceRenderer {
 
     private void renderMethodList(List<Method> methods, boolean[] first, StringBuilder out) {
       for (Method m : methods) {
-        if (!first[0]) out.append('\n');
+        if (!first[0]) {
+          out.append('\n');
+        }
         renderMethod(m, out);
         first[0] = false;
       }
@@ -542,7 +573,9 @@ public final class SourceRenderer {
 
     private void renderNestedList(List<Type> nested, boolean[] first, StringBuilder out) {
       for (Type n : nested) {
-        if (!first[0]) out.append('\n');
+        if (!first[0]) {
+          out.append('\n');
+        }
         render(n, out);
         first[0] = false;
       }
@@ -557,7 +590,9 @@ public final class SourceRenderer {
      * position-template contract against the current {@code ResolutionContext}.
      */
     private void renderField(Component f, StringBuilder out) {
-      if (f.javadoc().present()) out.append(javadoc(f.javadoc().raw())).append('\n');
+      if (f.javadoc().present()) {
+        out.append(javadoc(f.javadoc().raw())).append('\n');
+      }
       renderAnnotations(f.annotations(), out);
       out.append(f.mods().withSpace());
       out.append(ci.use(f.type(), scope())).append(' ').append(f.name());
@@ -569,7 +604,9 @@ public final class SourceRenderer {
 
     private void renderStaticBlock(StaticBlock s, StringBuilder out) {
       out.append("static {\n");
-      for (Element st : s.body()) renderStatement(st, out);
+      for (Element st : s.body()) {
+        renderStatement(st, out);
+      }
       out.append('}').append('\n');
     }
 
@@ -580,7 +617,9 @@ public final class SourceRenderer {
         if (!a.args().isEmpty()) {
           out.append('(');
           for (int i = 0; i < a.args().size(); i++) {
-            if (i > 0) out.append(", ");
+            if (i > 0) {
+              out.append(", ");
+            }
             out.append(renderArg(a.args().get(i)));
           }
           out.append(')');
@@ -601,24 +640,34 @@ public final class SourceRenderer {
       StringBuilder sb = new StringBuilder();
       String name = arg.name();
       boolean positional = name == null || name.isBlank() || "value".equals(name);
-      if (!positional && !arg.values().isEmpty()) sb.append(name).append('=');
+      if (!positional && !arg.values().isEmpty()) {
+        sb.append(name).append('=');
+      }
       List<ArgValue> vals = arg.values();
       boolean braced = vals.size() > 1;
-      if (braced) sb.append('{');
+      if (braced) {
+        sb.append('{');
+      }
       for (int i = 0; i < vals.size(); i++) {
-        if (i > 0) sb.append(", ");
+        if (i > 0) {
+          sb.append(", ");
+        }
         switch (vals.get(i)) {
           case ArgValue.Str s -> sb.append('"').append(StringLiteral.escape(s.text())).append('"');
           case ArgValue.Lit l -> sb.append(l.text());
           case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
         }
       }
-      if (braced) sb.append('}');
+      if (braced) {
+        sb.append('}');
+      }
       return sb.toString();
     }
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {
-      if (c.javadoc().present()) out.append(javadoc(c.javadoc().raw())).append('\n');
+      if (c.javadoc().present()) {
+        out.append(javadoc(c.javadoc().raw())).append('\n');
+      }
       if (c.body().isEmpty()) {
         out.append(c.mods().withSpace())
             .append(enclosing)
@@ -630,7 +679,9 @@ public final class SourceRenderer {
           .append(enclosing)
           .append(c.compact() ? "" : renderParams(c.params()))
           .append(" {\n");
-      for (Element s : c.body()) renderStatement(s, out);
+      for (Element s : c.body()) {
+        renderStatement(s, out);
+      }
       out.append('}').append('\n');
     }
 
@@ -638,7 +689,9 @@ public final class SourceRenderer {
       // Oracle-standard order (per the Oracle JavaDoc spec): the Javadoc first, then annotations
       // (e.g. @Override), then the modifier line -- the javadoc tool ignores a comment placed after
       // an annotation.
-      if (m.javadoc().present()) out.append(javadoc(m.javadoc().raw())).append('\n');
+      if (m.javadoc().present()) {
+        out.append(javadoc(m.javadoc().raw())).append('\n');
+      }
       renderAnnotations(m.annotations(), out);
       String sig =
           m.mods().withSpace()
@@ -657,7 +710,9 @@ public final class SourceRenderer {
         return;
       }
       out.append(sig).append(" {\n");
-      for (Element s : m.body()) renderStatement(s, out);
+      for (Element s : m.body()) {
+        renderStatement(s, out);
+      }
       out.append('}').append('\n');
     }
 
@@ -716,14 +771,20 @@ public final class SourceRenderer {
      */
     private void renderIf(If ifStmt, StringBuilder out, ResolutionContext ctx) {
       out.append("if (").append(ifStmt.condition().render(ctx)).append(") {\n");
-      for (Element s : ifStmt.body()) renderStatement(s, out);
+      for (Element s : ifStmt.body()) {
+        renderStatement(s, out);
+      }
       for (ElseIf ei : ifStmt.elseIf()) {
         out.append("} else if (").append(ei.condition().render(ctx)).append(") {\n");
-        for (Element s : ei.body()) renderStatement(s, out);
+        for (Element s : ei.body()) {
+          renderStatement(s, out);
+        }
       }
       if (!ifStmt.elseBody().isEmpty()) {
         out.append("} else {\n");
-        for (Element s : ifStmt.elseBody()) renderStatement(s, out);
+        for (Element s : ifStmt.elseBody()) {
+          renderStatement(s, out);
+        }
       }
       out.append('}').append('\n');
     }
@@ -736,20 +797,26 @@ public final class SourceRenderer {
      */
     private void renderWhile(While w, StringBuilder out, ResolutionContext ctx) {
       out.append("while (").append(w.condition().render(ctx)).append(") {\n");
-      for (Element s : w.body()) renderStatement(s, out);
+      for (Element s : w.body()) {
+        renderStatement(s, out);
+      }
       out.append('}').append('\n');
     }
 
     /** Render a {@link Try} statement: the guarded body, then its single catch clause. */
     private void renderTry(Try t, StringBuilder out) {
       out.append("try {\n");
-      for (Element s : t.body()) renderStatement(s, out);
+      for (Element s : t.body()) {
+        renderStatement(s, out);
+      }
       out.append("} catch (")
           .append(typeName(t.catchType()))
           .append(' ')
           .append(t.name())
           .append(") {\n");
-      for (Element s : t.handler()) renderStatement(s, out);
+      for (Element s : t.handler()) {
+        renderStatement(s, out);
+      }
       out.append('}').append('\n');
     }
 
@@ -764,7 +831,9 @@ public final class SourceRenderer {
           .append(" : ")
           .append(f.iterable().render(ctx))
           .append(") {\n");
-      for (Element s : f.body()) renderStatement(s, out);
+      for (Element s : f.body()) {
+        renderStatement(s, out);
+      }
       out.append('}').append('\n');
     }
 
@@ -777,10 +846,14 @@ public final class SourceRenderer {
      */
     private void renderSwitch(Switch sw, StringBuilder out, ResolutionContext ctx) {
       out.append("switch (").append(sw.subject().render(ctx)).append(") {\n");
-      for (Case c : sw.cases()) renderCase(c, out);
+      for (Case c : sw.cases()) {
+        renderCase(c, out);
+      }
       // Render the terminal default arm only when it has a body, mirroring If's optional elseBody:
       // an empty defaultBody omits the default clause entirely.
-      if (!sw.defaultBody().isEmpty()) renderDefaultArm(sw.defaultBody(), out);
+      if (!sw.defaultBody().isEmpty()) {
+        renderDefaultArm(sw.defaultBody(), out);
+      }
       out.append('}').append('\n');
     }
 
@@ -820,7 +893,9 @@ public final class SourceRenderer {
         out.append(renderBodyInline(body.get(0))).append('\n');
       } else {
         out.append("{\n");
-        for (Element s : body) renderStatement(s, out);
+        for (Element s : body) {
+          renderStatement(s, out);
+        }
         out.append('}').append('\n');
       }
     }
@@ -848,7 +923,9 @@ public final class SourceRenderer {
      * best-effort fallback.
      */
     private String renderBodyInline(Element s) {
-      if (s instanceof Fragment fr) return fr.text().stripTrailing();
+      if (s instanceof Fragment fr) {
+        return fr.text().stripTrailing();
+      }
       StringBuilder sb = new StringBuilder();
       renderStatement(s, sb);
       return sb.toString().stripTrailing();
@@ -862,7 +939,9 @@ public final class SourceRenderer {
     private String joinResolved(List<TypeRef> refs) {
       StringBuilder sb = new StringBuilder();
       for (int i = 0; i < refs.size(); i++) {
-        if (i > 0) sb.append(", ");
+        if (i > 0) {
+          sb.append(", ");
+        }
         sb.append(ci.use(refs.get(i)));
       }
       return sb.toString();
@@ -881,7 +960,9 @@ public final class SourceRenderer {
       StringBuilder sb = new StringBuilder();
       List<String> headerScope = scope.isEmpty() ? scope : scope.subList(1, scope.size());
       for (int i = 0; i < refs.size(); i++) {
-        if (i > 0) sb.append(", ");
+        if (i > 0) {
+          sb.append(", ");
+        }
         sb.append(ci.use(refs.get(i), headerScope));
       }
       return sb.toString();
@@ -894,17 +975,23 @@ public final class SourceRenderer {
      * ci.use} would mangle a generic like {@code List<T>}).
      */
     private String renderParams(List<Param> params) {
-      if (params.isEmpty()) return "()";
+      if (params.isEmpty()) {
+        return "()";
+      }
       StringBuilder sb = new StringBuilder("(");
       for (int i = 0; i < params.size(); i++) {
         Param p = params.get(i);
-        if (i > 0) sb.append(", ");
+        if (i > 0) {
+          sb.append(", ");
+        }
         for (Annotation a : p.annotations()) {
           sb.append('@').append(ci.use(a.type(), scope()));
           if (!a.args().isEmpty()) {
             sb.append('(');
             for (int j = 0; j < a.args().size(); j++) {
-              if (j > 0) sb.append(", ");
+              if (j > 0) {
+                sb.append(", ");
+              }
               sb.append(renderArg(a.args().get(j)));
             }
             sb.append(')');
@@ -922,7 +1009,9 @@ public final class SourceRenderer {
    * string (renders nothing). Emitted at zero indentation -- a formatter aligns it.
    */
   static String javadoc(@Nullable String raw) {
-    if (raw == null || raw.isBlank()) return "";
+    if (raw == null || raw.isBlank()) {
+      return "";
+    }
     StringBuilder sb = new StringBuilder();
     sb.append("/**\n");
     for (String l : raw.strip().lines().toList()) {
@@ -940,10 +1029,15 @@ public final class SourceRenderer {
     StringBuilder out = new StringBuilder(s.length());
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
-      if (c == '&') out.append("&amp;");
-      else if (c == '<') out.append("&lt;");
-      else if (c == '>') out.append("&gt;");
-      else out.append(c);
+      if (c == '&') {
+        out.append("&amp;");
+      } else if (c == '<') {
+        out.append("&lt;");
+      } else if (c == '>') {
+        out.append("&gt;");
+      } else {
+        out.append(c);
+      }
     }
     return out.toString();
   }

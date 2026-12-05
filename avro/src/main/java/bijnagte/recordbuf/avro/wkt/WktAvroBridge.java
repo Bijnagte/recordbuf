@@ -169,7 +169,9 @@ public final class WktAvroBridge {
   }
 
   public static long[] durationFromValue(@Nullable DurationValue v) {
-    if (v == null) return new long[] {0L, 0L};
+    if (v == null) {
+      return new long[] {0L, 0L};
+    }
     return new long[] {v.seconds(), v.nanos()};
   }
 

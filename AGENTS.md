@@ -133,6 +133,17 @@ consult it when orienting to the codebase or discussing domain concepts.
   (`net.ltgt.errorprone`). JDK 16+ auto-forking + `--add-opens`/
   `--add-exports` are handled by the plugin; error-prone 2.51.0's min-JDK is 21
   (per the plugin docs table), so it runs cleanly on this project's JDK 25.
+  Beyond the default set, a curated list of advisory checks is explicitly promoted to `error` in
+  every Error Prone module's `options.errorprone { … }` block (in addition to NullAway and
+  UnnecessarilyFullyQualified): ConstantField, FieldCanBeFinal, FieldCanBeLocal, FieldCanBeStatic,
+  MethodCanBeStatic, MissingBraces, MixedArrayDimensions, MultiVariableDeclaration,
+  MultipleTopLevelClasses, PublicApiNamedStreamShouldReturnStream, SwitchDefault, SymbolToString,
+  ThrowsUncheckedException, TypeParameterNaming, TypeToString, UnnecessaryBoxedAssignment,
+  UnnecessaryBoxedVariable, UseEnumSwitch, and VarWithPrimitive. All are enforced at error
+  severity under `-Werror`. VarWithPrimitive is satisfied by the generated `.rec` output because
+  the generator emits explicit types for the scalar/regular decode and `from()` locals; the only
+  remaining `var` locals in the generated code are reference types (the oneof decode slots and the
+  decode-violations carrier), which VarWithPrimitive permits.
 - **Formatting: WIRED (Spotless + Google Java Format).** The root `build.gradle.kts`
   applies `com.diffplug.spotless` to **every** subproject that carries a `java` source
   set (`subprojects { withPlugin("java") { apply(...) } }`), formatting first-party
@@ -191,7 +202,8 @@ consult it when orienting to the codebase or discussing domain concepts.
   this root `subprojects` DSL, so the raw javac flag is used instead. Every javac warning becomes
   a build failure: most importantly `-Xlint:deprecation` (a use of a `@Deprecated` API), plus the
   default-on `-Xlint:unchecked`, and — in the modules that run Error Prone (`:recordbuf-generator`,
-  `:recordbuf-runtime`, `:recordbuf-avro`, `:recordbuf-graphql`, `:recordbuf-fixtures`; `:recordbuf-codegen` has no EP) —
+  `:recordbuf-runtime`, `:recordbuf-codegen`, `:recordbuf-json`, `:recordbuf-avro`, `:recordbuf-graphql`,
+  `:recordbuf-grpc`, `:recordbuf-fixtures`, `:recordbuf-benchmarks`) —
   every default EP finding on that module, with **two scoped exceptions**, each documented at its
   site: (1) `:recordbuf-fixtures` `disable("UndefinedEquals")` — the check fires on the generated
   converters' `Map<String, _>` → `Map<CharSequence, _>` avro boundary (avro strings are
@@ -201,9 +213,10 @@ consult it when orienting to the codebase or discussing domain concepts.
   **Why not Error Prone/Checkstyle:** there is *no* EP or Checkstyle check
   for deprecated API usage — deprecation is a javac lint, so `-Werror` is the gate; EP's blanket
   severity flags (`-XepAllWarningsAsErrors`, etc.) only rescale EP's *own* checks, and a Checkstyle
-  regex would be brittle. The escape hatch is a scoped `@SuppressWarnings("deprecation")` — currently
-  the two `TypeRef` internal-bridge call sites that delegate to the still-`@Deprecated` `TypeCollector`
-  API. Note protobuf-gradle-plugin 0.10.0 used to emit a Gradle *configuration-time*
+  regex would be brittle. The escape hatch is a scoped `@SuppressWarnings("deprecation")`; no
+  first-party code needs it today — the deprecated `TypeCollector` string-bridge was retired in the
+  codegen refactor series, so no `@Deprecated` API remains. Note protobuf-gradle-plugin 0.10.0 used
+  to emit a Gradle *configuration-time*
   `Configuration.setVisible(boolean)` deprecation (see the note in `fixtures/build.gradle`);
   that call was removed upstream in 0.10.1 (PR #816) and the fixtures pin it, so the warning
   is gone — and in any case a configuration-time warning would not be affected by this javac

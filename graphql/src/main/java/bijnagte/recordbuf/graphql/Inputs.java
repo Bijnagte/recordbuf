@@ -222,7 +222,7 @@ public final class Inputs {
           null);
     }
 
-    private @Nullable Object render(String path, Supplier<@Nullable Object> serialize) {
+    private static @Nullable Object render(String path, Supplier<@Nullable Object> serialize) {
       try {
         return serialize.get();
       } catch (CoercingSerializeException e) {

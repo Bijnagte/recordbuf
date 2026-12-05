@@ -20,7 +20,9 @@ class WktAvroBridgeTest {
 
   private static Schema frag(String fqn) {
     Schema s = WktAvroBridge.fragment(fqn);
-    if (s == null) throw new AssertionError(fqn + " should have a fragment");
+    if (s == null) {
+      throw new AssertionError(fqn + " should have a fragment");
+    }
     return s;
   }
 

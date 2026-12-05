@@ -29,13 +29,17 @@ class PackageInfoEmissionTest {
 
   private static FileDescriptorProto file(String name, String pkg, DescriptorProto... messages) {
     FileDescriptorProto.Builder fd = FileDescriptorProto.newBuilder().setName(name).setPackage(pkg);
-    for (DescriptorProto m : messages) fd.addMessageType(m);
+    for (DescriptorProto m : messages) {
+      fd.addMessageType(m);
+    }
     return fd.build();
   }
 
   private static DescriptorProto message(String name, FieldDescriptorProto... fields) {
     DescriptorProto.Builder m = DescriptorProto.newBuilder().setName(name);
-    for (FieldDescriptorProto f : fields) m.addField(f);
+    for (FieldDescriptorProto f : fields) {
+      m.addField(f);
+    }
     return m.build();
   }
 
@@ -60,8 +64,12 @@ class PackageInfoEmissionTest {
   private static List<CodeGeneratorResponse.File> generate(
       List<FileDescriptorProto> files, String... fileNames) {
     CodeGeneratorRequest.Builder req = CodeGeneratorRequest.newBuilder();
-    for (FileDescriptorProto f : files) req.addProtoFile(f);
-    for (String n : fileNames) req.addFileToGenerate(n);
+    for (FileDescriptorProto f : files) {
+      req.addProtoFile(f);
+    }
+    for (String n : fileNames) {
+      req.addFileToGenerate(n);
+    }
     return new CodeGenerator().generate(req.build()).getFileList();
   }
 

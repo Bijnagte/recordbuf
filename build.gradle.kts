@@ -253,10 +253,10 @@ subprojects {
 // suppressed" gate. Deprecation USE is only a note under bare -Werror, so -Xlint:deprecation is
 // added explicitly (and -Xlint:unchecked, default-on, lists the intent); -Werror then fails the
 // build on every warning, and every Error-Prone finding rides along. Wired once here and inherited
-// by each subproject with a `java` source set (runtime, generator, codegen, avro, fixtures);
-// `options/` (proto only) is skipped. The escape hatch is a scoped @SuppressWarnings -- see the two
-// TypeRef internal-bridge call sites, which delegate to the project's still-deprecated
-// TypeCollector API.
+// by every subproject with a `java` source set; `options/` (proto only) is skipped. The escape
+// hatch for a deliberate @Deprecated-API use is a scoped @SuppressWarnings("deprecation"); no
+// first-party code needs it today -- the deprecated TypeCollector string-bridge was retired in the
+// codegen refactor series, so no @Deprecated API remains to delegate to.
 subprojects {
     pluginManager.withPlugin("java") {
         tasks.withType<JavaCompile>().configureEach {

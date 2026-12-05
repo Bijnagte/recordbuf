@@ -36,9 +36,13 @@ class JsonSchemaGoldenValidationTest {
     List<DynamicNode> nodes = new ArrayList<>();
     for (GoldenCaseSource source : GoldenCaseRegistry.sources()) {
       JacksonFormat jackson = jacksonFormatOf(source);
-      if (jackson == null) continue;
+      if (jackson == null) {
+        continue;
+      }
       for (GoldenCase goldenCase : source.cases()) {
-        if (goldenCase.outcomeFor(jackson) instanceof NotApplicable) continue;
+        if (goldenCase.outcomeFor(jackson) instanceof NotApplicable) {
+          continue;
+        }
         String label = goldenCase.family() + "/" + goldenCase.name();
         nodes.add(
             DynamicTest.dynamicTest(
@@ -64,7 +68,9 @@ class JsonSchemaGoldenValidationTest {
 
   private static JacksonFormat jacksonFormatOf(GoldenCaseSource source) {
     for (GoldenFormat format : source.formats()) {
-      if (format instanceof JacksonFormat jackson) return jackson;
+      if (format instanceof JacksonFormat jackson) {
+        return jackson;
+      }
     }
     return null;
   }

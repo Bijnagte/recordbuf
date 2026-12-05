@@ -64,8 +64,12 @@ public final class Wkt {
     CodedOutputStream out = CodedOutputStream.newInstance(e);
     long seconds = v.getEpochSecond();
     int nanos = v.getNano();
-    if (seconds != 0L) out.writeInt64(1, seconds);
-    if (nanos != 0) out.writeInt32(2, nanos);
+    if (seconds != 0L) {
+      out.writeInt64(1, seconds);
+    }
+    if (nanos != 0) {
+      out.writeInt32(2, nanos);
+    }
     out.flush();
     return e.toByteArray();
   }
@@ -81,7 +85,9 @@ public final class Wkt {
     try {
       while (!in.isAtEnd()) {
         int tag = Wire.readTag(in);
-        if (tag == 0) break;
+        if (tag == 0) {
+          break;
+        }
         switch (Wire.tagFieldNumber(tag)) {
           case 1 -> seconds = in.readInt64();
           case 2 -> nanos = in.readInt32();
@@ -128,7 +134,9 @@ public final class Wkt {
     ByteArrayOutputStream e = new ByteArrayOutputStream();
     CodedOutputStream out = CodedOutputStream.newInstance(e);
     for (String path : v.paths()) {
-      if (!path.isEmpty()) out.writeString(1, path);
+      if (!path.isEmpty()) {
+        out.writeString(1, path);
+      }
     }
     out.flush();
     return e.toByteArray();
@@ -143,7 +151,9 @@ public final class Wkt {
     try {
       while (!in.isAtEnd()) {
         int tag = Wire.readTag(in);
-        if (tag == 0) break;
+        if (tag == 0) {
+          break;
+        }
         switch (Wire.tagFieldNumber(tag)) {
           case 1 -> paths.add(in.readStringRequireUtf8());
           default -> Wire.skip(in, tag);
@@ -184,51 +194,75 @@ public final class Wkt {
     switch (wire) {
       case INT32 -> {
         int v = (int) value;
-        if (v != 0) out.writeInt32(1, v);
+        if (v != 0) {
+          out.writeInt32(1, v);
+        }
       }
       case UINT32 -> {
         int v = (int) value;
-        if (v != 0) out.writeUInt32(1, v);
+        if (v != 0) {
+          out.writeUInt32(1, v);
+        }
       }
       case SINT_32 -> {
         int v = (int) value;
-        if (v != 0) out.writeSInt32(1, v);
+        if (v != 0) {
+          out.writeSInt32(1, v);
+        }
       }
       case FIXED32 -> {
         int v = (int) value;
-        if (v != 0) out.writeFixed32(1, v);
+        if (v != 0) {
+          out.writeFixed32(1, v);
+        }
       }
       case INT64, UINT64 -> {
         long v = (long) value;
-        if (v != 0L) out.writeInt64(1, v);
+        if (v != 0L) {
+          out.writeInt64(1, v);
+        }
       }
       case SINT_64 -> {
         long v = (long) value;
-        if (v != 0L) out.writeSInt64(1, v);
+        if (v != 0L) {
+          out.writeSInt64(1, v);
+        }
       }
       case FIXED64 -> {
         long v = (long) value;
-        if (v != 0L) out.writeFixed64(1, v);
+        if (v != 0L) {
+          out.writeFixed64(1, v);
+        }
       }
       case FLOAT -> {
         float v = (float) value;
-        if (v != 0f) out.writeFloat(1, v);
+        if (v != 0f) {
+          out.writeFloat(1, v);
+        }
       }
       case DOUBLE -> {
         double v = (double) value;
-        if (v != 0d) out.writeDouble(1, v);
+        if (v != 0d) {
+          out.writeDouble(1, v);
+        }
       }
       case BOOL -> {
         boolean v = (boolean) value;
-        if (v) out.writeBool(1, true);
+        if (v) {
+          out.writeBool(1, true);
+        }
       }
       case STRING -> {
         String v = (String) value;
-        if (!v.isEmpty()) out.writeString(1, v);
+        if (!v.isEmpty()) {
+          out.writeString(1, v);
+        }
       }
       case BYTES -> {
         Bytes v = (Bytes) value;
-        if (!v.isEmpty()) out.writeByteArray(1, v.toByteArray());
+        if (!v.isEmpty()) {
+          out.writeByteArray(1, v.toByteArray());
+        }
       }
     }
     out.flush();
@@ -246,7 +280,9 @@ public final class Wkt {
     try {
       while (!in.isAtEnd()) {
         int tag = Wire.readTag(in);
-        if (tag == 0) break;
+        if (tag == 0) {
+          break;
+        }
         if (Wire.tagFieldNumber(tag) == 1) {
           return switch (wire) {
             case INT32, UINT32, SINT_32, FIXED32 -> in.readInt32();
@@ -284,8 +320,12 @@ public final class Wkt {
   private static byte[] secondsNanosFrame(long seconds, int nanos) throws IOException {
     ByteArrayOutputStream e = new ByteArrayOutputStream();
     CodedOutputStream out = CodedOutputStream.newInstance(e);
-    if (seconds != 0L) out.writeInt64(1, seconds);
-    if (nanos != 0) out.writeInt32(2, nanos);
+    if (seconds != 0L) {
+      out.writeInt64(1, seconds);
+    }
+    if (nanos != 0) {
+      out.writeInt32(2, nanos);
+    }
     out.flush();
     return e.toByteArray();
   }
@@ -296,7 +336,9 @@ public final class Wkt {
     try {
       while (!in.isAtEnd()) {
         int tag = Wire.readTag(in);
-        if (tag == 0) break;
+        if (tag == 0) {
+          break;
+        }
         switch (Wire.tagFieldNumber(tag)) {
           case 1 -> pair[0] = in.readInt64();
           case 2 -> pair[1] = in.readInt32();
@@ -316,8 +358,12 @@ public final class Wkt {
     long seconds = v.getEpochSecond();
     int nanos = v.getNano();
     int size = 0;
-    if (seconds != 0L) size += CodedOutputStream.computeInt64Size(1, seconds);
-    if (nanos != 0) size += CodedOutputStream.computeInt32Size(2, nanos);
+    if (seconds != 0L) {
+      size += CodedOutputStream.computeInt64Size(1, seconds);
+    }
+    if (nanos != 0) {
+      size += CodedOutputStream.computeInt32Size(2, nanos);
+    }
     return size;
   }
 
@@ -330,8 +376,12 @@ public final class Wkt {
       nanos -= 1_000_000_000;
     }
     int size = 0;
-    if (seconds != 0L) size += CodedOutputStream.computeInt64Size(1, seconds);
-    if (nanos != 0) size += CodedOutputStream.computeInt32Size(2, nanos);
+    if (seconds != 0L) {
+      size += CodedOutputStream.computeInt64Size(1, seconds);
+    }
+    if (nanos != 0) {
+      size += CodedOutputStream.computeInt32Size(2, nanos);
+    }
     return size;
   }
 
@@ -339,7 +389,9 @@ public final class Wkt {
   public static int fieldMaskSize(FieldMask v) {
     int size = 0;
     for (String path : v.paths()) {
-      if (!path.isEmpty()) size += CodedOutputStream.computeStringSize(1, path);
+      if (!path.isEmpty()) {
+        size += CodedOutputStream.computeStringSize(1, path);
+      }
     }
     return size;
   }
@@ -413,8 +465,12 @@ public final class Wkt {
     long seconds = v.getEpochSecond();
     int nanos = v.getNano();
     int innerSize = 0;
-    if (seconds != 0L) innerSize += CodedOutputStream.computeInt64Size(1, seconds);
-    if (nanos != 0) innerSize += CodedOutputStream.computeInt64Size(2, nanos);
+    if (seconds != 0L) {
+      innerSize += CodedOutputStream.computeInt64Size(1, seconds);
+    }
+    if (nanos != 0) {
+      innerSize += CodedOutputStream.computeInt64Size(2, nanos);
+    }
     out.writeTag(fieldNum, 2);
     out.writeUInt32NoTag(innerSize);
     if (seconds != 0L) {
@@ -439,8 +495,12 @@ public final class Wkt {
       nanos -= 1_000_000_000;
     }
     int innerSize = 0;
-    if (seconds != 0L) innerSize += CodedOutputStream.computeInt64Size(1, seconds);
-    if (nanos != 0) innerSize += CodedOutputStream.computeInt64Size(2, nanos);
+    if (seconds != 0L) {
+      innerSize += CodedOutputStream.computeInt64Size(1, seconds);
+    }
+    if (nanos != 0) {
+      innerSize += CodedOutputStream.computeInt64Size(2, nanos);
+    }
     out.writeTag(fieldNum, 2);
     out.writeUInt32NoTag(innerSize);
     if (seconds != 0L) {
@@ -460,12 +520,16 @@ public final class Wkt {
       throws IOException {
     int innerSize = 0;
     for (String path : v.paths()) {
-      if (!path.isEmpty()) innerSize += CodedOutputStream.computeStringSize(1, path);
+      if (!path.isEmpty()) {
+        innerSize += CodedOutputStream.computeStringSize(1, path);
+      }
     }
     out.writeTag(fieldNum, 2);
     out.writeUInt32NoTag(innerSize);
     for (String path : v.paths()) {
-      if (!path.isEmpty()) out.writeString(1, path);
+      if (!path.isEmpty()) {
+        out.writeString(1, path);
+      }
     }
   }
 
@@ -487,51 +551,75 @@ public final class Wkt {
     switch (wire) {
       case INT32 -> {
         int v = (int) value;
-        if (v != 0) out.writeInt32(1, v);
+        if (v != 0) {
+          out.writeInt32(1, v);
+        }
       }
       case UINT32 -> {
         int v = (int) value;
-        if (v != 0) out.writeUInt32(1, v);
+        if (v != 0) {
+          out.writeUInt32(1, v);
+        }
       }
       case SINT_32 -> {
         int v = (int) value;
-        if (v != 0) out.writeSInt32(1, v);
+        if (v != 0) {
+          out.writeSInt32(1, v);
+        }
       }
       case FIXED32 -> {
         int v = (int) value;
-        if (v != 0) out.writeFixed32(1, v);
+        if (v != 0) {
+          out.writeFixed32(1, v);
+        }
       }
       case INT64, UINT64 -> {
         long v = (long) value;
-        if (v != 0L) out.writeInt64(1, v);
+        if (v != 0L) {
+          out.writeInt64(1, v);
+        }
       }
       case SINT_64 -> {
         long v = (long) value;
-        if (v != 0L) out.writeSInt64(1, v);
+        if (v != 0L) {
+          out.writeSInt64(1, v);
+        }
       }
       case FIXED64 -> {
         long v = (long) value;
-        if (v != 0L) out.writeFixed64(1, v);
+        if (v != 0L) {
+          out.writeFixed64(1, v);
+        }
       }
       case FLOAT -> {
         float v = (float) value;
-        if (v != 0f) out.writeFloat(1, v);
+        if (v != 0f) {
+          out.writeFloat(1, v);
+        }
       }
       case DOUBLE -> {
         double v = (double) value;
-        if (v != 0d) out.writeDouble(1, v);
+        if (v != 0d) {
+          out.writeDouble(1, v);
+        }
       }
       case BOOL -> {
         boolean v = (boolean) value;
-        if (v) out.writeBool(1, true);
+        if (v) {
+          out.writeBool(1, true);
+        }
       }
       case STRING -> {
         String v = (String) value;
-        if (!v.isEmpty()) out.writeString(1, v);
+        if (!v.isEmpty()) {
+          out.writeString(1, v);
+        }
       }
       case BYTES -> {
         Bytes v = (Bytes) value;
-        if (!v.isEmpty()) out.writeByteArray(1, v.toByteArray());
+        if (!v.isEmpty()) {
+          out.writeByteArray(1, v.toByteArray());
+        }
       }
     }
   }

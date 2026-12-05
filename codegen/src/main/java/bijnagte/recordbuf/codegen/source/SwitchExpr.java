@@ -77,9 +77,13 @@ public final class SwitchExpr implements Formattable {
     Set<TypeRef> refs = new LinkedHashSet<>();
     refs.addAll(subject.referencedTypes());
     for (Arm arm : arms) {
-      if (arm.body() instanceof RawExpr r) refs.addAll(r.referencedTypes());
+      if (arm.body() instanceof RawExpr r) {
+        refs.addAll(r.referencedTypes());
+      }
     }
-    if (defaultArm instanceof RawExpr r) refs.addAll(r.referencedTypes());
+    if (defaultArm instanceof RawExpr r) {
+      refs.addAll(r.referencedTypes());
+    }
     return refs;
   }
 

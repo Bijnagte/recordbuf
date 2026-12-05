@@ -71,7 +71,9 @@ public record Message(
     nestedEnums = (nestedEnums == null) ? List.of() : List.copyOf(nestedEnums);
     interfaces = (interfaces == null) ? List.of() : List.copyOf(interfaces);
     oneofs = (oneofs == null) ? List.of() : List.copyOf(oneofs);
-    if (protobufJava != null && protobufJava.isEmpty()) protobufJava = null;
+    if (protobufJava != null && protobufJava.isEmpty()) {
+      protobufJava = null;
+    }
     graphqlUsage = (graphqlUsage == null) ? GraphQlUsage.DEFAULT : graphqlUsage;
   }
 }

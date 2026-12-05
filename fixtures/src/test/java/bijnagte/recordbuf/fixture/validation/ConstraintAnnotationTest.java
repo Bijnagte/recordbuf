@@ -295,7 +295,9 @@ class ConstraintAnnotationTest {
 
   private static RecordComponent component(Class<? extends Record> type, String name) {
     for (RecordComponent c : type.getRecordComponents()) {
-      if (c.getName().equals(name)) return c;
+      if (c.getName().equals(name)) {
+        return c;
+      }
     }
     throw new AssertionError(type.getSimpleName() + " has no component " + name);
   }

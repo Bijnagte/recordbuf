@@ -165,7 +165,9 @@ public final class AvroRegistry {
     queue.add(new Entry(file, root, List.of(root.name())));
     while (!queue.isEmpty()) {
       Entry entry = queue.poll();
-      if (entries.containsKey(entry.fqn())) continue;
+      if (entries.containsKey(entry.fqn())) {
+        continue;
+      }
       entries.put(entry.fqn(), entry);
       index(entry.file(), messageIndexes);
       indexEnums(entry.file(), enumIndexes);
@@ -323,12 +325,16 @@ public final class AvroRegistry {
       Set<String> targets = new LinkedHashSet<>();
       for (Field f : entry.message().fields()) {
         String target = referencedEntry(f, entries);
-        if (target != null) targets.add(target);
+        if (target != null) {
+          targets.add(target);
+        }
       }
       for (Oneof oneof : entry.message().oneofs()) {
         for (Field member : oneof.members()) {
           String target = referencedEntry(member, entries);
-          if (target != null) targets.add(target);
+          if (target != null) {
+            targets.add(target);
+          }
         }
       }
       edges.put(entry.fqn(), targets);
@@ -337,9 +343,13 @@ public final class AvroRegistry {
     for (Entry entry : entries.values()) {
       for (Field f : entry.message().fields()) {
         // A singular message field only: a Wkt never references a reachable message.
-        if (f.isRepeated() || !(f.shape() instanceof FieldShape.Message)) continue;
+        if (f.isRepeated() || !(f.shape() instanceof FieldShape.Message)) {
+          continue;
+        }
         String target = referencedEntry(f, entries);
-        if (target != null && reaches(target, entry.fqn(), edges)) closing.add(f);
+        if (target != null && reaches(target, entry.fqn(), edges)) {
+          closing.add(f);
+        }
       }
     }
     return closing;
@@ -352,7 +362,9 @@ public final class AvroRegistry {
       shape = map.value();
     }
     // A scalar, enum or well-known type references no reachable message.
-    if (!(shape instanceof FieldShape.Message(String protoFqn))) return null;
+    if (!(shape instanceof FieldShape.Message(String protoFqn))) {
+      return null;
+    }
     String ref = normalize(protoFqn);
     return entries.containsKey(ref) ? ref : null;
   }
@@ -364,8 +376,12 @@ public final class AvroRegistry {
     stack.push(from);
     while (!stack.isEmpty()) {
       String current = stack.pop();
-      if (current.equals(to)) return true;
-      if (!seen.add(current)) continue;
+      if (current.equals(to)) {
+        return true;
+      }
+      if (!seen.add(current)) {
+        continue;
+      }
       for (String next : edges.getOrDefault(current, Set.of())) {
         stack.push(next);
       }
@@ -436,7 +452,9 @@ public final class AvroRegistry {
         return;
       }
       case FieldShape.Wkt(WellKnownType wkt) -> {
-        if (AvroSchemaGenerator.isAvroMapped(wkt)) return; // avro-mapped WKT: inline fragment
+        if (AvroSchemaGenerator.isAvroMapped(wkt)) {
+          return; // avro-mapped WKT: inline fragment
+        }
         // Defensive: a jackson-enabled file envelopes a dynamic WKT before the bridge sees it and
         // a jackson-disabled file fails loud in the loader, so reaching this means something is
         // off.
@@ -487,7 +505,9 @@ public final class AvroRegistry {
 
   private static void enqueue(
       ProtoFile file, String fqn, Message target, Map<String, Entry> entries, Deque<Entry> queue) {
-    if (entries.containsKey(fqn)) return;
+    if (entries.containsKey(fqn)) {
+      return;
+    }
     List<String> chain = chainFromFqn(file.protoPackage(), fqn);
     queue.add(new Entry(file, target, chain));
   }
@@ -573,7 +593,9 @@ public final class AvroRegistry {
   }
 
   private static String collisionPrefix(Entry entry, boolean apply) {
-    if (!apply) return "";
+    if (!apply) {
+      return "";
+    }
     if (entry.chain().size() > 1) {
       return JavaNames.cap(entry.chain().get(entry.chain().size() - 2));
     }
@@ -589,7 +611,9 @@ public final class AvroRegistry {
   }
 
   private static String lastSegment(String nameOrPackage) {
-    if (nameOrPackage == null || nameOrPackage.isEmpty()) return "";
+    if (nameOrPackage == null || nameOrPackage.isEmpty()) {
+      return "";
+    }
     int dot = nameOrPackage.lastIndexOf('.');
     return dot < 0 ? nameOrPackage : nameOrPackage.substring(dot + 1);
   }
@@ -606,7 +630,9 @@ public final class AvroRegistry {
   }
 
   private static String normalize(@Nullable String ref) {
-    if (ref == null) return "";
+    if (ref == null) {
+      return "";
+    }
     String s = ref.trim();
     return s.startsWith(".") ? s.substring(1) : s;
   }
@@ -664,11 +690,15 @@ public final class AvroRegistry {
   private static boolean needsEnvelope(Map<String, Entry> entries, boolean jacksonOn) {
     for (Entry e : entries.values()) {
       for (Field f : e.message().fields()) {
-        if (isEnvelopeField(f, jacksonOn)) return true;
+        if (isEnvelopeField(f, jacksonOn)) {
+          return true;
+        }
       }
       for (Oneof oneof : e.message().oneofs()) {
         for (Field member : oneof.members()) {
-          if (isEnvelopeField(member, jacksonOn)) return true;
+          if (isEnvelopeField(member, jacksonOn)) {
+            return true;
+          }
         }
       }
     }

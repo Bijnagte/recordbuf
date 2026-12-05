@@ -94,7 +94,9 @@ final class JsonSchemaRegistry {
   /** The parsed schema document at {@code path}. */
   JsonNode document(String path) {
     JsonNode node = documents.get(path);
-    if (node == null) throw new IllegalArgumentException("no schema " + path);
+    if (node == null) {
+      throw new IllegalArgumentException("no schema " + path);
+    }
     return node;
   }
 
@@ -121,7 +123,9 @@ final class JsonSchemaRegistry {
     for (Map.Entry<String, JsonNode> entry : documents.entrySet()) {
       String path = entry.getKey();
       boolean sameDirectory = path.startsWith(dir) && path.indexOf('/', dir.length()) < 0;
-      if (sameDirectory && entry.getValue().path("$defs").has(name)) found.add(path);
+      if (sameDirectory && entry.getValue().path("$defs").has(name)) {
+        found.add(path);
+      }
     }
     if (found.size() != 1) {
       throw new IllegalStateException(

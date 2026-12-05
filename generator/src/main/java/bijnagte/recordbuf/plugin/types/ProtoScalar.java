@@ -58,7 +58,9 @@ public enum ProtoScalar {
    */
   public static ProtoScalar of(String protoName) {
     ProtoScalar scalar = BY_PROTO_NAME.get(protoName);
-    if (scalar == null) throw new IllegalStateException("unknown scalar type " + protoName);
+    if (scalar == null) {
+      throw new IllegalStateException("unknown scalar type " + protoName);
+    }
     return scalar;
   }
 }

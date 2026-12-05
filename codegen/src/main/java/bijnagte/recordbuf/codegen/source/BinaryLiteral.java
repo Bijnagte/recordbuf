@@ -38,7 +38,9 @@ public record BinaryLiteral(String latin1) implements Formattable {
   /** The quoted, escaped pieces joined with {@code +}; {@code ""} for no data. */
   @Override
   public String render(ResolutionContext ctx) {
-    if (latin1.isEmpty()) return "\"\"";
+    if (latin1.isEmpty()) {
+      return "\"\"";
+    }
     List<String> pieces = new ArrayList<>();
     for (int i = 0; i < latin1.length(); i += PIECE) {
       pieces.add(quote(latin1.substring(i, Math.min(latin1.length(), i + PIECE))));

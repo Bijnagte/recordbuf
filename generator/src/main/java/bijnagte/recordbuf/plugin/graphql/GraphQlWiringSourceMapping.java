@@ -452,7 +452,9 @@ public final class GraphQlWiringSourceMapping {
     List<RawExpr> entries = new ArrayList<>();
     for (GraphQlModel.ObjectDecl o : model.objects()) {
       GraphQlModel.EntityDecl entity = o.entity();
-      if (entity == null) continue;
+      if (entity == null) {
+        continue;
+      }
       RawExpr handler =
           entity.resolvable()
               ? RawExpr.of(

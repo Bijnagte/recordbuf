@@ -166,8 +166,12 @@ public final class UnknownFields {
    */
   @Override
   public boolean equals(Object o) {
-    if (this == o) return true;
-    if (!(o instanceof UnknownFields that)) return false;
+    if (this == o) {
+      return true;
+    }
+    if (!(o instanceof UnknownFields that)) {
+      return false;
+    }
     return fields.equals(that.fields);
   }
 

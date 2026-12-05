@@ -254,7 +254,9 @@ class JsonSchemaGeneratorTest {
 
   private static List<String> types(JsonNode node) {
     JsonNode type = node.path("type");
-    if (type.isArray()) return type.valueStream().map(JsonNode::asString).toList();
+    if (type.isArray()) {
+      return type.valueStream().map(JsonNode::asString).toList();
+    }
     return List.of(type.asString());
   }
 }

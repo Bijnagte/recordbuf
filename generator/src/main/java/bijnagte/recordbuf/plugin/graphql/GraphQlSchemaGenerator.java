@@ -298,7 +298,9 @@ public final class GraphQlSchemaGenerator {
    * because the printer writes the content as given.
    */
   private static @Nullable Description description(@Nullable String comment) {
-    if (comment == null || comment.isBlank()) return null;
+    if (comment == null || comment.isBlank()) {
+      return null;
+    }
     String content =
         comment
             .stripTrailing()

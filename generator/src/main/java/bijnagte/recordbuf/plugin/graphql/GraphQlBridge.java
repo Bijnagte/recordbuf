@@ -58,7 +58,9 @@ public final class GraphQlBridge implements FormatBridge {
               + " recordbuf.jackson = false; GraphQL needs the Jackson surface, so remove"
               + " recordbuf.jackson = false or turn recordbuf.graphql off for this file");
     }
-    if (file.messages().isEmpty() && file.enums().isEmpty()) return List.of();
+    if (file.messages().isEmpty() && file.enums().isEmpty()) {
+      return List.of();
+    }
     String schemaPath = GraphQlNames.schemaPath(file);
     String wiringPath = GraphQlNames.wiringPath(file);
     claim(schemaPath, file);
@@ -90,7 +92,9 @@ public final class GraphQlBridge implements FormatBridge {
     Set<String> types = new LinkedHashSet<>();
     for (String type : value.split("\\+")) {
       String name = type.trim();
-      if (name.isEmpty()) continue;
+      if (name.isEmpty()) {
+        continue;
+      }
       if (!GraphQlNames.SCALAR_JAVA_TYPES.contains(name)) {
         throw new IllegalStateException(
             "graphql_plain_types names \""

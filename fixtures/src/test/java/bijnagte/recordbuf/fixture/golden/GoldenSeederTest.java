@@ -81,7 +81,7 @@ class GoldenSeederTest {
         .build();
   }
 
-  private GoldenCaseSource source(List<GoldenFormat> formats, GoldenCase... cases) {
+  private static GoldenCaseSource source(List<GoldenFormat> formats, GoldenCase... cases) {
     return new GoldenCaseSource() {
       @Override
       public List<GoldenFormat> formats() {

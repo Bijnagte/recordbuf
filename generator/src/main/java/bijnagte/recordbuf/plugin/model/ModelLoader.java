@@ -105,7 +105,9 @@ public final class ModelLoader {
     Map<Feature, Boolean> explicit = new EnumMap<>(Feature.class);
     for (Feature feature : Feature.values()) {
       Boolean value = feature.fileOption(options);
-      if (value != null) explicit.put(feature, value);
+      if (value != null) {
+        explicit.put(feature, value);
+      }
     }
     return explicit;
   }
@@ -167,7 +169,9 @@ public final class ModelLoader {
       for (MethodDescriptorProto method : service.getMethodList()) {
         String raw = method.getInputType();
         String fqn = raw.startsWith(".") ? raw.substring(1) : raw;
-        if (WellKnownTypes.resolve(fqn) == null) requestTypes.add(fqn);
+        if (WellKnownTypes.resolve(fqn) == null) {
+          requestTypes.add(fqn);
+        }
       }
     }
     return List.copyOf(requestTypes);
@@ -195,9 +199,13 @@ public final class ModelLoader {
   private static Map<List<Integer>, String> indexComments(FileDescriptorProto fdp) {
     Map<List<Integer>, String> map = new LinkedHashMap<>();
     for (SourceCodeInfo.Location loc : fdp.getSourceCodeInfo().getLocationList()) {
-      if (!loc.hasLeadingComments()) continue;
+      if (!loc.hasLeadingComments()) {
+        continue;
+      }
       String c = loc.getLeadingComments();
-      if (c.isBlank()) continue;
+      if (c.isBlank()) {
+        continue;
+      }
       map.put(List.copyOf(loc.getPathList()), c);
     }
     return map;
@@ -281,7 +289,9 @@ public final class ModelLoader {
     List<Oneof> oneofs = new ArrayList<>();
     for (int oi = 0; oi < m.getOneofDeclCount(); oi++) {
       List<Field> members = oneofMembersByIndex.get(oi);
-      if (members == null || members.isEmpty()) continue;
+      if (members == null || members.isEmpty()) {
+        continue;
+      }
       var od = m.getOneofDecl(oi);
       String jsonOneof = ProtoOptions.jsonOneof(od.getOptions());
       if (jsonOneof != null && !jacksonEnabled) {
@@ -305,7 +315,9 @@ public final class ModelLoader {
     List<Message> nestedMsgs = new ArrayList<>();
     for (int j = 0; j < m.getNestedTypeCount(); j++) {
       DescriptorProto nested = m.getNestedType(j); // raw index: source_code_info keys on it
-      if (isMapEntryDescriptor(nested)) continue; // don't surface Entry records
+      if (isMapEntryDescriptor(nested)) {
+        continue; // don't surface Entry records
+      }
       nestedMsgs.add(
           loadMessageWithParent(
               nested,
@@ -321,7 +333,9 @@ public final class ModelLoader {
     requireUniqueJavaNames(m.getName(), fields, oneofs);
     Relations.requireUniqueEdges(m.getName(), fields);
     EntityKey entity = ProtoOptions.entity(m.getOptions());
-    if (entity != null) relations.requireValidEntity(m, entity);
+    if (entity != null) {
+      relations.requireValidEntity(m, entity);
+    }
 
     return Message.builder()
         .name(m.getName())
@@ -415,13 +429,16 @@ public final class ModelLoader {
 
   private static FieldOptions rawFieldOptions(DescriptorProto owner, Field f) {
     for (FieldDescriptorProto raw : owner.getFieldList()) {
-      if (raw.getNumber() == f.number()) return raw.getOptions();
+      if (raw.getNumber() == f.number()) {
+        return raw.getOptions();
+      }
     }
     throw new IllegalStateException(
         "field " + f.name() + " has no descriptor in message " + owner.getName());
   }
 
-  private @Nullable DescriptorProto findNestedMessage(DescriptorProto owner, String typeUrl) {
+  private static @Nullable DescriptorProto findNestedMessage(
+      DescriptorProto owner, String typeUrl) {
     // typeUrl may be a fully-qualified proto FQN or just a short name. We
     // only care about the last segment because the Entry message is always
     // a direct nested type of `owner`.
@@ -513,7 +530,9 @@ public final class ModelLoader {
    * type. {@code valueProtoType} is the value's proto scalar name or resolved type FQN.
    */
   private TypeRef mapValueType(FieldDescriptorProto.Type valueType, String valueProtoType) {
-    if (isScalar(valueType)) return scalarReference(ProtoScalar.of(valueProtoType));
+    if (isScalar(valueType)) {
+      return scalarReference(ProtoScalar.of(valueProtoType));
+    }
     return referenceType(valueProtoType);
   }
 
@@ -537,7 +556,9 @@ public final class ModelLoader {
    * "string") for scalars, or the resolved proto FQN for a message/enum value.
    */
   private String mapMemberProtoType(FieldDescriptorProto f, String protoScope) {
-    if (isScalar(f.getType())) return scalarTypeName(f.getType());
+    if (isScalar(f.getType())) {
+      return scalarTypeName(f.getType());
+    }
     return resolveType(f.getTypeName(), protoScope);
   }
 
@@ -548,8 +569,12 @@ public final class ModelLoader {
 
   /** Resolve a proto type name into a fully-qualified proto FQN. */
   private String resolveType(String raw, String protoScope) {
-    if (raw == null || raw.isBlank()) return raw;
-    if (raw.startsWith(".")) return raw.substring(1);
+    if (raw == null || raw.isBlank()) {
+      return raw;
+    }
+    if (raw.startsWith(".")) {
+      return raw.substring(1);
+    }
     // Innermost enclosing scope first, then each outer scope, then the root.
     List<String> scopes = new ArrayList<>();
     String[] parts = protoScope.split("\\.");
@@ -560,7 +585,9 @@ public final class ModelLoader {
     scopes.add("");
     for (String sc : scopes) {
       String cand = sc.isEmpty() ? raw : sc + "." + raw;
-      if (table.javaFqn(cand) != null) return cand;
+      if (table.javaFqn(cand) != null) {
+        return cand;
+      }
     }
     // Not declared in the request: fall back to the innermost scope.
     return protoScope.isEmpty() ? raw : protoScope + "." + raw;
@@ -753,7 +780,9 @@ public final class ModelLoader {
    */
   private static void requireApplicableConstraints(Field f) {
     Constraints c = f.constraints();
-    if (c == null) return;
+    if (c == null) {
+      return;
+    }
     FieldShape shape = f.shape();
     boolean singular = !f.isRepeated() && !(shape instanceof FieldShape.Map);
     boolean plainStringValue =
@@ -763,15 +792,25 @@ public final class ModelLoader {
             && scalar.formatJavaType() == null;
     if (!singular) {
       String element = null;
-      if (c.notNull()) element = "not_null";
-      else if (c.notBlank()) element = "not_blank";
-      else if (c.min() != null) element = "min";
-      else if (c.max() != null) element = "max";
-      else if (c.pattern() != null) element = "pattern";
-      else if (c.email()) element = "email";
-      else if (c.positive()) element = "positive";
-      else if (c.past()) element = "past";
-      else if (c.future()) element = "future";
+      if (c.notNull()) {
+        element = "not_null";
+      } else if (c.notBlank()) {
+        element = "not_blank";
+      } else if (c.min() != null) {
+        element = "min";
+      } else if (c.max() != null) {
+        element = "max";
+      } else if (c.pattern() != null) {
+        element = "pattern";
+      } else if (c.email()) {
+        element = "email";
+      } else if (c.positive()) {
+        element = "positive";
+      } else if (c.past()) {
+        element = "past";
+      } else if (c.future()) {
+        element = "future";
+      }
       if (element != null) {
         throw constraintMisuse(
             f,
@@ -889,7 +928,9 @@ public final class ModelLoader {
   static String scalarTypeName(FieldDescriptorProto.Type t) {
     // Strip the TYPE_ prefix of the protobuf enum constant.
     String n = t.name();
-    if (n.startsWith("TYPE_")) n = n.substring(5);
+    if (n.startsWith("TYPE_")) {
+      n = n.substring(5);
+    }
     return n.toLowerCase(Locale.ROOT);
   }
 
@@ -916,12 +957,15 @@ public final class ModelLoader {
   }
 
   private static @Nullable Object extractDefault(FieldDescriptorProto f) {
-    if (f.getType() == FieldDescriptorProto.Type.TYPE_STRING)
+    if (f.getType() == FieldDescriptorProto.Type.TYPE_STRING) {
       return f.hasDefaultValue() ? f.getDefaultValue() : "";
-    if (f.getType() == FieldDescriptorProto.Type.TYPE_BYTES)
+    }
+    if (f.getType() == FieldDescriptorProto.Type.TYPE_BYTES) {
       return f.hasDefaultValue() ? f.getDefaultValue() : "";
-    if (f.getType() == FieldDescriptorProto.Type.TYPE_BOOL)
+    }
+    if (f.getType() == FieldDescriptorProto.Type.TYPE_BOOL) {
       return f.hasDefaultValue() ? Boolean.parseBoolean(f.getDefaultValue()) : false;
+    }
     return null;
   }
 
@@ -930,8 +974,12 @@ public final class ModelLoader {
   }
 
   private static String join(String a, String b) {
-    if (a == null || a.isBlank()) return b == null ? "" : b;
-    if (b == null || b.isBlank()) return a;
+    if (a == null || a.isBlank()) {
+      return b == null ? "" : b;
+    }
+    if (b == null || b.isBlank()) {
+      return a;
+    }
     return a + "." + b;
   }
 
@@ -994,7 +1042,9 @@ public final class ModelLoader {
    */
   private static TypeRef scalarElement(ProtoScalar scalar, boolean presence) {
     TypeRef reference = scalarReference(scalar);
-    if (presence) return reference;
+    if (presence) {
+      return reference;
+    }
     return switch (scalar) {
       case INT32, UINT32, FIXED32, SFIXED32, SINT32 -> TypeRef.Primitive.INT;
       case INT64, UINT64, FIXED64, SFIXED64, SINT64 -> TypeRef.Primitive.LONG;

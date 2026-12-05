@@ -84,7 +84,9 @@ public final class ProtoOptions {
 
   /** The {@code entity} key, or {@code null} when absent. */
   static @Nullable EntityKey entity(MessageOptions o) {
-    if (!o.hasExtension(RecordbufOptions.entity)) return null;
+    if (!o.hasExtension(RecordbufOptions.entity)) {
+      return null;
+    }
     recordbuf.EntityKey e = o.getExtension(RecordbufOptions.entity);
     return new EntityKey(e.getKey(), e.getResolvable());
   }
@@ -141,14 +143,18 @@ public final class ProtoOptions {
 
   /** The {@code ref} option, or {@code null} when absent. */
   static Relations.@Nullable RefOption ref(FieldOptions o) {
-    if (!o.hasExtension(RecordbufOptions.ref)) return null;
+    if (!o.hasExtension(RecordbufOptions.ref)) {
+      return null;
+    }
     recordbuf.Ref r = o.getExtension(RecordbufOptions.ref);
     return new Relations.RefOption(r.getType(), r.getEdge(), r.hasKey() ? r.getKey() : null);
   }
 
   /** The {@code constraints} option, or {@code null} when absent or empty. */
   static @Nullable Constraints constraints(FieldOptions o) {
-    if (!o.hasExtension(RecordbufOptions.constraints)) return null;
+    if (!o.hasExtension(RecordbufOptions.constraints)) {
+      return null;
+    }
     FieldConstraints fc = o.getExtension(RecordbufOptions.constraints);
     SizeConstraint size = fc.getSize();
     PatternConstraint pattern = fc.getPattern();
@@ -156,7 +162,9 @@ public final class ProtoOptions {
     for (PatternFlag flag : pattern.getFlagsList()) {
       Constraints.PatternFlag mapped =
           Constraints.PatternFlag.valueOf(flag.name().substring("RECORDBUF_PATTERN_".length()));
-      if (!flags.contains(mapped)) flags.add(mapped);
+      if (!flags.contains(mapped)) {
+        flags.add(mapped);
+      }
     }
     Constraints c =
         Constraints.builder()

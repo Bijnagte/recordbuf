@@ -247,7 +247,8 @@ public final class InteropSourceMapping {
         out.add(Element.expr("var _@0 = x.has@1() ? x.get@1() : null", f.javaName(), cap));
       }
     } else {
-      out.add(Element.expr("var _@0 = @1", f.javaName(), valueFrom(f, "x.get" + cap + "()")));
+      out.add(
+          Element.expr("@0 _@1 = @2", f.type(), f.javaName(), valueFrom(f, "x.get" + cap + "()")));
     }
     return out;
   }

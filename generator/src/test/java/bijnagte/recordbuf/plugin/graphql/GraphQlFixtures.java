@@ -156,7 +156,9 @@ public final class GraphQlFixtures {
       @Nullable String valueTypeName) {
     String entryName = JavaCase.pascal(name) + "Entry";
     FieldDescriptorProto.Builder value = scalar("value", 2, valueType);
-    if (valueTypeName != null) value.setTypeName(valueTypeName);
+    if (valueTypeName != null) {
+      value.setTypeName(valueTypeName);
+    }
     m.addNestedType(
         DescriptorProto.newBuilder()
             .setName(entryName)
@@ -224,7 +226,9 @@ public final class GraphQlFixtures {
       List<EnumDescriptorProto.Builder> enums, DescriptorProto.Builder... messages) {
     FileDescriptorProto.Builder f = file(SHOP_FILE, "shop", null, null);
     enums.forEach(f::addEnumType);
-    for (DescriptorProto.Builder m : messages) f.addMessageType(m);
+    for (DescriptorProto.Builder m : messages) {
+      f.addMessageType(m);
+    }
     return f.build();
   }
 

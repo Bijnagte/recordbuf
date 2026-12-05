@@ -39,7 +39,9 @@ final class JsonSchemaFormatHints {
 
   /** Adds the hint for {@code javaType}, if the table has one, to a {@code type: string} schema. */
   static void apply(@Nullable String javaType, ObjectNode schema) {
-    if (javaType == null) return;
+    if (javaType == null) {
+      return;
+    }
     String format = FORMATS.get(javaType);
     if (format != null) {
       schema.put("format", format);

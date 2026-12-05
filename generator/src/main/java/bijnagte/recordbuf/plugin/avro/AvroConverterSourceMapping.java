@@ -995,7 +995,9 @@ public final class AvroConverterSourceMapping {
   }
 
   private static WellKnownType envelopeWkt(Field f) {
-    if (f.shape() instanceof FieldShape.Wkt(WellKnownType wkt)) return wkt;
+    if (f.shape() instanceof FieldShape.Wkt(WellKnownType wkt)) {
+      return wkt;
+    }
     throw new IllegalStateException("field " + f.name() + " is not a dynamic WKT");
   }
 

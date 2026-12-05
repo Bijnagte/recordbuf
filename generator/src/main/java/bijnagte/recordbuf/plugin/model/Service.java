@@ -47,7 +47,9 @@ public record Service(String name, String fullName, @Nullable String comment, Li
 
     /** The kind for the {@code client_streaming} and {@code server_streaming} flags of an rpc. */
     public static Kind of(boolean clientStreaming, boolean serverStreaming) {
-      if (clientStreaming) return serverStreaming ? BIDI_STREAMING : CLIENT_STREAMING;
+      if (clientStreaming) {
+        return serverStreaming ? BIDI_STREAMING : CLIENT_STREAMING;
+      }
       return serverStreaming ? SERVER_STREAMING : UNARY;
     }
   }

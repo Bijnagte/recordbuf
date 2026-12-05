@@ -75,7 +75,9 @@ class CodecDecodeScopeTest {
   private static int count(String src, Pattern p) {
     var m = p.matcher(src);
     int n = 0;
-    while (m.find()) n++;
+    while (m.find()) {
+      n++;
+    }
     return n;
   }
 

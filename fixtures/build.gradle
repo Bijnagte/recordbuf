@@ -272,6 +272,27 @@ tasks.named("compileJava", JavaCompile).configure {
         error("UnnecessarilyFullyQualified")
         error("NullAway")
         option("NullAway:OnlyNullMarked", "true")
+        // SUGGESTION-tier EP checks escalated to error (experimental in EP 2.51.0; the
+        // error(...) calls both enable each check and make it build-failing under -Werror).
+        error("ConstantField")
+        error("FieldCanBeFinal")
+        error("FieldCanBeLocal")
+        error("FieldCanBeStatic")
+        error("MethodCanBeStatic")
+        error("MissingBraces")
+        error("MixedArrayDimensions")
+        error("MultiVariableDeclaration")
+        error("MultipleTopLevelClasses")
+        error("PublicApiNamedStreamShouldReturnStream")
+        error("SwitchDefault")
+        error("SymbolToString")
+        error("ThrowsUncheckedException")
+        error("TypeParameterNaming")
+        error("TypeToString")
+        error("UnnecessaryBoxedAssignment")
+        error("UnnecessaryBoxedVariable")
+        error("UseEnumSwitch")
+        error("VarWithPrimitive")
         // UndefinedEquals flags the generated converters' Map<String, _> -> Map<CharSequence, _>
         // boundary (avro strings are CharSequence; the record side is String). The keys ARE
         // Strings -- well-defined equality -- so the check is a false positive on the generated
@@ -294,6 +315,27 @@ tasks.named("compileTestJava", JavaCompile).configure {
         error("UnnecessarilyFullyQualified")
         error("NullAway")
         option("NullAway:OnlyNullMarked", "true")
+        // SUGGESTION-tier EP checks escalated to error (experimental in EP 2.51.0; the
+        // error(...) calls both enable each check and make it build-failing under -Werror).
+        error("ConstantField")
+        error("FieldCanBeFinal")
+        error("FieldCanBeLocal")
+        error("FieldCanBeStatic")
+        error("MethodCanBeStatic")
+        error("MissingBraces")
+        error("MixedArrayDimensions")
+        error("MultiVariableDeclaration")
+        error("MultipleTopLevelClasses")
+        error("PublicApiNamedStreamShouldReturnStream")
+        error("SwitchDefault")
+        error("SymbolToString")
+        error("ThrowsUncheckedException")
+        error("TypeParameterNaming")
+        error("TypeToString")
+        error("UnnecessaryBoxedAssignment")
+        error("UnnecessaryBoxedVariable")
+        error("UseEnumSwitch")
+        error("VarWithPrimitive")
         // See the compileJava block above: scoped OFF on the generated .rec converters.
         disable("UndefinedEquals")
         // Exclude the Avro-specific records Avro's SpecificCompiler generates from the test

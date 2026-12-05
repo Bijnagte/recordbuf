@@ -112,11 +112,17 @@ public final class GraphQlInputs {
             inputOnly.add(declared.fqn());
           }
         }
-        if (!graphqlEnabled.test(file)) continue;
+        if (!graphqlEnabled.test(file)) {
+          continue;
+        }
         for (Located declared : declaredIn(file.fileName())) {
           GraphQlUsage usage = declared.message().graphqlUsage();
-          if (usage == GraphQlUsage.INPUT || usage == GraphQlUsage.BOTH) roots.add(declared);
-          if (usage != GraphQlUsage.INPUT) checkOutputReferences(file, declared);
+          if (usage == GraphQlUsage.INPUT || usage == GraphQlUsage.BOTH) {
+            roots.add(declared);
+          }
+          if (usage != GraphQlUsage.INPUT) {
+            checkOutputReferences(file, declared);
+          }
         }
         for (String requestType : file.serviceRequestTypes()) {
           Located request = locate(requestType);
@@ -243,14 +249,18 @@ public final class GraphQlInputs {
     /** The message-typed references of a message that an input type of it would carry. */
     private static List<Edge> edgesOf(Message message) {
       List<Edge> edges = new ArrayList<>();
-      for (Field field : allFields(message)) addEdge(field, edges);
+      for (Field field : allFields(message)) {
+        addEdge(field, edges);
+      }
       return edges;
     }
 
     /** The fields of a message, including the members of its oneofs. */
     private static List<Field> allFields(Message message) {
       List<Field> fields = new ArrayList<>(message.fields());
-      for (Oneof oneof : message.oneofs()) fields.addAll(oneof.members());
+      for (Oneof oneof : message.oneofs()) {
+        fields.addAll(oneof.members());
+      }
       return fields;
     }
 
@@ -262,13 +272,17 @@ public final class GraphQlInputs {
             // A well-known type is a leaf scalar or a JSON value, never a nested input type.
             case FieldShape.Wkt _, FieldShape.Scalar _, FieldShape.Enum _, FieldShape.Map _ -> null;
           };
-      if (target == null) return;
+      if (target == null) {
+        return;
+      }
       edges.add(new Edge(field, target));
     }
 
     private @Nullable Located locate(String protoFqn) {
       String fileName = table.fileNameOf(protoFqn);
-      if (fileName == null) return null;
+      if (fileName == null) {
+        return null;
+      }
       Message message = declaredByFile.computeIfAbsent(fileName, this::index).get(protoFqn);
       return message == null ? null : new Located(protoFqn, fileName, message);
     }
@@ -291,14 +305,18 @@ public final class GraphQlInputs {
         models.put(fileName, model);
       }
       Map<String, Message> out = new LinkedHashMap<>();
-      for (Message m : model.messages()) addMessage(model.protoPackage(), m, out);
+      for (Message m : model.messages()) {
+        addMessage(model.protoPackage(), m, out);
+      }
       return out;
     }
 
     private static void addMessage(String scope, Message m, Map<String, Message> out) {
       String fqn = scope.isEmpty() ? m.name() : scope + "." + m.name();
       out.put(fqn, m);
-      for (Message nested : m.nestedMessages()) addMessage(fqn, nested, out);
+      for (Message nested : m.nestedMessages()) {
+        addMessage(fqn, nested, out);
+      }
     }
   }
 }

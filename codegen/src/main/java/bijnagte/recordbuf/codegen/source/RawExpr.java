@@ -90,7 +90,9 @@ public record RawExpr(String template, List<Object> args) implements Formattable
    */
   @Override
   public String render(ResolutionContext ctx) {
-    if (args().isEmpty()) return template;
+    if (args().isEmpty()) {
+      return template;
+    }
     StringBuilder sb = new StringBuilder(template.length() + 32);
     for (int i = 0; i < template.length(); i++) {
       char c = template.charAt(i);
@@ -101,7 +103,9 @@ public record RawExpr(String template, List<Object> args) implements Formattable
           i++;
         } else if (Character.isDigit(next)) {
           int end = i + 2;
-          while (end < template.length() && Character.isDigit(template.charAt(end))) end++;
+          while (end < template.length() && Character.isDigit(template.charAt(end))) {
+            end++;
+          }
           int idx = Integer.parseInt(template.substring(i + 1, end));
           if (idx < args().size()) {
             Object arg = args().get(idx);
@@ -126,16 +130,24 @@ public record RawExpr(String template, List<Object> args) implements Formattable
   public Set<TypeRef> referencedTypes() {
     Set<TypeRef> refs = new LinkedHashSet<>();
     for (Object arg : args()) {
-      if (arg instanceof Formattable f) refs.addAll(f.referencedTypes());
+      if (arg instanceof Formattable f) {
+        refs.addAll(f.referencedTypes());
+      }
       // String / primitives: skip — no import needed
     }
     return refs;
   }
 
   private static String renderArg(Object arg, ResolutionContext ctx) {
-    if (arg instanceof TypeRef tr) return tr.render(ctx);
-    if (arg instanceof RawExpr r) return r.render(ctx);
-    if (arg instanceof Formattable f) return f.render(ctx);
+    if (arg instanceof TypeRef tr) {
+      return tr.render(ctx);
+    }
+    if (arg instanceof RawExpr r) {
+      return r.render(ctx);
+    }
+    if (arg instanceof Formattable f) {
+      return f.render(ctx);
+    }
     return String.valueOf(arg);
   }
 
@@ -152,7 +164,9 @@ public record RawExpr(String template, List<Object> args) implements Formattable
           i++; // skip escaped @@
         } else if (Character.isDigit(next)) {
           int end = i + 2;
-          while (end < template.length() && Character.isDigit(template.charAt(end))) end++;
+          while (end < template.length() && Character.isDigit(template.charAt(end))) {
+            end++;
+          }
           int idx = Integer.parseInt(template.substring(i + 1, end));
           max = Math.max(max, idx);
           i = end - 1;

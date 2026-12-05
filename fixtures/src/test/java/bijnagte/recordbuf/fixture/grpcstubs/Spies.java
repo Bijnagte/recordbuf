@@ -29,8 +29,12 @@ final class Spies {
             MethodDescriptor<Q, R> method, CallOptions options, Channel next) {
           seen.add("client " + method.getBareMethodName());
           String tag = options.getOption(TAG);
-          if (tag != null) seen.add("tag " + tag);
-          if (options.getDeadline() != null) seen.add("client deadline");
+          if (tag != null) {
+            seen.add("tag " + tag);
+          }
+          if (options.getDeadline() != null) {
+            seen.add("client deadline");
+          }
           return next.newCall(method, options);
         }
       };
@@ -41,7 +45,9 @@ final class Spies {
         public <Q, R> ServerCall.Listener<Q> interceptCall(
             ServerCall<Q, R> call, Metadata headers, ServerCallHandler<Q, R> next) {
           String name = call.getMethodDescriptor().getBareMethodName();
-          if (Context.current().getDeadline() != null) seen.add("server deadline " + name);
+          if (Context.current().getDeadline() != null) {
+            seen.add("server deadline " + name);
+          }
           return new ForwardingServerCallListener.SimpleForwardingServerCallListener<Q>(
               next.startCall(call, headers)) {
             @Override
