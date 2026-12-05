@@ -158,15 +158,19 @@ public sealed interface TypeRef extends Formattable {
     int start = 0;
     for (int i = 0; i < argsStr.length(); i++) {
       char c = argsStr.charAt(i);
-      if (c == '<') depth++;
-      else if (c == '>') depth--;
-      else if (c == ',' && depth == 0) {
+      if (c == '<') {
+        depth++;
+      } else if (c == '>') {
+        depth--;
+      } else if (c == ',' && depth == 0) {
         args.add(of(argsStr.substring(start, i).trim()));
         start = i + 1;
       }
     }
     // Last segment (or the whole string if no comma was found)
-    if (argsStr.isEmpty()) return List.of();
+    if (argsStr.isEmpty()) {
+      return List.of();
+    }
     args.add(of(argsStr.substring(start).trim()));
     return List.copyOf(args);
   }
@@ -303,7 +307,9 @@ public sealed interface TypeRef extends Formattable {
      * com.foo.Bar}.
      */
     public String importFqn() {
-      if (enclosing.isEmpty()) return fqn();
+      if (enclosing.isEmpty()) {
+        return fqn();
+      }
       return joinWithDot(pkg, List.of(enclosing.get(0)), "");
     }
 
@@ -379,7 +385,9 @@ public sealed interface TypeRef extends Formattable {
       StringBuilder sb = new StringBuilder(base.length() + 4);
       sb.append(base).append('<');
       for (int i = 0; i < generics.size(); i++) {
-        if (i > 0) sb.append(", ");
+        if (i > 0) {
+          sb.append(", ");
+        }
         sb.append(generics.get(i).resolved(declaringPackage, collidedShortNames, scope));
       }
       sb.append('>');
@@ -392,7 +400,9 @@ public sealed interface TypeRef extends Formattable {
     // same: its enclosing type is in-package, so it too contributes no import.
     @Override
     public Set<TypeRef> referencedTypes() {
-      if (pkg.isEmpty()) return Set.of();
+      if (pkg.isEmpty()) {
+        return Set.of();
+      }
       return Set.of((TypeRef) this);
     }
 
@@ -426,13 +436,19 @@ public sealed interface TypeRef extends Formattable {
      */
     private static String joinWithDot(String pkg, List<String> enclosing, String tail) {
       StringBuilder sb = new StringBuilder();
-      if (!pkg.isEmpty()) sb.append(pkg);
+      if (!pkg.isEmpty()) {
+        sb.append(pkg);
+      }
       for (String e : enclosing) {
-        if (sb.length() > 0) sb.append('.');
+        if (sb.length() > 0) {
+          sb.append('.');
+        }
         sb.append(e);
       }
       if (!tail.isEmpty()) {
-        if (sb.length() > 0) sb.append('.');
+        if (sb.length() > 0) {
+          sb.append('.');
+        }
         sb.append(tail);
       }
       return sb.toString();

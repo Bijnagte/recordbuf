@@ -1,7 +1,6 @@
 package bijnagte.recordbuf.json;
 
 import org.jspecify.annotations.Nullable;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.SerializationContext;
@@ -34,8 +33,7 @@ public final class FormatKeySerializer extends ValueSerializer<Object> {
   }
 
   @Override
-  public void serialize(Object value, JsonGenerator gen, SerializationContext serializers)
-      throws JacksonException {
+  public void serialize(Object value, JsonGenerator gen, SerializationContext serializers) {
     Class<?> type = keyType;
     if (type == null) {
       throw new IllegalStateException(

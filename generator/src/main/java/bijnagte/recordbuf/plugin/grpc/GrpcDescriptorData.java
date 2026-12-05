@@ -55,7 +55,9 @@ public final class GrpcDescriptorData {
   /** Post-order walk: a file is added after all of its imports. */
   private static void visit(
       FileTable table, String name, Set<String> ordered, Set<String> visiting) {
-    if (ordered.contains(name) || name.startsWith(WELL_KNOWN_PREFIX)) return;
+    if (ordered.contains(name) || name.startsWith(WELL_KNOWN_PREFIX)) {
+      return;
+    }
     if (!visiting.add(name)) {
       throw new IllegalStateException("gRPC: import cycle through " + name);
     }

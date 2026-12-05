@@ -113,7 +113,9 @@ public final class FileDescriptors {
 
   private static synchronized FileDescriptor build(String fileName, String data) {
     FileDescriptor existing = BUILT.get(fileName);
-    if (existing != null) return existing;
+    if (existing != null) {
+      return existing;
+    }
     FileDescriptorSet set;
     try {
       set = FileDescriptorSet.parseFrom(data.getBytes(StandardCharsets.ISO_8859_1));
@@ -121,7 +123,9 @@ public final class FileDescriptors {
       throw new IllegalStateException("the embedded descriptor of " + fileName + " is corrupt", e);
     }
     for (FileDescriptorProto file : set.getFileList()) {
-      if (BUILT.containsKey(file.getName())) continue;
+      if (BUILT.containsKey(file.getName())) {
+        continue;
+      }
       try {
         BUILT.put(file.getName(), FileDescriptor.buildFrom(file, dependencies(file)));
       } catch (DescriptorValidationException e) {

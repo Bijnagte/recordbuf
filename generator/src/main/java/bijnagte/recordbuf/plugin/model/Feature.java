@@ -61,7 +61,9 @@ public enum Feature {
   }
 
   private static @Nullable Boolean avroOption(FileOptions options) {
-    if (!options.hasExtension(RecordbufOptions.avro)) return null;
+    if (!options.hasExtension(RecordbufOptions.avro)) {
+      return null;
+    }
     return switch (options.getExtension(RecordbufOptions.avro)) {
       case RECORDBUF_AVRO_ON -> Boolean.TRUE;
       case RECORDBUF_AVRO_OFF -> Boolean.FALSE;

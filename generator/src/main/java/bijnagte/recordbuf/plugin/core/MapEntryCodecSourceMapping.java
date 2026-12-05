@@ -282,13 +282,12 @@ final class MapEntryCodecSourceMapping {
 
   /** Emit a decode local-initializer line for a map entry's scalar field. */
   private static Element emitFieldLocalInit(String name, WireScalar ws, TypeRef cd) {
-    if (ws == WireScalar.STRING) {
-      return Element.expr("String @0 = \"\"", name);
-    } else if (ws == WireScalar.BYTES) {
-      return Element.expr("@0 @1 = @2.bytes()", TypeRefs.BYTES, name, cd);
-    } else {
-      return Element.expr("@0 @1 = @2.@3()", localTypeForWire(ws), name, cd, defaultForWire(ws));
-    }
+    return switch (ws) {
+      case STRING -> Element.expr("String @0 = \"\"", name);
+      case BYTES -> Element.expr("@0 @1 = @2.bytes()", TypeRefs.BYTES, name, cd);
+      default ->
+          Element.expr("@0 @1 = @2.@3()", localTypeForWire(ws), name, cd, defaultForWire(ws));
+    };
   }
 
   /** Emit a decode case line for a map entry's scalar field. */

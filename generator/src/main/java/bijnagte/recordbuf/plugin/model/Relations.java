@@ -193,7 +193,9 @@ final class Relations {
     Map<String, Field> byEdge = new HashMap<>();
     for (Field f : fields) {
       Ref ref = f.ref();
-      if (ref == null) continue;
+      if (ref == null) {
+        continue;
+      }
       Field earlier = byEdge.putIfAbsent(ref.edge(), f);
       if (earlier != null) {
         throw new IllegalStateException(
@@ -217,10 +219,14 @@ final class Relations {
   private @Nullable DescriptorProto findMessage(String protoFqn) {
     String fileName = table.fileNameOf(protoFqn);
     FileDescriptorProto file = fileName == null ? null : table.byName(fileName);
-    if (file == null) return null;
+    if (file == null) {
+      return null;
+    }
     String relative = protoFqn;
     if (!file.getPackage().isEmpty()) {
-      if (!protoFqn.startsWith(file.getPackage() + ".")) return null;
+      if (!protoFqn.startsWith(file.getPackage() + ".")) {
+        return null;
+      }
       relative = protoFqn.substring(file.getPackage().length() + 1);
     }
     List<DescriptorProto> level = file.getMessageTypeList();
@@ -233,7 +239,9 @@ final class Relations {
           break;
         }
       }
-      if (found == null) return null;
+      if (found == null) {
+        return null;
+      }
       level = found.getNestedTypeList();
     }
     return found;
@@ -241,7 +249,9 @@ final class Relations {
 
   private static @Nullable FieldDescriptorProto findField(DescriptorProto message, String name) {
     for (FieldDescriptorProto f : message.getFieldList()) {
-      if (f.getName().equals(name)) return f;
+      if (f.getName().equals(name)) {
+        return f;
+      }
     }
     return null;
   }
@@ -273,7 +283,9 @@ final class Relations {
    */
   private static String elementType(FieldDescriptorProto f) {
     String javaType = ProtoOptions.javaType(f.getOptions());
-    if (javaType != null && !javaType.isEmpty()) return javaType;
+    if (javaType != null && !javaType.isEmpty()) {
+      return javaType;
+    }
     return ModelLoader.scalarReference(ProtoScalar.of(ModelLoader.scalarTypeName(f.getType())))
         .fqn();
   }

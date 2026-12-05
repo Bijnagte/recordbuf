@@ -476,7 +476,8 @@ class BinaryValidDataConformanceTest {
         .map(type ->
             DynamicContainer.dynamicContainer(
                 "ValidData." + type.name(),
-                validDataForTypeCases(type).stream().map(this::dynamicTest)));
+                validDataForTypeCases(type).stream()
+                    .map(BinaryValidDataConformanceTest::dynamicTest)));
   }
 
   /**
@@ -485,7 +486,7 @@ class BinaryValidDataConformanceTest {
    */
   @TestFactory
   Stream<DynamicNode> validDataForRepeatedScalarMessage() {
-    return Stream.of(repeatedScalarMessageMerge()).map(this::dynamicTest);
+    return Stream.of(repeatedScalarMessageMerge()).map(BinaryValidDataConformanceTest::dynamicTest);
   }
 
   /** {@code TestValidDataForMapType}: map entries per key and value type. */
@@ -495,7 +496,8 @@ class BinaryValidDataConformanceTest {
         .map(field ->
             DynamicContainer.dynamicContainer(
                 "ValidDataMap." + field.key().name() + "." + field.value().name(),
-                validDataForMapTypeCases(field).stream().map(this::dynamicTest)));
+                validDataForMapTypeCases(field).stream()
+                    .map(BinaryValidDataConformanceTest::dynamicTest)));
   }
 
   /**
@@ -508,7 +510,8 @@ class BinaryValidDataConformanceTest {
         .map(type ->
             DynamicContainer.dynamicContainer(
                 "ValidDataOneof." + type.name(),
-                validDataForOneofTypeCases(type).stream().map(this::oneofContainer)));
+                validDataForOneofTypeCases(type).stream()
+                    .map(BinaryValidDataConformanceTest::oneofContainer)));
   }
 
   /**
@@ -517,7 +520,8 @@ class BinaryValidDataConformanceTest {
    */
   @TestFactory
   Stream<DynamicNode> overwriteMessageValueMap() {
-    return Stream.of(overwriteMessageValueMapCase()).map(this::dynamicTest);
+    return Stream.of(overwriteMessageValueMapCase())
+        .map(BinaryValidDataConformanceTest::dynamicTest);
   }
 
   /** Every known-gap entry names a scenario this test mirrors, so none can go stale unnoticed. */
@@ -530,11 +534,11 @@ class BinaryValidDataConformanceTest {
     assertEquals(List.of(), stale, "KNOWN_GAPS entries that name no mirrored scenario");
   }
 
-  private DynamicTest dynamicTest(Case scenario) {
+  private static DynamicTest dynamicTest(Case scenario) {
     return DynamicTest.dynamicTest(scenario.name(), () -> run(scenario));
   }
 
-  private DynamicNode oneofContainer(OneofCase scenario) {
+  private static DynamicNode oneofContainer(OneofCase scenario) {
     return DynamicContainer.dynamicContainer(
         scenario.name(),
         Stream.of(

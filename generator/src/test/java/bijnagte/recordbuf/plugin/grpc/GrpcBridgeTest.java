@@ -387,7 +387,9 @@ class GrpcBridgeTest {
     List<JavaFileObject> units = new ArrayList<>();
     files(response)
         .forEach((name, content) -> {
-          if (name.endsWith(".java")) units.add(source(name, content));
+          if (name.endsWith(".java")) {
+            units.add(source(name, content));
+          }
         });
     units.add(source("e2e/Driver.java", DRIVER));
 

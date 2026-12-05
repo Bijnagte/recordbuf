@@ -48,7 +48,9 @@ public final class JsonSchemaBridge implements FormatBridge {
               + " recordbuf.jackson = false or turn recordbuf.json_schema off for this file");
     }
     JsonSchemaVersion version = schemaVersion(ctx);
-    if (file.messages().isEmpty() && file.enums().isEmpty()) return List.of();
+    if (file.messages().isEmpty() && file.enums().isEmpty()) {
+      return List.of();
+    }
     String path = JsonSchemaNames.schemaPath(file);
     String earlier = outputOwners.putIfAbsent(path, file.fileName());
     if (earlier != null) {

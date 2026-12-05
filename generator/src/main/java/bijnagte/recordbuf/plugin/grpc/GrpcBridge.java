@@ -45,7 +45,9 @@ public final class GrpcBridge implements FormatBridge {
   public List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx) {
     FileTable table = ctx.table();
     Formatter formatter = ctx.formatter();
-    if (file.services().isEmpty()) return List.of();
+    if (file.services().isEmpty()) {
+      return List.of();
+    }
     Set<String> typeNames = new HashSet<>();
     file.messages().forEach(m -> typeNames.add(JavaNames.cap(m.name())));
     file.enums().forEach(e -> typeNames.add(JavaNames.cap(e.name())));

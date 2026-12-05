@@ -37,7 +37,9 @@ class OneofLoaderTest {
 
   private static Message findBy(ProtoFile pf, String protoName) {
     for (Message m : pf.messages()) {
-      if (m.name().equals(protoName)) return m;
+      if (m.name().equals(protoName)) {
+        return m;
+      }
     }
     throw new AssertionError("no generated message " + protoName);
   }

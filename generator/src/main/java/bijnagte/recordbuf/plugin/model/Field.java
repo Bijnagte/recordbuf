@@ -70,7 +70,9 @@ public record Field(
       }
       requireProtoMapKey(name, map.key().proto());
       requireStringFormat(name, map.key());
-      if (map.value() instanceof FieldShape.Scalar value) requireStringFormat(name, value);
+      if (map.value() instanceof FieldShape.Scalar value) {
+        requireStringFormat(name, value);
+      }
     } else if (shape instanceof FieldShape.Scalar scalar) {
       requireStringFormat(name, scalar);
     }

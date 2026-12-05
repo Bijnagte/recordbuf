@@ -49,7 +49,9 @@ public final class CodeGenerator {
    */
   private static void requireKnownParameters(PluginParameters params) {
     Set<String> unknown = params.unknownKeys();
-    if (unknown.isEmpty()) return;
+    if (unknown.isEmpty()) {
+      return;
+    }
     throw new IllegalStateException(
         "unknown plugin parameter "
             + unknown.stream().map(key -> "\"" + key + "\"").collect(Collectors.joining(", "))

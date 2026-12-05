@@ -42,12 +42,18 @@ public final class FieldMask {
    * @return the normalized field mask
    */
   public static FieldMask of(Iterable<String> rawPaths) {
-    if (rawPaths == null) return EMPTY;
+    if (rawPaths == null) {
+      return EMPTY;
+    }
     List<String> normalized = new ArrayList<>();
     for (String raw : rawPaths) {
-      if (raw == null) continue;
+      if (raw == null) {
+        continue;
+      }
       String trimmed = trimDots(raw.toLowerCase(Locale.ROOT));
-      if (!trimmed.isEmpty()) normalized.add(trimmed);
+      if (!trimmed.isEmpty()) {
+        normalized.add(trimmed);
+      }
     }
     List<String> deduped = new ArrayList<>(new LinkedHashSet<>(normalized));
     return deduped.isEmpty() ? EMPTY : new FieldMask(Collections.unmodifiableList(deduped));
@@ -93,15 +99,23 @@ public final class FieldMask {
   private static String trimDots(String s) {
     int start = 0;
     int end = s.length();
-    while (start < end && s.charAt(start) == '.') start++;
-    while (end > start && s.charAt(end - 1) == '.') end--;
+    while (start < end && s.charAt(start) == '.') {
+      start++;
+    }
+    while (end > start && s.charAt(end - 1) == '.') {
+      end--;
+    }
     return s.substring(start, end);
   }
 
   @Override
   public boolean equals(Object o) {
-    if (this == o) return true;
-    if (!(o instanceof FieldMask that)) return false;
+    if (this == o) {
+      return true;
+    }
+    if (!(o instanceof FieldMask that)) {
+      return false;
+    }
     return sorted.equals(that.sorted);
   }
 

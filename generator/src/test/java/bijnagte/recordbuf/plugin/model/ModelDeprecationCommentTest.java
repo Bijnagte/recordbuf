@@ -50,7 +50,9 @@ class ModelDeprecationCommentTest {
             .setName(name)
             .setType(Type.TYPE_INT32)
             .setLabel(Label.LABEL_OPTIONAL);
-    if (deprecated) f.setOptions(FieldOptions.newBuilder().setDeprecated(true).build());
+    if (deprecated) {
+      f.setOptions(FieldOptions.newBuilder().setDeprecated(true).build());
+    }
     return f.build();
   }
 

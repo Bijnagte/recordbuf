@@ -69,7 +69,9 @@ class FeatureToggleTest {
     assertEquals("grpc", Feature.GRPC.parameterKey());
     EnumSet<Feature> onByDefault = EnumSet.noneOf(Feature.class);
     for (Feature feature : Feature.values()) {
-      if (feature.defaultEnabled()) onByDefault.add(feature);
+      if (feature.defaultEnabled()) {
+        onByDefault.add(feature);
+      }
     }
     assertEquals(EnumSet.of(Feature.AVRO, Feature.AVRO_LOGICAL_TYPES, Feature.GRPC), onByDefault);
   }
@@ -119,7 +121,9 @@ class FeatureToggleTest {
   @EnumSource(Feature.class)
   void aFileOptionOfAnotherFeatureDoesNotApply(Feature feature) {
     for (Feature other : Feature.values()) {
-      if (other == feature) continue;
+      if (other == feature) {
+        continue;
+      }
       assertEquals(
           feature.defaultEnabled(),
           BridgeContext.empty().enabled(feature, fileWith(other, !feature.defaultEnabled())));
@@ -145,7 +149,9 @@ class FeatureToggleTest {
     assertEquals(false, loadedWith(feature, false).featureOption(feature));
     assertNull(loadedWith(feature, null).featureOption(feature));
     for (Feature other : Feature.values()) {
-      if (other != feature) assertNull(loadedWith(feature, true).featureOption(other));
+      if (other != feature) {
+        assertNull(loadedWith(feature, true).featureOption(other));
+      }
     }
   }
 

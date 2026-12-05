@@ -119,7 +119,9 @@ public final class AvroSchemaGenerator {
    * only to the specific-record Java package — see {@link #specificRecordFqn}).
    */
   public static String avroNamespace(@Nullable String protoPackage) {
-    if (protoPackage == null || protoPackage.isBlank()) return "";
+    if (protoPackage == null || protoPackage.isBlank()) {
+      return "";
+    }
     return protoPackage;
   }
 
@@ -128,7 +130,9 @@ public final class AvroSchemaGenerator {
    * Java package of the record — with {@code .avro} appended.
    */
   public static String specificRecordFqn(String recordFqn) {
-    if (recordFqn == null || recordFqn.isBlank()) return "avro";
+    if (recordFqn == null || recordFqn.isBlank()) {
+      return "avro";
+    }
     int dot = recordFqn.lastIndexOf('.');
     String pkg = dot < 0 ? "" : recordFqn.substring(0, dot);
     String name = dot < 0 ? recordFqn : recordFqn.substring(dot + 1);
@@ -140,13 +144,17 @@ public final class AvroSchemaGenerator {
    * {@code _}-separated segment uppercased, plus an {@code Avro} suffix.
    */
   public static String specificRecordName(String messageName) {
-    if (messageName == null || messageName.isEmpty()) return "Avro";
+    if (messageName == null || messageName.isEmpty()) {
+      return "Avro";
+    }
     String[] parts = messageName.split("_", -1); // explicit: the loop skips empty segments
     StringBuilder b = new StringBuilder();
     for (String part : parts) {
       if (!part.isEmpty()) {
         b.append(Character.toUpperCase(part.charAt(0)));
-        if (part.length() > 1) b.append(part.substring(1));
+        if (part.length() > 1) {
+          b.append(part.substring(1));
+        }
       }
     }
     String base = b.length() == 0 ? "X" : b.toString();
@@ -202,18 +210,24 @@ public final class AvroSchemaGenerator {
     ArrayNode types = MAPPER.createArrayNode();
     Set<String> addedNames = new LinkedHashSet<>();
     for (String fqn : registry.protoFqns()) {
-      if (fqn.equals(rootFqn)) continue;
+      if (fqn.equals(rootFqn)) {
+        continue;
+      }
       Message m = registry.messageOf(fqn);
       if (m != null) {
         types.add(recordNode(m, registry));
         String name = registry.nameOf(m);
-        if (name != null) addedNames.add(name);
+        if (name != null) {
+          addedNames.add(name);
+        }
       }
     }
     // Map pair-entry records (non-string keys): named after the owning field, defined once each.
     for (String fqn : registry.protoFqns()) {
       Message m = registry.messageOf(fqn);
-      if (m == null) continue;
+      if (m == null) {
+        continue;
+      }
       for (Field f : m.fields()) {
         if (f.shape() instanceof FieldShape.Map map && map.key().proto() != ProtoScalar.STRING) {
           String name = mapEntryRecordName(f);
@@ -320,7 +334,9 @@ public final class AvroSchemaGenerator {
     List<Field> out = new ArrayList<>();
     for (String fqn : registry.protoFqns()) {
       Message m = registry.messageOf(fqn);
-      if (m == null) continue;
+      if (m == null) {
+        continue;
+      }
       for (Oneof oneof : m.oneofs()) {
         out.addAll(oneof.members());
       }
@@ -570,7 +586,9 @@ public final class AvroSchemaGenerator {
     }
     WellKnownType wktType = typeUrlIfWkt(f);
     JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
-    if (wkt != null) return wkt;
+    if (wkt != null) {
+      return wkt;
+    }
     AvroLogicalTypes.Mapping logical = registry == null ? null : registry.logicalOf(f);
     if (logical != null) {
       return nullFirst(tree(logical.schema()));
@@ -631,7 +649,9 @@ public final class AvroSchemaGenerator {
     }
     WellKnownType wktType = typeUrlIfWkt(f);
     JsonNode wkt = wktType == null ? null : WKT_SCHEMA.get(wktType);
-    if (wkt != null) return wkt;
+    if (wkt != null) {
+      return wkt;
+    }
     return switch (f.shape()) {
       case FieldShape.Scalar scalar -> text(scalarAvro(scalar.proto()));
       case FieldShape.Enum _ -> text("string");
@@ -656,7 +676,9 @@ public final class AvroSchemaGenerator {
     String ref = normalizeRef(referencedFqn(f));
     if (f.shape() instanceof FieldShape.Wkt(WellKnownType wktType)) {
       JsonNode wkt = WKT_SCHEMA.get(wktType);
-      if (wkt != null) return wkt;
+      if (wkt != null) {
+        return wkt;
+      }
     }
     String name = registry.nameOf(ref);
     if (name == null) {
@@ -728,7 +750,9 @@ public final class AvroSchemaGenerator {
       }
       case FieldShape.Wkt(WellKnownType wktType) -> {
         JsonNode wkt = WKT_SCHEMA.get(wktType);
-        if (wkt != null) return wkt;
+        if (wkt != null) {
+          return wkt;
+        }
         ref = wktType.fqn();
       }
       case FieldShape.Enum(String protoFqn) -> {
@@ -796,7 +820,9 @@ public final class AvroSchemaGenerator {
    * .a.b} vs {@code a.b}).
    */
   static String normalizeRef(@Nullable String ref) {
-    if (ref == null) return "";
+    if (ref == null) {
+      return "";
+    }
     String s = ref.trim();
     return s.startsWith(".") ? s.substring(1) : s;
   }
@@ -834,7 +860,9 @@ public final class AvroSchemaGenerator {
       progress = false;
       for (ObjectNode d : defs) {
         String name = d.get("name").asString();
-        if (emitted.contains(name)) continue;
+        if (emitted.contains(name)) {
+          continue;
+        }
         boolean ready =
             refs.getOrDefault(name, Set.of()).stream()
                 .allMatch(n -> !allNames.contains(n) || emitted.contains(n));
@@ -846,7 +874,9 @@ public final class AvroSchemaGenerator {
       }
     }
     for (ObjectNode d : defs) {
-      if (!emitted.contains(d.get("name").asString())) out.add(d); // a cycle: leave as-is
+      if (!emitted.contains(d.get("name").asString())) {
+        out.add(d); // a cycle: leave as-is
+      }
     }
     return out;
   }
@@ -855,7 +885,9 @@ public final class AvroSchemaGenerator {
    * Collect the named-record references a type expression points at (through unions and arrays).
    */
   private static void collectRefs(@Nullable JsonNode type, Set<String> allNames, Set<String> out) {
-    if (type == null) return;
+    if (type == null) {
+      return;
+    }
     if (type.isArray()) {
       for (JsonNode t : type) {
         collectRefs(t, allNames, out);
@@ -872,9 +904,13 @@ public final class AvroSchemaGenerator {
       // (the unknown-fields trailer); a map's value may be too. Without this the dependency
       // order would emit a record before the record its items reference.
       JsonNode items = type.get("items");
-      if (items != null) collectRefs(items, allNames, out);
+      if (items != null) {
+        collectRefs(items, allNames, out);
+      }
       JsonNode values = type.get("values");
-      if (values != null) collectRefs(values, allNames, out);
+      if (values != null) {
+        collectRefs(values, allNames, out);
+      }
       return;
     }
     if (type.stringValueOpt().isPresent() && allNames.contains(type.asString())) {
@@ -977,9 +1013,13 @@ public final class AvroSchemaGenerator {
     List<ObjectNode> out = new ArrayList<>();
     for (String fqn : registry.protoFqns()) {
       Message m = registry.messageOf(fqn);
-      if (m == null) continue;
+      if (m == null) {
+        continue;
+      }
       for (Field f : m.fields()) {
-        if (registry.isEnvelopeField(f)) continue; // an envelope field references no WKT named type
+        if (registry.isEnvelopeField(f)) {
+          continue; // an envelope field references no WKT named type
+        }
         collectWktNamedField(f, out, seen);
       }
       for (Oneof oneof : m.oneofs()) {
@@ -996,12 +1036,18 @@ public final class AvroSchemaGenerator {
    */
   private static void collectWktNamedField(Field f, List<ObjectNode> out, Set<String> seen) {
     WellKnownType wkt = typeUrlIfWkt(f);
-    if (wkt == null) return;
+    if (wkt == null) {
+      return;
+    }
     JsonNode node = WKT_SCHEMA.get(wkt);
-    if (node == null) return;
+    if (node == null) {
+      return;
+    }
     // A fragment is either a top-level union array or an object wrapping one in its "type".
     JsonNode typeNode = node.isObject() ? node.path("type") : node;
-    if (!typeNode.isArray()) return;
+    if (!typeNode.isArray()) {
+      return;
+    }
     for (JsonNode branch : typeNode) {
       if (branch.isObject()
           && ("record".equals(branch.path("type").asString())

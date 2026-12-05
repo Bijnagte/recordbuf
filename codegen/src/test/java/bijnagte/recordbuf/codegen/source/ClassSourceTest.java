@@ -591,7 +591,9 @@ class ClassSourceTest {
 
     // 2. Load + run the round-trip.
     List<URL> urlList = new ArrayList<>();
-    for (File f : cp) urlList.add(f.toURI().toURL());
+    for (File f : cp) {
+      urlList.add(f.toURI().toURL());
+    }
     urlList.add(outDir.toUri().toURL());
 
     try (var loader =

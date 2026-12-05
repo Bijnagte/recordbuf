@@ -45,14 +45,18 @@ class RuntimeFramingTest {
         frame(
             7,
             bytes(o -> {
-              for (int x : new int[] {1, 2, 3}) o.writeInt32NoTag(x);
+              for (int x : new int[] {1, 2, 3}) {
+                o.writeInt32NoTag(x);
+              }
             }));
 
     CodedInputStream in = Decoder.start(framed).in();
     Wire.readTag(in);
     int lim = in.pushLimit(in.readRawVarint32());
     List<Integer> got = new ArrayList<>();
-    while (in.getBytesUntilLimit() > 0) got.add(in.readInt32());
+    while (in.getBytesUntilLimit() > 0) {
+      got.add(in.readInt32());
+    }
     in.popLimit(lim);
     assertEquals(List.of(1, 2, 3), got);
 

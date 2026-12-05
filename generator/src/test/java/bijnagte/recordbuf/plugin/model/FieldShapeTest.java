@@ -70,7 +70,9 @@ class FieldShapeTest {
   private static DescriptorProto mapEntry(
       String name, Type keyType, Type valueType, String valueTypeName) {
     FieldDescriptorProto.Builder value = field("value", 2, valueType);
-    if (!valueTypeName.isEmpty()) value.setTypeName(valueTypeName);
+    if (!valueTypeName.isEmpty()) {
+      value.setTypeName(valueTypeName);
+    }
     return DescriptorProto.newBuilder()
         .setName(name)
         .setOptions(MessageOptions.newBuilder().setMapEntry(true).build())
@@ -102,7 +104,9 @@ class FieldShapeTest {
 
   private static DescriptorProto.Builder holder(FieldDescriptorProto.Builder... fields) {
     DescriptorProto.Builder holder = DescriptorProto.newBuilder().setName("Holder");
-    for (FieldDescriptorProto.Builder f : fields) holder.addField(f);
+    for (FieldDescriptorProto.Builder f : fields) {
+      holder.addField(f);
+    }
     return holder;
   }
 
@@ -170,7 +174,9 @@ class FieldShapeTest {
   @Test
   void everyWellKnownTypeMessageFieldIsAWktShape() {
     for (WellKnownType wkt : WellKnownType.values()) {
-      if (wkt == WellKnownType.NULL_VALUE) continue; // an enum, covered below
+      if (wkt == WellKnownType.NULL_VALUE) {
+        continue; // an enum, covered below
+      }
       Field one = only(holder(typed("v", 1, Type.TYPE_MESSAGE, "." + wkt.fqn())));
       assertEquals(new FieldShape.Wkt(wkt), one.shape(), wkt.name() + " singular");
       Field many = only(holder(repeated(typed("v", 1, Type.TYPE_MESSAGE, "." + wkt.fqn()))));

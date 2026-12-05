@@ -227,7 +227,9 @@ class GraphQlWiringExecutionTest {
 
     List<JavaFileObject> units = new ArrayList<>();
     for (CodeGeneratorResponse.File f : response.getFileList()) {
-      if (f.getName().endsWith(".java")) units.add(source(f.getName(), f.getContent()));
+      if (f.getName().endsWith(".java")) {
+        units.add(source(f.getName(), f.getContent()));
+      }
     }
     units.add(source("e2e/Driver.java", DRIVER));
 
@@ -262,7 +264,9 @@ class GraphQlWiringExecutionTest {
 
   @AfterAll
   static void closeLoader() throws IOException {
-    if (loader instanceof URLClassLoader closeable) closeable.close();
+    if (loader instanceof URLClassLoader closeable) {
+      closeable.close();
+    }
   }
 
   private static JavaFileObject source(String path, String content) {
@@ -283,7 +287,9 @@ class GraphQlWiringExecutionTest {
               .getMethod("execute", String.class, List.class)
               .invoke(null, query, schemas);
     } catch (InvocationTargetException e) {
-      if (e.getCause() instanceof Exception cause) throw cause;
+      if (e.getCause() instanceof Exception cause) {
+        throw cause;
+      }
       throw e;
     }
   }

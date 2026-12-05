@@ -104,7 +104,9 @@ final class WktCodec implements FieldCodec {
   // "List<Instant> whens = new ArrayList<>();" or "Integer i32 = null;".
 
   static Element localInitElement(Field f, WellKnownType entry) {
-    if (entry.nodeType() != null) return dynamicLocalInit(f, entry);
+    if (entry.nodeType() != null) {
+      return dynamicLocalInit(f, entry);
+    }
     TypeRef type = requireType(entry);
     String name = f.javaName();
     if (f.label() == FieldLabel.REPEATED) {
@@ -126,7 +128,9 @@ final class WktCodec implements FieldCodec {
   // Wkt.method(e));".
 
   static Element emitEncode(Field f, WellKnownType entry, String out, String v) {
-    if (entry.nodeType() != null) return dynamicEncode(f, entry, out, v);
+    if (entry.nodeType() != null) {
+      return dynamicEncode(f, entry, out, v);
+    }
     TypeRef wktRef = TypeRefs.WKT;
     int num = f.number();
     String g = v + "." + f.javaName() + "()";
@@ -165,7 +169,9 @@ final class WktCodec implements FieldCodec {
   // Decode case, e.g. "case N -> field = Wkt.parseName(in.readByteArray());" or
   // "case N -> field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());".
   static Case emitDecodeCase(Field f, WellKnownType entry, String in) {
-    if (entry.nodeType() != null) return dynamicDecodeCase(f, entry, in);
+    if (entry.nodeType() != null) {
+      return dynamicDecodeCase(f, entry, in);
+    }
     int num = f.number();
     String name = f.javaName();
     String read = in + ".readByteArray()";

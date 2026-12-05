@@ -66,7 +66,9 @@ public record InterfaceSpec(
 
     /** Append each annotation in the list; calls accumulate. */
     public Builder annotations(List<Annotation> anns) {
-      if (anns != null) annotations.addAll(anns);
+      if (anns != null) {
+        annotations.addAll(anns);
+      }
       return this;
     }
 
@@ -78,7 +80,9 @@ public record InterfaceSpec(
 
     /** Mark the interface {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
     public Builder deprecated(boolean d) {
-      if (d) annotations.add(Annotation.DEPRECATED);
+      if (d) {
+        annotations.add(Annotation.DEPRECATED);
+      }
       return this;
     }
 
@@ -96,7 +100,9 @@ public record InterfaceSpec(
 
     /** Append {@code extends} FQN strings (convenience — parsed to {@link TypeRef}). */
     public Builder extendsFqns(List<String> fqns) {
-      if (fqns != null) fqns.forEach(f -> extendsFqns.add(TypeRef.of(f)));
+      if (fqns != null) {
+        fqns.forEach(f -> extendsFqns.add(TypeRef.of(f)));
+      }
       return this;
     }
 
@@ -114,19 +120,25 @@ public record InterfaceSpec(
 
     /** Append {@code permits} FQN strings (convenience — parsed to {@link TypeRef}). */
     public Builder permitsFqns(List<String> fqns) {
-      if (fqns != null) fqns.forEach(f -> permitsFqns.add(TypeRef.of(f)));
+      if (fqns != null) {
+        fqns.forEach(f -> permitsFqns.add(TypeRef.of(f)));
+      }
       return this;
     }
 
     /** Append one or more methods; calls accumulate. */
     public Builder method(Method... ms) {
-      for (Method m : ms) this.methods.add(m);
+      for (Method m : ms) {
+        this.methods.add(m);
+      }
       return this;
     }
 
     /** Append one or more nested types; calls accumulate. */
     public Builder nested(Type... ns) {
-      for (Type n : ns) this.nested.add(n);
+      for (Type n : ns) {
+        this.nested.add(n);
+      }
       return this;
     }
 

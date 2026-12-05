@@ -46,7 +46,7 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
   public static final class Builder {
     private final RawExpr condition;
     private List<Element> body = List.of();
-    private List<ElseIf> elseIf = new ArrayList<>();
+    private final List<ElseIf> elseIf = new ArrayList<>();
     private List<Element> elseBody = new ArrayList<>();
 
     public Builder(RawExpr condition) {
@@ -56,7 +56,9 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
     /** Append one or more then-body elements; calls accumulate. */
     public Builder body(Element... s) {
       List<Element> next = new ArrayList<>(this.body);
-      for (Element st : s) next.add(st);
+      for (Element st : s) {
+        next.add(st);
+      }
       this.body = next;
       return this;
     }
@@ -64,7 +66,9 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
     /** Append an existing sequence of then-body elements; calls accumulate. */
     public Builder body(List<Element> s) {
       List<Element> next = new ArrayList<>(this.body);
-      if (s != null) next.addAll(s);
+      if (s != null) {
+        next.addAll(s);
+      }
       this.body = next;
       return this;
     }
@@ -109,7 +113,9 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
     /** Append one or more terminal-else elements; calls accumulate. */
     public Builder else_(Element... s) {
       List<Element> next = new ArrayList<>(this.elseBody);
-      for (Element st : s) next.add(st);
+      for (Element st : s) {
+        next.add(st);
+      }
       this.elseBody = next;
       return this;
     }
@@ -117,7 +123,9 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
     /** Append an existing sequence of terminal-else elements; calls accumulate. */
     public Builder else_(List<Element> s) {
       List<Element> next = new ArrayList<>(this.elseBody);
-      if (s != null) next.addAll(s);
+      if (s != null) {
+        next.addAll(s);
+      }
       this.elseBody = next;
       return this;
     }

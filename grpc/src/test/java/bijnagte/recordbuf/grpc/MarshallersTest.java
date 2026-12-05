@@ -38,7 +38,9 @@ class MarshallersTest {
     public byte[] toByteArray() throws IOException {
       ByteArrayOutputStream bytes = new ByteArrayOutputStream();
       CodedOutputStream out = CodedOutputStream.newInstance(bytes);
-      if (!text.isEmpty()) out.writeString(1, text);
+      if (!text.isEmpty()) {
+        out.writeString(1, text);
+      }
       out.flush();
       return bytes.toByteArray();
     }

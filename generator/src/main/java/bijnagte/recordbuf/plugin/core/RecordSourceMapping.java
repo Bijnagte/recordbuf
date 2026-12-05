@@ -101,8 +101,9 @@ public final class RecordSourceMapping {
       runtimeValueAnnotation(comp, f, jackson);
       constraintAnnotations(f).forEach(comp::annotation);
       // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
-      if (isComponentNullable(f) && !CodecTraits.isRequired(f))
+      if (isComponentNullable(f) && !CodecTraits.isRequired(f)) {
         comp.annotation(Annotation.NULLABLE);
+      }
       result.component(comp.build());
     }
     // Nested enums, each with its full core and BY_NUMBER reverse-lookup cluster.
@@ -168,8 +169,9 @@ public final class RecordSourceMapping {
       runtimeValueAnnotation(comp, f, jackson);
       constraintAnnotations(f).forEach(comp::annotation);
       // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
-      if (isComponentNullable(f) && !CodecTraits.isRequired(f))
+      if (isComponentNullable(f) && !CodecTraits.isRequired(f)) {
         comp.annotation(Annotation.NULLABLE);
+      }
       Component c = comp.build();
       result.component(c);
     }
@@ -587,7 +589,9 @@ public final class RecordSourceMapping {
    * component's {@code @Nullable}, ahead of the type.
    */
   private static void jacksonAnnotation(Component.Builder comp, Field f, boolean jackson) {
-    if (!jackson) return;
+    if (!jackson) {
+      return;
+    }
     comp.annotation(
         Annotation.of(
             TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
@@ -628,7 +632,9 @@ public final class RecordSourceMapping {
   private static boolean isComponentNullable(Field f) {
     // REPEATED fields render as List<> / Map<> which are non-null; only singular fields can be
     // null.
-    if (f.label() == FieldLabel.REPEATED) return false;
+    if (f.label() == FieldLabel.REPEATED) {
+      return false;
+    }
     return switch (f.shape()) {
       case FieldShape.Message _, FieldShape.Enum _, FieldShape.Wkt _ -> true;
       case FieldShape.Map _ -> false;
@@ -804,19 +810,35 @@ public final class RecordSourceMapping {
    */
   private static List<Annotation> constraintAnnotations(Field f) {
     Constraints c = f.constraints();
-    if (c == null) return List.of();
+    if (c == null) {
+      return List.of();
+    }
     List<Annotation> out = new ArrayList<>();
-    if (c.notNull()) out.add(Annotation.of(TypeRefs.NOT_NULL));
-    if (c.notBlank()) out.add(Annotation.of(TypeRefs.NOT_BLANK));
-    if (c.notEmpty()) out.add(Annotation.of(TypeRefs.NOT_EMPTY));
+    if (c.notNull()) {
+      out.add(Annotation.of(TypeRefs.NOT_NULL));
+    }
+    if (c.notBlank()) {
+      out.add(Annotation.of(TypeRefs.NOT_BLANK));
+    }
+    if (c.notEmpty()) {
+      out.add(Annotation.of(TypeRefs.NOT_EMPTY));
+    }
     if (c.hasSize()) {
       List<Arg> bounds = new ArrayList<>();
-      if (c.sizeMin() != null) bounds.add(Arg.of("min", ArgValue.lit(c.sizeMin().toString())));
-      if (c.sizeMax() != null) bounds.add(Arg.of("max", ArgValue.lit(c.sizeMax().toString())));
+      if (c.sizeMin() != null) {
+        bounds.add(Arg.of("min", ArgValue.lit(c.sizeMin().toString())));
+      }
+      if (c.sizeMax() != null) {
+        bounds.add(Arg.of("max", ArgValue.lit(c.sizeMax().toString())));
+      }
       out.add(Annotation.of(TypeRefs.SIZE, bounds.toArray(Arg[]::new)));
     }
-    if (c.min() != null) out.add(Annotation.of(TypeRefs.MIN, longArg(c.min())));
-    if (c.max() != null) out.add(Annotation.of(TypeRefs.MAX, longArg(c.max())));
+    if (c.min() != null) {
+      out.add(Annotation.of(TypeRefs.MIN, longArg(c.min())));
+    }
+    if (c.max() != null) {
+      out.add(Annotation.of(TypeRefs.MAX, longArg(c.max())));
+    }
     if (c.pattern() != null) {
       List<Arg> args = new ArrayList<>();
       args.add(Arg.of("regexp", ArgValue.str(c.pattern())));
@@ -830,11 +852,21 @@ public final class RecordSourceMapping {
       }
       out.add(Annotation.of(TypeRefs.PATTERN, args.toArray(Arg[]::new)));
     }
-    if (c.email()) out.add(Annotation.of(TypeRefs.EMAIL));
-    if (c.positive()) out.add(Annotation.of(TypeRefs.POSITIVE));
-    if (c.past()) out.add(Annotation.of(TypeRefs.PAST));
-    if (c.future()) out.add(Annotation.of(TypeRefs.FUTURE));
-    if (c.valid()) out.add(Annotation.of(TypeRefs.VALID));
+    if (c.email()) {
+      out.add(Annotation.of(TypeRefs.EMAIL));
+    }
+    if (c.positive()) {
+      out.add(Annotation.of(TypeRefs.POSITIVE));
+    }
+    if (c.past()) {
+      out.add(Annotation.of(TypeRefs.PAST));
+    }
+    if (c.future()) {
+      out.add(Annotation.of(TypeRefs.FUTURE));
+    }
+    if (c.valid()) {
+      out.add(Annotation.of(TypeRefs.VALID));
+    }
     return out;
   }
 
@@ -1188,8 +1220,12 @@ public final class RecordSourceMapping {
     for (Field f : m.fields()) {
       boolean lazy = CodecTraits.isLazyCollection(f);
       var comp = Component.type(scalarComponentType(f), f.javaName()).private_();
-      if (!lazy) comp.initializer(defaultFor(f));
-      if (lazy || isComponentNullable(f)) comp.annotation(Annotation.NULLABLE);
+      if (!lazy) {
+        comp.initializer(defaultFor(f));
+      }
+      if (lazy || isComponentNullable(f)) {
+        comp.annotation(Annotation.NULLABLE);
+      }
       builderClz.field(comp.build());
     }
     // Oneof component storage fields, each defaulting to null.
@@ -1325,7 +1361,9 @@ public final class RecordSourceMapping {
     for (var oneof : m.oneofs()) {
       ctorArgs.add(oneof.componentName());
     }
-    if (jackson) ctorArgs.add("jsonExtras");
+    if (jackson) {
+      ctorArgs.add("jsonExtras");
+    }
     ctorArgs.add("unknownFields");
     builderClz.method(
         Method.named("build")
@@ -1374,9 +1412,13 @@ public final class RecordSourceMapping {
     boolean repeated = f.label() == FieldLabel.REPEATED;
     return switch (f.shape()) {
       case FieldShape.Wkt(WellKnownType wkt) -> {
-        if (repeated) yield RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
+        if (repeated) {
+          yield RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
+        }
         // A not_null well-known type has no default: it must be set.
-        if (CodecTraits.isRequired(f)) yield RawExpr.of("null");
+        if (CodecTraits.isRequired(f)) {
+          yield RawExpr.of("null");
+        }
         var z = wkt.zeroDefault();
         yield z != null ? RawExpr.of("@0", z) : RawExpr.of("null");
       }

@@ -69,7 +69,9 @@ public final class WellKnownTypes {
    */
   @Nullable
   public static WellKnownType resolve(@Nullable String typeUrl) {
-    if (typeUrl == null) return null;
+    if (typeUrl == null) {
+      return null;
+    }
     return REGISTRY.get(typeUrl.startsWith("/") ? typeUrl.substring(1) : typeUrl);
   }
 
@@ -77,7 +79,9 @@ public final class WellKnownTypes {
 
   private static Map<String, WellKnownType> buildRegistry() {
     Map<String, WellKnownType> m = new HashMap<>();
-    for (WellKnownType e : WellKnownType.values()) m.put(e.fqn(), e);
+    for (WellKnownType e : WellKnownType.values()) {
+      m.put(e.fqn(), e);
+    }
     return Collections.unmodifiableMap(m);
   }
 }

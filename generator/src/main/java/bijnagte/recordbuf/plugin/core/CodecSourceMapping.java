@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Maps a proto {@link Message} model into a nested {@link ClassSpec} {@code Codec} node for the
@@ -327,7 +328,8 @@ public final class CodecSourceMapping {
    * One decode arm: the field number it matches, the local it assigns, the case itself, and whether
    * it reports violations (it catches a nested record's or a format value's).
    */
-  private record DecodeArm(int number, String local, Case arm, boolean catches) {}
+  private record DecodeArm(
+      int number, String local, Case arm, boolean catches, @Nullable TypeRef localType) {}
 
   /** The decode arms of every field, then every oneof member, in declaration order. */
   private static List<DecodeArm> decodeArms(Message m) {
@@ -337,7 +339,8 @@ public final class CodecSourceMapping {
       boolean catches = CodecTraits.catches(f);
       Case arm = catches ? catching(m, f, f.javaName(), c) : c;
       arms.add(
-          new DecodeArm(f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches));
+          new DecodeArm(
+              f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches, f.type()));
     }
     for (Oneof o : m.oneofs()) {
       for (Case c : emitOneofDecodeCase(o, m.type())) {
@@ -346,7 +349,7 @@ public final class CodecSourceMapping {
             o.members().stream().filter(x -> x.number() == number).findFirst().orElseThrow();
         boolean catches = CodecTraits.catches(member);
         Case arm = catches ? catching(m, member, member.javaName(), c) : c;
-        arms.add(new DecodeArm(number, o.componentName(), wireGuarded(member, arm), catches));
+        arms.add(new DecodeArm(number, o.componentName(), wireGuarded(member, arm), catches, null));
       }
     }
     return arms;
@@ -538,7 +541,10 @@ public final class CodecSourceMapping {
       Switch.Builder sw = Switch.on("decodeFieldNo");
       for (DecodeArm a : chunk) {
         List<Element> body = new ArrayList<>();
-        body.add(Element.expr("var @0 = decodeCarrier.@0", a.local()));
+        body.add(
+            a.localType() != null
+                ? Element.expr("@0 @1 = decodeCarrier.@1", a.localType(), a.local())
+                : Element.expr("var @0 = decodeCarrier.@0", a.local()));
         if (a.catches()) {
           body.add(
               Element.expr(
@@ -636,11 +642,16 @@ public final class CodecSourceMapping {
 
     // Construct the record, passing the carrier as the last argument.
     List<Object> allNames = new ArrayList<>();
-    for (Field f : m.fields())
+    for (Field f : m.fields()) {
       allNames.add(CodecTraits.isLazyCollection(f) ? lazyResult(f) : f.javaName());
+    }
     // oneof components: pass the oneof local (assigned in the tag loop, or null).
-    for (var oneof : m.oneofs()) allNames.add(oneof.componentName());
-    if (jackson) allNames.add("null");
+    for (var oneof : m.oneofs()) {
+      allNames.add(oneof.componentName());
+    }
+    if (jackson) {
+      allNames.add("null");
+    }
     allNames.add("unknown.build()");
     if (CodecTraits.hasRequired(m)) {
       // A missing not_null field reaches its @NonNull component as null; the constructor reports

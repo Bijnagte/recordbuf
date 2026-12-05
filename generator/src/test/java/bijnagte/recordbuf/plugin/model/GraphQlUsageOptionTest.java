@@ -51,13 +51,17 @@ class GraphQlUsageOptionTest {
   private static FileDescriptorProto withServices(ServiceDescriptorProto... services) {
     FileDescriptorProto.Builder file =
         file("shop.proto", null, message("Reply", stringField("id", 1))).toBuilder();
-    for (ServiceDescriptorProto s : services) file.addService(s);
+    for (ServiceDescriptorProto s : services) {
+      file.addService(s);
+    }
     return file.build();
   }
 
   private static ServiceDescriptorProto service(String name, MethodDescriptorProto... methods) {
     ServiceDescriptorProto.Builder s = ServiceDescriptorProto.newBuilder().setName(name);
-    for (MethodDescriptorProto m : methods) s.addMethod(m);
+    for (MethodDescriptorProto m : methods) {
+      s.addMethod(m);
+    }
     return s.build();
   }
 

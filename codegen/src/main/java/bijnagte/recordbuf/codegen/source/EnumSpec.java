@@ -78,7 +78,9 @@ public record EnumSpec(
 
     /** Append each annotation in the list; calls accumulate. */
     public Builder annotations(List<Annotation> anns) {
-      if (anns != null) annotations.addAll(anns);
+      if (anns != null) {
+        annotations.addAll(anns);
+      }
       return this;
     }
 
@@ -90,7 +92,9 @@ public record EnumSpec(
 
     /** Mark the enum {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
     public Builder deprecated(boolean d) {
-      if (d) annotations.add(Annotation.DEPRECATED);
+      if (d) {
+        annotations.add(Annotation.DEPRECATED);
+      }
       return this;
     }
 
@@ -108,43 +112,57 @@ public record EnumSpec(
 
     /** Append {@code implements} FQN strings (convenience — parsed to {@link TypeRef}). */
     public Builder implementsFqns(List<String> fqns) {
-      if (fqns != null) fqns.forEach(f -> implementsFqns.add(TypeRef.of(f)));
+      if (fqns != null) {
+        fqns.forEach(f -> implementsFqns.add(TypeRef.of(f)));
+      }
       return this;
     }
 
     /** Append one or more enum constants; calls accumulate. */
     public Builder enumConstant(EnumConstant... cs) {
-      for (EnumConstant c : cs) this.enumConstants.add(c);
+      for (EnumConstant c : cs) {
+        this.enumConstants.add(c);
+      }
       return this;
     }
 
     /** Append one or more fields; calls accumulate. */
     public Builder field(Component... fs) {
-      for (Component f : fs) this.fields.add(f);
+      for (Component f : fs) {
+        this.fields.add(f);
+      }
       return this;
     }
 
     /** Append one or more static blocks; calls accumulate. */
     public Builder staticBlock(StaticBlock... blocks) {
-      for (StaticBlock b : blocks) this.staticBlocks.add(b);
+      for (StaticBlock b : blocks) {
+        this.staticBlocks.add(b);
+      }
       return this;
     }
 
     /** Append one or more constructors; calls accumulate. */
     public Builder constructor(Constructor... cs) {
-      for (Constructor c : cs) this.constructors.add(c);
+      for (Constructor c : cs) {
+        this.constructors.add(c);
+      }
       return this;
     }
 
     /** Append one or more methods; calls accumulate. */
     public Builder method(Method... ms) {
-      for (Method m : ms) this.methods.add(m);
+      for (Method m : ms) {
+        this.methods.add(m);
+      }
       return this;
     }
 
     /** Append one or more nested types; calls accumulate. */
     public Builder nested(Type... ns) {
-      for (Type n : ns) this.nested.add(n);
+      for (Type n : ns) {
+        this.nested.add(n);
+      }
       return this;
     }
 

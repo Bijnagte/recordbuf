@@ -129,7 +129,9 @@ class WellKnownTypeLiteralGuardTest {
   private static int newlines(String source, int from, int to) {
     int count = 0;
     for (int k = from; k < to; k++) {
-      if (source.charAt(k) == '\n') count++;
+      if (source.charAt(k) == '\n') {
+        count++;
+      }
     }
     return count;
   }

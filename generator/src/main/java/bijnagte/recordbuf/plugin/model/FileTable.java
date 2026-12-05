@@ -91,10 +91,18 @@ public final class FileTable {
   public static String applyPackageSuffix(@Nullable String base, @Nullable String suffix) {
     // A blank on either side is a no-op; a null/empty side is normalised to
     // the empty string (the "no package" sentinel, matching rawJavaPackage).
-    if (base == null || base.isEmpty()) base = "";
-    if (suffix == null || suffix.isEmpty()) suffix = "";
-    if (suffix.isEmpty()) return base;
-    if (base.isEmpty()) return suffix;
+    if (base == null || base.isEmpty()) {
+      base = "";
+    }
+    if (suffix == null || suffix.isEmpty()) {
+      suffix = "";
+    }
+    if (suffix.isEmpty()) {
+      return base;
+    }
+    if (base.isEmpty()) {
+      return suffix;
+    }
     return base + "." + suffix;
   }
 
@@ -104,13 +112,19 @@ public final class FileTable {
       return f.getOptions().getJavaPackage();
     }
     String p = f.getPackage();
-    if (!p.isBlank()) return p;
+    if (!p.isBlank()) {
+      return p;
+    }
     // Fall back to file stem.
     String stem = f.getName();
     int slash = stem.lastIndexOf('/');
-    if (slash >= 0) stem = stem.substring(slash + 1);
+    if (slash >= 0) {
+      stem = stem.substring(slash + 1);
+    }
     int dot = stem.indexOf('.');
-    if (dot >= 0) stem = stem.substring(0, dot);
+    if (dot >= 0) {
+      stem = stem.substring(0, dot);
+    }
     return stem;
   }
 
@@ -155,8 +169,12 @@ public final class FileTable {
   }
 
   private static String join(String prefix, String suffix) {
-    if (prefix == null || prefix.isBlank()) return suffix;
-    if (suffix == null || suffix.isBlank()) return prefix;
+    if (prefix == null || prefix.isBlank()) {
+      return suffix;
+    }
+    if (suffix == null || suffix.isBlank()) {
+      return prefix;
+    }
     return prefix + "." + suffix;
   }
 }

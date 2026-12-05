@@ -98,7 +98,9 @@ public record UnknownField(int fieldNumber, WireType wireType, byte[] value) {
     for (int i = 0; i < b.length; i++) {
       int byteVal = b[i] & 0xFF;
       result |= (long) (byteVal & 0x7F) << shift;
-      if ((byteVal & 0x80) == 0) return result;
+      if ((byteVal & 0x80) == 0) {
+        return result;
+      }
       shift += 7;
     }
     throw new IllegalStateException("varint did not terminate within " + b.length + " bytes");
@@ -130,8 +132,12 @@ public record UnknownField(int fieldNumber, WireType wireType, byte[] value) {
    */
   @Override
   public boolean equals(Object o) {
-    if (this == o) return true;
-    if (!(o instanceof UnknownField that)) return false;
+    if (this == o) {
+      return true;
+    }
+    if (!(o instanceof UnknownField that)) {
+      return false;
+    }
     return fieldNumber == that.fieldNumber
         && wireType == that.wireType
         && Arrays.equals(value, that.value);

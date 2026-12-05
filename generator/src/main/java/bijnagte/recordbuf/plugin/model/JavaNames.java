@@ -17,7 +17,9 @@ public final class JavaNames {
   private JavaNames() {}
 
   public static String cap(String s) {
-    if (s == null || s.isEmpty()) return s;
+    if (s == null || s.isEmpty()) {
+      return s;
+    }
     return Character.toUpperCase(s.charAt(0)) + s.substring(1);
   }
 
@@ -27,13 +29,17 @@ public final class JavaNames {
   public static String fileStem(String protoFileName) {
     String stem = protoFileName;
     int slash = stem.lastIndexOf('/');
-    if (slash >= 0) stem = stem.substring(slash + 1);
+    if (slash >= 0) {
+      stem = stem.substring(slash + 1);
+    }
     int dot = stem.indexOf('.');
     return dot >= 0 ? stem.substring(0, dot) : stem;
   }
 
   public static String camel(String s) {
-    if (s == null || s.isEmpty()) return s;
+    if (s == null || s.isEmpty()) {
+      return s;
+    }
     // Drop each '_' and capitalize the letter after it.
     StringBuilder out = new StringBuilder(s.length());
     boolean capNext = false;
@@ -57,7 +63,9 @@ public final class JavaNames {
    */
   public static String component(String protoName) {
     String camel = camel(protoName);
-    if (camel.isEmpty() || !Character.isUpperCase(camel.charAt(0))) return camel;
+    if (camel.isEmpty() || !Character.isUpperCase(camel.charAt(0))) {
+      return camel;
+    }
     return Character.toLowerCase(camel.charAt(0)) + camel.substring(1);
   }
 

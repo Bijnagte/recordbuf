@@ -52,7 +52,9 @@ public final class AvroBridge implements FormatBridge {
   public List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx) {
     FileTable table = ctx.table();
     Formatter formatter = ctx.formatter();
-    if (file.messages().isEmpty()) return List.of(); // no top-level message: nothing to bridge
+    if (file.messages().isEmpty()) {
+      return List.of(); // no top-level message: nothing to bridge
+    }
     // Each top-level message is a root unless an earlier root already reaches it. A message in an
     // earlier root's graph is emitted with that root, not again. The shared records (unknown-field
     // entry, oneof value) repeat in every root's document, so the response keeps the first copy of
@@ -82,7 +84,7 @@ public final class AvroBridge implements FormatBridge {
    * @param reached receives the fqns of every message in this root's graph
    * @param alreadyEmitted the fqns earlier roots covered
    */
-  private void emitRoot(
+  private static void emitRoot(
       ProtoFile file,
       Message root,
       FileTable table,
@@ -110,10 +112,14 @@ public final class AvroBridge implements FormatBridge {
               + " avro=off to generate it without the Avro bridge",
           e);
     }
-    if (schema.isEmpty()) return;
+    if (schema.isEmpty()) {
+      return;
+    }
 
     reached.addAll(registry.protoFqns());
-    if (alreadyEmitted.contains(registry.fqnOf(root))) return;
+    if (alreadyEmitted.contains(registry.fqnOf(root))) {
+      return;
+    }
 
     // Every reachable message gets the complete .avsc (the whole reachable graph in one document),
     // named after its specific record.
@@ -121,9 +127,13 @@ public final class AvroBridge implements FormatBridge {
     String avroNsPath = registry.documentNamespace().replace('.', '/');
     for (String fqn : registry.protoFqns()) {
       Message m = registry.messageOf(fqn);
-      if (m == null) continue;
+      if (m == null) {
+        continue;
+      }
       String name = registry.nameOf(fqn);
-      if (name == null) continue;
+      if (name == null) {
+        continue;
+      }
       String avsc = AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, m, registry));
       String dir = avroNsPath.isEmpty() ? "" : avroNsPath + "/";
       String base =
@@ -154,11 +164,15 @@ public final class AvroBridge implements FormatBridge {
     // converter is the consumer entry point.
     for (String fqn : registry.protoFqns()) {
       Message m = registry.messageOf(fqn);
-      if (m == null) continue;
+      if (m == null) {
+        continue;
+      }
       String name = registry.nameOf(fqn);
       String mRecordPkg = registry.recordPackageOf(fqn);
       String specPkg = registry.namespaceOf(fqn);
-      if (name == null || mRecordPkg == null || specPkg == null) continue;
+      if (name == null || mRecordPkg == null || specPkg == null) {
+        continue;
+      }
       String converterName = AvroSchemaGenerator.specificRecordName(m.name()) + "Converter";
       String converterSource =
           AvroConverterSourceMapping.generate(

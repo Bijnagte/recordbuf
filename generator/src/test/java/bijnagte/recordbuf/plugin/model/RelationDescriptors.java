@@ -77,7 +77,9 @@ public final class RelationDescriptors {
     UnknownFieldSet.Builder ref = UnknownFieldSet.newBuilder();
     withString(ref, 1, type);
     withString(ref, 2, edge);
-    if (key != null) withString(ref, 3, key);
+    if (key != null) {
+      withString(ref, 3, key);
+    }
     UnknownFieldSet option =
         UnknownFieldSet.newBuilder()
             .addField(
@@ -123,7 +125,9 @@ public final class RelationDescriptors {
   public static DescriptorProto.Builder message(
       String name, FieldDescriptorProto.Builder... fields) {
     DescriptorProto.Builder m = DescriptorProto.newBuilder().setName(name);
-    for (FieldDescriptorProto.Builder f : fields) m.addField(f);
+    for (FieldDescriptorProto.Builder f : fields) {
+      m.addField(f);
+    }
     return m;
   }
 
@@ -132,7 +136,9 @@ public final class RelationDescriptors {
       String name, @Nullable Boolean graphql, DescriptorProto.Builder... messages) {
     FileDescriptorProto.Builder file =
         FileDescriptorProto.newBuilder().setName(name).setPackage(PACKAGE);
-    for (DescriptorProto.Builder m : messages) file.addMessageType(m);
+    for (DescriptorProto.Builder m : messages) {
+      file.addMessageType(m);
+    }
     if (graphql != null) {
       file.setOptions(
           FileOptions.newBuilder()

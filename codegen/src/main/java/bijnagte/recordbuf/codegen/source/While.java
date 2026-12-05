@@ -45,7 +45,9 @@ public record While(RawExpr condition, List<Element> body) implements Element {
     /** Append one or more body elements; calls accumulate. */
     public Builder body(Element... s) {
       List<Element> next = new ArrayList<>(this.body);
-      for (Element st : s) next.add(st);
+      for (Element st : s) {
+        next.add(st);
+      }
       this.body = next;
       return this;
     }
@@ -53,7 +55,9 @@ public record While(RawExpr condition, List<Element> body) implements Element {
     /** Append an existing sequence of body elements; calls accumulate. */
     public Builder body(List<Element> s) {
       List<Element> next = new ArrayList<>(this.body);
-      if (s != null) next.addAll(s);
+      if (s != null) {
+        next.addAll(s);
+      }
       this.body = next;
       return this;
     }

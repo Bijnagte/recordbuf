@@ -79,12 +79,24 @@ public record Modifiers(
    */
   public String render() {
     List<String> parts = new ArrayList<>();
-    if (visibility != null && !visibility.keyword().isEmpty()) parts.add(visibility.keyword());
-    if (isAbstract) parts.add("abstract");
-    if (isStatic) parts.add("static");
-    if (isFinal) parts.add("final");
-    if (isSealed) parts.add("sealed");
-    if (isDefault) parts.add("default");
+    if (visibility != null && !visibility.keyword().isEmpty()) {
+      parts.add(visibility.keyword());
+    }
+    if (isAbstract) {
+      parts.add("abstract");
+    }
+    if (isStatic) {
+      parts.add("static");
+    }
+    if (isFinal) {
+      parts.add("final");
+    }
+    if (isSealed) {
+      parts.add("sealed");
+    }
+    if (isDefault) {
+      parts.add("default");
+    }
     return String.join(" ", parts);
   }
 

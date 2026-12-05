@@ -48,11 +48,17 @@ public enum JsonSchemaVersion {
    * @throws IllegalStateException listing the supported values when {@code value} is unknown
    */
   public static JsonSchemaVersion parse(@Nullable String value) {
-    if (value == null || value.isBlank()) return latest();
+    if (value == null || value.isBlank()) {
+      return latest();
+    }
     String v = value.trim().toLowerCase(Locale.ROOT);
-    if (v.equals(LATEST)) return latest();
+    if (v.equals(LATEST)) {
+      return latest();
+    }
     for (JsonSchemaVersion version : values()) {
-      if (version.label.equals(v)) return version;
+      if (version.label.equals(v)) {
+        return version;
+      }
     }
     throw new IllegalStateException(
         "jsonschema_version \""

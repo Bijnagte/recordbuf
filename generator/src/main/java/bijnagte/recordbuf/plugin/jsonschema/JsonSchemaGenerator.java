@@ -112,7 +112,7 @@ public final class JsonSchemaGenerator {
 
   // --- types ---
 
-  private void addNestedEnums(ObjectNode defs, Message m, List<String> path) {
+  private static void addNestedEnums(ObjectNode defs, Message m, List<String> path) {
     for (Enum e : m.nestedEnums()) {
       addEnum(defs, e, append(path, e.name()));
     }
@@ -121,36 +121,46 @@ public final class JsonSchemaGenerator {
     }
   }
 
-  private void addEnum(ObjectNode defs, Enum e, List<String> path) {
+  private static void addEnum(ObjectNode defs, Enum e, List<String> path) {
     ObjectNode schema = defs.putObject(JsonSchemaNames.defName(path));
     schema.put("type", "string");
     ArrayNode names = schema.putArray("enum");
     for (Enum.EnumConstant c : e.constants()) {
       names.add(c.name());
-      for (String alias : c.aliases()) names.add(alias);
+      for (String alias : c.aliases()) {
+        names.add(alias);
+      }
     }
   }
 
   private void addMessage(ObjectNode defs, Message m, List<String> path) {
     ObjectNode schema = defs.putObject(JsonSchemaNames.defName(path));
     schema.put("type", "object");
-    if (m.comment() != null) schema.put("description", m.comment().strip());
+    if (m.comment() != null) {
+      schema.put("description", m.comment().strip());
+    }
     ObjectNode properties = mapper.createObjectNode();
     List<String> required = new ArrayList<>();
     for (Field f : m.fields()) {
       properties.set(f.jsonName(), fieldSchema(f, f.isNullable()));
-      if (JsonSchemaConstraints.requiresValue(f.constraints())) required.add(f.jsonName());
+      if (JsonSchemaConstraints.requiresValue(f.constraints())) {
+        required.add(f.jsonName());
+      }
     }
     ArrayNode allOf = mapper.createArrayNode();
     for (Oneof oneof : m.oneofs()) {
       addOneof(oneof, properties, allOf);
     }
-    if (properties.size() > 0) schema.set("properties", properties);
+    if (properties.size() > 0) {
+      schema.set("properties", properties);
+    }
     if (!required.isEmpty()) {
       ArrayNode names = schema.putArray("required");
       required.forEach(names::add);
     }
-    if (allOf.size() > 0) schema.set("allOf", allOf);
+    if (allOf.size() > 0) {
+      schema.set("allOf", allOf);
+    }
     for (Message nested : m.nestedMessages()) {
       addMessage(defs, nested, append(path, nested.name()));
     }
@@ -432,7 +442,9 @@ public final class JsonSchemaGenerator {
       leaf.set("type", both);
       return leaf;
     }
-    if (leaf.isEmpty()) return leaf;
+    if (leaf.isEmpty()) {
+      return leaf;
+    }
     JsonNode alternatives = leaf.get("anyOf");
     if (alternatives != null && alternatives.isArray() && leaf.size() == 1) {
       ((ArrayNode) alternatives).addObject().put("type", "null");

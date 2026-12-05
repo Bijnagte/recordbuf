@@ -30,8 +30,9 @@ public record Annotation(TypeRef type, List<Arg> args) {
    * and the list of strings as its values (rendered as a {@code {"a", "b"}} array literal).
    */
   public static Annotation suppressWarnings(String... names) {
-    if (names.length == 0)
+    if (names.length == 0) {
       return new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of());
+    }
     return new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of(Arg.of(null, names)));
   }
 

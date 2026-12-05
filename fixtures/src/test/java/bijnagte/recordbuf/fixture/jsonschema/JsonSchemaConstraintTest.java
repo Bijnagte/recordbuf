@@ -41,12 +41,18 @@ class JsonSchemaConstraintTest {
     int i = end;
     for (; i < base.length(); i++) {
       char c = base.charAt(i);
-      if (c == '{' || c == '[') depth++;
+      if (c == '{' || c == '[') {
+        depth++;
+      }
       if (c == '}' || c == ']') {
-        if (depth == 0) break;
+        if (depth == 0) {
+          break;
+        }
         depth--;
       }
-      if (c == ',' && depth == 0) break;
+      if (c == ',' && depth == 0) {
+        break;
+      }
     }
     return base.substring(0, end) + value + base.substring(i);
   }

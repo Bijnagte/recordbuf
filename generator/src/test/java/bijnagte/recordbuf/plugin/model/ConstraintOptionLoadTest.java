@@ -70,8 +70,12 @@ class ConstraintOptionLoadTest {
   private static UnknownFieldSet.Builder size(
       UnknownFieldSet.Builder b, @Nullable Integer min, @Nullable Integer max) {
     UnknownFieldSet.Builder size = UnknownFieldSet.newBuilder();
-    if (min != null) varint(size, 1, min);
-    if (max != null) varint(size, 2, max);
+    if (min != null) {
+      varint(size, 1, min);
+    }
+    if (max != null) {
+      varint(size, 2, max);
+    }
     return nested(b, SIZE, size.build());
   }
 
@@ -92,7 +96,9 @@ class ConstraintOptionLoadTest {
 
   private static FieldOptions options(UnknownFieldSet... entries) {
     UnknownFieldSet.Field.Builder field = UnknownFieldSet.Field.newBuilder();
-    for (UnknownFieldSet entry : entries) field.addLengthDelimited(entry.toByteString());
+    for (UnknownFieldSet entry : entries) {
+      field.addLengthDelimited(entry.toByteString());
+    }
     return FieldOptions.newBuilder()
         .setUnknownFields(
             UnknownFieldSet.newBuilder().addField(CONSTRAINTS_TAG, field.build()).build())
@@ -384,7 +390,9 @@ class ConstraintOptionLoadTest {
   private static DescriptorProto mapOwner(Type valueType, String valueTypeName, UnknownFieldSet c) {
     FieldDescriptorProto.Builder value =
         field("value", valueType, Label.LABEL_OPTIONAL).toBuilder().setNumber(2);
-    if (!valueTypeName.isEmpty()) value.setTypeName(valueTypeName);
+    if (!valueTypeName.isEmpty()) {
+      value.setTypeName(valueTypeName);
+    }
     DescriptorProto entry =
         DescriptorProto.newBuilder()
             .setName("XEntry")
@@ -448,7 +456,9 @@ class ConstraintOptionLoadTest {
 
   private static DescriptorProto oneofMessage(boolean constrained) {
     FieldDescriptorProto member = field("name", Type.TYPE_STRING, Label.LABEL_OPTIONAL);
-    if (constrained) member = withOptions(member, options(flag(constraints(), NOT_BLANK).build()));
+    if (constrained) {
+      member = withOptions(member, options(flag(constraints(), NOT_BLANK).build()));
+    }
     return DescriptorProto.newBuilder()
         .setName("M")
         .addOneofDecl(OneofDescriptorProto.newBuilder().setName("choice"))

@@ -396,7 +396,9 @@ final class GraphQlModel {
     }
     for (Oneof oneof : m.oneofs()) {
       UnionDecl union = unionOf(name, oneof, where);
-      if (union == null) continue;
+      if (union == null) {
+        continue;
+      }
       slots.add(new UnionSlot(oneof, oneofFieldName(oneof), union));
     }
     if (slots.isEmpty()) {
@@ -408,7 +410,9 @@ final class GraphQlModel {
     // The unions and entries of this message were claimed above; record them in object order
     // after the object itself so the schema lists a message before what it introduces.
     for (Slot s : slots) {
-      if (s instanceof UnionSlot u) unions.add(u.union());
+      if (s instanceof UnionSlot u) {
+        unions.add(u.union());
+      }
     }
   }
 
@@ -438,7 +442,9 @@ final class GraphQlModel {
     List<InputOneofDecl> oneofInputs = new ArrayList<>();
     for (Oneof oneof : m.oneofs()) {
       InputOneofDecl decl = inputOneofOf(name, oneof, where);
-      if (decl == null) continue;
+      if (decl == null) {
+        continue;
+      }
       oneofInputs.add(decl);
       slots.add(new InputOneofSlot(oneofFieldName(oneof), decl));
     }
@@ -456,7 +462,9 @@ final class GraphQlModel {
     for (Field member : oneof.members()) {
       members.add(new InputOneofMember(member, member.jsonName(), inputLeafOf(member.shape())));
     }
-    if (members.isEmpty()) return null;
+    if (members.isEmpty()) {
+      return null;
+    }
     String inputName = ownerName + oneof.ifaceName() + INPUT_SUFFIX;
     typeNames.claim(inputName, "the input of oneof " + where + "." + oneof.name());
     Set<String> seen = new HashSet<>();
@@ -476,7 +484,7 @@ final class GraphQlModel {
     return new InputOneofDecl(inputName, List.copyOf(members));
   }
 
-  private void requireInputSlotNames(String where, List<InputSlot> slots) {
+  private static void requireInputSlotNames(String where, List<InputSlot> slots) {
     Set<String> seen = new HashSet<>();
     for (InputSlot s : slots) {
       GraphQlNames.requireName(s.name(), "field name in the input of " + where);
@@ -504,7 +512,7 @@ final class GraphQlModel {
     return out;
   }
 
-  private void requireSlotNames(String where, List<Slot> slots) {
+  private static void requireSlotNames(String where, List<Slot> slots) {
     Set<String> seen = new HashSet<>();
     for (Slot s : slots) {
       GraphQlNames.requireName(s.name(), "field name in " + where);
@@ -577,7 +585,9 @@ final class GraphQlModel {
 
   private void addEdge(Field f, List<Slot> slots) {
     Ref ref = f.ref();
-    if (ref == null) return;
+    if (ref == null) {
+      return;
+    }
     Message target = messageByProtoFqn(ref.target());
     String targetType = GraphQlNames.typeNameOf(table, ref.target());
     String stubKeyMethod = null;
@@ -591,8 +601,10 @@ final class GraphQlModel {
             f, ref.edge(), targetType, target.type(), f.isRepeated(), stubKeyMethod, loaderKey));
   }
 
-  private @Nullable EntityDecl entityOf(Message m) {
-    if (m.entity() == null) return null;
+  private static @Nullable EntityDecl entityOf(Message m) {
+    if (m.entity() == null) {
+      return null;
+    }
     Field key = fieldByProtoName(m, m.entity().field());
     return new EntityDecl(
         key.jsonName(), m.entity().resolvable(), TypeRefs.boxed(key.type()), key.javaName());
@@ -600,7 +612,9 @@ final class GraphQlModel {
 
   private static Field fieldByProtoName(Message m, String protoName) {
     for (Field f : m.fields()) {
-      if (f.name().equals(protoName)) return f;
+      if (f.name().equals(protoName)) {
+        return f;
+      }
     }
     throw new IllegalStateException(
         "GraphQL: message " + m.name() + " has no field \"" + protoName + "\"");
@@ -702,10 +716,14 @@ final class GraphQlModel {
   private static @Nullable Message find(List<Message> messages, String scope, String protoFqn) {
     for (Message m : messages) {
       String fqn = scope.isEmpty() ? m.name() : scope + "." + m.name();
-      if (fqn.equals(protoFqn)) return m;
+      if (fqn.equals(protoFqn)) {
+        return m;
+      }
       if (protoFqn.startsWith(fqn + ".")) {
         Message nested = find(m.nestedMessages(), fqn, protoFqn);
-        if (nested != null) return nested;
+        if (nested != null) {
+          return nested;
+        }
       }
     }
     return null;

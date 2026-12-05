@@ -237,7 +237,9 @@ class JavaTypeOptionTest {
                                     .build())
                             .build())
                     .build());
-    for (FieldDescriptorProto field : fields) b.addField(field);
+    for (FieldDescriptorProto field : fields) {
+      b.addField(field);
+    }
     return b.build();
   }
 

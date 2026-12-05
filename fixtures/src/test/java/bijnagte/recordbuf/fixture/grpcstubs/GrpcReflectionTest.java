@@ -29,7 +29,9 @@ class GrpcReflectionTest {
     Collector<ServerReflectionResponse> responses = new Collector<>();
     StreamObserver<ServerReflectionRequest> call =
         ServerReflectionGrpc.newStub(grpc.channel).serverReflectionInfo(responses);
-    for (ServerReflectionRequest request : requests) call.onNext(request);
+    for (ServerReflectionRequest request : requests) {
+      call.onNext(request);
+    }
     call.onCompleted();
     return responses.await();
   }
@@ -82,7 +84,9 @@ class GrpcReflectionTest {
       throws InvalidProtocolBufferException {
     for (var bytes : response.getFileDescriptorResponse().getFileDescriptorProtoList()) {
       FileDescriptorProto file = FileDescriptorProto.parseFrom(bytes);
-      if (file.getName().equals(name)) return file;
+      if (file.getName().equals(name)) {
+        return file;
+      }
     }
     throw new AssertionError(name + " is not in the response");
   }

@@ -55,7 +55,9 @@ public record Lambda(List<String> params, Formattable expression, List<Element> 
   @Override
   public Set<TypeRef> referencedTypes() {
     Set<TypeRef> refs = new LinkedHashSet<>();
-    if (expression != null) refs.addAll(expression.referencedTypes());
+    if (expression != null) {
+      refs.addAll(expression.referencedTypes());
+    }
     refs.addAll(SourceRenderer.referencedTypes(body));
     return refs;
   }

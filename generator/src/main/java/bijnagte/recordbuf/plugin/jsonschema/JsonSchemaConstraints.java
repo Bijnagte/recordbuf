@@ -43,11 +43,19 @@ final class JsonSchemaConstraints {
    * not_empty}, {@code pattern} and {@code email}.
    */
   static void applyToString(@Nullable Constraints c, ObjectNode schema) {
-    if (c == null) return;
+    if (c == null) {
+      return;
+    }
     long minLength = c.notBlank() || c.notEmpty() ? 1 : 0;
-    if (c.sizeMin() != null) minLength = Math.max(minLength, c.sizeMin());
-    if (minLength > 0) schema.put("minLength", minLength);
-    if (c.sizeMax() != null) schema.put("maxLength", c.sizeMax());
+    if (c.sizeMin() != null) {
+      minLength = Math.max(minLength, c.sizeMin());
+    }
+    if (minLength > 0) {
+      schema.put("minLength", minLength);
+    }
+    if (c.sizeMax() != null) {
+      schema.put("maxLength", c.sizeMax());
+    }
     String pattern = c.pattern() != null ? anchored(c.pattern(), c) : null;
     if (c.notBlank()) {
       if (pattern == null) {
@@ -59,8 +67,12 @@ final class JsonSchemaConstraints {
         allOf.addObject().put("pattern", "\\S");
       }
     }
-    if (pattern != null) schema.put("pattern", pattern);
-    if (c.email()) schema.put("format", "email");
+    if (pattern != null) {
+      schema.put("pattern", pattern);
+    }
+    if (c.email()) {
+      schema.put("format", "email");
+    }
   }
 
   /** Adds the keywords for a singular integer or floating-point value. */
@@ -72,30 +84,56 @@ final class JsonSchemaConstraints {
     Long min = impliedMin;
     Long max = impliedMax;
     if (c != null) {
-      if (c.min() != null) min = min == null ? c.min() : Math.max(min, c.min());
-      if (c.max() != null) max = max == null ? c.max() : Math.min(max, c.max());
+      if (c.min() != null) {
+        min = min == null ? c.min() : Math.max(min, c.min());
+      }
+      if (c.max() != null) {
+        max = max == null ? c.max() : Math.min(max, c.max());
+      }
     }
-    if (min != null) schema.put("minimum", min);
-    if (max != null) schema.put("maximum", max);
-    if (c != null && c.positive()) schema.put("exclusiveMinimum", 0);
+    if (min != null) {
+      schema.put("minimum", min);
+    }
+    if (max != null) {
+      schema.put("maximum", max);
+    }
+    if (c != null && c.positive()) {
+      schema.put("exclusiveMinimum", 0);
+    }
   }
 
   /** Adds {@code minItems}/{@code maxItems} for a repeated field's array. */
   static void applyToList(@Nullable Constraints c, ObjectNode schema) {
-    if (c == null) return;
+    if (c == null) {
+      return;
+    }
     long min = c.notEmpty() ? 1 : 0;
-    if (c.sizeMin() != null) min = Math.max(min, c.sizeMin());
-    if (min > 0) schema.put("minItems", min);
-    if (c.sizeMax() != null) schema.put("maxItems", c.sizeMax());
+    if (c.sizeMin() != null) {
+      min = Math.max(min, c.sizeMin());
+    }
+    if (min > 0) {
+      schema.put("minItems", min);
+    }
+    if (c.sizeMax() != null) {
+      schema.put("maxItems", c.sizeMax());
+    }
   }
 
   /** Adds {@code minProperties}/{@code maxProperties} for a map field's object. */
   static void applyToMap(@Nullable Constraints c, ObjectNode schema) {
-    if (c == null) return;
+    if (c == null) {
+      return;
+    }
     long min = c.notEmpty() ? 1 : 0;
-    if (c.sizeMin() != null) min = Math.max(min, c.sizeMin());
-    if (min > 0) schema.put("minProperties", min);
-    if (c.sizeMax() != null) schema.put("maxProperties", c.sizeMax());
+    if (c.sizeMin() != null) {
+      min = Math.max(min, c.sizeMin());
+    }
+    if (min > 0) {
+      schema.put("minProperties", min);
+    }
+    if (c.sizeMax() != null) {
+      schema.put("maxProperties", c.sizeMax());
+    }
   }
 
   /**
@@ -104,14 +142,18 @@ final class JsonSchemaConstraints {
    * {@code ^(?:...)$}.
    */
   private static @Nullable String anchored(String regexp, Constraints c) {
-    if (!c.patternFlags().isEmpty() || !isEcmaCompatible(regexp)) return null;
+    if (!c.patternFlags().isEmpty() || !isEcmaCompatible(regexp)) {
+      return null;
+    }
     return "^(?:" + regexp + ")$";
   }
 
   /** A conservative screen: whether {@code regexp} reads the same in Java and in ECMA-262. */
   static boolean isEcmaCompatible(String regexp) {
     for (String seq : JAVA_ONLY_SEQUENCES) {
-      if (regexp.contains(seq)) return false;
+      if (regexp.contains(seq)) {
+        return false;
+      }
     }
     for (int i = regexp.indexOf("(?"); i >= 0; i = regexp.indexOf("(?", i + 2)) {
       boolean known = false;
@@ -122,7 +164,9 @@ final class JsonSchemaConstraints {
         }
       }
       // A named group, (?<name>...), exists in both dialects.
-      if (!known && !isNamedGroup(regexp, i)) return false;
+      if (!known && !isNamedGroup(regexp, i)) {
+        return false;
+      }
     }
     return true;
   }

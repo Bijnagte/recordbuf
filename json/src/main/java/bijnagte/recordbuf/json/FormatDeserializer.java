@@ -3,7 +3,6 @@ package bijnagte.recordbuf.json;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.BeanProperty;
@@ -40,7 +39,7 @@ public final class FormatDeserializer extends ValueDeserializer<Object> {
   }
 
   @Override
-  public Object deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException {
+  public Object deserialize(JsonParser p, DeserializationContext ctxt) {
     Class<?> type = requireType();
     if (type == List.class) {
       Class<?> element = requireElementType();
