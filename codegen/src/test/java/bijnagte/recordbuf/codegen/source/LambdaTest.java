@@ -35,7 +35,7 @@ class LambdaTest {
   private static final TypeRef ARRAY_LIST = TypeRef.of("java.util.ArrayList");
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), r, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, r, new TypeCollector(PKG)));
   }
 
   // --- expression body ---

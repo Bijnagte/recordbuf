@@ -8,7 +8,6 @@ import bijnagte.recordbuf.codegen.source.Arg;
 import bijnagte.recordbuf.codegen.source.ArgValue;
 import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import java.util.List;
@@ -26,7 +25,7 @@ class AnnotationArgRefTest {
   private static final String PKG = "bijnagte.recordbuf.fixture";
 
   private static String render(RecordSpec rec) {
-    JavaFile file = new JavaFile(PKG, Javadoc.empty(), rec, new TypeCollector(PKG));
+    JavaFile file = new JavaFile(PKG, rec, new TypeCollector(PKG));
     return SourceRenderer.render(file);
   }
 

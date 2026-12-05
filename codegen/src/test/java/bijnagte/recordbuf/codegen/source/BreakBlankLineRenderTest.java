@@ -26,7 +26,7 @@ class BreakBlankLineRenderTest {
                     .body(While.condition("value > 0").body(body).build())
                     .build())
             .build();
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), r, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, r, new TypeCollector(PKG)));
   }
 
   @Test

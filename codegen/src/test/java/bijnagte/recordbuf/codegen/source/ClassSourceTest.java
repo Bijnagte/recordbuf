@@ -85,8 +85,7 @@ class ClassSourceTest {
     TypeCollector ci = new TypeCollector("bijnagte.recordbuf.codegen.source");
     String src =
         SourceRenderer.render(
-            new JavaFile(
-                "bijnagte.recordbuf.codegen.source", new Javadoc(""), messageWithCodec(), ci));
+            new JavaFile("bijnagte.recordbuf.codegen.source", messageWithCodec(), ci));
 
     // The shape that M4-C2b-2 targets: a message record that owns a nested static Codec class.
     assertTrue(src.contains("public record MessageRec("), "the record shell: " + src);
@@ -154,8 +153,7 @@ class ClassSourceTest {
     TypeCollector ci = new TypeCollector("bijnagte.recordbuf.codegen.source");
     String src =
         SourceRenderer.render(
-            new JavaFile(
-                "bijnagte.recordbuf.codegen.source", new Javadoc(""), recordWithRealCodec(), ci));
+            new JavaFile("bijnagte.recordbuf.codegen.source", recordWithRealCodec(), ci));
     // The shape assertions: the nested Codec class + its encode/decode signatures + the runtime
     // references in the bodies all render.
     assertTrue(src.contains("public static final class Codec"), "a nested static class: " + src);
@@ -201,10 +199,7 @@ class ClassSourceTest {
     String src =
         SourceRenderer.render(
             new JavaFile(
-                "bijnagte.recordbuf.codegen.source",
-                new Javadoc(""),
-                recordWithRealMultiScalarCodec(),
-                ci));
+                "bijnagte.recordbuf.codegen.source", recordWithRealMultiScalarCodec(), ci));
     // Shape assertions: the nested Codec class + its encode/decode signatures + all three
     // wire-type helpers referenced in the body (int32, int64, string).
     assertTrue(src.contains("class Codec"), "the nested Codec class must render");
@@ -244,9 +239,7 @@ class ClassSourceTest {
   void multi_scalar_codec_round_trips_via_urlclassloader_and_reflection() throws Exception {
     String pkg = "bijnagte.recordbuf.codegen.source.roundtrip";
     TypeCollector ci = new TypeCollector(pkg);
-    String src =
-        SourceRenderer.render(
-            new JavaFile(pkg, new Javadoc(""), recordWithRealMultiScalarCodec(), ci));
+    String src = SourceRenderer.render(new JavaFile(pkg, recordWithRealMultiScalarCodec(), ci));
 
     // 1. Compile to a temp dir with the runtime on the classpath.
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -497,7 +490,7 @@ class ClassSourceTest {
     var record =
         RecordSpec.named("RecordWithBytes").public_().component(dataField).nested(codec).build();
 
-    String src = SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), record, ci));
+    String src = SourceRenderer.render(new JavaFile(PKG, record, ci));
     assertCompilesWithRuntime("RecordWithBytes", src);
   }
 
@@ -551,7 +544,7 @@ class ClassSourceTest {
 
     String pkg = "bijnagte.recordbuf.codegen.source.roundtrip";
     TypeCollector ci = new TypeCollector(pkg);
-    String src = SourceRenderer.render(new JavaFile(pkg, new Javadoc(""), record, ci));
+    String src = SourceRenderer.render(new JavaFile(pkg, record, ci));
 
     // 1. Compile to a temp dir with the runtime on the classpath.
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

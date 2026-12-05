@@ -27,7 +27,7 @@ class FormatterTest {
             .public_()
             .component(Component.named("int", "id").build())
             .build();
-    return new JavaFile(PKG, Javadoc.empty(), top, ci);
+    return new JavaFile(PKG, top, ci);
   }
 
   @Test

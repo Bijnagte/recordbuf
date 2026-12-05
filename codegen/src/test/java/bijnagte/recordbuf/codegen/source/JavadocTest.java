@@ -146,6 +146,21 @@ class JavadocTest {
   }
 
   @Test
+  void appendJoinsAnotherDocDirectlyAfterThisOne() {
+    Javadoc head = Javadoc.of("Head.").lineBreak();
+    Javadoc tail = Javadoc.of("Tail @T0.", PET);
+
+    assertEquals("Head.\nTail {@link Pet}.", head.append(tail).body(CTX));
+    assertEquals(Set.of(PET), head.append(tail).referencedTypes());
+  }
+
+  @Test
+  void appendRejectsARawTextDoc() {
+    assertThrows(
+        IllegalStateException.class, () -> Javadoc.of("Head.").append(new Javadoc("raw text")));
+  }
+
+  @Test
   void falseSentenceIfStillChecksItsTemplate() {
     assertThrows(
         IllegalArgumentException.class,

@@ -743,6 +743,6 @@ public final class J {
    * @return the file
    */
   public static JavaFile javaFile(String packageName, Type top, Set<TypeRef> externalRefs) {
-    return new JavaFile(packageName, Javadoc.empty(), top, externalRefs);
+    return new JavaFile(packageName, top, externalRefs);
   }
 }

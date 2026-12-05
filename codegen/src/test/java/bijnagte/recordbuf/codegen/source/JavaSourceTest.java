@@ -83,7 +83,6 @@ class JavaSourceTest {
         SourceRenderer.render(
             new JavaFile(
                 "bijnagte.recordbuf.fixture",
-                new Javadoc(""),
                 sample(),
                 new TypeCollector("bijnagte.recordbuf.fixture")));
 

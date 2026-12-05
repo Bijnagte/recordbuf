@@ -222,6 +222,16 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
     return sentence(template, args);
   }
 
+  /**
+   * This doc followed directly by the segments of {@code more}, which must be a segment doc.
+   *
+   * @param more the doc to join on
+   * @return a new doc
+   */
+  public Javadoc append(Javadoc more) {
+    return append(more.segmentsToExtend());
+  }
+
   /** This doc followed by a line break. */
   public Javadoc lineBreak() {
     return append(List.of(new LineBreak()));

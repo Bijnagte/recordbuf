@@ -111,7 +111,7 @@ class SourceRendererJavadocTest {
   // --- segment docs ---
 
   private static String render(ClassSpec c) {
-    return SourceRenderer.render(new JavaFile(PKG, Javadoc.empty(), c, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, c, new TypeCollector(PKG)));
   }
 
   @Test
@@ -166,7 +166,6 @@ class SourceRendererJavadocTest {
         SourceRenderer.render(
             new JavaFile(
                 PKG,
-                Javadoc.empty(),
                 RecordSpec.named(self).javadoc(Javadoc.of("A @T0.", self)).build(),
                 new TypeCollector(PKG)));
 

@@ -7,7 +7,6 @@ import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.If;
 import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
@@ -125,7 +124,7 @@ public final class AvroConverterSourceMapping {
             .method(toRecord, fromRecord)
             .build();
 
-    JavaFile javaFile = new JavaFile(recordPkg, Javadoc.empty(), converterClass, externalRefs);
+    JavaFile javaFile = new JavaFile(recordPkg, converterClass, externalRefs);
     String rendered = SourceRenderer.render(javaFile, formatter);
 
     String comment =

@@ -48,7 +48,7 @@ class JTest {
   }
 
   private static String render(Type top) {
-    return SourceRenderer.render(new JavaFile(PKG, Javadoc.empty(), top, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, top, new TypeCollector(PKG)));
   }
 
   @Test
@@ -207,8 +207,7 @@ class JTest {
     assertEquals(Javadoc.of("Decodes a @T0.", type), J.doc("Decodes a @T0.", type));
     assertEquals(Javadoc.protoComment("a */ b"), J.protoComment("a */ b"));
     assertEquals(
-        new JavaFile(PKG, Javadoc.empty(), RecordSpec.named(HOLDER).build(), Set.of(type))
-            .toSource(),
+        new JavaFile(PKG, RecordSpec.named(HOLDER).build(), Set.of(type)).toSource(),
         J.javaFile(PKG, J.record(HOLDER).build(), Set.of(type)).toSource());
   }
 

@@ -7,7 +7,6 @@ import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.If;
 import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Switch;
@@ -32,7 +31,7 @@ class TryRenderTest {
             .component(Component.named("int", "x").build())
             .method(Method.named("demo").public_().body(body).build())
             .build();
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), spec, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, spec, new TypeCollector(PKG)));
   }
 
   @Test

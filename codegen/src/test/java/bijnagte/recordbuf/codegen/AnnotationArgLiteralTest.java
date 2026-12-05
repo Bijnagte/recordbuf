@@ -7,7 +7,6 @@ import bijnagte.recordbuf.codegen.source.Arg;
 import bijnagte.recordbuf.codegen.source.ArgValue;
 import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,7 @@ class AnnotationArgLiteralTest {
             .public_()
             .component(Component.type(TypeRef.STRING, "a").annotation(annotation).build())
             .build();
-    return SourceRenderer.render(new JavaFile(PKG, Javadoc.empty(), rec, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, rec, new TypeCollector(PKG)));
   }
 
   private static Annotation on(Arg... args) {

@@ -32,7 +32,7 @@ class SwitchRenderingTest {
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), r, new TypeCollector(PKG)));
+    return SourceRenderer.render(new JavaFile(PKG, r, new TypeCollector(PKG)));
   }
 
   @Test
