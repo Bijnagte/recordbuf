@@ -4,10 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A {@code enum Name [implements ...] { constants; body }}. The constant members are {@link
- * EnumConstant}s (rendered first, comma/semicolon-terminated); the remaining members (fields,
- * static blocks, constructors, methods, nested) follow the {@code ;} that terminates the constant
- * list, in canonical order.
+ * An enum declaration: {@code [mods] enum Name [implements ...] { constants; body }}. The {@link
+ * EnumConstant}s render first, comma-separated and closed by {@code ;}; the fields, static blocks,
+ * constructors, methods and nested types follow in that order. Legal modifiers are visibility and
+ * {@code static}.
+ *
+ * <pre>{@code
+ * J.enumType(colorType).public_()
+ *     .enumConstant(J.enumConstant("RED").ctorArgs("0").build())
+ *     .build();
+ * }</pre>
  */
 public record EnumSpec(
     Modifiers mods,
@@ -98,6 +104,12 @@ public record EnumSpec(
       return this;
     }
 
+    /** Mark the enum {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
+    public Builder deprecated() {
+      annotations.add(Annotation.DEPRECATED);
+      return this;
+    }
+
     /** Append one {@code implements} FQN (convenience — parsed to {@link TypeRef}). */
     public Builder implementsFqn(String fqn) {
       this.implementsFqns.add(TypeRef.of(fqn));
@@ -106,6 +118,12 @@ public record EnumSpec(
 
     /** Append one {@code implements} {@link TypeRef}. */
     public Builder impl(TypeRef ref) {
+      this.implementsFqns.add(ref);
+      return this;
+    }
+
+    /** Append one {@code implements} type; calls accumulate. */
+    public Builder implement(TypeRef ref) {
       this.implementsFqns.add(ref);
       return this;
     }
@@ -193,24 +211,6 @@ public record EnumSpec(
     /** Set the {@code static} flag. */
     public Builder static_() {
       mods.static_();
-      return this;
-    }
-
-    /** Set the {@code final} flag. */
-    public Builder final_() {
-      mods.final_();
-      return this;
-    }
-
-    /** Set the {@code sealed} flag. */
-    public Builder sealed_() {
-      mods.sealed_();
-      return this;
-    }
-
-    /** Set the {@code default} flag. */
-    public Builder default_() {
-      mods.default_();
       return this;
     }
 

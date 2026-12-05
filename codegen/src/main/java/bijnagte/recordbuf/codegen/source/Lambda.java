@@ -7,13 +7,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A lambda expression, usable as an argument of a {@link RawExpr} or as an initializer. It has
- * either an expression body ({@code env -> read}) or a block body of {@link Element}s ({@code env
- * -> { T value = read; return value; }}); the renderer owns the braces and statement layout of the
- * block, as it does for every other element list.
+ * A lambda expression, usable as an {@code @E} argument or as an initializer. It has either an
+ * expression body ({@code env -> read}) or a block body of {@link Element}s, rendered over several
+ * lines with the renderer's statement layout.
  *
- * <p>Like {@link SwitchExpr}, a block lambda renders over several lines, so the result belongs
- * inside a source that a formatter lays out.
+ * <pre>{@code
+ * J.lambda("in", J.raw("in.readInt32()"));
+ * J.blockLambda("env", J.local(petType, "pet", "env.getSource()"), J.ret("@N0", "pet"));
+ * }</pre>
  *
  * @param params the parameter names; one renders bare ({@code x -> ...}), none or several in
  *     parentheses

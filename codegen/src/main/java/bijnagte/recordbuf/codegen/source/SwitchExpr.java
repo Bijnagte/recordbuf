@@ -7,12 +7,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A switch-expression node, usable as an initializer in a {@link LocalVar}. Unlike {@link Switch}
- * (a statement-level {@link Element} with a statement body), this is a self-contained multi-line
- * {@code Formattable} expression that renders the entire {@code switch (subject) { … } } block.
+ * An arrow-form {@code switch} expression, usable as an initializer or as an {@code @E} argument.
+ * Each arm renders as {@code case LABEL -> expr;} on its own line, followed by an optional {@code
+ * default -> expr;} arm.
  *
- * <p>Each case arm is a single pattern {@code LABEL -> bodyExpr;} (the renderer appends {@code
- * ;\n}); the terminal {@code default -> defaultExpr;} clause is optional.
+ * <pre>{@code
+ * J.local(memberType, "member",
+ *     J.switchExpr("@N0", "tag").caseArm("1", J.raw("ONE")).defaultArm(J.raw("null")).build());
+ * }</pre>
  */
 public final class SwitchExpr implements Formattable {
 

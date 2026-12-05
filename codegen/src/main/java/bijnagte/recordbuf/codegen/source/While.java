@@ -5,14 +5,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A {@code while (condition) { ... }} loop. The {@link #condition()} guards each iteration and
- * {@link #body()} is the element list laid out at the next indent. Unlike {@link If}, a {@code
- * while} has no branch and no optional {@code else} clause, so it always closes on its own brace;
- * an empty {@link #body()} renders the empty-loop case, {@code while (c) { }}. The entry point is
- * {@link #condition(String)} for static conditions; for {@code @N}-templated conditions use {@link
- * #condition(String, Object[])}. The {@link #condition()} field is a {@link RawExpr}, so the
- * collect phase can contribute type refs and the render phase can resolve positional args against
- * the {@link ResolutionContext}.
+ * A {@code while (condition) { body }} loop. The body is always braced; an empty body renders
+ * {@code while (c) {}}. The condition is resolved against the {@link ResolutionContext} at render
+ * time and its types join the file's import resolution.
+ *
+ * <pre>{@code
+ * J.whileLoop("!@N0.isAtEnd()", "in").body(J.expr("@N0.skip()", "in")).build();
+ * }</pre>
  */
 public record While(RawExpr condition, List<Element> body) implements Element {
 

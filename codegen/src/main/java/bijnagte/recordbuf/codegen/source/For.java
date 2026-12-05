@@ -1,51 +1,68 @@
 package bijnagte.recordbuf.codegen.source;
 
-import bijnagte.recordbuf.codegen.ResolutionContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * A for-each loop: {@code for (<pattern> : <iterable>) { ... }}. {@link #pattern()} holds the full
- * declaration pattern, e.g. {@code "var _e"} or {@code "byte[] _e"}; {@link #iterable()} is the
- * collection expression as a {@link RawExpr} (resolved at render time). {@link #body()} is the
- * element list laid out at the next indent. The renderer always braces the body (even a single
- * element), a functional-equivalent style normalisation.
+ * A for-each loop: {@code for (Type name : iterable) { body }}. A {@code null} {@link #type()}
+ * declares the loop variable with {@code var}; a type is imported through the file's type
+ * collector. The body is always braced, even when it holds one statement.
  *
- * <p>Entry points: {@link #enhanced(String, String)} for a static iterable; {@link
- * #enhanced(String, String, Object[])} for a {@code @N}-templated iterable. The {@link #iterable()}
- * field is a {@link RawExpr}, so the collect phase can contribute type refs and the render phase
- * can resolve positional args against the {@link ResolutionContext}.
+ * <pre>{@code
+ * J.forEachVar("_x", "@N0", "values").body(J.expr("out.writeInt32(1, _x)")).build();
+ * J.forEach(TypeRef.Primitive.INT, "_x", "@N0", "values").body(J.expr("sum += _x")).build();
+ * }</pre>
+ *
+ * @param type the loop variable's type, or {@code null} for {@code var}
+ * @param name the loop variable's name
+ * @param iterable the collection expression
+ * @param body the loop body
  */
-public record For(String pattern, RawExpr iterable, List<Element> body) implements Element {
+public record For(TypeRef type, String name, RawExpr iterable, List<Element> body)
+    implements Element {
 
+  /** Requires the name and iterable and copies the body. */
   public For {
-    Objects.requireNonNull(pattern);
+    Objects.requireNonNull(name);
     Objects.requireNonNull(iterable);
     body = body == null ? List.of() : List.copyOf(body);
   }
 
-  /** Entry point: seed a builder with a static iterable string. */
+  /** Entry point: seed a builder with a declaration pattern and a static iterable string. */
   public static Builder enhanced(String pattern, String iterable) {
-    return new Builder(pattern, RawExpr.of(iterable));
+    return builder(pattern, RawExpr.of(iterable));
   }
 
-  /** Entry point: seed a builder with a {@code @N}-templated iterable string. */
+  /** Entry point: seed a builder with a declaration pattern and a {@code @N}-templated iterable. */
   public static Builder enhanced(String pattern, String iterableTemplate, Object... iterArgs) {
-    return new Builder(pattern, RawExpr.of(iterableTemplate, iterArgs));
+    return builder(pattern, RawExpr.of(iterableTemplate, iterArgs));
+  }
+
+  /** Splits a {@code "Type name"} or {@code "var name"} pattern at its last space. */
+  private static Builder builder(String pattern, RawExpr iterable) {
+    int space = pattern.lastIndexOf(' ');
+    if (space < 0) {
+      throw new IllegalArgumentException("for-each pattern '" + pattern + "' has no type");
+    }
+    String declared = pattern.substring(0, space).strip();
+    TypeRef type = declared.equals("var") ? null : TypeRef.of(declared);
+    return new Builder(type, pattern.substring(space + 1), iterable);
   }
 
   /**
-   * An accumulating, ergonomic {@link For} builder; the pattern is static and the iterable is a
-   * {@link RawExpr} supplied at construction.
+   * An accumulating, ergonomic {@link For} builder; the loop variable and the iterable are supplied
+   * at construction.
    */
   public static final class Builder {
-    private final String pattern;
+    private final TypeRef type;
+    private final String name;
     private final RawExpr iterable;
     private List<Element> body = List.of();
 
-    public Builder(String pattern, RawExpr iterable) {
-      this.pattern = pattern;
+    Builder(TypeRef type, String name, RawExpr iterable) {
+      this.type = type;
+      this.name = name;
       this.iterable = iterable;
     }
 
@@ -71,7 +88,7 @@ public record For(String pattern, RawExpr iterable, List<Element> body) implemen
 
     /** Construct the {@link For}. */
     public For build() {
-      return new For(pattern, iterable, body);
+      return new For(type, name, iterable, body);
     }
   }
 }

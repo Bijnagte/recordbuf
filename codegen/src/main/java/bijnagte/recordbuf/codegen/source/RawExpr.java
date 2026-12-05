@@ -45,6 +45,10 @@ import org.jspecify.annotations.Nullable;
  * <p>At collect time ({@link #referencedTypes()}), {@link Formattable} args contribute their own
  * {@code referencedTypes()} (unioned into the result); other args are skipped (no import needed).
  *
+ * <pre>{@code
+ * J.raw("@T0.decode(@N1, @L2)", codecType, "bytes", 0);
+ * }</pre>
+ *
  * @param template the source template as written
  * @param args the positional arguments
  * @param segments the parsed template: literal text and placeholder slots, in order

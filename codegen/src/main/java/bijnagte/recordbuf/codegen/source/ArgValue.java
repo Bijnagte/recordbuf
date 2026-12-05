@@ -1,12 +1,16 @@
 package bijnagte.recordbuf.codegen.source;
 
 /**
- * One value of an {@link Arg}, in one of three forms: a {@link Str} string literal (rendered quoted
- * and escaped, the {@code @JsonProperty("name")} / {@code @SuppressWarnings("all")} shape), a
- * {@link Ref} structured type reference (rendered as the type's collector-resolved name plus a
- * suffix — the {@code @JsonSerialize(using = JsonTemporal.X.class)} shape, where the collector both
- * imports the type and, on a short-name collision, emits it fully-qualified at the reference site),
- * or a {@link Lit} verbatim literal (a number such as {@code 32} or {@code 5L}).
+ * One value of an {@link Arg}: a {@link Str} string literal, rendered quoted and escaped; a {@link
+ * Ref} type reference, rendered as the type's resolved name plus a suffix such as {@code .class},
+ * with the type imported through the file's type collector; or a {@link Lit} verbatim literal such
+ * as {@code 32}.
+ *
+ * <pre>{@code
+ * J.str("all");
+ * J.classLit(serializerType);
+ * J.lit("32");
+ * }</pre>
  */
 public sealed interface ArgValue permits ArgValue.Str, ArgValue.Ref, ArgValue.Lit {
 

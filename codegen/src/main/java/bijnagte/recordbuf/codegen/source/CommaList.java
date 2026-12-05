@@ -6,13 +6,16 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A renderable, comma-separated list of expression pieces. Each element is rendered against {@code
- * ctx} and the results are joined with {@code ", "} at render time, so the elements stay as
- * unresolved {@link Formattable}s through the import-collection phase instead of being pre-rendered
- * to strings (the two-pass {@code render(ctx)} + {@code accumulate} workaround this type replaces).
+ * A comma-separated list of expressions, rendered element by element and joined with {@code ", "};
+ * each element's types join the file's import resolution. Pass it as one {@code @E} argument for a
+ * variable-length argument list. A {@link String} element renders verbatim; {@link J#commaList}
+ * accepts only {@link Formattable} elements.
  *
- * <p>Elements may be any {@link Formattable} ({@link TypeRef}, nested {@link RawExpr}) or a {@link
- * String} (rendered verbatim) — the same positional semantics as {@link RawExpr}.
+ * <pre>{@code
+ * J.raw("@T0.of(@E1)", listType, J.commaList(J.stringLiteral("a"), J.raw("@N0", "b")));
+ * }</pre>
+ *
+ * @param elements the elements, in order
  */
 public record CommaList(List<Object> elements) implements Formattable {
 

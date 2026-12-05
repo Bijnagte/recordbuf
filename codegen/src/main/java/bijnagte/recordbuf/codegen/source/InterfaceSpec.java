@@ -4,10 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A {@code interface Name [extends ...] [permits ...] { body }}. The source-AST surface for the
- * oneof sealed interfaces. The {@code extendsFqns} field carries the {@code extends} FQNs; {@code
- * permitsFqns} carries the {@code permits} FQNs. An interface holds only methods and nested types
- * -- no fields, constructors or static blocks.
+ * An interface declaration: {@code [mods] interface Name [extends ...] [permits ...] { body }}. The
+ * body holds methods and nested types only. Legal modifiers are visibility, {@code static} and
+ * {@code sealed}.
+ *
+ * <pre>{@code
+ * J.interfaceType(oneofType).public_().sealed_()
+ *     .permit(memberType)
+ *     .build();
+ * }</pre>
  */
 public record InterfaceSpec(
     Modifiers mods,
@@ -86,6 +91,12 @@ public record InterfaceSpec(
       return this;
     }
 
+    /** Mark the interface {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
+    public Builder deprecated() {
+      annotations.add(Annotation.DEPRECATED);
+      return this;
+    }
+
     /** Append one {@code extends} FQN (convenience — parsed to {@link TypeRef}). */
     public Builder extendsFqn(String fqn) {
       this.extendsFqns.add(TypeRef.of(fqn));
@@ -114,6 +125,12 @@ public record InterfaceSpec(
 
     /** Append one {@code permits} {@link TypeRef}. */
     public Builder permitsType(TypeRef ref) {
+      this.permitsFqns.add(ref);
+      return this;
+    }
+
+    /** Append one {@code permits} type; calls accumulate. */
+    public Builder permit(TypeRef ref) {
       this.permitsFqns.add(ref);
       return this;
     }
@@ -175,12 +192,6 @@ public record InterfaceSpec(
     /** Set the {@code sealed} flag. */
     public Builder sealed_() {
       mods.sealed_();
-      return this;
-    }
-
-    /** Set the {@code default} flag. */
-    public Builder default_() {
-      mods.default_();
       return this;
     }
 

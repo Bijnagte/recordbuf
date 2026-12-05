@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A string constant holding binary data, one ISO-8859-1 character per byte. It renders as short
- * quoted pieces joined with {@code +}, so the formatter can wrap it; printable ASCII is kept and
- * every other character is an octal escape, as protobuf-java writes its own embedded descriptors.
- * The pieces fold into one compile-time constant, so a caller keeps {@code latin1} under the
- * class-file limit of 65535 bytes per string constant (a character above {@code 0x7f} or a {@code
- * NUL} takes two bytes there).
+ * A string constant holding binary data, one ISO-8859-1 character per byte, built with {@code
+ * J.binaryLiteral(latin1)}. It renders as short quoted pieces joined with {@code +}, so the
+ * formatter can wrap it; printable ASCII is kept and every other character is an octal escape, as
+ * protobuf-java writes its own embedded descriptors. The pieces fold into one compile-time
+ * constant, so a caller keeps {@code latin1} under the class-file limit of 65535 bytes per string
+ * constant (a character above {@code 0x7f} or a {@code NUL} takes two bytes there).
  *
  * @param latin1 the data, one character per byte (every character at most {@code 0xff})
  */

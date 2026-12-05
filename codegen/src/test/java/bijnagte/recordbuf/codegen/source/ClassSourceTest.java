@@ -495,12 +495,7 @@ class ClassSourceTest {
         ClassSpec.named("Codec").public_().static_().final_().method(encode, decode).build();
 
     var record =
-        RecordSpec.named("RecordWithBytes")
-            .public_()
-            .final_()
-            .component(dataField)
-            .nested(codec)
-            .build();
+        RecordSpec.named("RecordWithBytes").public_().component(dataField).nested(codec).build();
 
     String src = SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), record, ci));
     assertCompilesWithRuntime("RecordWithBytes", src);
@@ -552,12 +547,7 @@ class ClassSourceTest {
         ClassSpec.named("Codec").public_().static_().final_().method(encode, decode).build();
 
     var record =
-        RecordSpec.named("RecordWithBytes")
-            .public_()
-            .final_()
-            .component(dataField)
-            .nested(codec)
-            .build();
+        RecordSpec.named("RecordWithBytes").public_().component(dataField).nested(codec).build();
 
     String pkg = "bijnagte.recordbuf.codegen.source.roundtrip";
     TypeCollector ci = new TypeCollector(pkg);

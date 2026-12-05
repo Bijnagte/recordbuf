@@ -5,18 +5,18 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A {@code switch (subject) { case p -> { ... } default -> { ... } }} element in arrow ({@code ->})
- * form. The renderer owns the case and default body braces by an auto-brace rule (DEC-3 / B4): an
- * empty arm renders as {@code -> {}}, a single-element arm renders un-braced as {@code case p ->
- * stmt;} (so it can also act as a switch-expression yield arm), and a multi-element arm braces {
- * case p -> {...}}; an empty {@link #cases()} list omits the case arms and an empty {@link
- * #defaultBody()} omits the terminal {@code default} clause. Modelled on {@link If} (where {@link
- * ElseIf} is the per-clause type and {@code elseBody} is the terminal alternative); the {@link
- * Case} arms and the terminal {@code default} clause are attached via {@link #on(String)}.
+ * An arrow-form {@code switch (subject) { case p -> ... default -> ... }} statement. Each {@link
+ * Case} arm and the {@code default} arm brace by content: an empty arm renders {@code -> {}}, a
+ * single simple statement renders unbraced as {@code -> stmt;}, and several statements, a local
+ * declaration or a control-flow statement render a braced block. An empty default body renders no
+ * {@code default} arm.
  *
- * <p>The {@link #subject()} is a {@link RawExpr}, so the collect phase can contribute type refs and
- * the render phase can resolve positional args. Use {@link #on(String, Object[])} for
- * {@code @N}-templated subjects.
+ * <pre>{@code
+ * J.switchOn("@N0", "tag")
+ *     .caseArm(J.caseArm("10", J.expr("@N0 = in.readInt32()", "id")))
+ *     .defaultBody(J.expr("in.skipField(@N0)", "tag"))
+ *     .build();
+ * }</pre>
  */
 public record Switch(RawExpr subject, List<Case> cases, List<Element> defaultBody)
     implements Element {

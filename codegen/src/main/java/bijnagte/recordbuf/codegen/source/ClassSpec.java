@@ -4,11 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A {@code class Name [extends ...] [implements ...] { body }}. A class holds arbitrary fields,
- * constructors, static blocks, methods and nested types. The static {@code Codec} class
- * (per-message encode/decode) renders as a {@code ClassSpec} nested inside the message's record. A
- * class renders {@code extends} (unlike a record, which has no {@code extends}); a record has no
- * {@code extends} clause.
+ * A class declaration: {@code [mods] class Name [extends ...] [implements ...] { body }}. The body
+ * renders its fields, static blocks, constructors, methods and nested types in that order. Legal
+ * modifiers are visibility, {@code abstract}, {@code static}, {@code final} and {@code sealed}.
+ *
+ * <pre>{@code
+ * J.classType(codecType).public_().static_().final_()
+ *     .implement(codecInterface)
+ *     .method(encode)
+ *     .build();
+ * }</pre>
  */
 public record ClassSpec(
     Modifiers mods,
@@ -100,6 +105,12 @@ public record ClassSpec(
       return this;
     }
 
+    /** Mark the class {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
+    public Builder deprecated() {
+      annotations.add(Annotation.DEPRECATED);
+      return this;
+    }
+
     /** Append one {@code extends} FQN (convenience — parsed to {@link TypeRef}). */
     public Builder extendsFqn(String fqn) {
       this.extendsFqns.add(TypeRef.of(fqn));
@@ -128,6 +139,12 @@ public record ClassSpec(
 
     /** Append one {@code implements} {@link TypeRef}. */
     public Builder impl(TypeRef ref) {
+      this.implementsFqns.add(ref);
+      return this;
+    }
+
+    /** Append one {@code implements} type; calls accumulate. */
+    public Builder implement(TypeRef ref) {
       this.implementsFqns.add(ref);
       return this;
     }
@@ -225,12 +242,6 @@ public record ClassSpec(
     /** Set the {@code abstract} flag. */
     public Builder abstract_() {
       mods.abstract_();
-      return this;
-    }
-
-    /** Set the {@code default} flag. */
-    public Builder default_() {
-      mods.default_();
       return this;
     }
 

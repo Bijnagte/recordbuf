@@ -4,14 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A constructor: {@code mods params { body}} — the name is the enclosing type's name (a Java law),
- * so the renderer supplies it rather than the node storing it.
+ * A constructor: {@code [mods] Name(params) { body }}. The renderer supplies the enclosing type's
+ * name. A {@linkplain #compact() compact} constructor renders {@code Name { body }} with no
+ * parameter list, the record form in which the component names are in scope; on a non-record type a
+ * constructor always renders its parentheses. The only legal modifier is visibility.
  *
- * <p>A {@linkplain #compact() compact} constructor omits the parameter list AND the parens entirely
- * ({@code Name { body }} rather than {@code Name() { body }}) — the record-compact-constructor
- * form, in which the enclosing record's component names are in scope and assignable. Only
- * meaningful on a record; on a non-record type a no-param constructor always renders its {@code
- * ()}.
+ * <pre>{@code
+ * J.constructor().private_().build();
+ * J.constructor().compact().body(J.expr("@N0 = @T1.copyOf(@N0)", "items", listType)).build();
+ * }</pre>
  */
 public record Constructor(
     Javadoc javadoc, Modifiers mods, List<Param> params, List<Element> body, boolean compact) {
@@ -104,18 +105,6 @@ public record Constructor(
     /** Set the visibility dimension directly. */
     public Builder visibility(Modifiers.Visibility v) {
       mods.visibility(v);
-      return this;
-    }
-
-    /** Set the {@code static} flag. */
-    public Builder static_() {
-      mods.static_();
-      return this;
-    }
-
-    /** Set the {@code final} flag. */
-    public Builder final_() {
-      mods.final_();
       return this;
     }
 

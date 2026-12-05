@@ -185,6 +185,11 @@ public final class SourceRenderer {
       return fixedContext != null ? ref.render(fixedContext) : ci.use(ref, scope());
     }
 
+    /** A local declaration's type: the resolved name, or {@code var} for a {@code null} type. */
+    private String localType(@Nullable TypeRef ref) {
+      return ref == null ? "var" : typeName(ref);
+    }
+
     /**
      * The collect phase: dispatch on the concrete {@link Type} variant and register import
      * references for the lists that variant owns, then recurse into its nested types. An enum's
@@ -299,7 +304,9 @@ public final class SourceRenderer {
     private void collectBody(Element e) {
       switch (e) {
         case LocalVar lv -> {
-          accumulated.add(lv.type());
+          if (lv.type() != null) {
+            accumulated.add(lv.type());
+          }
           lv.annotations().forEach(this::collectAnnotation);
           if (lv.init() != null) {
             accumulated.addAll(lv.init().referencedTypes());
@@ -332,6 +339,9 @@ public final class SourceRenderer {
           t.handler().forEach(this::collectBody);
         }
         case For f -> {
+          if (f.type() != null) {
+            accumulated.add(f.type());
+          }
           accumulated.addAll(f.iterable().referencedTypes());
           f.body().forEach(this::collectBody);
         }
@@ -718,7 +728,7 @@ public final class SourceRenderer {
                 + " throws "
                 + String.join(", ", m.thrown().stream().map(t -> ci.use(t, scope())).toList());
       }
-      if (m.abstractDecl()) {
+      if (m.mods().isAbstract()) {
         out.append(sig).append(";\n");
         return;
       }
@@ -836,13 +846,15 @@ public final class SourceRenderer {
     }
 
     /**
-     * Render a for-each loop -- the {@code for (pattern : iterable) {}} header and its element
+     * Render a for-each loop -- the {@code for (Type name : iterable) {}} header and its element
      * body, closed by its own brace. A for-each always closes on its own; an empty body renders the
      * empty-loop case {@code for (p : x) {}}.
      */
     private void renderFor(For f, StringBuilder out, ResolutionContext ctx) {
       out.append("for (")
-          .append(f.pattern())
+          .append(localType(f.type()))
+          .append(' ')
+          .append(f.name())
           .append(" : ")
           .append(f.iterable().render(ctx))
           .append(") {\n");
@@ -917,14 +929,14 @@ public final class SourceRenderer {
 
     /**
      * Render a {@link LocalVar}: annotations (if any), then {@code <type> <name>[ = <init>];} on
-     * one line.
+     * one line, with {@code var} for a {@code null} type.
      */
     private void renderLocalVar(LocalVar lv, StringBuilder out, ResolutionContext ctx) {
       // For local variables, annotations are inline (same line as the type), unlike class members.
       for (Annotation a : lv.annotations()) {
         out.append('@').append(typeName(a.type())).append(' ');
       }
-      out.append(typeName(lv.type()))
+      out.append(localType(lv.type()))
           .append(' ')
           .append(lv.name())
           .append(lv.init() == null ? ";" : " = " + lv.init().render(ctx) + ";")

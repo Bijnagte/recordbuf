@@ -5,20 +5,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A {@code if ... else if ... else} control-flow element. The {@link #condition()} guards the
- * then-branch; zero or more {@link #elseIf()} clauses chain {@code else if (c) { ... }}, and a
- * terminal {@link #elseBody()} renders the final {@code else { ... }}. Every branch is a {@link
- * List} of {@link Element}s laid out at the next indent. The {@link #body()} and {@link
- * #elseBody()} lists are <em>seeded to empty</em> so a caller sets only the branches it needs; an
- * empty branch renders no clause. The entry point is {@link #condition(String)} for static guards,
- * or {@link #condition(String, Object[])} for {@code @N}-templated guards. The {@link #condition()}
- * field is a {@link RawExpr}, so the collect phase can contribute type refs and the render phase
- * can resolve positional args against the {@link ResolutionContext}.
+ * An {@code if (condition) { body }} statement with zero or more {@code else if} clauses ({@link
+ * ElseIf}) and an optional terminal {@code else}. Every branch is always braced; an empty else
+ * branch renders no {@code else} clause. The condition's types join the file's import resolution
+ * when the condition is resolved against the {@link ResolutionContext}.
  *
- * <p>For {@code else if} clauses: {@link Builder#elseIf(RawExpr, Element[])} is the primary API; a
- * caller needing a {@code @N}-templated guard builds it with {@code RawExpr.of(template, args)} and
- * passes the result. {@link Builder#elseIf(String, Element[])} and {@link Builder#elseIf(String,
- * List)} are static-guard convenience overloads.
+ * <pre>{@code
+ * J.ifThen("@N0 == null", "value")
+ *     .body(J.ret())
+ *     .elseIf(J.raw("@N0.isEmpty()", "value"), J.breakLoop())
+ *     .else_(J.expr("@N0.clear()", "value"))
+ *     .build();
+ * }</pre>
  */
 public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, List<Element> elseBody)
     implements Element {

@@ -4,8 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A record. Components are {@link Component}s in the record header; the body may hold static
- * blocks, constructors, methods and nested types.
+ * A record declaration: {@code [mods] record Name(components) [implements ...] { body }}. The
+ * components (built with {@link J#component}) render in the header; the body renders its static
+ * blocks, constructors, methods and nested types in that order. Legal modifiers are visibility and
+ * {@code static}.
+ *
+ * <pre>{@code
+ * J.record(petType).public_()
+ *     .component(J.component(TypeRef.STRING, "name").build())
+ *     .build();
+ * }</pre>
  */
 public record RecordSpec(
     Modifiers mods,
@@ -93,6 +101,12 @@ public record RecordSpec(
       return this;
     }
 
+    /** Mark the record {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
+    public Builder deprecated() {
+      annotations.add(Annotation.DEPRECATED);
+      return this;
+    }
+
     /** Append one {@code implements} FQN (convenience — parsed to {@link TypeRef}). */
     public Builder implementsFqn(String fqn) {
       this.implementsFqns.add(TypeRef.of(fqn));
@@ -101,6 +115,12 @@ public record RecordSpec(
 
     /** Append one {@code implements} {@link TypeRef}. */
     public Builder impl(TypeRef ref) {
+      this.implementsFqns.add(ref);
+      return this;
+    }
+
+    /** Append one {@code implements} type; calls accumulate. */
+    public Builder implement(TypeRef ref) {
       this.implementsFqns.add(ref);
       return this;
     }
@@ -180,24 +200,6 @@ public record RecordSpec(
     /** Set the {@code static} flag. */
     public Builder static_() {
       mods.static_();
-      return this;
-    }
-
-    /** Set the {@code final} flag. */
-    public Builder final_() {
-      mods.final_();
-      return this;
-    }
-
-    /** Set the {@code sealed} flag. */
-    public Builder sealed_() {
-      mods.sealed_();
-      return this;
-    }
-
-    /** Set the {@code default} flag. */
-    public Builder default_() {
-      mods.default_();
       return this;
     }
 

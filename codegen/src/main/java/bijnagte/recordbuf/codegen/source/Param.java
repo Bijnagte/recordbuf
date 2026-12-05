@@ -3,12 +3,19 @@ package bijnagte.recordbuf.codegen.source;
 import java.util.List;
 
 /**
- * A method/constructor parameter: {@code annotationsType name}. The {@link #type()} is a {@link
- * TypeRef} resolved at render time; the {@link #annotations()} list is the uniform first-class
- * annotation list -- a parameter that receives a presence-tracked value carries {@link
- * Annotation#NULLABLE}.
+ * A method or constructor parameter: {@code [annotations] Type name}. The type is imported through
+ * the file's type collector.
+ *
+ * <pre>{@code
+ * J.param(messageType, "value", Annotation.NULLABLE);
+ * }</pre>
+ *
+ * @param annotations the annotations, rendered before the type
+ * @param type the parameter type
+ * @param name the parameter name
  */
 public record Param(List<Annotation> annotations, TypeRef type, String name) {
+  /** Treats a {@code null} annotation list as empty. */
   public Param {
     annotations = annotations == null ? List.of() : annotations;
   }

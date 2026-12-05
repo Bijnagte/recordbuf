@@ -33,6 +33,10 @@ import org.jspecify.annotations.Nullable;
  * it never starts a block tag. A literal link or code inline tag in template text is rejected: pass
  * the type through {@code @T} or the name through {@code @N}.
  *
+ * <pre>{@code
+ * J.doc("Decodes a @T0.", messageType).paragraph().sentence("Unknown fields are kept.");
+ * }</pre>
+ *
  * @param raw the legacy text, rendered with HTML escaping only; {@code null} for a segment doc
  * @param segments the typed segments, in order; empty for a legacy doc
  */

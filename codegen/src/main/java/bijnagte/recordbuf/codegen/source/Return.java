@@ -1,4 +1,12 @@
 package bijnagte.recordbuf.codegen.source;
 
-/** {@code return <expr>;} or, when {@code expr} is null, a bare {@code return;}. */
+/**
+ * A {@code return expr;} statement, or a bare {@code return;} when {@code expr} is {@code null}.
+ *
+ * <pre>{@code
+ * J.ret("@T0.of(@N1)", listType, "items");
+ * }</pre>
+ *
+ * @param expr the returned value, or {@code null}
+ */
 public record Return(RawExpr expr) implements Element {}
