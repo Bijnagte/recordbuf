@@ -9,6 +9,7 @@ package bijnagte.recordbuf.codegen.source;
  * <pre>{@code
  * J.str("all");
  * J.classLit(serializerType);
+ * J.constRef(includeType, "NON_NULL");
  * J.lit("32");
  * }</pre>
  */
@@ -32,6 +33,18 @@ public sealed interface ArgValue permits ArgValue.Str, ArgValue.Ref, ArgValue.Li
    */
   static Ref classLit(TypeRef ref) {
     return new Ref(ref, ".class");
+  }
+
+  /**
+   * Build a constant-reference value over a type reference: renders as {@code <resolved
+   * name>.<constant>}, such as an enum constant.
+   *
+   * @param ref the type that declares the constant
+   * @param constant the constant's name
+   * @return the value
+   */
+  static Ref constRef(TypeRef ref, String constant) {
+    return new Ref(ref, "." + constant);
   }
 
   /**

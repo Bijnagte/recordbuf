@@ -143,20 +143,12 @@ final class GenerationRun {
     for (var e : pf.enums()) {
       files.add(
           generateEnum(
-              fdp,
-              javaPkg,
-              GeneratedFiles.javaPath(javaPkg, JavaNames.cap(e.name())),
-              e,
-              pf.jackson()));
+              javaPkg, GeneratedFiles.javaPath(javaPkg, JavaNames.cap(e.name())), e, pf.jackson()));
     }
     for (var m : pf.messages()) {
       files.add(
           generateRecord(
-              fdp,
-              javaPkg,
-              GeneratedFiles.javaPath(javaPkg, JavaNames.cap(m.name())),
-              m,
-              pf.jackson()));
+              javaPkg, GeneratedFiles.javaPath(javaPkg, JavaNames.cap(m.name())), m, pf.jackson()));
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
     return files;
@@ -167,9 +159,9 @@ final class GenerationRun {
    * renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateEnum(
-      FileDescriptorProto fdp, String javaPkg, String outName, Enum e, boolean jackson) {
+      String javaPkg, String outName, Enum e, boolean jackson) {
     EnumSpec ast = EnumSourceMapping.toSource(e, javaPkg, jackson);
-    String source = GeneratedFiles.javaSource(javaPkg, fdp.getName(), ast, formatter);
+    String source = GeneratedFiles.javaSource(javaPkg, ast, formatter);
     return GeneratedFiles.file(outName, source);
   }
 
@@ -178,12 +170,12 @@ final class GenerationRun {
    * {@link RecordSpec} with a nested {@code Codec} and renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateRecord(
-      FileDescriptorProto fdp, String javaPkg, String outName, Message m, boolean jackson) {
+      String javaPkg, String outName, Message m, boolean jackson) {
     RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, jackson);
     // A message with protobuf-java interop registers its own type as external, so the protobuf-java
     // class of the same short name is written fully qualified.
     Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();
-    String source = GeneratedFiles.javaSource(javaPkg, fdp.getName(), ast, externalRefs, formatter);
+    String source = GeneratedFiles.javaSource(javaPkg, ast, externalRefs, formatter);
     return GeneratedFiles.file(outName, source);
   }
 

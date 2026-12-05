@@ -43,11 +43,4 @@ final class GeneratedDocsTest {
 
     assertEquals("A &lt;b&gt; pet.", doc.body(CTX));
   }
-
-  @Test
-  void typeWithTextDescription_keepsTheLegacyMarkerAndDescription() {
-    Javadoc doc = GeneratedDocs.type(null, "Plain & simple.");
-
-    assertEquals(MARKER_LINE + "Plain & simple.", doc.body(CTX));
-  }
 }

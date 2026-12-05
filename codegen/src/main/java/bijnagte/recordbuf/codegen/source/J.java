@@ -685,6 +685,19 @@ public final class J {
     return ArgValue.classLit(type);
   }
 
+  /**
+   * A constant-reference annotation value, {@code Type.CONSTANT}, such as an enum constant.
+   *
+   * <pre>{@code J.constRef(nullsType, "AS_EMPTY")}</pre>
+   *
+   * @param type the type that declares the constant
+   * @param constant the constant's name
+   * @return the value
+   */
+  public static ArgValue.Ref constRef(TypeRef type, String constant) {
+    return ArgValue.constRef(type, constant);
+  }
+
   // ---- docs ------------------------------------------------------------------------------------
 
   /**

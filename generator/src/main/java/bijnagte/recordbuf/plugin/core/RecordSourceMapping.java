@@ -610,8 +610,8 @@ public final class RecordSourceMapping {
               TypeRef.of("com.fasterxml.jackson.annotation.JsonSetter"),
               J.arg(
                   "nulls",
-                  new ArgValue.Ref(
-                      TypeRef.named("com.fasterxml.jackson.annotation", "Nulls"), ".AS_EMPTY"))));
+                  J.constRef(
+                      TypeRef.named("com.fasterxml.jackson.annotation", "Nulls"), "AS_EMPTY"))));
     }
   }
 
@@ -782,7 +782,7 @@ public final class RecordSourceMapping {
             "com.fasterxml.jackson.annotation", List.of("JsonInclude"), "Include", List.of());
     return J.annotation(
         TypeRef.of("com.fasterxml.jackson.annotation.JsonInclude"),
-        J.arg(null, new ArgValue.Ref(include, ".NON_NULL")));
+        J.arg(null, J.constRef(include, "NON_NULL")));
   }
 
   /**
@@ -852,7 +852,7 @@ public final class RecordSourceMapping {
             J.arg(
                 "flags",
                 c.patternFlags().stream()
-                    .<ArgValue>map(fl -> new ArgValue.Ref(TypeRefs.PATTERN_FLAG, "." + fl.name()))
+                    .<ArgValue>map(fl -> J.constRef(TypeRefs.PATTERN_FLAG, fl.name()))
                     .toArray(ArgValue[]::new)));
       }
       out.add(J.annotation(TypeRefs.PATTERN, args.toArray(Arg[]::new)));

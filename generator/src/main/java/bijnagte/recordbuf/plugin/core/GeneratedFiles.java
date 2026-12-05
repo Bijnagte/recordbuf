@@ -35,25 +35,17 @@ public final class GeneratedFiles {
         + ".java";
   }
 
-  /**
-   * Renders {@code top} as a Java file of {@code javaPackage}. The file has no header comment, so
-   * {@code protoFileName} is only kept for the callers' signature.
-   */
-  public static String javaSource(
-      String javaPackage, String protoFileName, Type top, Formatter formatter) {
-    return javaSource(javaPackage, protoFileName, top, Set.of(), formatter);
+  /** Renders {@code top} as a Java file of {@code javaPackage}, with no header comment. */
+  public static String javaSource(String javaPackage, Type top, Formatter formatter) {
+    return javaSource(javaPackage, top, Set.of(), formatter);
   }
 
   /**
-   * As {@link #javaSource(String, String, Type, Formatter)}, with {@code externalRefs} registered
-   * as type references the file imports or qualifies.
+   * As {@link #javaSource(String, Type, Formatter)}, with {@code externalRefs} registered as type
+   * references the file imports or qualifies.
    */
   public static String javaSource(
-      String javaPackage,
-      String protoFileName,
-      Type top,
-      Set<TypeRef> externalRefs,
-      Formatter formatter) {
+      String javaPackage, Type top, Set<TypeRef> externalRefs, Formatter formatter) {
     JavaFile javaFile = J.javaFile(javaPackage, top, externalRefs);
     return SourceRenderer.render(javaFile, formatter);
   }

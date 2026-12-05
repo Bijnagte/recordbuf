@@ -186,10 +186,7 @@ class WellKnownTypeFormatMatrixTest {
       switch (format) {
         case CODEC ->
             GeneratedFiles.javaSource(
-                PACKAGE,
-                PROBE_FILE,
-                RecordSourceMapping.toSourceWithCodec(holder, true),
-                Formatter.IDENTITY);
+                PACKAGE, RecordSourceMapping.toSourceWithCodec(holder, true), Formatter.IDENTITY);
         case INTEROP -> InteropSourceMapping.toInterop(holder, PROBE_FILE, true);
         case AVRO -> {
           AvroRegistry registry = AvroRegistry.build(file, holder, table, true);

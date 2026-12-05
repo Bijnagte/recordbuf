@@ -121,8 +121,7 @@ public final class AvroConverterSourceMapping {
             .public_()
             .final_()
             .javadoc(
-                GeneratedDocs.type(
-                    null, "Avro converter for the %s type.".formatted(message.name())))
+                GeneratedDocs.type(null, J.doc("Avro converter for the @S0 type.", message.name())))
             .constructor(privateCtor)
             .method(toRecord, fromRecord)
             .build();

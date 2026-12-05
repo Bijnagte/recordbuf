@@ -140,10 +140,10 @@ public final class GrpcServiceSourceMapping {
             .javadoc(
                 GeneratedDocs.type(
                     null,
-                    "gRPC stubs for the "
-                        + service.fullName()
-                        + " service: the method descriptors, the server base class and the client"
-                        + " stubs."));
+                    J.doc(
+                        "gRPC stubs for the @S0 service: the method descriptors, the server base"
+                            + " class and the client stubs.",
+                        service.fullName())));
 
     grpc.field(
         J.field(TypeRef.STRING, "SERVICE_NAME")
@@ -223,7 +223,7 @@ public final class GrpcServiceSourceMapping {
     grpc.nested(
         implBase(service, implBase), stub(service, stub), blockingStub(service, blockingStub));
 
-    return GeneratedFiles.javaSource(javaPackage, protoFileName, grpc.build(), formatter);
+    return GeneratedFiles.javaSource(javaPackage, grpc.build(), formatter);
   }
 
   private static void requireSupported(
@@ -255,10 +255,10 @@ public final class GrpcServiceSourceMapping {
             .javadoc(
                 GeneratedDocs.type(
                     service.comment(),
-                    "The server base class of the "
-                        + service.fullName()
-                        + " service. Extend it and override the rpcs the server implements; the"
-                        + " others answer UNIMPLEMENTED."));
+                    J.doc(
+                        "The server base class of the @S0 service. Extend it and override the rpcs"
+                            + " the server implements; the others answer UNIMPLEMENTED.",
+                        service.fullName())));
     List<Formattable> adds = new ArrayList<>();
     for (Service.Rpc rpc : service.rpcs()) {
       String name = methodName(rpc);
@@ -315,9 +315,10 @@ public final class GrpcServiceSourceMapping {
         stubShell(
             stub,
             ABSTRACT_ASYNC_STUB,
-            "The async client stub of the "
-                + service.fullName()
-                + " service, for every rpc. Responses arrive on a StreamObserver.");
+            J.doc(
+                "The async client stub of the @S0 service, for every rpc. Responses arrive on a"
+                    + " StreamObserver.",
+                service.fullName()));
     for (Service.Rpc rpc : service.rpcs()) {
       RawExpr call = J.raw("getChannel().newCall(@N0, getCallOptions())", constantName(rpc));
       Method.Builder method = J.method(methodName(rpc)).public_().javadoc(rpcDoc(rpc));
@@ -357,9 +358,10 @@ public final class GrpcServiceSourceMapping {
         stubShell(
             stub,
             ABSTRACT_BLOCKING_STUB,
-            "The blocking client stub of the "
-                + service.fullName()
-                + " service, for its unary and server-streaming rpcs.");
+            J.doc(
+                "The blocking client stub of the @S0 service, for its unary and server-streaming"
+                    + " rpcs.",
+                service.fullName()));
     for (Service.Rpc rpc : service.rpcs()) {
       if (streamsRequests(rpc)) {
         continue;
@@ -385,7 +387,7 @@ public final class GrpcServiceSourceMapping {
 
   /** A stub class: its private constructor and the {@code build} override grpc-java calls. */
   private static ClassSpec.Builder stubShell(
-      TypeRef.Named stub, TypeRef.Named base, String description) {
+      TypeRef.Named stub, TypeRef.Named base, Javadoc description) {
     return J.classType(stub)
         .public_()
         .static_()

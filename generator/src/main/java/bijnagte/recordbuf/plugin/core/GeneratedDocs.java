@@ -50,20 +50,4 @@ public final class GeneratedDocs {
     }
     return J.doc(GeneratedFiles.MARKER).lineBreak().append(fallback);
   }
-
-  /**
-   * As {@link #type(String, Javadoc)}, with the fallback description given as plain text, rendered
-   * with HTML escaping only. The avro, graphql and grpc mappings call this form until they move to
-   * a doc template.
-   *
-   * @param protoComment the proto comment, or {@code null}
-   * @param description the fallback description as text
-   * @return the doc
-   */
-  public static Javadoc type(@Nullable String protoComment, String description) {
-    if (protoComment != null && !protoComment.isBlank()) {
-      return J.protoComment(protoComment);
-    }
-    return Javadoc.builder().text(GeneratedFiles.MARKER, "\n", description).build();
-  }
 }

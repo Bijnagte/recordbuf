@@ -132,10 +132,10 @@ public final class GraphQlWiringSourceMapping {
             .javadoc(
                 GeneratedDocs.type(
                     null,
-                    "GraphQL wiring for "
-                        + file.fileName()
-                        + ": its data fetchers, type resolvers"
-                        + " and enum values."))
+                    J.doc(
+                        "GraphQL wiring for @S0: its data fetchers, type resolvers and enum"
+                            + " values.",
+                        file.fileName())))
             .implement(GRAPHQL_FILE_WIRING)
             .method(configure.build());
     if (model.hasEntities()) {
@@ -143,7 +143,7 @@ public final class GraphQlWiringSourceMapping {
     }
     wiring.method(wireMethods.toArray(Method[]::new));
 
-    return GeneratedFiles.javaSource(pkg, file.fileName(), wiring.build(), formatter);
+    return GeneratedFiles.javaSource(pkg, wiring.build(), formatter);
   }
 
   /** Adds {@code wire<TypeName>(wiring)} to {@code configure} and its private method. */

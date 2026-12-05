@@ -204,6 +204,7 @@ class JTest {
     assertEquals(
         Arg.of(null, ArgValue.str("s"), ArgValue.lit("1"), ArgValue.classLit(type)),
         J.arg(null, J.str("s"), J.lit("1"), J.classLit(type)));
+    assertEquals(new ArgValue.Ref(type, ".NON_NULL"), J.constRef(type, "NON_NULL"));
     assertEquals(Javadoc.of("Decodes a @T0.", type), J.doc("Decodes a @T0.", type));
     assertEquals(Javadoc.protoComment("a */ b"), J.protoComment("a */ b"));
     assertEquals(
