@@ -20,11 +20,12 @@ public final class GeneratedDocs {
    * The type-level Javadoc: the proto comment when present, else {@link GeneratedFiles#MARKER} plus
    * a type-specific {@code description}. Pass a {@code null} (or blank) {@code protoComment} for a
    * derived type that has no proto comment of its own (Builder, Codec, Interop, builder, build) --
-   * those always take the marker + description branch.
+   * those always take the marker + description branch. The proto comment is embedded escaped
+   * ({@link Javadoc#protoComment}), so a comment end or a backslash in it cannot break the file.
    */
   public static Javadoc type(@Nullable String protoComment, String description) {
     if (protoComment != null && !protoComment.isBlank()) {
-      return Javadoc.builder().text(protoComment).build();
+      return Javadoc.protoComment(protoComment);
     }
     return Javadoc.builder().text(GeneratedFiles.MARKER, "\n", description).build();
   }

@@ -1,0 +1,17 @@
+// Regression fixture for proto comments that Javadoc must escape. The message comment holds text
+// that broke the generated record before the renderer escaped proto comments: a `*/` closed the
+// Javadoc block early, a `\u` that is not a unicode escape failed javac's comment pre-pass, an
+// indented `@` line became a block tag, and a `{@` opened an inline tag. DocCommentsDoclintTest
+// runs doclint over the generated record.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.doccomments;
+option java_package = "bijnagte.recordbuf.fixture.doccomments";
+option java_multiple_files = true;
+
+// A documented message: see a */ b, and files under C:\users\docs.
+// A {@link Missing} here is text, not a link.
+//   @deprecated is text too, kept with its indent.
+message Documented {
+    string name = 1;
+}

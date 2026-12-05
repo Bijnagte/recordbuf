@@ -22,6 +22,7 @@ import bijnagte.recordbuf.codegen.source.Fragment;
 import bijnagte.recordbuf.codegen.source.If;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
@@ -191,6 +192,7 @@ public final class SourceRenderer {
      * FQNs are not resolved here (only an interface's are), matching the emitted form.
      */
     void collect(Type t) {
+      accumulated.addAll(t.javadoc().referencedTypes());
       switch (t) {
         case RecordSpec r -> {
           r.implementsFqns().forEach(accumulated::add);
@@ -198,6 +200,7 @@ public final class SourceRenderer {
           r.components()
               .forEach(c -> {
                 accumulated.add(c.type());
+                accumulated.addAll(c.javadoc().referencedTypes());
                 c.annotations().forEach(this::collectAnnotation);
                 if (c.initializer() != null) {
                   accumulated.addAll(c.initializer().referencedTypes());
@@ -213,6 +216,7 @@ public final class SourceRenderer {
           c.fields()
               .forEach(f -> {
                 accumulated.add(f.type());
+                accumulated.addAll(f.javadoc().referencedTypes());
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) {
                   accumulated.addAll(f.initializer().referencedTypes());
@@ -227,12 +231,17 @@ public final class SourceRenderer {
           e.fields()
               .forEach(f -> {
                 accumulated.add(f.type());
+                accumulated.addAll(f.javadoc().referencedTypes());
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) {
                   accumulated.addAll(f.initializer().referencedTypes());
                 }
               });
-          e.enumConstants().forEach(x -> x.annotations().forEach(this::collectAnnotation));
+          e.enumConstants()
+              .forEach(x -> {
+                accumulated.addAll(x.javadoc().referencedTypes());
+                x.annotations().forEach(this::collectAnnotation);
+              });
           e.constructors().forEach(this::collectConstructor);
           e.methods().forEach(this::collectMethod);
         }
@@ -259,6 +268,7 @@ public final class SourceRenderer {
 
     /** A constructor's parameter types and body references, like a method's. */
     private void collectConstructor(Constructor c) {
+      accumulated.addAll(c.javadoc().referencedTypes());
       c.params()
           .forEach(p -> {
             accumulated.add(p.type());
@@ -268,6 +278,7 @@ public final class SourceRenderer {
     }
 
     private void collectMethod(Method m) {
+      accumulated.addAll(m.javadoc().referencedTypes());
       m.annotations().forEach(this::collectAnnotation);
       accumulated.add(m.returnType());
       m.params()
@@ -355,7 +366,7 @@ public final class SourceRenderer {
       enterScope(r.name().shortName());
       try {
         if (r.javadoc().present()) {
-          out.append(javadoc(r.javadoc().raw())).append('\n');
+          out.append(javadoc(r.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(r.annotations(), out);
         out.append(r.mods().withSpace()).append("record ").append(r.name().shortName()).append('(');
@@ -367,7 +378,7 @@ public final class SourceRenderer {
             out.append('\n');
             Component f = comps.get(i);
             if (f.javadoc().present()) {
-              out.append(javadoc(f.javadoc().raw())).append('\n');
+              out.append(javadoc(f.javadoc(), currentContext())).append('\n');
             }
             renderAnnotations(f.annotations(), out);
             out.append(ci.use(f.type(), scope())).append(' ').append(f.name());
@@ -406,7 +417,7 @@ public final class SourceRenderer {
         // recognizes a documentation comment placed immediately before the declaration, before any
         // annotation.
         if (c.javadoc().present()) {
-          out.append(javadoc(c.javadoc().raw())).append('\n');
+          out.append(javadoc(c.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(c.annotations(), out);
         out.append(c.mods().withSpace()).append("class ").append(c.name().shortName());
@@ -443,7 +454,7 @@ public final class SourceRenderer {
       enterScope(e.name().shortName());
       try {
         if (e.javadoc().present()) {
-          out.append(javadoc(e.javadoc().raw())).append('\n');
+          out.append(javadoc(e.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(e.annotations(), out);
         out.append(e.mods().withSpace()).append("enum ").append(e.name().shortName());
@@ -459,7 +470,7 @@ public final class SourceRenderer {
           // (a formatter owns its alignment), then the @Deprecated/other annotations; the constant
           // name + ctor args follow on the same line at zero indent.
           if (c.javadoc().present()) {
-            out.append(javadoc(c.javadoc().raw())).append('\n');
+            out.append(javadoc(c.javadoc(), currentContext())).append('\n');
           }
           renderAnnotations(c.annotations(), out);
           out.append(c.name());
@@ -500,7 +511,7 @@ public final class SourceRenderer {
       enterScope(iface.name().shortName());
       try {
         if (iface.javadoc().present()) {
-          out.append(javadoc(iface.javadoc().raw())).append('\n');
+          out.append(javadoc(iface.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(iface.annotations(), out);
         out.append(iface.mods().withSpace()).append("interface ").append(iface.name().shortName());
@@ -593,7 +604,7 @@ public final class SourceRenderer {
      */
     private void renderField(Component f, StringBuilder out) {
       if (f.javadoc().present()) {
-        out.append(javadoc(f.javadoc().raw())).append('\n');
+        out.append(javadoc(f.javadoc(), currentContext())).append('\n');
       }
       renderAnnotations(f.annotations(), out);
       out.append(f.mods().withSpace());
@@ -668,7 +679,7 @@ public final class SourceRenderer {
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {
       if (c.javadoc().present()) {
-        out.append(javadoc(c.javadoc().raw())).append('\n');
+        out.append(javadoc(c.javadoc(), currentContext())).append('\n');
       }
       if (c.body().isEmpty()) {
         out.append(c.mods().withSpace())
@@ -692,7 +703,7 @@ public final class SourceRenderer {
       // (e.g. @Override), then the modifier line -- the javadoc tool ignores a comment placed after
       // an annotation.
       if (m.javadoc().present()) {
-        out.append(javadoc(m.javadoc().raw())).append('\n');
+        out.append(javadoc(m.javadoc(), currentContext())).append('\n');
       }
       renderAnnotations(m.annotations(), out);
       String sig =
@@ -1009,6 +1020,19 @@ public final class SourceRenderer {
   }
 
   /**
+   * Render a Javadoc block comment. A segment doc renders its escaped {@link Javadoc#body} with
+   * type links resolved through {@code ctx}; a legacy raw doc renders through {@link
+   * #javadoc(String)}. A doc that is not {@link Javadoc#present() present} renders nothing.
+   */
+  static String javadoc(Javadoc doc, ResolutionContext ctx) {
+    if (!doc.present()) {
+      return "";
+    }
+    String raw = doc.raw();
+    return raw != null ? javadoc(raw) : block(doc.body(ctx), false);
+  }
+
+  /**
    * Render a Javadoc block comment from raw text. Null or blank {@code raw} returns the empty
    * string (renders nothing). Emitted at zero indentation -- a formatter aligns it.
    */
@@ -1016,13 +1040,18 @@ public final class SourceRenderer {
     if (raw == null || raw.isBlank()) {
       return "";
     }
+    return block(raw, true);
+  }
+
+  /** Frames {@code body} as a block comment, one {@code " * "} line per body line. */
+  private static String block(String body, boolean escapeHtml) {
     StringBuilder sb = new StringBuilder();
     sb.append("/**\n");
-    for (String l : raw.strip().lines().toList()) {
+    for (String l : body.strip().lines().toList()) {
       if (l.isEmpty()) {
         sb.append(" *\n");
       } else {
-        sb.append(" * ").append(escapeHtml(l)).append('\n');
+        sb.append(" * ").append(escapeHtml ? escapeHtml(l) : l).append('\n');
       }
     }
     sb.append("*/");
