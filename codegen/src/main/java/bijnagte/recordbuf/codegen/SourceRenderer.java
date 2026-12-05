@@ -3,6 +3,8 @@ package bijnagte.recordbuf.codegen;
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.Arg;
 import bijnagte.recordbuf.codegen.source.ArgValue;
+import bijnagte.recordbuf.codegen.source.BlankLine;
+import bijnagte.recordbuf.codegen.source.Break;
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Comment;
@@ -725,6 +727,8 @@ public final class SourceRenderer {
       var ctx = currentContext();
       switch (s) {
         case Fragment fr -> out.append(fr.text()).append('\n');
+        case Break b -> out.append("break;\n");
+        case BlankLine b -> out.append('\n');
         case Return r -> {
           if (r.expr() == null) {
             out.append("return;\n");

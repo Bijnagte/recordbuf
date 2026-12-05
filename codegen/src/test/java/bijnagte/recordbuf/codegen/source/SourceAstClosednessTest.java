@@ -28,6 +28,8 @@ class SourceAstClosednessTest {
     assertEquals(
         new TreeSet<>(
             Arrays.asList(
+                "BlankLine",
+                "Break",
                 "Comment",
                 "ExprStatement",
                 "For",
