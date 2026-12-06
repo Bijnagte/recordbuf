@@ -8,6 +8,7 @@ import net.ltgt.gradle.errorprone.errorprone
 // behavior, documented in docs/plans/2026-11-07-002-refactor-javapoet-writer-plan.md.
 plugins {
     `java-library`
+    jacoco
     // Activates the default Error Prone check set; NullAway is added via the
     // `errorprone` configuration below (mirrors :recordbuf-runtime / :recordbuf-avro).
     alias(libs.plugins.gradle.errorprone)
@@ -96,4 +97,50 @@ tasks.withType<JavaCompile>().configureEach {
         error("UseEnumSwitch")
         error("VarWithPrimitive")
     }
+}
+
+// Coverage over this module's own unit tests: every main class is in scope (hand-written module,
+// no generated sources). The one FileCollection is shared by jacocoTestReport and
+// jacocoTestCoverageVerification, so the gate measures exactly what the report shows.
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+// The gate minimums were recorded on 2026-12-05 from the module's own unit tests (jacocoTestReport
+// counters: LINE 1645 covered / 273 missed = 0.8576; BRANCH 708 covered / 197 missed = 0.7823), each
+// floored to 2 decimal places. Lowering either minimum is a stop condition: escalate rather than
+// relax the gate.
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    violationRules {
+        rule {
+            element = "BUNDLE"
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.85".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "0.78".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
+tasks.test {
+    finalizedBy(tasks.jacocoTestReport)
 }

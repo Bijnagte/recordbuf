@@ -259,12 +259,17 @@ consult it when orienting to the codebase or discussing domain concepts.
   other module gets a logging framework, and no generated code (`.rec` surface) depends on one (R22).
   `PluginMain.java`'s `System.in`/`System.out` remain the sanctioned protoc-plugin stdio protocol
   I/O, not application logging.
-- **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures` only).** `fixtures/build.gradle`
+- **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures`, `:recordbuf-generator`, `:recordbuf-codegen`).** `fixtures/build.gradle`
   applies `jacoco` (`jacoco = "0.8.14"` in the catalog) and wires `jacocoTestReport` and
   `jacocoTestCoverageVerification`, which `check` depends on. The scope is the runtime, json and
   avro module classes plus the module's `.rec` output; the vendored `com.google.protobuf_test_messages`
   package is excluded as new scope. The minimums are LINE 0.8, BRANCH 0.7 (raised from the
   pre-restructure baseline 0.6222 / 0.5545). Do not lower them (see the matrix rules below).
+  `:recordbuf-generator` and `:recordbuf-codegen` each gate their own unit-test coverage the same way
+  (`generator/build.gradle.kts`, `codegen/build.gradle.kts`; minimums LINE 0.91 / BRANCH 0.80 and
+  LINE 0.85 / BRANCH 0.78, measured 2026-12-05). Codegen measures all its main classes; the generator
+  excludes the generated classes: `recordbuf/**` (protobuf output of the options proto) and the
+  record-builder `model/*Builder` classes with their nested `With` interfaces. Do not lower these either.
 - **Protobuf runtime:** generated codecs use
   `com.google.protobuf.{CodedInputStream,CodedOutputStream}` — keep
   `com.google.protobuf:protobuf-java` (`4.36.2`, pinned in the catalog) on
@@ -308,7 +313,7 @@ details. Rules:
   yet): `./gradlew test`
 - Missing golden seeding (writes missing only, never overwrites):
   `./gradlew :recordbuf-fixtures:seedGoldens`
-- Coverage report: `./gradlew :recordbuf-fixtures:jacocoTestReport`
+- Coverage report: `./gradlew :recordbuf-fixtures:jacocoTestReport` (also `:recordbuf-generator:` and `:recordbuf-codegen:`)
 - Profile a benchmark (JFR; async-profiler too when `ASYNC_PROFILER_LIB` is set):
   `./gradlew :recordbuf-benchmarks:profile -Pbench=ConformanceBenchmark.decode [-PprofileQuick]` — prints
   top CPU and allocation frames; artifacts in `benchmarks/build/profiles/`. See
