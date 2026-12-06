@@ -2,6 +2,7 @@ package bijnagte.recordbuf.codegen.source;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A local variable declaration: {@code [annotations] Type name [= init];}. A {@code null} {@code
@@ -20,12 +21,13 @@ import java.util.List;
  * @param name the local's name
  * @param init the initializer, or {@code null} for none
  */
-public record LocalVar(List<Annotation> annotations, TypeRef type, String name, Formattable init)
+public record LocalVar(
+    List<Annotation> annotations, @Nullable TypeRef type, String name, @Nullable Formattable init)
     implements Element {
 
-  /** Seed the annotation list when absent; other fields unchanged. */
+  /** Takes an immutable copy of the annotations. */
   public LocalVar {
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
+    annotations = List.copyOf(annotations);
   }
 
   /**

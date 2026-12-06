@@ -25,16 +25,14 @@ public record Method(
     List<Param> params,
     List<TypeRef> thrown,
     List<Element> body) {
-  // The builder leaves the optional fields unset (null); the compact constructor seeds them to
-  // their defaults so a caller sets only what it needs and the accessors stay non-null.
+  // The builder seeds the optional fields (javadoc -> empty, return type -> void, every list ->
+  // empty) so a caller sets only what it needs; the compact constructor only takes immutable
+  // copies of the lists.
   public Method {
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    mods = mods == null ? Modifiers.none() : mods;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    params = params == null ? List.of() : List.copyOf(params);
-    thrown = thrown == null ? List.of() : List.copyOf(thrown);
-    body = body == null ? List.of() : List.copyOf(body);
-    returnType = returnType == null ? TypeRef.Primitive.VOID : returnType;
+    annotations = List.copyOf(annotations);
+    params = List.copyOf(params);
+    thrown = List.copyOf(thrown);
+    body = List.copyOf(body);
   }
 
   /**
@@ -47,10 +45,10 @@ public record Method(
 
   /** An accumulating, ergonomic {@link Method} builder. */
   public static final class Builder {
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final Modifiers.Builder mods = Modifiers.builder();
     private final List<Annotation> annotations = new ArrayList<>();
-    private TypeRef returnType;
+    private TypeRef returnType = TypeRef.Primitive.VOID;
     private final String name;
     private final List<Param> params = new ArrayList<>();
     private final List<TypeRef> thrown = new ArrayList<>();

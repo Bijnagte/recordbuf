@@ -16,14 +16,11 @@ import java.util.List;
  */
 public record Constructor(
     Javadoc javadoc, Modifiers mods, List<Param> params, List<Element> body, boolean compact) {
-  // Optional fields stay null/empty when a builder leaves them unset; the compact ctor seeds
-  // them: javadoc -> empty, mods -> none, body -> empty list (an empty ctor body, e.g. a private
-  // no-arg Codec ctor). `params` is required.
+  // The builder seeds javadoc -> empty and mods -> none; the compact ctor only takes immutable
+  // copies of the lists (an empty body is a legal ctor body, e.g. a private no-arg Codec ctor).
   public Constructor {
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    mods = mods == null ? Modifiers.none() : mods;
-    params = params == null ? List.of() : List.copyOf(params);
-    body = body == null ? List.of() : List.copyOf(body);
+    params = List.copyOf(params);
+    body = List.copyOf(body);
   }
 
   /** A fresh constructor builder. */
@@ -33,7 +30,7 @@ public record Constructor(
 
   /** An accumulating, ergonomic {@link Constructor} builder. */
   public static final class Builder {
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final Modifiers.Builder mods = Modifiers.builder();
     private final List<Param> params = new ArrayList<>();
     private final List<Element> body = new ArrayList<>();

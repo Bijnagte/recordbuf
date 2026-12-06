@@ -2,6 +2,7 @@ package bijnagte.recordbuf.codegen.source;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One argument of an {@link Annotation}: an optional name plus one or more {@link ArgValue}s. It
@@ -16,9 +17,9 @@ import java.util.List;
  * @param name the argument name, or {@code null} for a positional argument
  * @param values the values, in order
  */
-public record Arg(String name, List<ArgValue> values) {
+public record Arg(@Nullable String name, List<ArgValue> values) {
   /** Treats a {@code null} value list as empty. */
-  public Arg(String name, List<ArgValue> values) {
+  public Arg(@Nullable String name, List<ArgValue> values) {
     this.name = name;
     this.values = values == null ? List.of() : values;
   }
@@ -31,7 +32,7 @@ public record Arg(String name, List<ArgValue> values) {
    * @param values the ordered value expressions
    * @return the argument
    */
-  static Arg of(String name, String... values) {
+  static Arg of(@Nullable String name, String... values) {
     List<ArgValue> wrapped = new ArrayList<>(values.length);
     for (String v : values) {
       wrapped.add(new ArgValue.Str(v));
@@ -46,7 +47,7 @@ public record Arg(String name, List<ArgValue> values) {
    * @param values the ordered values
    * @return the argument
    */
-  static Arg of(String name, ArgValue... values) {
+  static Arg of(@Nullable String name, ArgValue... values) {
     return new Arg(name, values == null ? List.of() : List.of(values));
   }
 

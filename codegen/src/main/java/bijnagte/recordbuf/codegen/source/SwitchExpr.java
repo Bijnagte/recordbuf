@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An arrow-form {@code switch} expression, usable as an initializer or as an {@code @E} argument.
@@ -20,9 +21,9 @@ public final class SwitchExpr implements Formattable {
 
   private final RawExpr subject;
   private final List<Arm> arms;
-  private final Formattable defaultArm;
+  private final @Nullable Formattable defaultArm;
 
-  private SwitchExpr(RawExpr subject, List<Arm> arms, Formattable defaultArm) {
+  private SwitchExpr(RawExpr subject, List<Arm> arms, @Nullable Formattable defaultArm) {
     this.subject = subject;
     this.arms = List.copyOf(arms);
     this.defaultArm = defaultArm;
@@ -35,7 +36,7 @@ public final class SwitchExpr implements Formattable {
   public static final class Builder {
     private final RawExpr subject;
     private final List<Arm> arms = new ArrayList<>();
-    private Formattable defaultArm;
+    private @Nullable Formattable defaultArm;
 
     Builder(RawExpr subject) {
       this.subject = subject;

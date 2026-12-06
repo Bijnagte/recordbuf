@@ -15,18 +15,13 @@ import java.util.List;
  * @param name the parameter name
  */
 public record Param(List<Annotation> annotations, TypeRef type, String name) {
-  /** Treats a {@code null} annotation list as empty. */
-  public Param {
-    annotations = annotations == null ? List.of() : annotations;
-  }
-
   /** A parameter with no annotations. */
   static Param of(TypeRef type, String name) {
-    return new Param(null, type, name);
+    return new Param(List.of(), type, name);
   }
 
   /** A parameter carrying the given annotations. */
   static Param of(TypeRef type, String name, Annotation... annotations) {
-    return new Param(annotations == null ? null : List.of(annotations), type, name);
+    return new Param(List.of(annotations), type, name);
   }
 }

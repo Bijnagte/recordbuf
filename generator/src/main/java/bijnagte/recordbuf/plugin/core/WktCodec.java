@@ -198,7 +198,13 @@ final class WktCodec implements FieldCodec {
     if (f.label() == FieldLabel.REPEATED) {
       if (entry.hasZeroDefault()) {
         // field.add(Wkt.parseName(in.readByteArray()));
-        assignment = J.expr("@N0.add(@T1.@N2(@E3))", name, wktRef, entry.parseMethod(), read);
+        assignment =
+            J.expr(
+                "@N0.add(@T1.@N2(@E3))",
+                name,
+                wktRef,
+                Objects.requireNonNull(entry.parseMethod()),
+                read);
       } else {
         TypeRef castRef = requireType(entry);
         // field.add((Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray()));
@@ -213,7 +219,13 @@ final class WktCodec implements FieldCodec {
       }
     } else if (entry.hasZeroDefault()) {
       // field = Wkt.parseName(in.readByteArray());
-      assignment = J.expr("@N0 = @T1.@N2(@E3)", name, wktRef, entry.parseMethod(), read);
+      assignment =
+          J.expr(
+              "@N0 = @T1.@N2(@E3)",
+              name,
+              wktRef,
+              Objects.requireNonNull(entry.parseMethod()),
+              read);
     } else {
       TypeRef castRef = requireType(entry);
       // field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());
@@ -292,7 +304,8 @@ final class WktCodec implements FieldCodec {
       return J.raw("@T0.encode(@S1, @E2)", TypeRefs.DYNAMIC_WKT, entry.fqn(), value);
     }
     if (entry.hasZeroDefault()) {
-      return J.raw("@T0.@N1(@E2)", TypeRefs.WKT, entry.encodeMethod(), value);
+      return J.raw(
+          "@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.encodeMethod()), value);
     }
     return J.raw("@T0.wrap(@T0.Wrap.@N1, @E2)", TypeRefs.WKT, wrapKind(entry), value);
   }
@@ -304,7 +317,7 @@ final class WktCodec implements FieldCodec {
       return J.raw("@T0.encode(@S1, @E2).length", TypeRefs.DYNAMIC_WKT, entry.fqn(), value);
     }
     if (entry.hasZeroDefault()) {
-      return J.raw("@T0.@N1(@E2)", TypeRefs.WKT, entry.sizeMethod(), value);
+      return J.raw("@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.sizeMethod()), value);
     }
     return J.raw("@T0.wrapSize(@T0.Wrap.@N1, @E2)", TypeRefs.WKT, wrapKind(entry), value);
   }
@@ -323,7 +336,8 @@ final class WktCodec implements FieldCodec {
           : J.raw("(@T2) @T0.decode(@S1, @E3)", TypeRefs.DYNAMIC_WKT, entry.fqn(), nodeType, bytes);
     }
     if (entry.hasZeroDefault()) {
-      return J.raw("@T0.@N1(@E2)", TypeRefs.WKT, entry.parseMethod(), bytes);
+      return J.raw(
+          "@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.parseMethod()), bytes);
     }
     return J.raw(
         "(@T0) @T1.parse(@T1.Wrap.@N2, @E3)",
@@ -359,7 +373,11 @@ final class WktCodec implements FieldCodec {
       if (entry.hasZeroDefault()) {
         return J.forEachVar("e", "@E0", getter)
             .body(
-                J.expr("size += Wire.lenDelimSize(@L0, @T1.@N2(e))", num, TypeRefs.WKT, methodName))
+                J.expr(
+                    "size += Wire.lenDelimSize(@L0, @T1.@N2(e))",
+                    num,
+                    TypeRefs.WKT,
+                    Objects.requireNonNull(methodName)))
             .build();
       }
       String kind = wrapKind(entry);
@@ -379,7 +397,7 @@ final class WktCodec implements FieldCodec {
                   "size += Wire.lenDelimSize(@L0, @T1.@N2(@E3))",
                   num,
                   TypeRefs.WKT,
-                  methodName,
+                  Objects.requireNonNull(methodName),
                   getter))
           .build();
     }

@@ -8,6 +8,7 @@ import bijnagte.recordbuf.codegen.ResolutionContext;
 import bijnagte.recordbuf.codegen.TypeCollector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -96,8 +97,8 @@ class RawExprTest {
   @Test
   void typed_typeSlotGivenString_failsNamingSlotAndArgClass() {
     IllegalArgumentException e = typedFails("@T0.of()", "java.util.List");
-    assertTrue(e.getMessage().contains("@T0"), e.getMessage());
-    assertTrue(e.getMessage().contains("String"), e.getMessage());
+    assertTrue(message(e).contains("@T0"), message(e));
+    assertTrue(message(e).contains("String"), message(e));
   }
 
   @Test
@@ -120,7 +121,7 @@ class RawExprTest {
     typedFails("@N0", "class");
     typedFails("@N0", "int");
     IllegalArgumentException e = typedFails("@N0", "a.class");
-    assertTrue(e.getMessage().contains("@N0"), e.getMessage());
+    assertTrue(message(e).contains("@N0"), message(e));
     assertEquals("this", RawExpr.typed("@N0", "this").render(ctx(false)));
     assertEquals("super", RawExpr.typed("@N0", "super").render(ctx(false)));
     assertEquals("new", RawExpr.typed("@N0", "new").render(ctx(false)));
@@ -149,7 +150,7 @@ class RawExprTest {
   void typed_literalSlot_rejectsStringAndDouble() {
     typedFails("@L0", "5");
     IllegalArgumentException e = typedFails("@L0", 1.5d);
-    assertTrue(e.getMessage().contains("Double"), e.getMessage());
+    assertTrue(message(e).contains("Double"), message(e));
   }
 
   @Test
@@ -163,8 +164,8 @@ class RawExprTest {
   @Test
   void typed_exprSlotGivenTypeRef_failsPointingToTypeSlot() {
     IllegalArgumentException e = typedFails("@E0.of()", LIST);
-    assertTrue(e.getMessage().contains("@E0"), e.getMessage());
-    assertTrue(e.getMessage().contains("@T"), e.getMessage());
+    assertTrue(message(e).contains("@E0"), message(e));
+    assertTrue(message(e).contains("@T"), message(e));
   }
 
   @Test
@@ -178,8 +179,8 @@ class RawExprTest {
   @Test
   void typed_sameIndexUnderTwoKinds_fails() {
     IllegalArgumentException e = typedFails("@T0 @N0", LIST);
-    assertTrue(e.getMessage().contains("@T0"), e.getMessage());
-    assertTrue(e.getMessage().contains("@N0"), e.getMessage());
+    assertTrue(message(e).contains("@T0"), message(e));
+    assertTrue(message(e).contains("@N0"), message(e));
   }
 
   @Test
@@ -198,7 +199,7 @@ class RawExprTest {
   @Test
   void typed_unreferencedArgument_fails() {
     IllegalArgumentException e = typedFails("@T0.of()", LIST, "unused");
-    assertTrue(e.getMessage().contains("1"), e.getMessage());
+    assertTrue(message(e).contains("1"), message(e));
   }
 
   @Test
@@ -223,14 +224,14 @@ class RawExprTest {
 
   @Test
   void typed_statementSyntaxInText_failsNamingTheNodeToUse() {
-    assertTrue(typedFails("return x").getMessage().contains("Return"));
-    assertTrue(typedFails("return @N0", "x").getMessage().contains("Return"));
-    assertTrue(typedFails("  throw x").getMessage().contains("Throw"));
-    assertTrue(typedFails("x;").getMessage().contains("ExprStatement"));
-    assertTrue(typedFails("return x;").getMessage().contains("Return"));
-    assertTrue(typedFails("{ }").getMessage().contains("block"));
-    assertTrue(typedFails("x }").getMessage().contains("block"));
-    assertTrue(typedFails("\"x\"").getMessage().contains("@S"));
+    assertTrue(message(typedFails("return x")).contains("Return"));
+    assertTrue(message(typedFails("return @N0", "x")).contains("Return"));
+    assertTrue(message(typedFails("  throw x")).contains("Throw"));
+    assertTrue(message(typedFails("x;")).contains("ExprStatement"));
+    assertTrue(message(typedFails("return x;")).contains("Return"));
+    assertTrue(message(typedFails("{ }")).contains("block"));
+    assertTrue(message(typedFails("x }")).contains("block"));
+    assertTrue(message(typedFails("\"x\"")).contains("@S"));
   }
 
   @Test
@@ -256,13 +257,13 @@ class RawExprTest {
   @Test
   void stringSlot_givenANonString_fails() {
     IllegalArgumentException e = typedFails("@S0", 5);
-    assertTrue(e.getMessage().contains("@S0"), e.getMessage());
+    assertTrue(message(e).contains("@S0"), message(e));
   }
 
   @Test
   void nameSlot_givenANonString_fails() {
     IllegalArgumentException e = typedFails("@N0", 5);
-    assertTrue(e.getMessage().contains("@N0"), e.getMessage());
+    assertTrue(message(e).contains("@N0"), message(e));
   }
 
   @Test
@@ -274,16 +275,16 @@ class RawExprTest {
   @Test
   void nullArgument_failsNamingTheSlotAndTemplate() {
     IllegalArgumentException used = typedFails("x(@N0)", new Object[] {null});
-    assertTrue(used.getMessage().contains("@N0"), used.getMessage());
-    assertTrue(used.getMessage().contains("x(@N0)"), used.getMessage());
+    assertTrue(message(used).contains("@N0"), message(used));
+    assertTrue(message(used).contains("x(@N0)"), message(used));
     IllegalArgumentException unused = typedFails("x", new Object[] {null});
-    assertTrue(unused.getMessage().contains("null"), unused.getMessage());
+    assertTrue(message(unused).contains("null"), message(unused));
   }
 
   @Test
   void oversizedIndex_failsNamingTheTemplate() {
     IllegalArgumentException e = typedFails("@N99999999999", "a");
-    assertTrue(e.getMessage().contains("@N99999999999"), e.getMessage());
+    assertTrue(message(e).contains("@N99999999999"), message(e));
   }
 
   @Test
@@ -302,7 +303,7 @@ class RawExprTest {
   void docTemplate_errorsNameAJavadocTemplate() {
     IllegalArgumentException e =
         assertThrows(IllegalArgumentException.class, () -> RawExpr.docTemplate("@N0", 5));
-    assertTrue(e.getMessage().startsWith("Javadoc template '@N0'"), e.getMessage());
+    assertTrue(message(e).startsWith("Javadoc template '@N0'"), message(e));
   }
 
   @Test
@@ -316,5 +317,9 @@ class RawExprTest {
     assertEquals("break; List", RawExpr.unchecked("break; @T0", LIST).render(ctx(false)));
     assertThrows(IllegalArgumentException.class, () -> RawExpr.unchecked("break; @T0", "x"));
     assertThrows(IllegalArgumentException.class, () -> RawExpr.unchecked("@T0", LIST, "unused"));
+  }
+
+  private static String message(Throwable e) {
+    return Objects.requireNonNull(e.getMessage());
   }
 }

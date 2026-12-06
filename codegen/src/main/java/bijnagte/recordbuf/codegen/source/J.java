@@ -2,6 +2,7 @@ package bijnagte.recordbuf.codegen.source;
 
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The facade of the source DSL: one static factory for every node, so {@code J.} lists the whole
@@ -207,7 +208,7 @@ public final class J {
    * @return the declaration
    */
   public static LocalVar local(TypeRef type, String name, String template, Object... args) {
-    return new LocalVar(null, type, name, RawExpr.typed(template, args));
+    return new LocalVar(List.of(), type, name, RawExpr.typed(template, args));
   }
 
   /**
@@ -221,7 +222,7 @@ public final class J {
    * @return the declaration
    */
   public static LocalVar local(TypeRef type, String name, Formattable init) {
-    return new LocalVar(null, type, name, init);
+    return new LocalVar(List.of(), type, name, init);
   }
 
   /**
@@ -235,7 +236,7 @@ public final class J {
    * @return the declaration
    */
   public static LocalVar var(String name, String template, Object... args) {
-    return new LocalVar(null, null, name, RawExpr.typed(template, args));
+    return new LocalVar(List.of(), null, name, RawExpr.typed(template, args));
   }
 
   /**
@@ -248,7 +249,7 @@ public final class J {
    * @return the declaration
    */
   public static LocalVar var(String name, Formattable init) {
-    return new LocalVar(null, null, name, init);
+    return new LocalVar(List.of(), null, name, init);
   }
 
   /**
@@ -638,7 +639,7 @@ public final class J {
    * @param values the argument's values; several render as an array initializer
    * @return the argument
    */
-  public static Arg arg(String name, ArgValue... values) {
+  public static Arg arg(@Nullable String name, ArgValue... values) {
     return Arg.of(name, values);
   }
 
@@ -651,7 +652,7 @@ public final class J {
    * @param values the literal texts
    * @return the argument
    */
-  public static Arg arg(String name, String... values) {
+  public static Arg arg(@Nullable String name, String... values) {
     return Arg.of(name, values);
   }
 

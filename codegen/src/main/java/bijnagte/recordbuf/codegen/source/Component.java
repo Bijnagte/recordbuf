@@ -2,6 +2,7 @@ package bijnagte.recordbuf.codegen.source;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A record component ({@code [annotations] Type name}) or a type-body field ({@code [annotations]
@@ -27,16 +28,13 @@ public record Component(
     List<Annotation> annotations,
     TypeRef type,
     String name,
-    Formattable initializer) {
-  // Optional fields stay null/empty when a builder leaves them unset; the compact ctor seeds
-  // them: javadoc -> empty (renders nothing), mods -> none, annotations -> empty. The
-  // initializer is a Formattable (null = "no initializer"); it is NOT coerced to a blank
-  // string -- the renderer treats null as the absence of an "= <init>" clause.
-  // `type`/`name` are required.
+    @Nullable Formattable initializer) {
+  // The builders seed javadoc -> empty (renders nothing) and mods -> none; the compact ctor only
+  // takes an immutable copy of the annotations. The initializer is a Formattable (null = "no
+  // initializer"); it is NOT coerced to a blank string -- the renderer treats null as the absence
+  // of an "= <init>" clause. `type`/`name` are required.
   public Component {
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    mods = mods == null ? Modifiers.none() : mods;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
+    annotations = List.copyOf(annotations);
   }
 
   /**
@@ -44,7 +42,7 @@ public record Component(
    * modifiers.
    */
   public static final class RecordComponentBuilder {
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef type;
     private final String name;
@@ -89,12 +87,12 @@ public record Component(
    * Javadoc and an optional initializer.
    */
   public static final class FieldBuilder {
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final Modifiers.Builder mods = Modifiers.builder();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef type;
     private final String name;
-    private Formattable initializer;
+    private @Nullable Formattable initializer;
 
     FieldBuilder(TypeRef type, String name) {
       this.type = type;

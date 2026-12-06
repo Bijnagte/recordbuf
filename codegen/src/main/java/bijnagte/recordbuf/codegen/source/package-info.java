@@ -10,5 +10,11 @@
  * see {@link bijnagte.recordbuf.codegen.source.RawExpr}. {@link
  * bijnagte.recordbuf.codegen.SourceRenderer} renders a {@link
  * bijnagte.recordbuf.codegen.source.JavaFile} to source.
+ *
+ * <p>The package is null-marked: everything is non-null unless annotated {@code @Nullable}, such as
+ * the absent return value of a bare {@code return;} or the missing type of a {@code var} local.
  */
+@NullMarked
 package bijnagte.recordbuf.codegen.source;
+
+import org.jspecify.annotations.NullMarked;

@@ -1,5 +1,7 @@
 package bijnagte.recordbuf.codegen.source;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * A {@code return expr;} statement, or a bare {@code return;} when {@code expr} is {@code null}.
  *
@@ -9,4 +11,4 @@ package bijnagte.recordbuf.codegen.source;
  *
  * @param expr the returned value, or {@code null}
  */
-public record Return(RawExpr expr) implements Element {}
+public record Return(@Nullable RawExpr expr) implements Element {}

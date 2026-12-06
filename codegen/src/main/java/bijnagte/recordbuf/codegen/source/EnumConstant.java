@@ -13,12 +13,11 @@ import java.util.List;
  */
 public record EnumConstant(
     String name, List<Formattable> ctorArgs, Javadoc javadoc, List<Annotation> annotations) {
-  // ctorArgs -> empty (renders the bare NAME when the list is empty); javadoc -> empty;
-  // annotations -> empty. `name` is required.
+  // The builder seeds javadoc -> empty; the compact ctor only takes immutable copies of the lists
+  // (empty ctorArgs renders the bare NAME).
   public EnumConstant {
-    ctorArgs = ctorArgs == null ? List.of() : List.copyOf(ctorArgs);
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
+    ctorArgs = List.copyOf(ctorArgs);
+    annotations = List.copyOf(annotations);
   }
 
   /**
@@ -33,7 +32,7 @@ public record EnumConstant(
   public static final class Builder {
     private final String name;
     private final List<Formattable> ctorArgs = new ArrayList<>();
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
 
     /** Seed the {@link #name} (the one always-required field); the rest accumulate. */

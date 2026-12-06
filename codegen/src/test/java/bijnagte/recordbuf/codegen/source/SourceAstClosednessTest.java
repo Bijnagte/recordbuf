@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -74,7 +75,7 @@ class SourceAstClosednessTest {
     }
   }
 
-  private static Field findField(Class<?> clazz, String name) {
+  private static @Nullable Field findField(Class<?> clazz, String name) {
     try {
       return clazz.getDeclaredField(name);
     } catch (NoSuchFieldException e) {

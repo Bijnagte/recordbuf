@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.ResolutionContext;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -107,7 +108,7 @@ class JavadocTest {
   void javadocTemplateErrorsNameAJavadocTemplate() {
     IllegalArgumentException e =
         assertThrows(IllegalArgumentException.class, () -> Javadoc.of("@N0 and @0", "x"));
-    assertTrue(e.getMessage().startsWith("Javadoc template"), e.getMessage());
+    assertTrue(message(e).startsWith("Javadoc template"), message(e));
   }
 
   @Test
@@ -233,5 +234,9 @@ class JavadocTest {
     assertFalse(Javadoc.protoComment("  \n ").present());
     assertFalse(Javadoc.empty().lineBreak().paragraph().present());
     assertTrue(Javadoc.protoComment("x").present());
+  }
+
+  private static String message(Throwable e) {
+    return Objects.requireNonNull(e.getMessage());
   }
 }

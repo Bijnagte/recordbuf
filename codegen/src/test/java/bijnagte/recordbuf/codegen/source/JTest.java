@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.codegen.ResolutionContext;
 import bijnagte.recordbuf.codegen.SourceRenderer;
 import java.net.URI;
 import java.util.List;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 class JTest {
 
   private static final String PKG = "bijnagte.recordbuf.codegen.source.jtest";
+  private static final ResolutionContext CTX = new ResolutionContext(PKG, Set.of());
   private static final TypeRef.Named HOLDER = TypeRef.named(PKG, "Holder");
   private static final TypeRef.Named STREAM =
       TypeRef.named("com.google.protobuf", "CodedOutputStream");
@@ -176,13 +178,13 @@ class JTest {
 
   @Test
   void expression_factories_render_their_expressions() {
-    assertEquals("in -> in", J.lambda("in", J.raw("in")).render(null));
-    assertEquals("(a, b) -> a", J.lambda(List.of("a", "b"), J.raw("a")).render(null));
-    assertEquals("\"a\", b", J.commaList(J.stringLiteral("a"), J.raw("b")).render(null));
-    assertEquals("\"a\"", J.commaList(List.of(J.stringLiteral("a"))).render(null));
+    assertEquals("in -> in", J.lambda("in", J.raw("in")).render(CTX));
+    assertEquals("(a, b) -> a", J.lambda(List.of("a", "b"), J.raw("a")).render(CTX));
+    assertEquals("\"a\", b", J.commaList(J.stringLiteral("a"), J.raw("b")).render(CTX));
+    assertEquals("\"a\"", J.commaList(List.of(J.stringLiteral("a"))).render(CTX));
     assertEquals(
         "switch (x) {\ncase 1 -> ONE;\n}",
-        J.switchExpr("@N0", "x").caseArm("1", J.raw("ONE")).build().render(null));
+        J.switchExpr("@N0", "x").caseArm("1", J.raw("ONE")).build().render(CTX));
     assertEquals(
         new Lambda(List.of("e"), null, List.of(new Return(null))), J.blockLambda("e", J.ret()));
     assertEquals(
@@ -194,7 +196,7 @@ class JTest {
 
   @Test
   void unchecked_renders_text_the_checked_factory_rejects() {
-    assertEquals("x;", J.unchecked("@N0;", "x").render(null));
+    assertEquals("x;", J.unchecked("@N0;", "x").render(CTX));
     assertThrows(IllegalArgumentException.class, () -> J.raw("@N0;", "x"));
   }
 

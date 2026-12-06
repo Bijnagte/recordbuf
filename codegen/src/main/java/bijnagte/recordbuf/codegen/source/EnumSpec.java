@@ -28,20 +28,17 @@ public record EnumSpec(
     List<Method> methods,
     List<Type> nested)
     implements Type {
-  // Optional fields stay null/empty when a builder leaves them unset; the compact ctor seeds
-  // them:
-  // mods -> none, javadoc -> empty, annotations/implementsFqns + every body list -> empty sets.
+  // The builder seeds the optional fields (javadoc -> empty, every list -> empty); the compact ctor
+  // only takes immutable copies of the lists.
   public EnumSpec {
-    mods = mods == null ? Modifiers.none() : mods;
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    implementsFqns = implementsFqns == null ? List.of() : List.copyOf(implementsFqns);
-    enumConstants = enumConstants == null ? List.of() : List.copyOf(enumConstants);
-    fields = fields == null ? List.of() : List.copyOf(fields);
-    staticBlocks = staticBlocks == null ? List.of() : List.copyOf(staticBlocks);
-    constructors = constructors == null ? List.of() : List.copyOf(constructors);
-    methods = methods == null ? List.of() : List.copyOf(methods);
-    nested = nested == null ? List.of() : List.copyOf(nested);
+    annotations = List.copyOf(annotations);
+    implementsFqns = List.copyOf(implementsFqns);
+    enumConstants = List.copyOf(enumConstants);
+    fields = List.copyOf(fields);
+    staticBlocks = List.copyOf(staticBlocks);
+    constructors = List.copyOf(constructors);
+    methods = List.copyOf(methods);
+    nested = List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
@@ -56,7 +53,7 @@ public record EnumSpec(
     }
 
     private final Modifiers.Builder mods = Modifiers.builder();
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef name;
     private final List<TypeRef> implementsFqns = new ArrayList<>();

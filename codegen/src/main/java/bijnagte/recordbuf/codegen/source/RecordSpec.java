@@ -27,19 +27,16 @@ public record RecordSpec(
     List<Method> methods,
     List<Type> nested)
     implements Type {
-  // Optional fields stay null/empty when a builder leaves them unset; the compact ctor seeds
-  // them:
-  // mods -> none, javadoc -> empty, annotations/implementsFqns + every body list -> empty.
+  // The builder seeds the optional fields (javadoc -> empty, every list -> empty); the compact ctor
+  // only takes immutable copies of the lists.
   public RecordSpec {
-    mods = mods == null ? Modifiers.none() : mods;
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    implementsFqns = implementsFqns == null ? List.of() : List.copyOf(implementsFqns);
-    components = components == null ? List.of() : List.copyOf(components);
-    staticBlocks = staticBlocks == null ? List.of() : List.copyOf(staticBlocks);
-    constructors = constructors == null ? List.of() : List.copyOf(constructors);
-    methods = methods == null ? List.of() : List.copyOf(methods);
-    nested = nested == null ? List.of() : List.copyOf(nested);
+    annotations = List.copyOf(annotations);
+    implementsFqns = List.copyOf(implementsFqns);
+    components = List.copyOf(components);
+    staticBlocks = List.copyOf(staticBlocks);
+    constructors = List.copyOf(constructors);
+    methods = List.copyOf(methods);
+    nested = List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
@@ -54,7 +51,7 @@ public record RecordSpec(
     }
 
     private final Modifiers.Builder mods = Modifiers.builder();
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef name;
     private final List<TypeRef> implementsFqns = new ArrayList<>();

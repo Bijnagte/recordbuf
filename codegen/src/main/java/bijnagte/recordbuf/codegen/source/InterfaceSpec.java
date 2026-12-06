@@ -25,13 +25,11 @@ public record InterfaceSpec(
     List<Type> nested)
     implements Type {
   public InterfaceSpec {
-    mods = mods == null ? Modifiers.none() : mods;
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    extendsFqns = extendsFqns == null ? List.of() : List.copyOf(extendsFqns);
-    permitsFqns = permitsFqns == null ? List.of() : List.copyOf(permitsFqns);
-    methods = methods == null ? List.of() : List.copyOf(methods);
-    nested = nested == null ? List.of() : List.copyOf(nested);
+    annotations = List.copyOf(annotations);
+    extendsFqns = List.copyOf(extendsFqns);
+    permitsFqns = List.copyOf(permitsFqns);
+    methods = List.copyOf(methods);
+    nested = List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
@@ -46,7 +44,7 @@ public record InterfaceSpec(
     }
 
     private final Modifiers.Builder mods = Modifiers.builder();
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef name;
     private final List<TypeRef> extendsFqns = new ArrayList<>();

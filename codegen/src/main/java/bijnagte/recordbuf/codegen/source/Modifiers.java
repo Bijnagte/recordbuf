@@ -2,6 +2,7 @@ package bijnagte.recordbuf.codegen.source;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The leading modifier keywords for a declaration -- {@code public static final} for {@code static
@@ -18,7 +19,7 @@ import java.util.List;
  * string.
  */
 public record Modifiers(
-    Visibility visibility,
+    @Nullable Visibility visibility,
     boolean isStatic,
     boolean isFinal,
     boolean isSealed,
@@ -102,7 +103,7 @@ public record Modifiers(
    * protected_()}/{@link #private_() private_()}) delegate to the {@link #visibility} enum.
    */
   static final class Builder {
-    private Visibility visibility;
+    private @Nullable Visibility visibility;
     private boolean isStatic;
     private boolean isFinal;
     private boolean isSealed;
@@ -112,7 +113,7 @@ public record Modifiers(
     private Builder() {}
 
     /** Set the visibility dimension directly (the canonical entry point). */
-    public Builder visibility(Visibility v) {
+    public Builder visibility(@Nullable Visibility v) {
       this.visibility = v;
       return this;
     }

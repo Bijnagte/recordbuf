@@ -5,6 +5,7 @@ import bijnagte.recordbuf.codegen.SourceRenderer;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A lambda expression, usable as an {@code @E} argument or as an initializer. It has either an
@@ -21,7 +22,7 @@ import java.util.Set;
  * @param expression the expression body, or {@code null} for a block lambda
  * @param body the block body, empty for an expression lambda
  */
-public record Lambda(List<String> params, Formattable expression, List<Element> body)
+public record Lambda(List<String> params, @Nullable Formattable expression, List<Element> body)
     implements Formattable {
 
   /** Copies the lists and rejects a lambda with both an expression and a block body. */

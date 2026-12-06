@@ -3,6 +3,7 @@ package bijnagte.recordbuf.codegen.source;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A for-each loop: {@code for (Type name : iterable) { body }}. A {@code null} {@link #type()}
@@ -19,7 +20,7 @@ import java.util.Objects;
  * @param iterable the collection expression
  * @param body the loop body
  */
-public record For(TypeRef type, String name, RawExpr iterable, List<Element> body)
+public record For(@Nullable TypeRef type, String name, RawExpr iterable, List<Element> body)
     implements Element {
 
   /** Requires the name and iterable and copies the body. */
@@ -34,12 +35,12 @@ public record For(TypeRef type, String name, RawExpr iterable, List<Element> bod
    * at construction.
    */
   public static final class Builder {
-    private final TypeRef type;
+    private final @Nullable TypeRef type;
     private final String name;
     private final RawExpr iterable;
     private List<Element> body = List.of();
 
-    Builder(TypeRef type, String name, RawExpr iterable) {
+    Builder(@Nullable TypeRef type, String name, RawExpr iterable) {
       this.type = type;
       this.name = name;
       this.iterable = iterable;
