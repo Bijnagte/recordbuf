@@ -341,6 +341,10 @@ details. Rules:
   hand-patching generated outputs; if you must, say so.
 - The `com.google.protobuf.compiler` shim: don't rename or refactor without a
   reason.
+- Generator code builds Java only through the `J` facade (`codegen/.../source/J.java`), with
+  typed placeholders (`@T`, `@N`, `@S`, `@L`, `@E`) in every template; a refactor that must not
+  change output proves it with `config/generated-source-diff.sh` (see
+  `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`).
 
 ## Verification before "done"
 
