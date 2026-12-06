@@ -136,7 +136,7 @@ class CodecTraitsTest {
 
   private static String render(Message m) {
     return SourceRenderer.render(
-        J.javaFile(PKG, RecordSourceMapping.toSourceWithCodec(m, false), Set.of()));
+        J.javaFile(PKG, RecordSourceMapping.toSourceWithCodec(m, "test.proto", false), Set.of()));
   }
 
   /** Asserts the slot count, and that the rendered codec is chunked exactly when it is wide. */

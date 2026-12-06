@@ -123,7 +123,7 @@ class CodecSourceMappingChunkingTest {
             .oneofs(oneofs)
             .build();
     return SourceRenderer.render(
-        J.javaFile(PKG, RecordSourceMapping.toSourceWithCodec(m, false), Set.of()));
+        J.javaFile(PKG, RecordSourceMapping.toSourceWithCodec(m, "test.proto", false), Set.of()));
   }
 
   private static void assertChunked(String codec) {

@@ -66,7 +66,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             RecordSourceMapping.toSourceWithCodec(
-                message(mapField("java.util.UUID", "java.net.URI"), null), false));
+                message(mapField("java.util.UUID", "java.net.URI"), null), "test.proto", false));
 
     assertTrue(src.contains("Map<UUID, URI> pairs"), "the component is typed: " + src);
     assertTrue(src.contains("record PairsEntry(\nUUID key,\nURI value\n)"), "the entry: " + src);
@@ -77,7 +77,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             RecordSourceMapping.toSourceWithCodec(
-                message(mapField("java.util.UUID", "java.net.URI"), null), false));
+                message(mapField("java.util.UUID", "java.net.URI"), null), "test.proto", false));
 
     assertTrue(
         src.contains("FormatRegistry.format(UUID.class).format(v.key())"),
@@ -98,7 +98,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             RecordSourceMapping.toSourceWithCodec(
-                message(mapField("java.util.UUID", null), null), false));
+                message(mapField("java.util.UUID", null), null), "test.proto", false));
 
     assertTrue(
         src.contains("ViolationCollector.parse(FormatRegistry.format(UUID.class), key)"), src);
@@ -120,6 +120,16 @@ class MapJavaTypeSurfaceTest {
         src.contains("FormatRegistry.format(UUID.class).format(_e.getKey())"),
         "to formats the key: " + src);
     assertFalse(src.contains("new HashMap<>(x.getPairsMap())"), "no direct copy: " + src);
+  }
+
+  @Test
+  void interop_doc_names_the_proto_file_the_record_comes_from() {
+    String src =
+        render(
+            RecordSourceMapping.toSourceWithCodec(
+                message(mapField(null, null), "com.example.ref"), "doc.proto", false));
+
+    assertTrue(src.contains("generated from {@code doc.proto}."), src);
   }
 
   @Test

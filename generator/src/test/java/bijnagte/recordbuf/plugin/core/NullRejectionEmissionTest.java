@@ -140,7 +140,7 @@ final class NullRejectionEmissionTest {
   }
 
   private static String render(Message m, boolean jackson) {
-    RecordSpec spec = RecordSourceMapping.toSourceWithCodec(m, jackson);
+    RecordSpec spec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", jackson);
     JavaFile file = J.javaFile(PKG, spec, Set.of());
     return SourceRenderer.render(file, GoogleJavaFormatter.getInstance());
   }

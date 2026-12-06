@@ -267,7 +267,7 @@ The single escape is the only way to skip the checks: `J.unchecked("...")`, and 
   - `T`: a `TypeRef`.
   - `N`: a `String` that is a valid Java identifier. A dotted chain of identifiers is also accepted, for `this.x` and `dec.in`. A reserved word is rejected (`JavaKeywords.isReserved`, checked per segment), except `this`, `super` and `new`.
   - `S`: a `String`, rendered as an escaped literal. This takes over from `StringLiteral` at call sites.
-  - `L`: a literal value. `Integer`, `Long`, `Boolean` and `Character` render through `String.valueOf` (a `Long` gets no `L` suffix). Anything else is rejected.
+  - `L`: a literal value. `Integer`, `Long`, `Boolean` and `Character` render through `String.valueOf` (a `Long` gets no `L` suffix). Anything else is rejected. Implemented deviation: `@L` accepts `Integer` and `Boolean` only, and `Long` and `Character` are rejected, because `String.valueOf` yields no `L` suffix and no quotes for them.
   - `E`: any `Formattable` (`RawExpr`, `Lambda`, `StringLiteral`, `BinaryLiteral`, and so on). A `TypeRef` is rejected: use `@T`.
 
   The same argument used under two different kinds is rejected. The error names the template, the slot and the argument's class.

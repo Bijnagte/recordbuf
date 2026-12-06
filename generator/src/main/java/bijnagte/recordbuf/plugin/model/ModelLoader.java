@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.model;
 
+import bijnagte.recordbuf.codegen.source.JavaKeywords;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.FieldShape.ElementShape;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
@@ -57,6 +58,8 @@ public final class ModelLoader {
   // surface; only an explicit false opts this file out. A per-field or oneof Jackson knob on an
   // opted-out file fails loud.
   private boolean jacksonEnabled = true;
+  // The name of the file being loaded, for error messages. Set by load().
+  private String fileName = "";
   private final Relations relations;
 
   // Option names used in error messages.
@@ -76,6 +79,7 @@ public final class ModelLoader {
     // Index leading comments by source_code_info path up front, so each nested load* helper can
     // attach its target's comment. The file-level location (path []) is never looked up.
     this.commentPaths = indexComments(fdp);
+    this.fileName = fdp.getName();
     Boolean jackson = ProtoOptions.jackson(options);
     this.jacksonEnabled = jackson == null || jackson;
     List<Message> topMsgs = new ArrayList<>();
@@ -300,6 +304,7 @@ public final class ModelLoader {
                 + od.getName()
                 + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
       }
+      requireUsableJavaName("oneof", od.getName(), JavaNames.camel(od.getName()), m.getName());
       TypeRef.Named ifaceRef = type.sub(JavaNames.cap(JavaNames.camel(od.getName())));
       oneofs.add(
           Oneof.builder()
@@ -351,6 +356,30 @@ public final class ModelLoader {
         .entity(entity)
         .graphqlUsage(ProtoOptions.graphqlUsage(m.getOptions()))
         .build();
+  }
+
+  /**
+   * Fails generation when a field or oneof would become a record component named by a Java reserved
+   * word ({@code default}, {@code package}, ...): the component name is spliced into the generated
+   * source as an identifier, so the output could not compile.
+   */
+  private void requireUsableJavaName(
+      String kind, String protoName, String javaName, String messageName) {
+    if (JavaKeywords.isReserved(javaName)) {
+      throw new IllegalArgumentException(
+          fileName
+              + ": message "
+              + messageName
+              + ": "
+              + kind
+              + " \""
+              + protoName
+              + "\" maps to the Java name \""
+              + javaName
+              + "\", a reserved word in Java; rename the "
+              + kind
+              + " (a field keeps its JSON name through json_name)");
+    }
   }
 
   /**
@@ -642,6 +671,7 @@ public final class ModelLoader {
   private Field loadField(
       DescriptorProto owner, FieldDescriptorProto f, String protoScope, List<Integer> path) {
     String javaName = JavaNames.component(f.getName());
+    requireUsableJavaName("field", f.getName(), javaName, owner.getName());
     FieldLabel label = label(f.getLabel());
 
     String typeUrl =

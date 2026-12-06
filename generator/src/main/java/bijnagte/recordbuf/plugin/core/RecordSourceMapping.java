@@ -126,22 +126,18 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * Map a message model to a source-AST {@link RecordSpec} WITH the nested {@code Codec} included.
-   * The codec (static encode and decode methods) is appended as a nested {@link Type} to the
-   * record's nested list, so the rendered source contains both the record shell and its codec.
-   */
-  public static RecordSpec toSourceWithCodec(Message m) {
-    return toSourceWithCodec(m, false);
-  }
-
-  /**
    * Map a message to its source-AST form (record shell + nested {@code Codec}), with the Jackson
    * surface switch: see {@link #toSource(Message, String, boolean)} for the annotation surface.
    * When {@code jackson} the record additionally carries the {@code jsonExtras} component (the
    * any-getter/any-setter retention pair) and a compact constructor normalizing it and the carrier.
-   * The extras are JSON-only: the codec neither writes them to the wire nor reads them from it.
+   * The extras are JSON-only: the codec neither writes them to the wire nor reads them from it. The
+   * codec (static encode and decode methods) is appended as a nested {@link Type} to the record's
+   * nested list, so the rendered source contains both the record shell and its codec.
+   *
+   * @param sourceName the {@code .proto} file name the message comes from (named by the Javadoc of
+   *     the nested {@code Interop})
    */
-  public static RecordSpec toSourceWithCodec(Message m, boolean jackson) {
+  public static RecordSpec toSourceWithCodec(Message m, String sourceName, boolean jackson) {
     TypeRef.Named recordRef = m.type();
     // The same components as toSource, plus the nested types and the constructor.
     RecordSpec.Builder result =
@@ -176,7 +172,7 @@ public final class RecordSourceMapping {
     }
     // Nested messages: each is emitted as an inner record, by recursion.
     for (Message nested : m.nestedMessages()) {
-      var nestedRec = toSourceWithCodec(nested, jackson);
+      var nestedRec = toSourceWithCodec(nested, sourceName, jackson);
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
       // built via the parent's type.sub(...) in the loader — so no package is threaded here.
       result.nested(nestedRec);
@@ -340,7 +336,7 @@ public final class RecordSourceMapping {
     if (m.protobufJava() != null && !m.protobufJava().isEmpty()) {
       // The record's own name occupies the declaring package, so the TypeCollector emits the
       // protobuf-java reference type fully qualified.
-      result.nested(InteropSourceMapping.toInterop(m, "", jackson));
+      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson));
     }
     // A jackson record reads JSON through a @JsonCreator factory: it turns a JSON null into the
     // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads

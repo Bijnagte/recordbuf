@@ -47,10 +47,10 @@ recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in 
 
 **3. Wiring Java: codegen AST, never string concatenation.**
 - A first draft that concatenated Java strings was rejected in review.
-- Build `RawExpr` templates with `@N` arguments (`GraphQlWiringSourceMapping.wireType`, `withFetcher`). Use statement nodes (`LocalVar`, `If`, `Return`, `Throw`, and `Element.expr`/`Element.ret`) where statements are needed (see the `GraphQlWiringSourceMapping` class Javadoc). Never put `return`, `;` or `{` inside a string.
-- The branch adds two codegen nodes:
-  - `Lambda.expr(param, expr)` and `Lambda.block(param, elements...)` (`codegen/.../source/Lambda.java:36,46`; used by `GraphQlWiringSourceMapping`).
-  - `StringLiteral`, an escaped literal passed as a `RawExpr` argument instead of concatenating quotes (`StringLiteral.java`; used by `GraphQlWiringSourceMapping.literal`).
+- Build `J.raw` templates with typed placeholders (`@T` type, `@N` identifier, `@S` string literal, `@E` sub-expression; `GraphQlWiringSourceMapping.wireType`, `withFetcher`). Use statement nodes (`J.local`, `J.ifThen`, `J.ret`, `J.throwing` and `J.expr`) where statements are needed (see the `GraphQlWiringSourceMapping` class Javadoc). Never put `return`, `;` or `{` inside a string.
+- The branch adds two codegen nodes, built through `J`:
+  - `J.lambda(param, expr)` and `J.lambda(param, elements...)` (`Lambda`; used by `GraphQlWiringSourceMapping`).
+  - A string literal, passed as an `@S` template argument instead of concatenating quotes (`GraphQlWiringSourceMapping.wireType`, `withFetcher`).
 - Every field gets an explicit generated fetcher, with no `PropertyDataFetcher` and no reflection.
 - Fetchers read their source through `Sources.source(env, X.class)` (`GraphQlWiringSourceMapping.source`, defined in `graphql/.../Sources.java:25`). graphql-java 26 is JSpecify-annotated, so `env.getSource()` is `@Nullable` and calling it directly fails NullAway on the generated code. Route new fetchers through the helper.
 
@@ -130,7 +130,7 @@ Generated wiring is built from codegen nodes, never from string concatenation (s
 
 ```java
 // builder side
-RawExpr.of("wiring.type(@0, @1)", new StringLiteral(name), Lambda.expr("type", typeBody));
+J.raw("wiring.type(@S0, @E1)", name, J.lambda("type", typeBody));
 // emitted fetcher body reads the source via the NullAway-safe helper
 Sources.source(env, Pet.class).priceCents()
 ```

@@ -89,7 +89,7 @@ class RecordSourceMappingTest {
    */
   @Test
   void maps_the_message_with_nested_codec_through_the_source_ast_and_compiles() throws Exception {
-    var rec = RecordSourceMapping.toSourceWithCodec(address(PKG));
+    var rec = RecordSourceMapping.toSourceWithCodec(address(PKG), "test.proto", false);
     String src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
 
     // The shell is still there:
@@ -134,7 +134,9 @@ class RecordSourceMappingTest {
    */
   @Test
   void codec_round_trips_through_the_source_ast_and_runtime() throws Exception {
-    var rec = RecordSourceMapping.toSourceWithCodec(address("bijnagte.recordbuf.plugin.writer.it"));
+    var rec =
+        RecordSourceMapping.toSourceWithCodec(
+            address("bijnagte.recordbuf.plugin.writer.it"), "test.proto", false);
     String src =
         SourceRenderer.render(J.javaFile("bijnagte.recordbuf.plugin.writer.it", rec, Set.of()));
 
@@ -206,7 +208,9 @@ class RecordSourceMappingTest {
    */
   @Test
   void builder_round_trips_through_the_source_ast() throws Exception {
-    var rec = RecordSourceMapping.toSourceWithCodec(address("bijnagte.recordbuf.plugin.writer.it"));
+    var rec =
+        RecordSourceMapping.toSourceWithCodec(
+            address("bijnagte.recordbuf.plugin.writer.it"), "test.proto", false);
     String src =
         SourceRenderer.render(J.javaFile("bijnagte.recordbuf.plugin.writer.it", rec, Set.of()));
 
@@ -393,7 +397,7 @@ class RecordSourceMappingTest {
             .comment("A record with a repeated int32 field.")
             .build();
 
-    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m);
+    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
     String source = SourceRenderer.render(J.javaFile(PKG, ast, Set.of()));
     assertTrue(
         source.contains("List") && source.contains("Integer"),
@@ -420,7 +424,7 @@ class RecordSourceMappingTest {
                         .jsonName("jsonName")
                         .build()))
             .build();
-    var rec = RecordSourceMapping.toSourceWithCodec(m);
+    var rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
     var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     assertTrue(
@@ -448,7 +452,7 @@ class RecordSourceMappingTest {
             .fields(List.of(count))
             .comment("A record with a UInt32Value field.")
             .build();
-    var rec = RecordSourceMapping.toSourceWithCodec(m, true);
+    var rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", true);
     var src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
     assertTrue(
         src.contains("JsonUInt32.Serializer") && src.contains("JsonUInt32.Deserializer"),
@@ -475,7 +479,7 @@ class RecordSourceMappingTest {
             .fields(List.of(count))
             .comment("A record with a UInt64Value field.")
             .build();
-    var rec = RecordSourceMapping.toSourceWithCodec(m, true);
+    var rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", true);
     var src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
     assertTrue(
         src.contains("JsonUInt64.Serializer") && src.contains("JsonUInt64.Deserializer"),
@@ -602,7 +606,7 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "NestedMsg"))
             .fields(List.of(single))
             .build();
-    var rec = RecordSourceMapping.toSourceWithCodec(parent);
+    var rec = RecordSourceMapping.toSourceWithCodec(parent, "test.proto", false);
     var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     // The generated source should contain the nested-message codec dispatch.
@@ -636,7 +640,7 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "MapMsg"))
             .fields(List.of(mapField))
             .build();
-    var rec = RecordSourceMapping.toSourceWithCodec(m);
+    var rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
     var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     // Verify the entry type is emitted
@@ -670,7 +674,7 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "EnumMsg"))
             .fields(List.of(colorField))
             .build();
-    var rec = RecordSourceMapping.toSourceWithCodec(m);
+    var rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
     var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     // The decode path looks the number up exactly, keeping a number no constant has as unknown
@@ -707,7 +711,7 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "EnumMsg"))
             .fields(List.of(colorField))
             .build();
-    var rec = RecordSourceMapping.toSourceWithCodec(m);
+    var rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
     var src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
 
     // The record component is @Nullable Color, and the builder-storage default is null -- not 0.
@@ -753,7 +757,7 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(pkg, "Item"))
             .fields(List.of(id, item))
             .build();
-    var itemAst = RecordSourceMapping.toSourceWithCodec(itemModel);
+    var itemAst = RecordSourceMapping.toSourceWithCodec(itemModel, "test.proto", false);
     var itemFile = J.javaFile(pkg, itemAst, Set.of());
     var itemSrc = SourceRenderer.render(itemFile);
 
@@ -785,7 +789,7 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(pkg, "Sample"))
             .fields(List.of(single, items))
             .build();
-    var sampleAst = RecordSourceMapping.toSourceWithCodec(sampleModel);
+    var sampleAst = RecordSourceMapping.toSourceWithCodec(sampleModel, "test.proto", false);
     var sampleFile = J.javaFile(pkg, sampleAst, Set.of());
     var sampleSrc = SourceRenderer.render(sampleFile);
 
@@ -914,7 +918,7 @@ class RecordSourceMappingTest {
     var fields = List.of(iF, fx, sF, bF, packed, nested, subs, mapF, presence);
     var m =
         Message.builder().name("Compat").type(TypeRef.named(pkg, "Compat")).fields(fields).build();
-    var rec = RecordSourceMapping.toSourceWithCodec(m);
+    var rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
     var file = J.javaFile(pkg, rec, Set.of());
     var src = SourceRenderer.render(file);
     // Verify key dispatches are present.

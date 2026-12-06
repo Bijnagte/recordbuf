@@ -1,17 +1,40 @@
 // Regression fixture for proto comments that Javadoc must escape. The message comment holds text
 // that broke the generated record before the renderer escaped proto comments: a `*/` closed the
 // Javadoc block early, a `\u` that is not a unicode escape failed javac's comment pre-pass, an
-// indented `@` line became a block tag, and a `{@` opened an inline tag. DocCommentsDoclintTest
-// runs doclint over the generated record.
+// indented `@` line became a block tag, and a `{@` opened an inline tag. A valid unicode escape
+// (a backslash, u002A, a slash) is the same hazard: javac translates it to a comment end before
+// it reads the comment. The enum, its value, the service and its rpc carry the same text.
+// DocCommentsDoclintTest runs doclint over every file generated for this package.
 syntax = "proto3";
 
 package bijnagte.recordbuf.fixture.doccomments;
 option java_package = "bijnagte.recordbuf.fixture.doccomments";
 option java_multiple_files = true;
 
-// A documented message: see a */ b, and files under C:\users\docs.
+// A documented message: see a */ b, and files under C:\users\docs, and the escape \u002A/ here.
 // A {@link Missing} here is text, not a link.
 //   @deprecated is text too, kept with its indent.
 message Documented {
     string name = 1;
+}
+
+// A documented enum: see a */ b, and files under C:\users\docs, and the escape \u002A/ here.
+// A {@link Missing} here is text, not a link.
+//   @deprecated is text too, kept with its indent.
+enum Shade {
+    // The unset value: see a */ b, and files under C:\users\docs, and the escape \u002A/ here.
+    // A {@link Missing} here is text, not a link.
+    //   @deprecated is text too, kept with its indent.
+    SHADE_UNSPECIFIED = 0;
+    SHADE_DARK = 1;
+}
+
+// A documented service: see a */ b, and files under C:\users\docs, and the escape \u002A/ here.
+// A {@link Missing} here is text, not a link.
+//   @deprecated is text too, kept with its indent.
+service DocumentedService {
+    // A documented rpc: see a */ b, and files under C:\users\docs, and the escape \u002A/ here.
+    // A {@link Missing} here is text, not a link.
+    //   @deprecated is text too, kept with its indent.
+    rpc Fetch(Documented) returns (Documented);
 }

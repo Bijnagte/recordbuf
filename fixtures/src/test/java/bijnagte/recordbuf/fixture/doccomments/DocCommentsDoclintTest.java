@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
@@ -19,41 +20,65 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The {@code doc_comments.proto} message comment holds a comment end, a backslash-u path, an
- * indented {@code @} line and an inline tag opener. The generated record embeds it escaped, so the
- * file compiles (it did not before the escaping) and doclint finds nothing to report.
+ * The {@code doc_comments.proto} comments hold a comment end, a backslash-u path, a valid unicode
+ * escape of a comment end, an indented {@code @} line and an inline tag opener, on a message, an
+ * enum and its value, and a service and its rpc. The generated sources embed them escaped, so every
+ * file compiles (they did not before the escaping) and doclint finds no error or warning.
  */
 class DocCommentsDoclintTest {
 
-  /** The generated record's source, under the main source set's recordbuf output. */
-  private static Path generatedSource() {
+  /** The generated package directory, under the main source set's recordbuf output. */
+  private static Path generatedPackageDir() {
     Path protoDir =
         Path.of(System.getProperty(GapLedger.PROTO_DIR_PROPERTY, GapLedger.DEFAULT_PROTO_DIR));
     return protoDir
         .toAbsolutePath()
         .resolve("../../../build/generated/sources/proto/main/recordbuf")
-        .resolve("bijnagte/recordbuf/fixture/doccomments/rec/Documented.java")
+        .resolve("bijnagte/recordbuf/fixture/doccomments/rec")
         .normalize();
   }
 
-  @Test
-  void generatedRecordEmbedsTheCommentEscaped() throws IOException {
-    String source = Files.readString(generatedSource(), StandardCharsets.UTF_8);
+  private static Path generatedSource(String fileName) {
+    return generatedPackageDir().resolve(fileName);
+  }
 
+  private static void assertEscaped(String source) {
     assertTrue(source.contains("see a *&#47; b"), source);
     assertTrue(source.contains("C:&#92;users"), source);
+    assertTrue(source.contains("&#92;u002A/"), source);
     assertTrue(source.contains("&#64;deprecated is text too"), source);
     assertTrue(source.contains("&#123;@link Missing}"), source);
   }
 
   @Test
-  void generatedRecordPassesDoclint() throws IOException {
+  void generatedRecordEmbedsTheCommentEscaped() throws IOException {
+    assertEscaped(Files.readString(generatedSource("Documented.java"), StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void generatedEnumEmbedsTheCommentsEscaped() throws IOException {
+    assertEscaped(Files.readString(generatedSource("Shade.java"), StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void generatedGrpcStubsEmbedTheCommentsEscaped() throws IOException {
+    assertEscaped(
+        Files.readString(generatedSource("DocumentedServiceGrpc.java"), StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void everyGeneratedFileOfThePackagePassesDoclint(@TempDir Path out) throws IOException {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "a JDK (not JRE) is required to run doclint");
+    List<Path> sources;
+    try (Stream<Path> tree = Files.list(generatedPackageDir())) {
+      sources = tree.filter(path -> path.toString().endsWith(".java")).sorted().toList();
+    }
+    assertTrue(sources.size() >= 4, "the package's generated files: " + sources);
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-    Path out = Files.createTempDirectory("recordbuf-doclint");
     try (StandardJavaFileManager files =
         compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       List<String> options =
@@ -73,15 +98,18 @@ class DocCommentsDoclintTest {
                   diagnostics,
                   options,
                   null,
-                  files.getJavaFileObjects(generatedSource()))
+                  files.getJavaFileObjectsFromPaths(sources))
               .call();
 
+      // javac notes (deprecation, unchecked) are not findings; an error or warning is.
       String report =
           diagnostics.getDiagnostics().stream()
+              .filter(
+                  d -> d.getKind() != Diagnostic.Kind.NOTE && d.getKind() != Diagnostic.Kind.OTHER)
               .map(Diagnostic::toString)
               .collect(Collectors.joining("\n"));
       assertTrue(compiled, report);
-      assertEquals("", report, "doclint and javac report nothing on the generated record");
+      assertEquals("", report, "doclint and javac report no error or warning on the package");
     }
   }
 

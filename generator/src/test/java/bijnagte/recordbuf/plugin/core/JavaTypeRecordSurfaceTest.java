@@ -98,7 +98,7 @@ class JavaTypeRecordSurfaceTest {
   }
 
   private static String renderWithCodec(Message m) {
-    RecordSpec rec = RecordSourceMapping.toSourceWithCodec(m, false);
+    RecordSpec rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
     return SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
   }
 

@@ -191,6 +191,8 @@ consult it when orienting to the codebase or discussing domain concepts.
     `MethodName` (snake_case test-method names), `LocalVariableName` (`_e` sentinel).
     `AvoidStarImport` was once deferred alongside those (the JUnit `Assertions.*` star imports);
     re-enabled once the two remaining star imports were expanded to explicit imports.
+    `IllegalInstantiation` bans `new <codegen node record>(` in the generator, so it builds nodes through
+    `J`; `config/checkstyle/suppressions.xml` scopes it to the generator (other modules are suppressed).
   - **Config gotchas:** the XML config must carry its `<!DOCTYPE …>` (checkstyle's `XmlLoader`
     validates the root module against it; a bare root throws "Unable to create Root Module" — the
     PUBLIC DTD id resolves to a copy bundled in the checkstyle jar, so no network fetch even with

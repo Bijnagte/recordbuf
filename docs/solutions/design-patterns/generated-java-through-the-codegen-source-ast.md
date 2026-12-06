@@ -136,12 +136,21 @@ Method.Builder configure =
         .override()
         .public_()
         .param(RUNTIME_WIRING_BUILDER, "wiring")
-        .javadoc(J.doc("Registers the data fetchers of @S0.", file.fileName()));
+        .javadoc(
+            J.doc(
+                "Registers the data fetchers, type resolvers and enum values of @S0.",
+                file.fileName()));
 ClassSpec.Builder wiring =
     J.classType(TypeRef.named(pkg, className))
         .public_()
         .final_()
-        .javadoc(GeneratedDocs.type(null, J.doc("GraphQL wiring for @S0.", file.fileName())))
+        .javadoc(
+            GeneratedDocs.type(
+                null,
+                J.doc(
+                    "GraphQL wiring for @S0: its data fetchers, type resolvers and enum"
+                        + " values.",
+                    file.fileName())))
         .implement(GRAPHQL_FILE_WIRING)
         .method(configure.build());
 return GeneratedFiles.javaSource(pkg, wiring.build(), formatter);

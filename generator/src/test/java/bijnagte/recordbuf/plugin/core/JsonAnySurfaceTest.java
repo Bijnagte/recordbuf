@@ -60,7 +60,7 @@ final class JsonAnySurfaceTest {
   }
 
   private static String render(boolean jackson) {
-    RecordSpec spec = RecordSourceMapping.toSourceWithCodec(message(), jackson);
+    RecordSpec spec = RecordSourceMapping.toSourceWithCodec(message(), "test.proto", jackson);
     JavaFile file = J.javaFile("com.example", spec, Set.of());
     return SourceRenderer.render(file, GoogleJavaFormatter.getInstance());
   }

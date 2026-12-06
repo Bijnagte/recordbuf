@@ -96,7 +96,8 @@ final class CompactConstructorDocTest {
             .build();
     String src =
         SourceRenderer.render(
-            J.javaFile(PKG, RecordSourceMapping.toSourceWithCodec(m, jackson), Set.of()),
+            J.javaFile(
+                PKG, RecordSourceMapping.toSourceWithCodec(m, "test.proto", jackson), Set.of()),
             Formatter.IDENTITY);
     int ctor = src.indexOf("public Holder {");
     int open = src.lastIndexOf("/**", ctor);
