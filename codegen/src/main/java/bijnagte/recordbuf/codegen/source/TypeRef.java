@@ -11,10 +11,9 @@ import java.util.Set;
 // conservatively-flagged deadlock cannot occur.
 
 /**
- * A structured type reference that the source AST can hold in a position instead of a pre-resolved
- * short-name string. A {@code TypeRef} is created with a fully-qualified name and resolves lazily
- * to a short name (with import) or a fully-qualified name — depending on collision — at render
- * time.
+ * A structured type reference that the source AST holds in a type position. A {@code TypeRef} is
+ * created with a fully-qualified name and resolves lazily to a short name (with import) or a
+ * fully-qualified name — depending on collision — at render time.
  *
  * <p>Three variants: {@link Named} (a {@code FQN} reference), {@link Primitive} (a Java primitive
  * type like {@code int} or {@code void}), and {@link Array} (an element type with {@code []}
@@ -240,10 +239,6 @@ public sealed interface TypeRef extends Formattable {
 
   /**
    * Resolve the boxed {@link Named} for a protobuf scalar type URL.
-   *
-   * <p>Replaces the duplicate {@code boxedScalarType}, {@code boxedScalarComponent}, and {@code
-   * boxedScalarShortName} switch statements previously duplicated in {@code RecordSourceMapping}
-   * and {@code CodecSourceMapping}.
    *
    * @param typeUrl the protobuf scalar type URL (e.g. {@code "int32"}, {@code "uint64"})
    * @return the shared {@link Named} boxed-primitive constant

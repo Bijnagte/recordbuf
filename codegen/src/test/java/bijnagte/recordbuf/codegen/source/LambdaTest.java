@@ -37,6 +37,38 @@ class LambdaTest {
     return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
+  @Test
+  void switchExprArmsAndDefaultContributeTheirReferencedTypes() {
+    SwitchExpr expr =
+        J.switchExpr("@N0", "tag")
+            .caseArm("1", J.lambda("x", J.raw("@T0.of(x)", LIST)))
+            .defaultArm(J.lambda("x", J.raw("@T0.of()", ARRAY_LIST)))
+            .build();
+
+    assertEquals(Set.of(LIST, ARRAY_LIST), expr.referencedTypes());
+  }
+
+  @Test
+  void switchExprLambdaArmTypeIsImported() {
+    RecordSpec rec =
+        J.record(TypeRef.named("", "Doc"))
+            .public_()
+            .method(
+                J.method("m")
+                    .body(
+                        J.local(
+                            TypeRef.of("java.lang.Object"),
+                            "f",
+                            J.switchExpr("@N0", "tag")
+                                .caseArm("1", J.lambda("x", J.raw("@T0.of(x)", LIST)))
+                                .defaultArm(J.raw("null"))
+                                .build()))
+                    .build())
+            .build();
+
+    assertTrue(render(rec).contains("import java.util.List;"), render(rec));
+  }
+
   // --- expression body ---
 
   @Test

@@ -2,6 +2,7 @@ package bijnagte.recordbuf.codegen.source;
 
 import bijnagte.recordbuf.codegen.ResolutionContext;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -30,11 +31,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>An {@code @} not followed by a kind letter and a digit is text, so {@code @Nullable} stays
  * text. Construction fails with {@link IllegalArgumentException} when an argument does not match
- * its slot's kind, when one index is used under two kinds, when a slot has no argument, when an
- * argument is not referenced, or when an unkinded digit placeholder such as {@code @0} appears. A
- * checked template also rejects statement syntax in its text (a {@code ;}, a brace, a double quote,
- * a leading {@code return} or {@code throw}), pointing to the statement node to build instead; the
- * unchecked form skips only that text check.
+ * its slot's kind, when one index is used under two kinds, when a slot has no argument (or an index
+ * too large for an {@code int}), when an argument is {@code null} or not referenced, or when an
+ * unkinded digit placeholder such as {@code @0} appears. A checked template also rejects statement
+ * syntax in its text (a {@code ;}, a brace, a double quote, a leading {@code return} or {@code
+ * throw}), pointing to the statement node to build instead; the unchecked form skips only that text
+ * check.
  *
  * <p>At collect time ({@link #referencedTypes()}), {@link Formattable} args contribute their own
  * {@code referencedTypes()} (unioned into the result); other args are skipped (no import needed).
@@ -49,6 +51,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record RawExpr(String template, List<Object> args, List<Segment> segments)
     implements Formattable {
+
+  private static final String TEMPLATE_LABEL = "RawExpr template";
 
   /** Copies the lists. */
   public RawExpr {
@@ -128,7 +132,7 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
    *     contains statement syntax or a double quote
    */
   static RawExpr typed(String template, Object... args) {
-    return kinded(template, List.of(args), true);
+    return kinded(TEMPLATE_LABEL, template, Arrays.asList(args), true);
   }
 
   /**
@@ -141,7 +145,15 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
    * @throws IllegalArgumentException if an argument does not fit its slot
    */
   static RawExpr unchecked(String template, Object... args) {
-    return kinded(template, List.of(args), false);
+    return kinded(TEMPLATE_LABEL, template, Arrays.asList(args), false);
+  }
+
+  /**
+   * Parse a doc template: placeholders and arguments are checked like {@link #unchecked}, and an
+   * error names a {@code Javadoc template}.
+   */
+  static RawExpr docTemplate(String template, Object... args) {
+    return kinded("Javadoc template", template, Arrays.asList(args), false);
   }
 
   /**
@@ -186,7 +198,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
   }
 
   /** Parses and checks a kinded template. */
-  private static RawExpr kinded(String template, List<Object> args, boolean checkText) {
+  private static RawExpr kinded(
+      String label, String template, List<Object> args, boolean checkText) {
     List<Segment> segments = new ArrayList<>();
     StringBuilder text = new StringBuilder();
     int i = 0;
@@ -202,7 +215,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
         }
         if (Character.isDigit(next)) {
           throw new IllegalArgumentException(
-              "RawExpr template '"
+              label
+                  + " '"
                   + template
                   + "' uses an unkinded @"
                   + next
@@ -223,15 +237,24 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
         end++;
       }
       flush(text, segments);
-      segments.add(new Slot(kind, Integer.parseInt(template.substring(i + 2, end))));
+      segments.add(new Slot(kind, slotIndex(label, template, template.substring(i + 2, end))));
       i = end;
     }
     flush(text, segments);
-    checkArgs(template, args, segments);
+    checkArgs(label, template, args, segments);
     if (checkText) {
-      checkText(template, segments);
+      checkText(label, template, segments);
     }
     return new RawExpr(template, args, segments);
+  }
+
+  private static int slotIndex(String label, String template, String digits) {
+    try {
+      return Integer.parseInt(digits);
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException(
+          label + " '" + template + "': placeholder index " + digits + " is too large", e);
+    }
   }
 
   private static void flush(StringBuilder text, List<Segment> segments) {
@@ -246,7 +269,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
   }
 
   /** Checks every slot's argument kind, one kind per index, bounds and unreferenced arguments. */
-  private static void checkArgs(String template, List<Object> args, List<Segment> segments) {
+  private static void checkArgs(
+      String label, String template, List<Object> args, List<Segment> segments) {
     Slot[] firstUse = new Slot[args.size()];
     for (Segment segment : segments) {
       if (!(segment instanceof Slot slot)) {
@@ -254,7 +278,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
       }
       if (slot.index() >= args.size()) {
         throw new IllegalArgumentException(
-            "RawExpr template '"
+            label
+                + " '"
                 + template
                 + "': slot "
                 + slot.placeholder()
@@ -265,7 +290,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
       Slot previous = firstUse[slot.index()];
       if (previous != null && previous.kind() != slot.kind()) {
         throw new IllegalArgumentException(
-            "RawExpr template '"
+            label
+                + " '"
                 + template
                 + "': argument "
                 + slot.index()
@@ -274,26 +300,32 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
                 + " and "
                 + slot.placeholder());
       }
+      if (args.get(slot.index()) == null) {
+        throw new IllegalArgumentException(
+            label + " '" + template + "': slot " + slot.placeholder() + " got a null argument");
+      }
       if (previous == null) {
-        checkKind(template, slot, args.get(slot.index()));
+        checkKind(label, template, slot, args.get(slot.index()));
         firstUse[slot.index()] = slot;
       }
     }
     for (int idx = 0; idx < firstUse.length; idx++) {
       if (firstUse[idx] == null) {
+        Object unused = args.get(idx);
         throw new IllegalArgumentException(
-            "RawExpr template '"
+            label
+                + " '"
                 + template
                 + "': argument "
                 + idx
                 + " ("
-                + args.get(idx).getClass().getName()
+                + (unused == null ? "null" : unused.getClass().getName())
                 + ") is not referenced by any placeholder");
       }
     }
   }
 
-  private static void checkKind(String template, Slot slot, Object arg) {
+  private static void checkKind(String label, String template, Slot slot, Object arg) {
     boolean fits =
         switch (slot.kind()) {
           case TYPE -> arg instanceof TypeRef;
@@ -320,7 +352,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
         };
     String got = arg.getClass().getName() + (arg instanceof String s ? " '" + s + "'" : "");
     throw new IllegalArgumentException(
-        "RawExpr template '"
+        label
+            + " '"
             + template
             + "': slot "
             + slot.placeholder()
@@ -337,7 +370,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
         return false;
       }
       for (int i = 1; i < part.length(); i++) {
-        if (!Character.isJavaIdentifierPart(part.charAt(i))) {
+        char ch = part.charAt(i);
+        if (!Character.isJavaIdentifierPart(ch) || Character.isIdentifierIgnorable(ch)) {
           return false;
         }
       }
@@ -350,14 +384,16 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
   }
 
   /** Rejects statement syntax and quotes in the template text (outside placeholders and @@). */
-  private static void checkText(String template, List<Segment> segments) {
+  private static void checkText(String label, String template, List<Segment> segments) {
     if (!segments.isEmpty() && segments.get(0) instanceof Text first) {
       String lead = first.text().stripLeading();
       if (startsWithWord(lead, "return")) {
-        throw textError(template, "a leading 'return'", "build a Return statement node instead");
+        throw textError(
+            label, template, "a leading 'return'", "build a Return statement node instead");
       }
       if (startsWithWord(lead, "throw")) {
-        throw textError(template, "a leading 'throw'", "build a Throw statement node instead");
+        throw textError(
+            label, template, "a leading 'throw'", "build a Throw statement node instead");
       }
     }
     for (Segment segment : segments) {
@@ -366,18 +402,21 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
       }
       if (t.text().indexOf(';') >= 0) {
         throw textError(
+            label,
             template,
             "a ';'",
             "build the statement as a node (ExprStatement, LocalVar, Return, Throw) instead");
       }
       if (t.text().indexOf('{') >= 0 || t.text().indexOf('}') >= 0) {
         throw textError(
+            label,
             template,
             "a brace",
             "build the block as a node (If, For, While, Switch, Try, Lambda.block) instead");
       }
       if (t.text().indexOf('"') >= 0) {
-        throw textError(template, "a double quote", "pass the string through an @S placeholder");
+        throw textError(
+            label, template, "a double quote", "pass the string through an @S placeholder");
       }
     }
   }
@@ -388,8 +427,9 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
             || !Character.isJavaIdentifierPart(text.charAt(word.length())));
   }
 
-  private static IllegalArgumentException textError(String template, String found, String fix) {
+  private static IllegalArgumentException textError(
+      String label, String template, String found, String fix) {
     return new IllegalArgumentException(
-        "RawExpr template '" + template + "' contains " + found + " in its text: " + fix);
+        label + " '" + template + "' contains " + found + " in its text: " + fix);
   }
 }

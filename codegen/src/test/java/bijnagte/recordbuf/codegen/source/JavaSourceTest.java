@@ -18,12 +18,12 @@ import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 /**
- * The M4-C1 gate: build a <em>pure-Java</em> program through the AST and render it to source, then
- * compile that rendered source with the in-process {@code javac}. The program is a top-level record
- * {@code Sample} that owns a nested {@code enum SampleType}, a {@code private int number} field,
- * its own constructor, and a {@code getNumber} method -- plus two static methods on the record.
- * Every method/constructor/static-block body is a {@link List}&lt;{@link Element}&gt; of statement
- * nodes; the surrounding structure is the AST. So the test is the proof that the typed AST renders
+ * Builds a <em>pure-Java</em> program through the AST and render it to source, then compile that
+ * rendered source with the in-process {@code javac}. The program is a top-level record {@code
+ * Sample} that owns a nested {@code enum SampleType}, a {@code private int number} field, its own
+ * constructor, and a {@code getNumber} method -- plus two static methods on the record. Every
+ * method/constructor/static-block body is a {@link List}&lt;{@link Element}&gt; of statement nodes;
+ * the surrounding structure is the AST. So the test is the proof that the typed AST renders
  * compilable Java.
  */
 class JavaSourceTest {
@@ -36,7 +36,8 @@ class JavaSourceTest {
     return J.enumType(SAMPLE_TYPE)
         .public_()
         .enumConstant(
-            J.enumConstant("A").ctorArgs("0").build(), J.enumConstant("B").ctorArgs("1").build())
+            J.enumConstant("A").ctorArgs(J.raw("@L0", 0)).build(),
+            J.enumConstant("B").ctorArgs(J.raw("@L0", 1)).build())
         .field(J.field(TypeRef.Primitive.INT, "number").private_().build())
         .constructor(
             J.constructor()
@@ -94,6 +95,23 @@ class JavaSourceTest {
     assertFalse(src.contains("import"), "self-contained, no imports: " + src);
 
     assertCompiles(src);
+  }
+
+  @Test
+  void enumConstantCtorArgsRenderAndImportTheirTypes() {
+    EnumSpec spec =
+        J.enumType(TypeRef.named("", "Color"))
+            .public_()
+            .enumConstant(
+                J.enumConstant("RED")
+                    .ctorArgs(J.raw("@T0.of()", TypeRef.of("java.util.List")), J.raw("@S0", "r"))
+                    .build())
+            .build();
+
+    String src = SourceRenderer.render(J.javaFile("p", spec, Set.of()));
+
+    assertTrue(src.contains("import java.util.List;"), src);
+    assertTrue(src.contains("RED(List.of(), \"r\")"), src);
   }
 
   /**

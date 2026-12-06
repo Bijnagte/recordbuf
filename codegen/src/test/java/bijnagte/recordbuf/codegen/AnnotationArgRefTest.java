@@ -7,6 +7,7 @@ import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.ArgValue;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import java.util.List;
@@ -94,8 +95,30 @@ class AnnotationArgRefTest {
   }
 
   @Test
+  void localVariableAnnotationRendersItsArguments() {
+    RecordSpec rec =
+        J.record(TypeRef.named("", "Doc"))
+            .public_()
+            .method(
+                J.method("m")
+                    .body(
+                        new LocalVar(
+                            List.of(J.suppressWarnings("unchecked", "rawtypes")),
+                            TypeRef.of("java.util.List"),
+                            "xs",
+                            J.raw("null")))
+                    .build())
+            .build();
+
+    assertTrue(
+        render(rec).contains("@SuppressWarnings({\"unchecked\", \"rawtypes\"}) List xs = null;"),
+        render(rec));
+  }
+
+  @Test
   void binaryNameRefArgRendersNestedShortAndImportsOuter() {
-    // The Class#getName() shape (U8's JavaTimeTemporal arms): the $-separated binary name must
+    // The Class#getName() shape (as the JavaTimeTemporal arms use): the $-separated binary name
+    // must
     // render as the nested source form, importing the outer class once.
     RecordSpec rec =
         J.record(TypeRef.named("", "Doc"))

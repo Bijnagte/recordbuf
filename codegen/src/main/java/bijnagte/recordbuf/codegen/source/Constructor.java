@@ -17,10 +17,8 @@ import java.util.List;
 public record Constructor(
     Javadoc javadoc, Modifiers mods, List<Param> params, List<Element> body, boolean compact) {
   // Optional fields stay null/empty when a builder leaves them unset; the compact ctor seeds
-  // them:
-  // javadoc -> empty, mods -> none, body -> empty list (an empty ctor body, e.g. a private no-arg
-  // Codec ctor). `params` is required. A convenience 4-arg form (non-compact) keeps the
-  // historical shape for callers that never build a record-compact constructor.
+  // them: javadoc -> empty, mods -> none, body -> empty list (an empty ctor body, e.g. a private
+  // no-arg Codec ctor). `params` is required.
   public Constructor {
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
     mods = mods == null ? Modifiers.none() : mods;

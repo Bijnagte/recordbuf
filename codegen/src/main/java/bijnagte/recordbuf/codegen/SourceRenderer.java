@@ -244,6 +244,7 @@ public final class SourceRenderer {
               .forEach(x -> {
                 accumulated.addAll(x.javadoc().referencedTypes());
                 x.annotations().forEach(this::collectAnnotation);
+                x.ctorArgs().forEach(this::collectExpr);
               });
           e.constructors().forEach(this::collectConstructor);
           e.methods().forEach(this::collectMethod);
@@ -482,14 +483,21 @@ public final class SourceRenderer {
           renderAnnotations(c.annotations(), out);
           out.append(c.name());
           if (!c.ctorArgs().isEmpty()) {
-            out.append("(").append(String.join(", ", c.ctorArgs())).append(")");
+            out.append('(');
+            for (int a = 0; a < c.ctorArgs().size(); a++) {
+              if (a > 0) {
+                out.append(", ");
+              }
+              out.append(c.ctorArgs().get(a).render(currentContext()));
+            }
+            out.append(')');
           }
           out.append(i + 1 == consts.size() ? ";" : ",").append('\n');
         }
         // A member-bearing enum with NO constants still needs a `;` right after the opening brace
         // (Java requires a constant list or a `;` to open the member section); without it the first
-        // body member is a syntax error. GJF -- which now parses every rendered surface -- surfaces
-        // this; emit the `;` so a constants-less enum with fields/ctors/methods stays valid Java.
+        // body member is a syntax error. GJF, which parses every rendered surface, rejects
+        // it; emit the `;` so a constants-less enum with fields/ctors/methods stays valid Java.
         if (consts.isEmpty()
             && (e.fields().isEmpty() == false
                 || !e.staticBlocks().isEmpty()
@@ -604,10 +612,9 @@ public final class SourceRenderer {
     /* ---- single member renderers --------------------------------------- */
 
     /**
-     * Render one class/enum body field. Its type is pre-resolved short form via {@code ci.use}, so
-     * it is emitted verbatim -- a second {@code ci.use} would mangle a generic like {@code
-     * Map<Integer, Color>}. The initializer (if present) is a {@link Formattable} rendered with the
-     * position-template contract against the current {@code ResolutionContext}.
+     * Render one class/enum body field. Its type is resolved through {@code ci.use}, and the
+     * initializer (if present) is a {@link Formattable} rendered against the current {@code
+     * ResolutionContext}.
      */
     private void renderField(Component f, StringBuilder out) {
       if (f.javadoc().present()) {
@@ -633,18 +640,23 @@ public final class SourceRenderer {
     /** Render a node's uniform annotation list: each {@code @Name(args)} on its own line. */
     private void renderAnnotations(List<Annotation> anns, StringBuilder out) {
       for (Annotation a : anns) {
-        out.append('@').append(ci.use(a.type(), scope()));
-        if (!a.args().isEmpty()) {
-          out.append('(');
-          for (int i = 0; i < a.args().size(); i++) {
-            if (i > 0) {
-              out.append(", ");
-            }
-            out.append(renderArg(a.args().get(i)));
-          }
-          out.append(')');
-        }
+        renderAnnotation(a, out);
         out.append('\n');
+      }
+    }
+
+    /** Render one {@code @Name(args)}, without a trailing separator. */
+    private void renderAnnotation(Annotation a, StringBuilder out) {
+      out.append('@').append(typeName(a.type()));
+      if (!a.args().isEmpty()) {
+        out.append('(');
+        for (int i = 0; i < a.args().size(); i++) {
+          if (i > 0) {
+            out.append(", ");
+          }
+          out.append(renderArg(a.args().get(i)));
+        }
+        out.append(')');
       }
     }
 
@@ -750,29 +762,14 @@ public final class SourceRenderer {
           if (r.expr() == null) {
             out.append("return;\n");
           } else {
-            String rendered = r.expr().render(ctx);
-            // Strip a trailing ';' if the template already includes one, to avoid double-;; .
-            if (rendered.endsWith(";")) {
-              rendered = rendered.substring(0, rendered.length() - 1);
-            }
-            out.append("return ").append(rendered).append(";\n");
+            out.append("return ").append(withoutTrailingSemicolon(r.expr(), ctx)).append(";\n");
           }
         }
         case Throw t -> {
-          String rendered = t.expr().render(ctx);
-          if (rendered.endsWith(";")) {
-            rendered = rendered.substring(0, rendered.length() - 1);
-          }
-          out.append("throw ").append(rendered).append(";\n");
+          out.append("throw ").append(withoutTrailingSemicolon(t.expr(), ctx)).append(";\n");
         }
         case ExprStatement e -> {
-          String rendered = e.expr().render(ctx);
-          // Strip a trailing ';
-          // ' if the template already includes one, to avoid double-;; in arrow switch cases.
-          if (rendered.endsWith(";")) {
-            rendered = rendered.substring(0, rendered.length() - 1);
-          }
-          out.append(rendered).append(";\n");
+          out.append(withoutTrailingSemicolon(e.expr(), ctx)).append(";\n");
         }
         case LocalVar lv -> renderLocalVar(lv, out, ctx);
         case Comment c -> out.append("// ").append(c.text()).append('\n');
@@ -782,6 +779,16 @@ public final class SourceRenderer {
         case For f -> renderFor(f, out, ctx);
         case Switch sw -> renderSwitch(sw, out, ctx);
       }
+    }
+
+    /**
+     * Renders {@code expr} without a trailing {@code ;}, because the statement adds its own. A
+     * checked template cannot contain one, but {@link J#unchecked} text can, and a doubled {@code
+     * ;;} would be an empty statement (and break an arrow switch arm).
+     */
+    private static String withoutTrailingSemicolon(Formattable expr, ResolutionContext ctx) {
+      String rendered = expr.render(ctx);
+      return rendered.endsWith(";") ? rendered.substring(0, rendered.length() - 1) : rendered;
     }
 
     /**
@@ -904,7 +911,7 @@ public final class SourceRenderer {
     }
 
     /**
-     * Render one arm's body -- the auto-brace rule the user chose: empty renders {@code -> {}}, one
+     * Render one arm's body -- the auto-brace rule: empty renders {@code -> {}}, one
      * expression-like element renders un-braced {@code -> stmt;} (so it can yield as a
      * switch-expression arm), anything else braces {@code -> { … }}.
      */
@@ -929,7 +936,8 @@ public final class SourceRenderer {
     private void renderLocalVar(LocalVar lv, StringBuilder out, ResolutionContext ctx) {
       // For local variables, annotations are inline (same line as the type), unlike class members.
       for (Annotation a : lv.annotations()) {
-        out.append('@').append(typeName(a.type())).append(' ');
+        renderAnnotation(a, out);
+        out.append(' ');
       }
       out.append(localType(lv.type()))
           .append(' ')
@@ -967,12 +975,12 @@ public final class SourceRenderer {
 
     /**
      * Join a list of {@link TypeRef}s resolved against the header lexical scope, for a {@code
-     * permits} clause: a member of an enclosing type drops its in-scope qualifier (the baseline's
-     * {@code Choice.NameValue} form) and only a collided reference falls back to its FQN — the
-     * nested member itself is never imported (its outer type is the enclosing one, in scope). The
-     * declared interface's own name is excluded from the scope: its members are not in scope in its
-     * own {@code permits} clause, so a {@code permits} entry nested in the interface itself keeps
-     * its {@code Iface.Member} qualifier.
+     * permits} clause: a member of an enclosing type drops its in-scope qualifier (e.g. {@code
+     * Choice.NameValue}) and only a collided reference falls back to its FQN — the nested member
+     * itself is never imported (its outer type is the enclosing one, in scope). The declared
+     * interface's own name is excluded from the scope: its members are not in scope in its own
+     * {@code permits} clause, so a {@code permits} entry nested in the interface itself keeps its
+     * {@code Iface.Member} qualifier.
      */
     private String joinFqnsRefs(List<TypeRef> refs) {
       StringBuilder sb = new StringBuilder();
@@ -988,9 +996,8 @@ public final class SourceRenderer {
 
     /**
      * Render a parameter list, owned by the renderer: an empty list renders as {@code ()};
-     * otherwise the {@code (type name)} elements are joined with {@code , } inside the parens. Each
-     * {@link Param} type is a pre-resolved short-form string, emitted verbatim (a second {@code
-     * ci.use} would mangle a generic like {@code List<T>}).
+     * otherwise the {@code (annotations type name)} elements are joined with {@code , } inside the
+     * parens. Each {@link Param} type is resolved through {@code ci.use}.
      */
     private String renderParams(List<Param> params) {
       if (params.isEmpty()) {
@@ -1003,17 +1010,7 @@ public final class SourceRenderer {
           sb.append(", ");
         }
         for (Annotation a : p.annotations()) {
-          sb.append('@').append(ci.use(a.type(), scope()));
-          if (!a.args().isEmpty()) {
-            sb.append('(');
-            for (int j = 0; j < a.args().size(); j++) {
-              if (j > 0) {
-                sb.append(", ");
-              }
-              sb.append(renderArg(a.args().get(j)));
-            }
-            sb.append(')');
-          }
+          renderAnnotation(a, sb);
           sb.append(' ');
         }
         sb.append(ci.use(p.type(), scope())).append(' ').append(p.name());

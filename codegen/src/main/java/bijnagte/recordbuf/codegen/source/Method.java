@@ -39,7 +39,7 @@ public record Method(
 
   /**
    * Entry point: a method identified by {@link #name}, the one always-required field, taken at
-   * construction — the optional elements accumulate as before.
+   * construction — the optional elements accumulate.
    */
   static Builder named(String name) {
     return new Builder(name);

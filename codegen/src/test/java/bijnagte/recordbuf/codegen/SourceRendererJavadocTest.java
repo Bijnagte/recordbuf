@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Javadoc emission on the {@link SourceRenderer} level: a {@code Javadoc} block is emitted as a
  * clean block comment (no {@code <pre>}/{@code <code>} protobuf boilerplate) with only the
- * HTML-significant characters {@code & / < / >} escaped at render time. A bare {@code @} in the
- * comment body stays intact, matching recordbuf's clean-output style.
+ * HTML-significant characters {@code & / < / >} escaped at render time. A {@code @} inside a line
+ * stays intact, while one that starts a line is escaped so it never opens a block tag.
  *
  * <p>Proto source comments come from {@code source_code_info} and are raw text; nothing in the
  * model is HTML-escaped, so the escaping lands in the doc's segments at render time.
@@ -78,20 +78,14 @@ class SourceRendererJavadocTest {
 
   @Test
   void emitsAtZeroIndentFormattingIsTheFormattersJob() {
-    // The renderer no longer indents Javadoc (or anything else): it emits at column 0 and a
-    // formatter (GJF in production) owns the whitespace layout, including Javadoc alignment. So a
-    // Javadoc block has no leading whitespace regardless of nesting -- the renderer owns structure
-    // only.
+    // The renderer indents nothing: it emits at column 0 and a formatter (GJF in production) owns
+    // the whitespace layout, including Javadoc alignment. So a Javadoc block has no leading
+    // whitespace regardless of nesting -- the renderer owns structure only.
     String out = comment("Nested");
     assertTrue(out.startsWith("/**"), "block opens at column 0, no leading indent");
     assertTrue(out.contains(" * Nested"), "content line prefixed ' * ' at column 0");
     assertFalse(out.startsWith(" "), "no leading whitespace -- formatting is the formatter's job");
   }
-
-  // The bare-@ ordering and @Deprecated-on-its-own-line tests from the original JavadocEmissionTest
-  // tested JavaWriter.line() behavior (raw text line emission), not the Javadoc block-comment
-  // renderer. Since those are not Javadoc-block-concerns and SourceRenderer renders via Type nodes
-  // (not raw line emission), they do not need a SourceRenderer equivalent.
 
   // --- segment docs ---
 

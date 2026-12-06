@@ -38,8 +38,7 @@ dependencies {
     errorprone(libs.error.prone.core)
 
     // The node AST records carry hand-written, ergonomic builders (no external builder generator):
-    // the consumer-facing surface is a small, self-owned, decoupled API rather than a pulled-in
-    // annotation processor. So a separate record-builder annotation-processor dependency is gone.
+    // the consumer-facing surface is a small, self-owned, decoupled API.
 
     // JUnit for the module's own behavioral tests (a port of the plugin's original import test,
     // our own MIT asset).
@@ -70,10 +69,8 @@ tasks.withType<JavaCompile>().configureEach {
         // Runs the full default Error Prone check set (escalated to errors by -Werror) plus these
         // explicit escalations, mirroring :recordbuf-runtime / :recordbuf-avro. NullAway is the
         // nullness gate; OnlyNullMarked=true restricts it to this @NullMarked codegen package.
-        // UnnecessarilyFullyQualified is escalated explicitly as in those modules. Every pre-existing
-        // finding (FQN shortening, ClassInitializationDeadlock / AvoidCommonTypeNames suppressions on
-        // TypeRef / Type, javadoc link/param fixes, and BadInstanceof / ObjectToString /
-        // StringCaseLocaleUsage / NotJavadoc in the tests) has been cleaned up, so the full set passes.
+        // UnnecessarilyFullyQualified is escalated explicitly as in those modules. The full set
+        // passes with one scoped suppression (ClassInitializationDeadlock on TypeRef).
         error("UnnecessarilyFullyQualified")
         error("NullAway")
         option("NullAway:OnlyNullMarked", "true")

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
  * rather than a node, so its factories are exempt, as are the implicit methods of an enum; the
  * {@link Annotation} constants are fields, not methods. A static method on an interface is
  * implicitly public, which is why the {@link Element} and {@link ArgValue} interfaces carry none.
+ * No nested {@code Builder} class has a public constructor either.
  */
 class OnlyFacadeBuildsNodesTest {
 
@@ -36,6 +37,26 @@ class OnlyFacadeBuildsNodesTest {
       }
     }
     assertEquals(Set.of(), offenders, "static factories that bypass J");
+  }
+
+  @Test
+  void no_nested_builder_has_a_public_constructor() {
+    Set<String> offenders = new TreeSet<>();
+    int builders = 0;
+    for (Class<?> type : SourcePackageClasses.all()) {
+      if (type.getEnclosingClass() == null || !type.getSimpleName().endsWith("Builder")) {
+        continue;
+      }
+      builders++;
+      for (var constructor : type.getDeclaredConstructors()) {
+        if (Modifier.isPublic(constructor.getModifiers())
+            || Modifier.isProtected(constructor.getModifiers())) {
+          offenders.add(type.getName() + " " + constructor);
+        }
+      }
+    }
+    assertTrue(builders > 0, "no nested Builder class was found; the check would pass vacuously");
+    assertEquals(Set.of(), offenders, "builders a caller could construct without J");
   }
 
   @Test

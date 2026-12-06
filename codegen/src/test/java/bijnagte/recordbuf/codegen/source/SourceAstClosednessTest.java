@@ -35,7 +35,7 @@ class SourceAstClosednessTest {
                 "Switch",
                 "Throw",
                 // Try: decode arms catch a nested record's ConstraintViolationException and
-                // re-report it under the field (Jakarta validation, U5).
+                // re-report it under the field (Jakarta validation).
                 "Try",
                 "While")),
         permitted,
@@ -44,7 +44,7 @@ class SourceAstClosednessTest {
   }
 
   /**
-   * U3: every {@code Type.*} header FQN list must be a {@code List} of {@code TypeRef}, not {@code
+   * Every {@code Type.*} header FQN list must be a {@code List} of {@code TypeRef}, not {@code
    * List} of {@code String}. Guards against regression to string-based FQN handling.
    */
   @Test

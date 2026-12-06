@@ -5,16 +5,13 @@ import java.util.List;
 
 /**
  * The leading modifier keywords for a declaration -- {@code public static final} for {@code static
- * final class GreeterCodec}, for example. The structured model (DEC-1) replaces the previous joined
- * string: a {@link Visibility} plus the orthogonal {@code abstract}/{@code static}/{@code final}/
- * {@code sealed}/{@code default} flags. The renderer joins the set tokens in canonical Java keyword
- * order via {@link #render()}.
+ * final class GreeterCodec}, for example. The model is a {@link Visibility} plus the orthogonal
+ * {@code abstract}/{@code static}/{@code final}/{@code sealed}/{@code default} flags. The renderer
+ * joins the set tokens in canonical Java keyword order via {@link #render()}.
  *
  * <p>Visibility is a single enum ({@link #visibility} = {@code null} means "no visibility keyword",
  * the package-private default). The orthogonal flags model the non-visibility modifier keywords. No
- * raw/escape modifier string exists -- every token the generator mappings use is a typed flag; a
- * new token, if it ever appears, is added the same way ({@code abstract} was added for the gRPC
- * server base class).
+ * raw/escape modifier string exists: every token is a typed flag, and a new token is added as one.
  *
  * <p>The package's declaration builders hold a {@code Modifiers.Builder} behind their own toggles
  * ({@code J.method("m").public_().static_()}), so a caller sets modifiers without ever naming a

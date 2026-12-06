@@ -254,6 +254,64 @@ class RawExprTest {
   }
 
   @Test
+  void stringSlot_givenANonString_fails() {
+    IllegalArgumentException e = typedFails("@S0", 5);
+    assertTrue(e.getMessage().contains("@S0"), e.getMessage());
+  }
+
+  @Test
+  void nameSlot_givenANonString_fails() {
+    IllegalArgumentException e = typedFails("@N0", 5);
+    assertTrue(e.getMessage().contains("@N0"), e.getMessage());
+  }
+
+  @Test
+  void nameSlot_rejectsIgnorableCharacters() {
+    typedFails("@N0", "a\u0000b");
+    typedFails("@N0", "a\u00adb");
+  }
+
+  @Test
+  void nullArgument_failsNamingTheSlotAndTemplate() {
+    IllegalArgumentException used = typedFails("x(@N0)", new Object[] {null});
+    assertTrue(used.getMessage().contains("@N0"), used.getMessage());
+    assertTrue(used.getMessage().contains("x(@N0)"), used.getMessage());
+    IllegalArgumentException unused = typedFails("x", new Object[] {null});
+    assertTrue(unused.getMessage().contains("null"), unused.getMessage());
+  }
+
+  @Test
+  void oversizedIndex_failsNamingTheTemplate() {
+    IllegalArgumentException e = typedFails("@N99999999999", "a");
+    assertTrue(e.getMessage().contains("@N99999999999"), e.getMessage());
+  }
+
+  @Test
+  void templateEndingInAtOrAKindWithoutADigit_isText() {
+    assertEquals("a @", RawExpr.typed("a @").render(ctx(false)));
+    assertEquals("a @T", RawExpr.typed("a @T").render(ctx(false)));
+    assertEquals("a @N", RawExpr.typed("a @N").render(ctx(false)));
+  }
+
+  @Test
+  void tripleAtBeforeAKind_isALiteralAtThenASlot() {
+    assertEquals("@List", RawExpr.typed("@@@T0", LIST).render(ctx(false)));
+  }
+
+  @Test
+  void docTemplate_errorsNameAJavadocTemplate() {
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> RawExpr.docTemplate("@N0", 5));
+    assertTrue(e.getMessage().startsWith("Javadoc template '@N0'"), e.getMessage());
+  }
+
+  @Test
+  void unchecked_acceptsBracesAndQuotes() {
+    assertEquals(
+        "new int[] {1, \"a\"}", RawExpr.unchecked("new int[] {1, \"a\"}").render(ctx(false)));
+  }
+
+  @Test
   void unchecked_skipsTextCheckButKeepsKindCheck() {
     assertEquals("break; List", RawExpr.unchecked("break; @T0", LIST).render(ctx(false)));
     assertThrows(IllegalArgumentException.class, () -> RawExpr.unchecked("break; @T0", "x"));

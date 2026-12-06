@@ -80,12 +80,46 @@ class JavadocTest {
   }
 
   @Test
-  void codeSpanThatCannotBeWrittenIsRejected() {
-    assertThrows(IllegalArgumentException.class, () -> Javadoc.of("@S0", "a{"));
-    assertThrows(IllegalArgumentException.class, () -> Javadoc.of("@S0", "a}{"));
-    assertThrows(IllegalArgumentException.class, () -> Javadoc.of("@S0", "a */ b"));
-    assertThrows(IllegalArgumentException.class, () -> Javadoc.of("@S0", "C:\\users"));
+  void stringThatACodeSpanCannotHoldRendersAsEscapedText() {
+    assertEquals("a{", Javadoc.of("@S0", "a{").body(CTX));
+    assertEquals("a}{", Javadoc.of("@S0", "a}{").body(CTX));
+    assertEquals("a *&#47; b", Javadoc.of("@S0", "a */ b").body(CTX));
+    assertEquals("C:&#92;users", Javadoc.of("@S0", "C:\\users").body(CTX));
+    assertEquals("a\nb", Javadoc.of("@S0", "a\nb").body(CTX));
+    assertEquals("a &lt;b&gt;\r\nc", Javadoc.of("@S0", "a <b>\r\nc").body(CTX));
     assertEquals("{@code {a}}", Javadoc.of("@S0", "{a}").body(CTX));
+  }
+
+  @Test
+  void unsafeStringStartingWithAtDoesNotOpenABlockTag() {
+    assertEquals("one\n&#64;deprecated {", Javadoc.of("one@S0", "\n@deprecated {").body(CTX));
+  }
+
+  @Test
+  void codeSegmentRejectsALineBreakAndUnbalancedBraces() {
+    assertThrows(IllegalArgumentException.class, () -> new Javadoc.Code("a\nb"));
+    assertThrows(IllegalArgumentException.class, () -> new Javadoc.Code("a\rb"));
+    assertThrows(IllegalArgumentException.class, () -> new Javadoc.Code("a{"));
+    assertThrows(IllegalArgumentException.class, () -> new Javadoc.Code("a */ b"));
+  }
+
+  @Test
+  void javadocTemplateErrorsNameAJavadocTemplate() {
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> Javadoc.of("@N0 and @0", "x"));
+    assertTrue(e.getMessage().startsWith("Javadoc template"), e.getMessage());
+  }
+
+  @Test
+  void textLineStartingWithAtIsEscaped() {
+    assertEquals("&#64;deprecated x", Javadoc.of("@@deprecated x").body(CTX));
+    assertEquals("a\n&#64;see x", Javadoc.of("a").lineBreak().sentence("@@see x").body(CTX));
+    assertEquals("mid @ stays", Javadoc.of("mid @@ stays").body(CTX));
+  }
+
+  @Test
+  void blockTagStillWritesItsOwnAt() {
+    assertEquals("A.\n\n@throws x", Javadoc.of("A.").blockTag("throws", "x").body(CTX));
   }
 
   @Test
@@ -158,6 +192,35 @@ class JavadocTest {
     assertEquals(
         "first\n   &#64;deprecated use X\nmid @ stays",
         Javadoc.protoComment("first\n   @deprecated use X\nmid @ stays").body(CTX));
+  }
+
+  @Test
+  void protoCommentLineAtStartIsEscapedPastAsterisksAndWhitespace() {
+    assertEquals(
+        "** &#64;deprecated x\n * &#64;see y\n*&#64;since z",
+        Javadoc.protoComment("** @deprecated x\n * @see y\n*@since z").body(CTX));
+  }
+
+  @Test
+  void protoCommentWithCrlfEscapesEveryLineStart() {
+    assertEquals(
+        "a\r\n&#64;one\r\n  &#64;two", Javadoc.protoComment("a\r\n@one\r\n  @two").body(CTX));
+  }
+
+  @Test
+  void commentEndSplitAcrossAppendedDocsIsEscaped() {
+    Javadoc joined = Javadoc.of("a *").append(Javadoc.of("/ b"));
+
+    assertEquals("a *&#47; b", joined.body(CTX));
+    assertEquals(
+        "a *&#47; b", Javadoc.protoComment("a *").append(Javadoc.protoComment("/ b")).body(CTX));
+  }
+
+  @Test
+  void tagOpenerSplitAcrossAppendedDocsIsEscaped() {
+    assertEquals(
+        "&#123;@literal x}",
+        Javadoc.protoComment("{").append(Javadoc.protoComment("@literal x}")).body(CTX));
   }
 
   @Test

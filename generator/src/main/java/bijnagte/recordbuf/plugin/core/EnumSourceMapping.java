@@ -58,7 +58,7 @@ public final class EnumSourceMapping {
     for (Enum.EnumConstant c : proto.constants()) {
       EnumConstant.Builder constant =
           J.enumConstant(c.name())
-              .ctorArgs(Integer.toString(c.number()))
+              .ctorArgs(J.raw("@L0", c.number()))
               .javadoc(GeneratedDocs.type(c.comment(), J.doc("Enum constant @S0.", c.name())));
       if (c.deprecated()) {
         constant.deprecated();

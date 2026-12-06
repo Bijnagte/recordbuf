@@ -72,8 +72,9 @@
       static factories and Builder constructors are package-private, but a record keeps its public
       canonical constructor, so this rule bans `new <node record>(` outside :recordbuf-codegen.
       It is scoped to :recordbuf-generator (main and test) by suppressions.xml, which suppresses it
-      everywhere else: codegen builds its own nodes. A new node record in
-      bijnagte.recordbuf.codegen.source must be added to this list.
+      everywhere else: codegen builds its own nodes. A new public record in
+      bijnagte.recordbuf.codegen.source must be added to this list (nested ones in both the
+      qualified and the Outer.Inner form), which CheckstyleNodeListTest enforces.
     -->
     <module name="IllegalInstantiation">
       <property name="classes"
@@ -103,12 +104,32 @@ bijnagte.recordbuf.codegen.source.If,
 bijnagte.recordbuf.codegen.source.InterfaceSpec,
 bijnagte.recordbuf.codegen.source.JavaFile,
 bijnagte.recordbuf.codegen.source.Javadoc,
+bijnagte.recordbuf.codegen.source.Javadoc.Text,
+Javadoc.Text,
+bijnagte.recordbuf.codegen.source.Javadoc.Link,
+Javadoc.Link,
+bijnagte.recordbuf.codegen.source.Javadoc.Code,
+Javadoc.Code,
+bijnagte.recordbuf.codegen.source.Javadoc.Literal,
+Javadoc.Literal,
+bijnagte.recordbuf.codegen.source.Javadoc.ProtoComment,
+Javadoc.ProtoComment,
+bijnagte.recordbuf.codegen.source.Javadoc.LineBreak,
+Javadoc.LineBreak,
+bijnagte.recordbuf.codegen.source.Javadoc.Paragraph,
+Javadoc.Paragraph,
+bijnagte.recordbuf.codegen.source.Javadoc.BlockTag,
+Javadoc.BlockTag,
 bijnagte.recordbuf.codegen.source.Lambda,
 bijnagte.recordbuf.codegen.source.LocalVar,
 bijnagte.recordbuf.codegen.source.Method,
 bijnagte.recordbuf.codegen.source.Modifiers,
 bijnagte.recordbuf.codegen.source.Param,
 bijnagte.recordbuf.codegen.source.RawExpr,
+bijnagte.recordbuf.codegen.source.RawExpr.Text,
+RawExpr.Text,
+bijnagte.recordbuf.codegen.source.RawExpr.Slot,
+RawExpr.Slot,
 bijnagte.recordbuf.codegen.source.RecordSpec,
 bijnagte.recordbuf.codegen.source.Return,
 bijnagte.recordbuf.codegen.source.StaticBlock,

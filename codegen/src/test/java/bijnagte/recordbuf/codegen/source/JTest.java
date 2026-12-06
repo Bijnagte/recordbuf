@@ -209,8 +209,7 @@ class JTest {
             TypeRef.of("java.lang.SuppressWarnings"),
             List.of(new Arg(null, List.of(new ArgValue.Str("x"), new ArgValue.Str("y"))))),
         J.suppressWarnings("x", "y"));
-    assertEquals(
-        new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of()), J.suppressWarnings());
+    assertThrows(IllegalArgumentException.class, J::suppressWarnings);
     assertEquals(
         new Arg(
             null,
@@ -266,8 +265,8 @@ class JTest {
     assertEquals("public static final", field.mods().render());
     assertEquals(new StringLiteral("n"), field.initializer());
     assertEquals(List.of(Annotation.DEPRECATED), field.annotations());
-    EnumConstant constant = J.enumConstant("RED").ctorArgs("0").deprecated().build();
-    assertEquals(List.of("0"), constant.ctorArgs());
+    EnumConstant constant = J.enumConstant("RED").ctorArgs(J.raw("@L0", 0)).deprecated().build();
+    assertEquals(List.of(J.raw("@L0", 0)), constant.ctorArgs());
     assertEquals(List.of(Annotation.DEPRECATED), constant.annotations());
     assertEquals(new StaticBlock(List.of(new Comment("c"))), J.staticBlock(J.comment("c")));
     assertEquals(

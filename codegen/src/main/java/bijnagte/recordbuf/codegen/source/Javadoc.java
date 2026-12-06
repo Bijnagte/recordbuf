@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A Javadoc block comment for a declaration: an immutable sequence of typed {@link Segment}s, built
@@ -18,19 +19,22 @@ import java.util.Set;
  *   <li>{@code @T0}: a {@link TypeRef.Named}, rendered as a link to its erasure and joined to the
  *       file's import and collision resolution; a primitive or array type is rejected
  *   <li>{@code @N0}: a Java identifier or dotted chain, rendered as a code span
- *   <li>{@code @S0}: a {@link String}, rendered as a code span without HTML escaping; unbalanced
- *       braces, a comment end and a unicode-escape prefix are rejected, because a code span cannot
- *       escape them
+ *   <li>{@code @S0}: a {@link String}, rendered as a code span without HTML escaping; a string a
+ *       code span cannot hold (unbalanced braces, a comment end, a unicode-escape prefix or a line
+ *       break) is rendered as escaped plain text instead, because an arbitrary string, such as a
+ *       proto name or a file path, must never abort generation
  *   <li>{@code @L0}: an {@code Integer} or {@code Boolean}, rendered as plain text
  *   <li>{@code @E0}: rejected, because a doc has no expressions
  * </ul>
  *
  * <p>Template text and proto comments are escaped when rendered, each character below becoming an
  * HTML entity: an ampersand and angle brackets, the slash of a comment end, a backslash before
- * {@code u} (javac reads unicode escapes inside comments) and the brace of an inline tag opener. A
- * proto-comment line whose first non-whitespace character is {@code @} gets the entity for it, so
- * it never starts a block tag. A literal link or code inline tag in template text is rejected: pass
- * the type through {@code @T} or the name through {@code @N}.
+ * {@code u} (javac reads unicode escapes inside comments) and the brace of an inline tag opener.
+ * Adjacent text segments are escaped as one run, so a comment end or tag opener split across two of
+ * them is still caught. A line whose first character after whitespace and {@code *} is {@code @}
+ * gets the entity for it, so it never starts a block tag; a block tag is only written through
+ * {@link #blockTag}. A literal link or code inline tag in template text is rejected: pass the type
+ * through {@code @T} or the name through {@code @N}.
  *
  * <pre>{@code
  * J.doc("Decodes a @T0.", messageType).paragraph().sentence("Unknown fields are kept.");
@@ -90,11 +94,24 @@ public record Javadoc(List<Segment> segments) {
 
     /** Rejects content that a code inline tag cannot hold. */
     public Code {
-      if (code.contains("*/") || code.contains("\\u")) {
+      String problem = problem(code);
+      if (problem != null) {
         throw new IllegalArgumentException(
-            "Javadoc {@code} content '"
-                + code
-                + "' contains '*/' or a backslash-u, which cannot be escaped inside {@code}");
+            "Javadoc {@code} content '" + code + "' " + problem + ", which cannot be escaped");
+      }
+    }
+
+    /** Whether a code inline tag can hold {@code code}. */
+    static boolean holds(String code) {
+      return problem(code) == null;
+    }
+
+    private static @Nullable String problem(String code) {
+      if (code.contains("*/") || code.contains("\\u")) {
+        return "contains '*/' or a backslash-u";
+      }
+      if (code.indexOf('\n') >= 0 || code.indexOf('\r') >= 0) {
+        return "contains a line break";
       }
       int depth = 0;
       for (int i = 0; i < code.length() && depth >= 0; i++) {
@@ -105,10 +122,7 @@ public record Javadoc(List<Segment> segments) {
           depth--;
         }
       }
-      if (depth != 0) {
-        throw new IllegalArgumentException(
-            "Javadoc {@code} content '" + code + "' has unbalanced braces");
-      }
+      return depth == 0 ? null : "has unbalanced braces";
     }
   }
 
@@ -290,19 +304,31 @@ public record Javadoc(List<Segment> segments) {
    */
   public String body(ResolutionContext ctx) {
     StringBuilder out = new StringBuilder();
+    StringBuilder run = new StringBuilder();
     for (Segment segment : segments) {
       switch (segment) {
-        case Text t -> appendEscaped(t.text(), false, out);
-        case ProtoComment p -> appendEscaped(p.text(), true, out);
-        case Link l -> out.append("{@link ").append(l.type().render(ctx)).append('}');
-        case Code c -> out.append("{@code ").append(c.code()).append('}');
-        case Literal l -> out.append(l.value());
-        case LineBreak _ -> out.append('\n');
-        case Paragraph _ -> out.append("\n\n<p>");
-        case BlockTag b -> out.append("\n\n@").append(b.name());
+        case Text t -> run.append(t.text());
+        case ProtoComment p -> run.append(p.text());
+        default -> {
+          appendEscaped(run, out);
+          appendNonText(segment, ctx, out);
+        }
       }
     }
+    appendEscaped(run, out);
     return out.toString();
+  }
+
+  private static void appendNonText(Segment segment, ResolutionContext ctx, StringBuilder out) {
+    switch (segment) {
+      case Link l -> out.append("{@link ").append(l.type().render(ctx)).append('}');
+      case Code c -> out.append("{@code ").append(c.code()).append('}');
+      case Literal l -> out.append(l.value());
+      case LineBreak _ -> out.append('\n');
+      case Paragraph _ -> out.append("\n\n<p>");
+      case BlockTag b -> out.append("\n\n@").append(b.name());
+      case Text _, ProtoComment _ -> throw new IllegalStateException("text is escaped as a run");
+    }
   }
 
   private Javadoc append(List<Segment> more) {
@@ -313,7 +339,7 @@ public record Javadoc(List<Segment> segments) {
 
   /** Parses a doc template with the {@link RawExpr} placeholder parser and maps it to segments. */
   private static List<Segment> parse(String template, Object... args) {
-    RawExpr parsed = RawExpr.unchecked(template, args);
+    RawExpr parsed = RawExpr.docTemplate(template, args);
     List<Segment> out = new ArrayList<>();
     for (RawExpr.Segment segment : parsed.segments()) {
       switch (segment) {
@@ -338,7 +364,9 @@ public record Javadoc(List<Segment> segments) {
                 + " links a type, so it takes a declared type, not "
                 + arg);
       }
-      case NAME, STRING -> new Code((String) arg);
+      case NAME -> new Code((String) arg);
+      case STRING ->
+          Code.holds((String) arg) ? new Code((String) arg) : new ProtoComment((String) arg);
       case LITERAL -> new Literal(String.valueOf(arg));
       case EXPR ->
           throw new IllegalArgumentException(
@@ -351,11 +379,14 @@ public record Javadoc(List<Segment> segments) {
   }
 
   /**
-   * Appends {@code text} escaped for a Javadoc body. With {@code protoLines}, a line whose first
-   * non-whitespace character is {@code @} gets its entity instead.
+   * Appends the pending text run escaped for a Javadoc body, then clears it. A line whose first
+   * character after whitespace and {@code *} is {@code @} gets the entity for it, whether the line
+   * starts in this run or in the output before it.
    */
-  private static void appendEscaped(String text, boolean protoLines, StringBuilder out) {
-    boolean lineStart = true;
+  private static void appendEscaped(StringBuilder run, StringBuilder out) {
+    String text = run.toString();
+    run.setLength(0);
+    boolean lineStart = atLineStart(out);
     for (int i = 0; i < text.length(); i++) {
       char c = text.charAt(i);
       char next = i + 1 < text.length() ? text.charAt(i + 1) : '\0';
@@ -364,7 +395,7 @@ public record Javadoc(List<Segment> segments) {
         lineStart = true;
         continue;
       }
-      if (protoLines && lineStart && c == '@') {
+      if (lineStart && c == '@') {
         out.append("&#64;");
       } else if (c == '&') {
         out.append("&amp;");
@@ -382,7 +413,21 @@ public record Javadoc(List<Segment> segments) {
       } else {
         out.append(c);
       }
-      lineStart = lineStart && Character.isWhitespace(c);
+      lineStart = lineStart && (Character.isWhitespace(c) || c == '*');
     }
+  }
+
+  /** Whether {@code out} ends on a line holding only whitespace and {@code *} so far. */
+  private static boolean atLineStart(StringBuilder out) {
+    for (int i = out.length() - 1; i >= 0; i--) {
+      char c = out.charAt(i);
+      if (c == '\n' || c == '\r') {
+        return true;
+      }
+      if (!Character.isWhitespace(c) && c != '*') {
+        return false;
+      }
+    }
+    return true;
   }
 }

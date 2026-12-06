@@ -133,7 +133,7 @@ public final class J {
   /**
    * An enum constant.
    *
-   * <pre>{@code J.enumConstant("RED").ctorArgs("0").build()}</pre>
+   * <pre>{@code J.enumConstant("RED").ctorArgs(J.raw("@L0", 0)).build()}</pre>
    *
    * @param name the constant name
    * @return an enum-constant builder
@@ -620,10 +620,11 @@ public final class J {
    *
    * @param names the warning names
    * @return the annotation
+   * @throws IllegalArgumentException if no name is given
    */
   public static Annotation suppressWarnings(String... names) {
     if (names.length == 0) {
-      return new Annotation(SUPPRESS_WARNINGS, List.of());
+      throw new IllegalArgumentException("suppressWarnings needs at least one warning name");
     }
     return new Annotation(SUPPRESS_WARNINGS, List.of(Arg.of(null, names)));
   }

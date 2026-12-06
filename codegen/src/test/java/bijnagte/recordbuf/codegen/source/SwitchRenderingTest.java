@@ -21,11 +21,11 @@ import org.junit.jupiter.api.Test;
 /**
  * The {@code switch} control-flow node: a {@link Switch} element renders as {@code switch (subject)
  * { <cases> default -> ... }}, closed by its own brace. Each {@link Case} arm and the terminal
- * {@code default} arm auto-brace by body size (DEC-3 / B4): an empty arm renders {@code -> {}}, a
- * single-element arm renders un-braced {@code -> stmt;} (so it can also act as a switch-expression
- * yield arm), and more than one braces {@code -> { ... }}. The node's own render handler
- * (SourceRenderer's {@code renderSwitch}) owns the braces; a {@code While} (or {@code For}) arm
- * body nests its loop through the element layout.
+ * {@code default} arm auto-brace by body size: an empty arm renders {@code -> {}}, a single-element
+ * arm renders un-braced {@code -> stmt;} (so it can also act as a switch-expression yield arm), and
+ * more than one braces {@code -> { ... }}. The node's own render handler (SourceRenderer's {@code
+ * renderSwitch}) owns the braces; a {@code While} (or {@code For}) arm body nests its loop through
+ * the element layout.
  */
 class SwitchRenderingTest {
 

@@ -29,15 +29,11 @@ import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 /**
- * The M4-C2b-2a gate: the M4-C2a AST can now also render a nested, statically-scoped <em>class</em>
- * -- the per-message {@code Codec} that M4-C2b-2+ will fill with {@code encode}/{@code decode}.
- * This is the first record/codec shape on the AST: a record (the {@code Message} shell) owning a
- * nested {@code public static final class Codec} whose private constructor + two trivial method
- * bodies prove, through {@link SourceRenderer} + the in-process {@code javac}, that a static class
- * nests inside a record and renders compilable Java. The method BODIES are {@code List<Element>}s
- * already (the "line-emission for the rest" half), so no further AST node is needed for the codec
- * skeleton; M4-C2b-2b fills {@code encode}/{@code decode}'s bodies with the real per-field wire
- * logic.
+ * A nested, statically-scoped <em>class</em> on the AST: the per-message {@code Codec}. A record
+ * (the {@code Message} shell) owns a nested {@code public static final class Codec} whose private
+ * constructor + trivial or real method bodies prove, through {@link SourceRenderer} + the
+ * in-process {@code javac}, that a static class nests inside a record and renders compilable Java.
+ * The method bodies are {@code List<Element>}s, so no further AST node is needed for a codec.
  */
 class ClassSourceTest {
 
@@ -89,9 +85,8 @@ class ClassSourceTest {
             .static_()
             .final_()
             .javadoc(J.doc("Wire codec for the MessageRec record."))
-            // M4-C2b-2b-1: the codec's members are built with @RecordBuilder's fluent builders,
-            // so a caller sets only the elements it needs -- and the `throws` clause rides on the
-            // new `thrown` field (M4-C2b's per-message encode/decode are `throws IOException`).
+            // The codec's members are built with the J facade's fluent builders, so a caller sets
+            // only the elements it needs; the `throws` clause rides on the `thrown` field.
             .constructor(J.constructor().private_().build())
             .method(
                 J.method("encode")
@@ -124,7 +119,7 @@ class ClassSourceTest {
         SourceRenderer.render(
             J.javaFile("bijnagte.recordbuf.codegen.source", messageWithCodec(), Set.of()));
 
-    // The shape that M4-C2b-2 targets: a message record that owns a nested static Codec class.
+    // The shape under test: a message record that owns a nested static Codec class.
     assertTrue(src.contains("public record MessageRec("), "the record shell: " + src);
     assertTrue(src.contains("public static final class Codec"), "a nested static class: " + src);
     assertTrue(src.contains("private Codec()"), "the Codec's private constructor: " + src);
@@ -174,16 +169,15 @@ class ClassSourceTest {
   }
 
   /**
-   * The M4-C2b-2b-2 gate: a record that OWNS a nested {@code public static final class Codec} whose
-   * {@code encode}/ {@code decode} bodies are REAL scalar codec bodies -- they call the runtime's
-   * {@link bijnagte.recordbuf.runtime.Decoder} / {@link bijnagte.recordbuf.runtime.Wire} / {@link
+   * A record that OWNS a nested {@code public static final class Codec} whose {@code encode}/
+   * {@code decode} bodies are REAL scalar codec bodies -- they call the runtime's {@link
+   * bijnagte.recordbuf.runtime.Decoder} / {@link bijnagte.recordbuf.runtime.Wire} / {@link
    * bijnagte.recordbuf.runtime.CodecDefaults} helpers just as {@code CodecGenerator} does today,
    * but expressed via {@link Element}s in the source AST. The bodies reference the runtime module's
    * classes fully-qualified so the file needs no runtime imports; the compile classpath is the
    * test's own runtime classpath so {@code javac} sees the referenced classes. The first real codec
    * -- singular int fields, no oneof, no WKT, no nested-message resolution, no unknown-field
-   * carrier -- the subset the plan scoped as the M4-C2b-2b-2 gate. M4-C2b-2b-3+ (deferred) fills in
-   * the remaining field families.
+   * carrier.
    */
   @Test
   void message_owns_a_nested_static_codec_with_real_scalar_bodies() throws Exception {
@@ -220,9 +214,9 @@ class ClassSourceTest {
   }
 
   /**
-   * M4-C2b-2b-3 gate: a record with THREE scalar fields (int, long, String) and a nested {@code
-   * Codec} whose encode/decode bodies are real multi-scalar codec bodies -- proving the shape works
-   * for more than one field family and more than one wire type in the same codec. Unlike {@link
+   * A record with THREE scalar fields (int, long, String) and a nested {@code Codec} whose
+   * encode/decode bodies are real multi-scalar codec bodies -- proving the shape works for more
+   * than one field family and more than one wire type in the same codec. Unlike {@link
    * #recordWithRealCodec()} which handles a single int field, this handles int + long + string,
    * exercising {@code writeInt32 / writeInt64 / writeString} on the encode side and {@code
    * readInt32 / readInt64 / readString} on the decode side, all under one tag-loop switch with a
@@ -262,13 +256,12 @@ class ClassSourceTest {
   }
 
   /**
-   * M4-C2b-2c gate: a semantic-equivalence round-trip. Renders the multi-scalar codec source,
-   * compiles it to a temp dir with the runtime on the compile classpath, loads the resulting
-   * classes via a URLClassLoader with the same runtime classpath, calls {@code
-   * Codec.encode(record)} via reflection, then {@code Codec.decode(bytes)} via reflection, and
-   * asserts the decoded record's field values match the original byte-for-byte. This is the first
-   * proof that the source-AST shape produces runnable code that behaves correctly, not just
-   * compiles.
+   * A semantic-equivalence round-trip. Renders the multi-scalar codec source, compiles it to a temp
+   * dir with the runtime on the compile classpath, loads the resulting classes via a URLClassLoader
+   * with the same runtime classpath, calls {@code Codec.encode(record)} via reflection, then {@code
+   * Codec.decode(bytes)} via reflection, and asserts the decoded record's field values match the
+   * original byte-for-byte. This is the first proof that the source-AST shape produces runnable
+   * code that behaves correctly, not just compiles.
    */
   @Test
   void multi_scalar_codec_round_trips_via_urlclassloader_and_reflection() throws Exception {
@@ -348,7 +341,7 @@ class ClassSourceTest {
             .javadoc(J.doc("Wire codec for the RecordWithRealMultiScalar record."))
             .constructor(J.constructor().private_().build())
             .method(
-                // M4-C2b-2b-3: the multi-scalar encode body -- three guarded writes for int
+                // The multi-scalar encode body -- three guarded writes for int
                 // (field 1), long (field 2), and String (field 3).
                 J.method("encode")
                     .public_()
@@ -369,7 +362,7 @@ class ClassSourceTest {
                                 .body(J.expr("out.writeString(3, v.text())"))
                                 .build()))
                     .build(),
-                // M4-C2b-2b-3: the multi-scalar decode body -- three per-field default-init,
+                // The multi-scalar decode body -- three per-field default-init,
                 // then a tag-loop switch that dispatches to the correct read for each field
                 // number and skips unknown tags.
                 J.method("decode")
@@ -419,9 +412,9 @@ class ClassSourceTest {
             .javadoc(J.doc("Wire codec for the RecordWithRealCodec record."))
             .constructor(J.constructor().private_().build())
             .method(
-                // M4-C2b-2b-2: the codec's encode is the real scalar-encode body -- a fresh
-                // runtime Encoder, a per-field guarded write, and a finish. No oneof / no WKT /
-                // no nested-message / no unknown-field carrier -- deferred to M4-C2b-2b-3+.
+                // The codec's encode is the real scalar-encode body -- a fresh runtime Encoder, a
+                // per-field guarded write, and a finish. No oneof / no WKT / no nested-message /
+                // no unknown-field carrier.
                 J.method("encode")
                     .public_()
                     .static_()

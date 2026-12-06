@@ -11,7 +11,7 @@ import java.util.List;
  *
  * <pre>{@code
  * J.enumType(colorType).public_()
- *     .enumConstant(J.enumConstant("RED").ctorArgs("0").build())
+ *     .enumConstant(J.enumConstant("RED").ctorArgs(J.raw("@L0", 0)).build())
  *     .build();
  * }</pre>
  */

@@ -8,11 +8,11 @@ import java.util.List;
  * expressions that the renderer wraps in parentheses; with none, the bare name renders.
  *
  * <pre>{@code
- * J.enumConstant("RED").ctorArgs("0").deprecated().build();
+ * J.enumConstant("RED").ctorArgs(J.raw("@L0", 0)).deprecated().build();
  * }</pre>
  */
 public record EnumConstant(
-    String name, List<String> ctorArgs, Javadoc javadoc, List<Annotation> annotations) {
+    String name, List<Formattable> ctorArgs, Javadoc javadoc, List<Annotation> annotations) {
   // ctorArgs -> empty (renders the bare NAME when the list is empty); javadoc -> empty;
   // annotations -> empty. `name` is required.
   public EnumConstant {
@@ -23,7 +23,7 @@ public record EnumConstant(
 
   /**
    * Entry point: a constant identified by {@link #name}, the one always-required field; the ctor
-   * args, Javadoc, and annotations accumulate as before.
+   * args, Javadoc, and annotations accumulate.
    */
   static Builder named(String name) {
     return new Builder(name);
@@ -32,7 +32,7 @@ public record EnumConstant(
   /** An accumulating, ergonomic {@link EnumConstant} builder. */
   public static final class Builder {
     private final String name;
-    private final List<String> ctorArgs = new ArrayList<>();
+    private final List<Formattable> ctorArgs = new ArrayList<>();
     private Javadoc javadoc;
     private final List<Annotation> annotations = new ArrayList<>();
 
@@ -42,14 +42,12 @@ public record EnumConstant(
     }
 
     /**
-     * Append one or more ctor arg value expressions (e.g. the proto number). Calls accumulate, and
-     * a single call may take several; no args renders the bare name. The renderer supplies the
-     * surrounding parens.
+     * Append one or more ctor arg value expressions (e.g. {@code J.raw("@L0", number)}). Calls
+     * accumulate, and a single call may take several; no args renders the bare name. The renderer
+     * supplies the surrounding parens.
      */
-    public Builder ctorArgs(String... args) {
-      for (String arg : args) {
-        this.ctorArgs.add(arg);
-      }
+    public Builder ctorArgs(Formattable... args) {
+      this.ctorArgs.addAll(List.of(args));
       return this;
     }
 
