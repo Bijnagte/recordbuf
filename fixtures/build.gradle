@@ -381,6 +381,14 @@ jacoco {
 
 def coveredModules = [':recordbuf-runtime', ':recordbuf-json', ':recordbuf-avro', ':recordbuf-graphql', ':recordbuf-grpc']
 
+// The generator and codegen are measured from their OWN unit tests, not from this module's: their
+// jacoco exec files are added to both tasks' executionData below. They are evaluated first so their
+// `test` tasks and source sets exist when this block runs.
+evaluationDependsOn(':recordbuf-generator')
+evaluationDependsOn(':recordbuf-codegen')
+def generatorTest = project(':recordbuf-generator').tasks.named('test')
+def codegenTest = project(':recordbuf-codegen').tasks.named('test')
+
 // U2 (2026-11-23-001, KTD10): this one scope is a single FileCollection shared by jacocoTestReport and
 // jacocoTestCoverageVerification, so the gate measures exactly what the report shows.
 // U12: the vendored test_messages_proto3 output (package com.google.protobuf_test_messages) is NEW
@@ -394,17 +402,30 @@ def coveredClassDirectories = files(
     files(sourceSets.main.output.classesDirs).asFileTree.matching {
         include '**/rec/**'
         exclude '**/protobuf_test_messages/**'
-    }
+    },
+    // Same scope as the generator's own gate (the source of truth is `coveredClassDirectories` in
+    // generator/build.gradle.kts, a script-local val that cannot be referenced from here): the
+    // options-proto output (`recordbuf/**`) and the record-builder `model/*Builder` classes are out.
+    files(project(':recordbuf-generator').sourceSets.main.output.classesDirs).asFileTree.matching {
+        exclude 'recordbuf/**'
+        exclude 'bijnagte/recordbuf/plugin/model/*Builder.class'
+        exclude 'bijnagte/recordbuf/plugin/model/*Builder$*.class'
+    },
+    // Codegen measures all its main classes (hand-written, no generated sources).
+    project(':recordbuf-codegen').sourceSets.main.output.classesDirs
 )
 
 tasks.named('jacocoTestReport', JacocoReport).configure {
     // Run after `test` on every build; the report reads the exec data the test task wrote.
-    dependsOn tasks.named('test')
+    dependsOn tasks.named('test'), generatorTest, codegenTest
+    executionData(tasks.named('test').get(), generatorTest.get(), codegenTest.get())
     classDirectories.setFrom(coveredClassDirectories)
     sourceDirectories.setFrom(
         files(coveredModules.collect { path ->
             { -> project(path).sourceSets.main.java.srcDirs }
         }),
+        project(':recordbuf-generator').sourceSets.main.java.srcDirs,
+        project(':recordbuf-codegen').sourceSets.main.java.srcDirs,
         layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')
     )
     reports {
@@ -418,8 +439,14 @@ tasks.named('jacocoTestReport', JacocoReport).configure {
 // 2026-11-23 from the unchanged suite by U1 (jacocoTestReport counters: LINE 2281 covered / 1385
 // missed = 0.6222; BRANCH 833 covered / 669 missed = 0.5545), each floored to 4 decimal places.
 // Lowering either minimum is a plan stop condition: escalate rather than relax the gate.
+// On 2026-12-05 the scope grew to also cover :recordbuf-generator and :recordbuf-codegen, measured from
+// their own unit-test exec data (the minimums stay as they were). Counters before: LINE 16785 covered /
+// 4175 missed = 0.8008; BRANCH 6483 covered / 2091 missed = 0.7561. After: LINE 25347 covered / 4926
+// missed = 0.8373; BRANCH 10327 covered / 2956 missed = 0.7775. The per-module gates in those two
+// modules stay in place.
 tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification).configure {
-    dependsOn tasks.named('test')
+    dependsOn tasks.named('test'), generatorTest, codegenTest
+    executionData(tasks.named('test').get(), generatorTest.get(), codegenTest.get())
     classDirectories.setFrom(coveredClassDirectories)
     violationRules {
         rule {

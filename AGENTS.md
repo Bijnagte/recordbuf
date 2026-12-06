@@ -261,8 +261,9 @@ consult it when orienting to the codebase or discussing domain concepts.
   I/O, not application logging.
 - **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures`, `:recordbuf-generator`, `:recordbuf-codegen`).** `fixtures/build.gradle`
   applies `jacoco` (`jacoco = "0.8.14"` in the catalog) and wires `jacocoTestReport` and
-  `jacocoTestCoverageVerification`, which `check` depends on. The scope is the runtime, json and
-  avro module classes plus the module's `.rec` output; the vendored `com.google.protobuf_test_messages`
+  `jacocoTestCoverageVerification`, which `check` depends on. The scope is the runtime, json,
+  avro, graphql and grpc module classes, the module's `.rec` output, and the generator and codegen
+  classes (measured from those modules' own unit-test exec data; same exclusions as their own gates); the vendored `com.google.protobuf_test_messages`
   package is excluded as new scope. The minimums are LINE 0.8, BRANCH 0.7 (raised from the
   pre-restructure baseline 0.6222 / 0.5545). Do not lower them (see the matrix rules below).
   `:recordbuf-generator` and `:recordbuf-codegen` each gate their own unit-test coverage the same way
