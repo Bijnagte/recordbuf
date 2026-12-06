@@ -88,18 +88,19 @@ No other Javadoc site mentions `GeneratedFiles.MARKER`. The constant stays publi
 
 **8. The facade is enforced by visibility and one Checkstyle rule.** Static factories on the node classes and the constructors of their builders are package-private, so `J` is the only public way in. A record keeps its public canonical constructor, so `new` is the one route left. The Checkstyle `IllegalInstantiation` rule in `config/checkstyle/checkstyle.xml` bans `new` of every node record in `bijnagte.recordbuf.codegen.source`. `config/checkstyle/suppressions.xml` limits the rule to `generator/src` (main and test), because codegen builds its own nodes. A new node record must be added to the rule's list. Two codegen tests back this up: `OnlyFacadeBuildsNodesTest` (no public static method outside `J` returns a node or a builder) and `FacadeCoverageTest` (every public node type is built by some `J` factory).
 
-**9. Prove byte-identity with `config/generated-source-diff.sh`.** A refactor that should not change output compares the generated trees before and after:
+**9. Prove byte-identity by diffing the generated trees.** A refactor that should not change output compares the generated sources before and after, from clean builds:
 
 ```bash
-config/generated-source-diff.sh generate              # clean build: plugin, fixtures, petstore
-config/generated-source-diff.sh snapshot /tmp/before  # copy the generated .java trees
-# ...make the change, then:
-config/generated-source-diff.sh generate
-config/generated-source-diff.sh snapshot /tmp/after
-config/generated-source-diff.sh compare /tmp/before /tmp/after   # no output: byte-identical
+./gradlew clean :recordbuf-generator:installDist :recordbuf-fixtures:generateProto :recordbuf-fixtures:generateTestProto
+(cd samples/petstore && ./gradlew clean generateProto generateTestProto)
+cp -R fixtures/build/generated/sources/proto /tmp/before-fixtures
+cp -R samples/petstore/build/generated/sources/proto /tmp/before-petstore
+# ...make the change, regenerate the same way, then:
+diff -r /tmp/before-fixtures fixtures/build/generated/sources/proto
+diff -r /tmp/before-petstore samples/petstore/build/generated/sources/proto
 ```
 
-`compare` takes an optional third argument, a sed script applied to both sides. `config/diff-shapes/all.sed` folds in the Javadoc shapes recorded during the 2026-12-05 refactor (`docs/plans/2026-12-05-001-javadoc-diff-shapes.md`), so any diff left after it is unexplained. The script uses BSD `sed -i ''`, so it runs as written on macOS. The comparison covers only what the fixtures and the petstore sample generate; a branch that neither reaches is not proven by an empty diff.
+No output means byte-identical. When a change is meant to alter text (for example Javadoc wording), record each shape as `docs/plans/2026-12-05-001-javadoc-diff-shapes.md` does, and fold it with a `sed` normalization of both sides before diffing, so any line left over is unexplained. The comparison covers only what the fixtures and the petstore sample generate; a branch that neither reaches is not proven by an empty diff.
 
 **10. Verify from a clean build.** A fix to a writer is proven only by a build that recompiles from source and regenerates the fixtures. Gradle's `build/` output is rebuilt by `clean`, but the per-module `bin` directories some IDEs compile into (for example `generator/bin`, `codegen/bin`; build output, ignored by `.gitignore:4`) are not touched by `./gradlew clean`. A class left there can run in place of the changed source, so a fixed bug can look unfixed or a broken one fixed. Before calling a writer change verified:
 
@@ -251,7 +252,7 @@ return J.raw("@T0.builder().@N1(@E2).build()", target, keyMethod, id);
 ## Related
 
 - `docs/plans/2026-12-05-001-refactor-codegen-dsl-consistency-plan.md`: the plan that locked the DSL to `J` (units U0 to U9).
-- `docs/plans/2026-12-05-001-javadoc-diff-shapes.md`: the Javadoc shapes recorded in the diff for that refactor; `config/diff-shapes/all.sed` folds them.
+- `docs/plans/2026-12-05-001-javadoc-diff-shapes.md`: the Javadoc shapes recorded in the diff for that refactor, with the normalization used for each.
 - `docs/solutions/design-patterns/graphql-format-bridge-opt-in-design.md`: the bridge whose wiring is built this way; PR #27 (merged).
 - `docs/solutions/tooling-decisions/enable-unnecessarily-fully-qualified-codegen-short-names.md`: the short-name rule generated code must satisfy.
 - `docs/solutions/design-patterns/native-well-known-type-generation.md`: the WKT bridge calls that writers emit.

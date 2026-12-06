@@ -1,42 +1,15 @@
 # Javadoc diff shapes: the codegen DSL consistency plan (U5, U6, U7)
 
-Plan: `docs/plans/2026-12-05-001-refactor-codegen-dsl-consistency-plan.md`. The baseline is the U0
-snapshot of `main`. Every difference the migration makes to the generated sources is a Javadoc
-comment; no code line changes. `config/diff-shapes/all.sed` folds each shape back to its baseline
-form, so this is empty:
+Plan: `docs/plans/2026-12-05-001-refactor-codegen-dsl-consistency-plan.md`. This is the record of
+every difference the migration made to the generated sources, measured against the generated
+output of `main` (fixtures and the petstore sample). Every difference is a Javadoc comment; no code
+line changed. The only exception is the `doc_comments.proto` fixture, which is new on this branch.
 
-```
-config/generated-source-diff.sh generate >/dev/null
-config/generated-source-diff.sh snapshot /tmp/rbdsl/check
-config/generated-source-diff.sh compare /tmp/rbdsl/baseline /tmp/rbdsl/check config/diff-shapes/all.sed
-```
-
-### Reproducing the baseline
-
-The baseline is the generated output of `main`, taken before the migration. Build it once from a
-second worktree (or check out `main` in place), then snapshot it:
-
-```
-git worktree add /tmp/rbdsl/main-worktree main     # or: git checkout main
-cd /tmp/rbdsl/main-worktree
-config/generated-source-diff.sh generate >/dev/null
-config/generated-source-diff.sh snapshot /tmp/rbdsl/baseline
-```
-
-`snapshot` fails when a generated root is missing or no `.java` file is found, so an unbuilt tree
-cannot pass as an empty baseline. It also copies the `.graphqls` and `.schema.json` files, but
-`compare` only normalizes `.java`: a baseline taken before those were snapshotted has none, and
-each comparison then reports them as `Only in` lines.
-
-Expected residue of a compare against a baseline of `main`:
-
-- `fixtures/.../doccomments/rec/*` is new on this branch (the `doc_comments.proto` fixture and its
-  escaping), so its files are reported as `Only in` (or as a diff when the baseline already held an
-  earlier version of the fixture).
-- `.graphqls` and `.schema.json` trees present only on the current side, for the reason above.
-
-The rules are in `all.sed` in the order below. The order matters: the first rules slurp the file and
-join every comment continuation onto its first line, so every later rule sees a comment as one
+During the refactor each shape had a `sed -E` normalization that folded the new form back to the
+baseline form, so a diff of the normalized trees was empty and any remaining line was unexplained.
+That throwaway script and its sed file were not kept in the repository; the rules are quoted below
+as part of the record. They ran in the order listed: the first rules slurped the file and joined
+every comment continuation onto its first line, so every later rule saw a comment as one
 `/** text */` line (a rule that anchors a line start uses `(^|\n)`).
 
 ## U5: core mappings
@@ -54,7 +27,7 @@ wraps at a different column. No text changes beyond the shapes below. Before and
 +     */
 ```
 
-Normalization: join every comment continuation line onto the line before it (the first rules of `all.sed`: slurp the file, then):
+Normalization: join every comment continuation line onto the line before it (the first normalization rules: slurp the file, then):
 
 ```
 s/\n[ ]*\* +([^\/])/ \1/g
@@ -94,7 +67,7 @@ Normalization: one rule per sentence, for example
 s/(Wire codec for the )\{@code ([^}]*)\}( record\.)/\1\2\3/g
 ```
 
-(see `config/diff-shapes/all.sed` for all fourteen). The captures are `[^}]+`, so an empty `{@code }`
+(fourteen rules in all, one per sentence). The captures are `[^}]+`, so an empty `{@code }`
 is never folded away.
 
 The Interop row is also a fix, not only a re-markup: the baseline passed an empty source name, so the
@@ -221,7 +194,7 @@ Wrapped after:
    */
 ```
 
-Normalization: the slurp-and-join rules at the top of `all.sed` already fold the comment to one line, so one rule strips the `{@code}`:
+Normalization: the slurp-and-join rules at the top already fold the comment to one line, so one rule strips the `{@code}`:
 
 ```sed
 s/(Registers the data fetchers, type resolvers and enum values of )\{@code ([^}]*)\}\./\1\2./g
@@ -290,4 +263,4 @@ becomes `&#64;` and `{@` becomes `&#123;@`. Before the escaping, such a comment 
 file (a `*/` closed the block, a `\u` failed javac's pre-pass), so no baseline output holds one that
 compiled. The only fixture carrying them is `doc_comments.proto`, which is new, so it has no baseline
 to fold to: its files appear as `Only in` (or a plain diff) and are checked by
-`DocCommentsDoclintTest` instead. `all.sed` has no rule for this shape.
+`DocCommentsDoclintTest` instead. No normalization rule folds this shape.

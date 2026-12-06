@@ -351,7 +351,7 @@ details. Rules:
   reason.
 - Generator code builds Java only through the `J` facade (`codegen/.../source/J.java`), with
   typed placeholders (`@T`, `@N`, `@S`, `@L`, `@E`) in every template; a refactor that must not
-  change output proves it with `config/generated-source-diff.sh` (see
+  change output proves it by diffing the generated sources before and after (see
   `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`).
 
 ## Verification before "done"
