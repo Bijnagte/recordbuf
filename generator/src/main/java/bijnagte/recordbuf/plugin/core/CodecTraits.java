@@ -1,5 +1,7 @@
 package bijnagte.recordbuf.plugin.core;
 
+import bijnagte.recordbuf.codegen.source.J;
+import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
@@ -28,6 +30,11 @@ final class CodecTraits {
    * must match the member-name rule, so it takes a prefix no proto-derived name is likely to.
    */
   static final String CARRIER_VIOLATIONS = "recordbufDecodeViolations";
+
+  /** The accessor call {@code v.<name>()} on the record a codec method receives as {@code v}. */
+  static RawExpr accessor(String name) {
+    return J.raw("v.@N0()", name);
+  }
 
   /** Messages with more field/oneof slots than this get their encode/size bodies chunked. */
   static final int CHUNK_SLOTS = 16;

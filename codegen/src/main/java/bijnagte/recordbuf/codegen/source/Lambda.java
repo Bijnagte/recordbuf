@@ -5,22 +5,24 @@ import bijnagte.recordbuf.codegen.SourceRenderer;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
- * A lambda expression, usable as an argument of a {@link RawExpr} or as an initializer. It has
- * either an expression body ({@code env -> read}) or a block body of {@link Element}s ({@code env
- * -> { T value = read; return value; }}); the renderer owns the braces and statement layout of the
- * block, as it does for every other element list.
+ * A lambda expression, usable as an {@code @E} argument or as an initializer. It has either an
+ * expression body ({@code env -> read}) or a block body of {@link Element}s, rendered over several
+ * lines with the renderer's statement layout.
  *
- * <p>Like {@link SwitchExpr}, a block lambda renders over several lines, so the result belongs
- * inside a source that a formatter lays out.
+ * <pre>{@code
+ * J.lambda("in", J.raw("in.readInt32()"));
+ * J.blockLambda("env", J.local(petType, "pet", "env.getSource()"), J.ret("@N0", "pet"));
+ * }</pre>
  *
  * @param params the parameter names; one renders bare ({@code x -> ...}), none or several in
  *     parentheses
  * @param expression the expression body, or {@code null} for a block lambda
  * @param body the block body, empty for an expression lambda
  */
-public record Lambda(List<String> params, Formattable expression, List<Element> body)
+public record Lambda(List<String> params, @Nullable Formattable expression, List<Element> body)
     implements Formattable {
 
   /** Copies the lists and rejects a lambda with both an expression and a block body. */
@@ -33,22 +35,22 @@ public record Lambda(List<String> params, Formattable expression, List<Element> 
   }
 
   /** A lambda with one parameter and an expression body. */
-  public static Lambda expr(String param, Formattable expression) {
+  static Lambda expr(String param, Formattable expression) {
     return new Lambda(List.of(param), expression, List.of());
   }
 
   /** A lambda with the given parameters and an expression body. */
-  public static Lambda expr(List<String> params, Formattable expression) {
+  static Lambda expr(List<String> params, Formattable expression) {
     return new Lambda(params, expression, List.of());
   }
 
   /** A lambda with one parameter and a block body. */
-  public static Lambda block(String param, Element... body) {
+  static Lambda block(String param, Element... body) {
     return new Lambda(List.of(param), null, List.of(body));
   }
 
   /** A lambda with the given parameters and a block body. */
-  public static Lambda block(List<String> params, List<Element> body) {
+  static Lambda block(List<String> params, List<Element> body) {
     return new Lambda(params, null, body);
   }
 

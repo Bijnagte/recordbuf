@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -21,31 +21,31 @@ import org.junit.jupiter.api.Test;
 /**
  * The {@code switch} control-flow node: a {@link Switch} element renders as {@code switch (subject)
  * { <cases> default -> ... }}, closed by its own brace. Each {@link Case} arm and the terminal
- * {@code default} arm auto-brace by body size (DEC-3 / B4): an empty arm renders {@code -> {}}, a
- * single-element arm renders un-braced {@code -> stmt;} (so it can also act as a switch-expression
- * yield arm), and more than one braces {@code -> { ... }}. The node's own render handler
- * (SourceRenderer's {@code renderSwitch}) owns the braces; a {@code While} (or {@code For}) arm
- * body nests its loop through the element layout.
+ * {@code default} arm auto-brace by body size: an empty arm renders {@code -> {}}, a single-element
+ * arm renders un-braced {@code -> stmt;} (so it can also act as a switch-expression yield arm), and
+ * more than one braces {@code -> { ... }}. The node's own render handler (SourceRenderer's {@code
+ * renderSwitch}) owns the braces; a {@code While} (or {@code For}) arm body nests its loop through
+ * the element layout.
  */
 class SwitchRenderingTest {
 
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   @Test
   void empty_arm_renders_empty_block() {
     String src =
         render(
-            RecordSpec.named("SwitchEmpty")
+            J.record(TypeRef.named("", "SwitchEmpty"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            Switch.on("x")
+                            J.switchOn("x")
                                 .caseArm("1") // empty arm: no body.
                                 .build())
                         .build())
@@ -60,15 +60,15 @@ class SwitchRenderingTest {
   void single_statement_arm_renders_unbraced() {
     String src =
         render(
-            RecordSpec.named("SwitchSingle")
+            J.record(TypeRef.named("", "SwitchSingle"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            Switch.on("Wire.tagFieldNumber(tag)")
-                                .caseArm("1", Element.of("value = in.readInt64();"))
-                                .defaultBody(Element.of("unknown.add(in, tag);"))
+                            J.switchOn("Wire.tagFieldNumber(tag)")
+                                .caseArm("1", J.expr("value = in.readInt64()"))
+                                .defaultBody(J.expr("unknown.add(in, tag)"))
                                 .build())
                         .build())
                 .build());
@@ -85,15 +85,14 @@ class SwitchRenderingTest {
   void multi_pattern_arm_joins_with_comma_and_braces() {
     String src =
         render(
-            RecordSpec.named("SwitchMulti")
+            J.record(TypeRef.named("", "SwitchMulti"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            Switch.on("x")
-                                .caseArm(
-                                    List.of("1", "2"), Element.of("x = 1;"), Element.of("x = 2;"))
+                            J.switchOn("x")
+                                .caseArm(List.of("1", "2"), J.expr("x = 1"), J.expr("x = 2"))
                                 .build())
                         .build())
                 .build());
@@ -108,17 +107,17 @@ class SwitchRenderingTest {
   void switch_statement_compiles() throws Exception {
     String src =
         render(
-            RecordSpec.named("SwitchCompiles")
+            J.record(TypeRef.named("", "SwitchCompiles"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .param(TypeRef.OBJECT, "n")
                         .body(
-                            Switch.on("n.hashCode()")
-                                .caseArm("1", Element.of("System.out.println(1);"))
-                                .caseArm("2", Element.of("System.out.println(2);"))
-                                .defaultBody(Element.of("System.out.println(0);"))
+                            J.switchOn("n.hashCode()")
+                                .caseArm("1", J.expr("System.out.println(1)"))
+                                .caseArm("2", J.expr("System.out.println(2)"))
+                                .defaultBody(J.expr("System.out.println(0)"))
                                 .build())
                         .build())
                 .build());

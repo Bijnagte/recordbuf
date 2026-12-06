@@ -29,7 +29,7 @@ class StringLiteralTest {
 
   @Test
   void aLiteralIsATemplateArgument() {
-    RawExpr call = RawExpr.of("wiring.type(@0)", new StringLiteral("Pet"));
+    RawExpr call = J.raw("wiring.type(@E0)", new StringLiteral("Pet"));
 
     assertEquals("wiring.type(\"Pet\")", call.render(CTX));
   }

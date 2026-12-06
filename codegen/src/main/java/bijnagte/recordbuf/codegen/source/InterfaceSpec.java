@@ -4,10 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A {@code interface Name [extends ...] [permits ...] { body }}. The source-AST surface for the
- * oneof sealed interfaces. The {@code extendsFqns} field carries the {@code extends} FQNs; {@code
- * permitsFqns} carries the {@code permits} FQNs. An interface holds only methods and nested types
- * -- no fields, constructors or static blocks.
+ * An interface declaration: {@code [mods] interface Name [extends ...] [permits ...] { body }}. The
+ * body holds methods and nested types only. Legal modifiers are visibility, {@code static} and
+ * {@code sealed}.
+ *
+ * <pre>{@code
+ * J.interfaceType(oneofType).public_().sealed_()
+ *     .permit(memberType)
+ *     .build();
+ * }</pre>
  */
 public record InterfaceSpec(
     Modifiers mods,
@@ -20,37 +25,26 @@ public record InterfaceSpec(
     List<Type> nested)
     implements Type {
   public InterfaceSpec {
-    mods = mods == null ? Modifiers.none() : mods;
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    extendsFqns = extendsFqns == null ? List.of() : List.copyOf(extendsFqns);
-    permitsFqns = permitsFqns == null ? List.of() : List.copyOf(permitsFqns);
-    methods = methods == null ? List.of() : List.copyOf(methods);
-    nested = nested == null ? List.of() : List.copyOf(nested);
+    annotations = List.copyOf(annotations);
+    extendsFqns = List.copyOf(extendsFqns);
+    permitsFqns = List.copyOf(permitsFqns);
+    methods = List.copyOf(methods);
+    nested = List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
-  public static Builder named(TypeRef name) {
+  static Builder named(TypeRef name) {
     return new Builder(name);
-  }
-
-  /**
-   * A fresh builder from a short name only — a convenience for the default package (the {@link
-   * JavaFile} carries the real package); generator writers pass the model's fully-typed reference
-   * instead.
-   */
-  public static Builder named(String name) {
-    return new Builder(TypeRef.named("", name));
   }
 
   /** An accumulating, ergonomic {@link InterfaceSpec} builder. */
   public static final class Builder {
-    public Builder(TypeRef name) {
+    Builder(TypeRef name) {
       this.name = name;
     }
 
     private final Modifiers.Builder mods = Modifiers.builder();
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef name;
     private final List<TypeRef> extendsFqns = new ArrayList<>();
@@ -79,16 +73,8 @@ public record InterfaceSpec(
     }
 
     /** Mark the interface {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
-    public Builder deprecated(boolean d) {
-      if (d) {
-        annotations.add(Annotation.DEPRECATED);
-      }
-      return this;
-    }
-
-    /** Append one {@code extends} FQN (convenience — parsed to {@link TypeRef}). */
-    public Builder extendsFqn(String fqn) {
-      this.extendsFqns.add(TypeRef.of(fqn));
+    public Builder deprecated() {
+      annotations.add(Annotation.DEPRECATED);
       return this;
     }
 
@@ -98,31 +84,9 @@ public record InterfaceSpec(
       return this;
     }
 
-    /** Append {@code extends} FQN strings (convenience — parsed to {@link TypeRef}). */
-    public Builder extendsFqns(List<String> fqns) {
-      if (fqns != null) {
-        fqns.forEach(f -> extendsFqns.add(TypeRef.of(f)));
-      }
-      return this;
-    }
-
-    /** Append one {@code permits} FQN (convenience — parsed to {@link TypeRef}). */
-    public Builder permitsFqn(String fqn) {
-      this.permitsFqns.add(TypeRef.of(fqn));
-      return this;
-    }
-
-    /** Append one {@code permits} {@link TypeRef}. */
-    public Builder permitsType(TypeRef ref) {
+    /** Append one {@code permits} type; calls accumulate. */
+    public Builder permit(TypeRef ref) {
       this.permitsFqns.add(ref);
-      return this;
-    }
-
-    /** Append {@code permits} FQN strings (convenience — parsed to {@link TypeRef}). */
-    public Builder permitsFqns(List<String> fqns) {
-      if (fqns != null) {
-        fqns.forEach(f -> permitsFqns.add(TypeRef.of(f)));
-      }
       return this;
     }
 
@@ -175,12 +139,6 @@ public record InterfaceSpec(
     /** Set the {@code sealed} flag. */
     public Builder sealed_() {
       mods.sealed_();
-      return this;
-    }
-
-    /** Set the {@code default} flag. */
-    public Builder default_() {
-      mods.default_();
       return this;
     }
 

@@ -3,6 +3,8 @@ package bijnagte.recordbuf.codegen;
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.Arg;
 import bijnagte.recordbuf.codegen.source.ArgValue;
+import bijnagte.recordbuf.codegen.source.BlankLine;
+import bijnagte.recordbuf.codegen.source.Break;
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Comment;
@@ -16,10 +18,10 @@ import bijnagte.recordbuf.codegen.source.ExprStatement;
 import bijnagte.recordbuf.codegen.source.For;
 import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.Formatter;
-import bijnagte.recordbuf.codegen.source.Fragment;
 import bijnagte.recordbuf.codegen.source.If;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
@@ -43,8 +45,7 @@ import org.jspecify.annotations.Nullable;
  * Renders a {@link Type} tree to Java source, top-down. Import resolution is two-phase (collect the
  * whole tree into a {@link TypeCollector}, {@link TypeCollector#finalizeResolution() finalize},
  * then render). Structure is rendered from the AST; method/constructor/static-block bodies are the
- * {@code List} of {@link Element}s (idiom nodes + the {@link Fragment} escape) joined verbatim in
- * document order.
+ * {@code List} of {@link Element}s (the closed set of statement nodes) rendered in document order.
  *
  * <p>The renderer emits valid Java <em>without any indentation</em>: it writes tokens and newlines
  * but no leading whitespace, and leaves all whitespace layout (indentation, blank lines, brace
@@ -182,6 +183,11 @@ public final class SourceRenderer {
       return fixedContext != null ? ref.render(fixedContext) : ci.use(ref, scope());
     }
 
+    /** A local declaration's type: the resolved name, or {@code var} for a {@code null} type. */
+    private String localType(@Nullable TypeRef ref) {
+      return ref == null ? "var" : typeName(ref);
+    }
+
     /**
      * The collect phase: dispatch on the concrete {@link Type} variant and register import
      * references for the lists that variant owns, then recurse into its nested types. An enum's
@@ -189,6 +195,7 @@ public final class SourceRenderer {
      * FQNs are not resolved here (only an interface's are), matching the emitted form.
      */
     void collect(Type t) {
+      accumulated.addAll(t.javadoc().referencedTypes());
       switch (t) {
         case RecordSpec r -> {
           r.implementsFqns().forEach(accumulated::add);
@@ -196,6 +203,7 @@ public final class SourceRenderer {
           r.components()
               .forEach(c -> {
                 accumulated.add(c.type());
+                accumulated.addAll(c.javadoc().referencedTypes());
                 c.annotations().forEach(this::collectAnnotation);
                 if (c.initializer() != null) {
                   accumulated.addAll(c.initializer().referencedTypes());
@@ -211,6 +219,7 @@ public final class SourceRenderer {
           c.fields()
               .forEach(f -> {
                 accumulated.add(f.type());
+                accumulated.addAll(f.javadoc().referencedTypes());
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) {
                   accumulated.addAll(f.initializer().referencedTypes());
@@ -225,12 +234,18 @@ public final class SourceRenderer {
           e.fields()
               .forEach(f -> {
                 accumulated.add(f.type());
+                accumulated.addAll(f.javadoc().referencedTypes());
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) {
                   accumulated.addAll(f.initializer().referencedTypes());
                 }
               });
-          e.enumConstants().forEach(x -> x.annotations().forEach(this::collectAnnotation));
+          e.enumConstants()
+              .forEach(x -> {
+                accumulated.addAll(x.javadoc().referencedTypes());
+                x.annotations().forEach(this::collectAnnotation);
+                x.ctorArgs().forEach(this::collectExpr);
+              });
           e.constructors().forEach(this::collectConstructor);
           e.methods().forEach(this::collectMethod);
         }
@@ -257,6 +272,7 @@ public final class SourceRenderer {
 
     /** A constructor's parameter types and body references, like a method's. */
     private void collectConstructor(Constructor c) {
+      accumulated.addAll(c.javadoc().referencedTypes());
       c.params()
           .forEach(p -> {
             accumulated.add(p.type());
@@ -266,6 +282,7 @@ public final class SourceRenderer {
     }
 
     private void collectMethod(Method m) {
+      accumulated.addAll(m.javadoc().referencedTypes());
       m.annotations().forEach(this::collectAnnotation);
       accumulated.add(m.returnType());
       m.params()
@@ -279,14 +296,15 @@ public final class SourceRenderer {
 
     /**
      * Walk a method/static-block body and aggregate {@link TypeRef}s found in {@link LocalVar} and
-     * {@link ExprStatement} nodes into {@link #accumulated}, alongside declaration types. {@link
-     * Fragment} and control-flow nodes ({@link If}, {@link For}, etc.) recurse into their nested
-     * bodies.
+     * {@link ExprStatement} nodes into {@link #accumulated}, alongside declaration types.
+     * Control-flow nodes ({@link If}, {@link For}, etc.) recurse into their nested bodies.
      */
     private void collectBody(Element e) {
       switch (e) {
         case LocalVar lv -> {
-          accumulated.add(lv.type());
+          if (lv.type() != null) {
+            accumulated.add(lv.type());
+          }
           lv.annotations().forEach(this::collectAnnotation);
           if (lv.init() != null) {
             accumulated.addAll(lv.init().referencedTypes());
@@ -319,6 +337,9 @@ public final class SourceRenderer {
           t.handler().forEach(this::collectBody);
         }
         case For f -> {
+          if (f.type() != null) {
+            accumulated.add(f.type());
+          }
           accumulated.addAll(f.iterable().referencedTypes());
           f.body().forEach(this::collectBody);
         }
@@ -353,7 +374,7 @@ public final class SourceRenderer {
       enterScope(r.name().shortName());
       try {
         if (r.javadoc().present()) {
-          out.append(javadoc(r.javadoc().raw())).append('\n');
+          out.append(javadoc(r.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(r.annotations(), out);
         out.append(r.mods().withSpace()).append("record ").append(r.name().shortName()).append('(');
@@ -365,7 +386,7 @@ public final class SourceRenderer {
             out.append('\n');
             Component f = comps.get(i);
             if (f.javadoc().present()) {
-              out.append(javadoc(f.javadoc().raw())).append('\n');
+              out.append(javadoc(f.javadoc(), currentContext())).append('\n');
             }
             renderAnnotations(f.annotations(), out);
             out.append(ci.use(f.type(), scope())).append(' ').append(f.name());
@@ -404,7 +425,7 @@ public final class SourceRenderer {
         // recognizes a documentation comment placed immediately before the declaration, before any
         // annotation.
         if (c.javadoc().present()) {
-          out.append(javadoc(c.javadoc().raw())).append('\n');
+          out.append(javadoc(c.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(c.annotations(), out);
         out.append(c.mods().withSpace()).append("class ").append(c.name().shortName());
@@ -441,7 +462,7 @@ public final class SourceRenderer {
       enterScope(e.name().shortName());
       try {
         if (e.javadoc().present()) {
-          out.append(javadoc(e.javadoc().raw())).append('\n');
+          out.append(javadoc(e.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(e.annotations(), out);
         out.append(e.mods().withSpace()).append("enum ").append(e.name().shortName());
@@ -457,19 +478,26 @@ public final class SourceRenderer {
           // (a formatter owns its alignment), then the @Deprecated/other annotations; the constant
           // name + ctor args follow on the same line at zero indent.
           if (c.javadoc().present()) {
-            out.append(javadoc(c.javadoc().raw())).append('\n');
+            out.append(javadoc(c.javadoc(), currentContext())).append('\n');
           }
           renderAnnotations(c.annotations(), out);
           out.append(c.name());
           if (!c.ctorArgs().isEmpty()) {
-            out.append("(").append(String.join(", ", c.ctorArgs())).append(")");
+            out.append('(');
+            for (int a = 0; a < c.ctorArgs().size(); a++) {
+              if (a > 0) {
+                out.append(", ");
+              }
+              out.append(c.ctorArgs().get(a).render(currentContext()));
+            }
+            out.append(')');
           }
           out.append(i + 1 == consts.size() ? ";" : ",").append('\n');
         }
         // A member-bearing enum with NO constants still needs a `;` right after the opening brace
         // (Java requires a constant list or a `;` to open the member section); without it the first
-        // body member is a syntax error. GJF -- which now parses every rendered surface -- surfaces
-        // this; emit the `;` so a constants-less enum with fields/ctors/methods stays valid Java.
+        // body member is a syntax error. GJF, which parses every rendered surface, rejects
+        // it; emit the `;` so a constants-less enum with fields/ctors/methods stays valid Java.
         if (consts.isEmpty()
             && (e.fields().isEmpty() == false
                 || !e.staticBlocks().isEmpty()
@@ -498,7 +526,7 @@ public final class SourceRenderer {
       enterScope(iface.name().shortName());
       try {
         if (iface.javadoc().present()) {
-          out.append(javadoc(iface.javadoc().raw())).append('\n');
+          out.append(javadoc(iface.javadoc(), currentContext())).append('\n');
         }
         renderAnnotations(iface.annotations(), out);
         out.append(iface.mods().withSpace()).append("interface ").append(iface.name().shortName());
@@ -584,14 +612,13 @@ public final class SourceRenderer {
     /* ---- single member renderers --------------------------------------- */
 
     /**
-     * Render one class/enum body field. Its type is pre-resolved short form via {@code ci.use}, so
-     * it is emitted verbatim -- a second {@code ci.use} would mangle a generic like {@code
-     * Map<Integer, Color>}. The initializer (if present) is a {@link Formattable} rendered with the
-     * position-template contract against the current {@code ResolutionContext}.
+     * Render one class/enum body field. Its type is resolved through {@code ci.use}, and the
+     * initializer (if present) is a {@link Formattable} rendered against the current {@code
+     * ResolutionContext}.
      */
     private void renderField(Component f, StringBuilder out) {
       if (f.javadoc().present()) {
-        out.append(javadoc(f.javadoc().raw())).append('\n');
+        out.append(javadoc(f.javadoc(), currentContext())).append('\n');
       }
       renderAnnotations(f.annotations(), out);
       out.append(f.mods().withSpace());
@@ -613,18 +640,23 @@ public final class SourceRenderer {
     /** Render a node's uniform annotation list: each {@code @Name(args)} on its own line. */
     private void renderAnnotations(List<Annotation> anns, StringBuilder out) {
       for (Annotation a : anns) {
-        out.append('@').append(ci.use(a.type(), scope()));
-        if (!a.args().isEmpty()) {
-          out.append('(');
-          for (int i = 0; i < a.args().size(); i++) {
-            if (i > 0) {
-              out.append(", ");
-            }
-            out.append(renderArg(a.args().get(i)));
-          }
-          out.append(')');
-        }
+        renderAnnotation(a, out);
         out.append('\n');
+      }
+    }
+
+    /** Render one {@code @Name(args)}, without a trailing separator. */
+    private void renderAnnotation(Annotation a, StringBuilder out) {
+      out.append('@').append(typeName(a.type()));
+      if (!a.args().isEmpty()) {
+        out.append('(');
+        for (int i = 0; i < a.args().size(); i++) {
+          if (i > 0) {
+            out.append(", ");
+          }
+          out.append(renderArg(a.args().get(i)));
+        }
+        out.append(')');
       }
     }
 
@@ -666,7 +698,7 @@ public final class SourceRenderer {
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {
       if (c.javadoc().present()) {
-        out.append(javadoc(c.javadoc().raw())).append('\n');
+        out.append(javadoc(c.javadoc(), currentContext())).append('\n');
       }
       if (c.body().isEmpty()) {
         out.append(c.mods().withSpace())
@@ -690,7 +722,7 @@ public final class SourceRenderer {
       // (e.g. @Override), then the modifier line -- the javadoc tool ignores a comment placed after
       // an annotation.
       if (m.javadoc().present()) {
-        out.append(javadoc(m.javadoc().raw())).append('\n');
+        out.append(javadoc(m.javadoc(), currentContext())).append('\n');
       }
       renderAnnotations(m.annotations(), out);
       String sig =
@@ -705,7 +737,7 @@ public final class SourceRenderer {
                 + " throws "
                 + String.join(", ", m.thrown().stream().map(t -> ci.use(t, scope())).toList());
       }
-      if (m.abstractDecl()) {
+      if (m.mods().isAbstract()) {
         out.append(sig).append(";\n");
         return;
       }
@@ -724,34 +756,20 @@ public final class SourceRenderer {
     private void renderStatement(Element s, StringBuilder out) {
       var ctx = currentContext();
       switch (s) {
-        case Fragment fr -> out.append(fr.text()).append('\n');
+        case Break b -> out.append("break;\n");
+        case BlankLine b -> out.append('\n');
         case Return r -> {
           if (r.expr() == null) {
             out.append("return;\n");
           } else {
-            String rendered = r.expr().render(ctx);
-            // Strip a trailing ';' if the template already includes one, to avoid double-;; .
-            if (rendered.endsWith(";")) {
-              rendered = rendered.substring(0, rendered.length() - 1);
-            }
-            out.append("return ").append(rendered).append(";\n");
+            out.append("return ").append(withoutTrailingSemicolon(r.expr(), ctx)).append(";\n");
           }
         }
         case Throw t -> {
-          String rendered = t.expr().render(ctx);
-          if (rendered.endsWith(";")) {
-            rendered = rendered.substring(0, rendered.length() - 1);
-          }
-          out.append("throw ").append(rendered).append(";\n");
+          out.append("throw ").append(withoutTrailingSemicolon(t.expr(), ctx)).append(";\n");
         }
         case ExprStatement e -> {
-          String rendered = e.expr().render(ctx);
-          // Strip a trailing ';
-          // ' if the template already includes one, to avoid double-;; in arrow switch cases.
-          if (rendered.endsWith(";")) {
-            rendered = rendered.substring(0, rendered.length() - 1);
-          }
-          out.append(rendered).append(";\n");
+          out.append(withoutTrailingSemicolon(e.expr(), ctx)).append(";\n");
         }
         case LocalVar lv -> renderLocalVar(lv, out, ctx);
         case Comment c -> out.append("// ").append(c.text()).append('\n');
@@ -761,6 +779,16 @@ public final class SourceRenderer {
         case For f -> renderFor(f, out, ctx);
         case Switch sw -> renderSwitch(sw, out, ctx);
       }
+    }
+
+    /**
+     * Renders {@code expr} without a trailing {@code ;}, because the statement adds its own. A
+     * checked template cannot contain one, but {@link J#unchecked} text can, and a doubled {@code
+     * ;;} would be an empty statement (and break an arrow switch arm).
+     */
+    private static String withoutTrailingSemicolon(Formattable expr, ResolutionContext ctx) {
+      String rendered = expr.render(ctx);
+      return rendered.endsWith(";") ? rendered.substring(0, rendered.length() - 1) : rendered;
     }
 
     /**
@@ -821,13 +849,15 @@ public final class SourceRenderer {
     }
 
     /**
-     * Render a for-each loop -- the {@code for (pattern : iterable) {}} header and its element
+     * Render a for-each loop -- the {@code for (Type name : iterable) {}} header and its element
      * body, closed by its own brace. A for-each always closes on its own; an empty body renders the
      * empty-loop case {@code for (p : x) {}}.
      */
     private void renderFor(For f, StringBuilder out, ResolutionContext ctx) {
       out.append("for (")
-          .append(f.pattern())
+          .append(localType(f.type()))
+          .append(' ')
+          .append(f.name())
           .append(" : ")
           .append(f.iterable().render(ctx))
           .append(") {\n");
@@ -869,8 +899,7 @@ public final class SourceRenderer {
 
     /**
      * Whether an element can stand alone as an arrow arm ({@code case x -> stmt;}): an expression,
-     * a throw, or a fragment. A control-flow statement ({@code if}, {@code try}, a loop) needs a
-     * block.
+     * or a throw. A control-flow statement ({@code if}, {@code try}, a loop) needs a block.
      */
     private static boolean isInlineArm(Element e) {
       return !(e instanceof If
@@ -882,7 +911,7 @@ public final class SourceRenderer {
     }
 
     /**
-     * Render one arm's body -- the auto-brace rule the user chose: empty renders {@code -> {}}, one
+     * Render one arm's body -- the auto-brace rule: empty renders {@code -> {}}, one
      * expression-like element renders un-braced {@code -> stmt;} (so it can yield as a
      * switch-expression arm), anything else braces {@code -> { … }}.
      */
@@ -902,14 +931,15 @@ public final class SourceRenderer {
 
     /**
      * Render a {@link LocalVar}: annotations (if any), then {@code <type> <name>[ = <init>];} on
-     * one line.
+     * one line, with {@code var} for a {@code null} type.
      */
     private void renderLocalVar(LocalVar lv, StringBuilder out, ResolutionContext ctx) {
       // For local variables, annotations are inline (same line as the type), unlike class members.
       for (Annotation a : lv.annotations()) {
-        out.append('@').append(typeName(a.type())).append(' ');
+        renderAnnotation(a, out);
+        out.append(' ');
       }
-      out.append(typeName(lv.type()))
+      out.append(localType(lv.type()))
           .append(' ')
           .append(lv.name())
           .append(lv.init() == null ? ";" : " = " + lv.init().render(ctx) + ";")
@@ -918,14 +948,10 @@ public final class SourceRenderer {
 
     /**
      * Render a single-element arm body inline (no leading whitespace, no trailing newline) so it
-     * can sit on the arm's {@code case … -> } line. For a {@link Fragment} the trailing whitespace
-     * is trimmed so it ends the arm line cleanly; a structured body is rendered then trimmed as a
-     * best-effort fallback.
+     * can sit on the arm's {@code case … -> } line; the rendered statement is trimmed so it ends
+     * the arm line cleanly.
      */
     private String renderBodyInline(Element s) {
-      if (s instanceof Fragment fr) {
-        return fr.text().stripTrailing();
-      }
       StringBuilder sb = new StringBuilder();
       renderStatement(s, sb);
       return sb.toString().stripTrailing();
@@ -949,12 +975,12 @@ public final class SourceRenderer {
 
     /**
      * Join a list of {@link TypeRef}s resolved against the header lexical scope, for a {@code
-     * permits} clause: a member of an enclosing type drops its in-scope qualifier (the baseline's
-     * {@code Choice.NameValue} form) and only a collided reference falls back to its FQN — the
-     * nested member itself is never imported (its outer type is the enclosing one, in scope). The
-     * declared interface's own name is excluded from the scope: its members are not in scope in its
-     * own {@code permits} clause, so a {@code permits} entry nested in the interface itself keeps
-     * its {@code Iface.Member} qualifier.
+     * permits} clause: a member of an enclosing type drops its in-scope qualifier (e.g. {@code
+     * Choice.NameValue}) and only a collided reference falls back to its FQN — the nested member
+     * itself is never imported (its outer type is the enclosing one, in scope). The declared
+     * interface's own name is excluded from the scope: its members are not in scope in its own
+     * {@code permits} clause, so a {@code permits} entry nested in the interface itself keeps its
+     * {@code Iface.Member} qualifier.
      */
     private String joinFqnsRefs(List<TypeRef> refs) {
       StringBuilder sb = new StringBuilder();
@@ -970,9 +996,8 @@ public final class SourceRenderer {
 
     /**
      * Render a parameter list, owned by the renderer: an empty list renders as {@code ()};
-     * otherwise the {@code (type name)} elements are joined with {@code , } inside the parens. Each
-     * {@link Param} type is a pre-resolved short-form string, emitted verbatim (a second {@code
-     * ci.use} would mangle a generic like {@code List<T>}).
+     * otherwise the {@code (annotations type name)} elements are joined with {@code , } inside the
+     * parens. Each {@link Param} type is resolved through {@code ci.use}.
      */
     private String renderParams(List<Param> params) {
       if (params.isEmpty()) {
@@ -985,17 +1010,7 @@ public final class SourceRenderer {
           sb.append(", ");
         }
         for (Annotation a : p.annotations()) {
-          sb.append('@').append(ci.use(a.type(), scope()));
-          if (!a.args().isEmpty()) {
-            sb.append('(');
-            for (int j = 0; j < a.args().size(); j++) {
-              if (j > 0) {
-                sb.append(", ");
-              }
-              sb.append(renderArg(a.args().get(j)));
-            }
-            sb.append(')');
-          }
+          renderAnnotation(a, sb);
           sb.append(' ');
         }
         sb.append(ci.use(p.type(), scope())).append(' ').append(p.name());
@@ -1005,40 +1020,29 @@ public final class SourceRenderer {
   }
 
   /**
-   * Render a Javadoc block comment from raw text. Null or blank {@code raw} returns the empty
-   * string (renders nothing). Emitted at zero indentation -- a formatter aligns it.
+   * Render a Javadoc block comment: the doc's escaped {@link Javadoc#body} with type links resolved
+   * through {@code ctx}. A doc that is not {@link Javadoc#present() present} renders nothing.
+   * Emitted at zero indentation -- a formatter aligns it.
    */
-  static String javadoc(@Nullable String raw) {
-    if (raw == null || raw.isBlank()) {
+  static String javadoc(Javadoc doc, ResolutionContext ctx) {
+    if (!doc.present()) {
       return "";
     }
+    return block(doc.body(ctx));
+  }
+
+  /** Frames {@code body} as a block comment, one {@code " * "} line per body line. */
+  private static String block(String body) {
     StringBuilder sb = new StringBuilder();
     sb.append("/**\n");
-    for (String l : raw.strip().lines().toList()) {
+    for (String l : body.strip().lines().toList()) {
       if (l.isEmpty()) {
         sb.append(" *\n");
       } else {
-        sb.append(" * ").append(escapeHtml(l)).append('\n');
+        sb.append(" * ").append(l).append('\n');
       }
     }
     sb.append("*/");
     return sb.toString();
-  }
-
-  static String escapeHtml(String s) {
-    StringBuilder out = new StringBuilder(s.length());
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      if (c == '&') {
-        out.append("&amp;");
-      } else if (c == '<') {
-        out.append("&lt;");
-      } else if (c == '>') {
-        out.append("&gt;");
-      } else {
-        out.append(c);
-      }
-    }
-    return out.toString();
   }
 }

@@ -3,13 +3,21 @@ package bijnagte.recordbuf.codegen.source;
 import java.util.List;
 
 /**
- * An annotation instance. The type is a {@link TypeRef} (typically a {@link TypeRef.Named} or a
- * {@link TypeRef.Primitive}); the args are positional or named {@link Arg}s. The type is resolved
- * through the collector at render time via {@link TypeRef#render}.
+ * An annotation: {@code @Type} or {@code @Type(args)}. The type is imported through the file's type
+ * collector; the arguments are positional or named {@link Arg}s. The constants cover the common
+ * markers.
+ *
+ * <pre>{@code
+ * J.annotation(jsonSerializeType, J.arg("using", J.classLit(serializerType)));
+ * }</pre>
+ *
+ * @param type the annotation type
+ * @param args the arguments, in order
  */
 public record Annotation(TypeRef type, List<Arg> args) {
 
-  public static Annotation of(TypeRef type, Arg... args) {
+  /** An annotation of {@code type} with the given arguments. */
+  static Annotation of(TypeRef type, Arg... args) {
     return new Annotation(type, args == null ? List.of() : List.of(args));
   }
 
@@ -25,22 +33,7 @@ public record Annotation(TypeRef type, List<Arg> args) {
   public static final Annotation OVERRIDE =
       new Annotation(TypeRef.of("java.lang.Override"), List.of());
 
-  /**
-   * {@code @SuppressWarnings(names...)}. Each name is a {@link Arg} with a blank positional name
-   * and the list of strings as its values (rendered as a {@code {"a", "b"}} array literal).
-   */
-  public static Annotation suppressWarnings(String... names) {
-    if (names.length == 0) {
-      return new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of());
-    }
-    return new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of(Arg.of(null, names)));
-  }
-
-  /**
-   * {@code @SuppressWarnings("all")} -- the common suppress-all form. This is the canonical {@code
-   * Arg}/{@code Args} form the {@code @SuppressWarnings} escape hatch now delegates to: a single
-   * blank-named (positional) arg whose values carry the array literal.
-   */
+  /** {@code @SuppressWarnings("all")}. */
   public static final Annotation SUPPRESS_ALL =
       new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of(Arg.of(null, "all")));
 }

@@ -5,38 +5,23 @@ import bijnagte.recordbuf.codegen.TypeCollector;
 import java.util.Set;
 
 /**
- * A generated Java source file, in its pure form: a package, a header comment, a {@code
- * TypeCollector} that resolves every referenced type to a short name plus an import block, and a
- * single top-level {@link Type} (which may own nested {@link Type}s as nested members).
+ * A Java source file: a package, one top-level {@link Type} and the {@link TypeCollector} that
+ * resolves every referenced type to a short name plus an import, or to its qualified name on a
+ * collision. {@link #toSource()} renders the package line, the imports and the type.
  *
- * <p>The two-phase import resolution (collect, {@link TypeCollector#finalizeResolution() finalize},
- * render again) that this model inherits is the same contract the hand-written writer used; the
- * only behavioural change is that the file is now a tree of AST nodes instead of a {@code
- * StringBuilder}.
+ * <p>{@code externalRefs} are types that join import resolution without appearing in the tree: the
+ * record's own type, which claims its short name, and for an Avro converter the Avro record it
+ * imports.
  *
- * <p>The {@code externalRefs} component is a <em>side channel</em> for type refs that are not
- * reachable from any bare-short-name AST position: the record's own FQN (a collision seed that
- * makes its short name occupy the declaring package) and, for an Avro converter, the Avro specific
- * record's FQN (an import when the converter and the specific record are in different packages).
- * The renderer aggregates this set into the collect pass alongside the AST walk; it is empty by
- * default.
+ * <pre>{@code
+ * J.javaFile("com.example", J.record(petType).public_().build(), Set.of()).toSource();
+ * }</pre>
  */
-public record JavaFile(
-    String packageName, Javadoc header, Type top, TypeCollector ci, Set<TypeRef> externalRefs) {
-
-  /** Backwards-compatible constructor: external refs default to empty. */
-  public JavaFile(String packageName, Javadoc header, Type top, TypeCollector ci) {
-    this(packageName, header, top, ci, Set.of());
-  }
-
-  /** A file with its own {@link TypeCollector} for {@code packageName} and no external refs. */
-  public JavaFile(String packageName, Javadoc header, Type top) {
-    this(packageName, header, top, new TypeCollector(packageName), Set.of());
-  }
+public record JavaFile(String packageName, Type top, TypeCollector ci, Set<TypeRef> externalRefs) {
 
   /** A file with its own {@link TypeCollector} for {@code packageName}. */
-  public JavaFile(String packageName, Javadoc header, Type top, Set<TypeRef> externalRefs) {
-    this(packageName, header, top, new TypeCollector(packageName), externalRefs);
+  JavaFile(String packageName, Type top, Set<TypeRef> externalRefs) {
+    this(packageName, top, new TypeCollector(packageName), externalRefs);
   }
 
   /** A {@code null} external-ref set is treated as empty. */
@@ -44,6 +29,7 @@ public record JavaFile(
     externalRefs = externalRefs == null ? Set.of() : externalRefs;
   }
 
+  /** The rendered source of this file. */
   public String toSource() {
     return SourceRenderer.render(this);
   }

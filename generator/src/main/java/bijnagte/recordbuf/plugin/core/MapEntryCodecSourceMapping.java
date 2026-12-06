@@ -2,15 +2,10 @@ package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
-import bijnagte.recordbuf.codegen.source.Constructor;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.If;
-import bijnagte.recordbuf.codegen.source.LocalVar;
-import bijnagte.recordbuf.codegen.source.Method;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
-import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import bijnagte.recordbuf.codegen.source.While;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -46,37 +41,37 @@ final class MapEntryCodecSourceMapping {
     // key: field 1 — always field 1 in a map entry; written unconditionally.
     // A bytes-valued key unwraps to the raw array (Bytes.toByteArray()); every other writes
     // through.
-    Object keyArg =
+    RawExpr keyArg =
         keyWire == WireScalar.BYTES
-            ? "v.key().toByteArray()"
+            ? J.raw("v.key().toByteArray()")
             : map.key().formatJavaType() != null
-                ? FormatConversions.formatWrite(map.key().formatJavaType(), "v.key()")
-                : "v.key()";
+                ? FormatConversions.formatWrite(map.key().formatJavaType(), J.raw("v.key()"))
+                : J.raw("v.key()");
 
-    return ClassSpec.named(entryRef.sub(codecName))
+    return J.classType(entryRef.sub(codecName))
         .javadoc(
-            GeneratedDocs.type(
-                null, "Auto-generated codec for the " + entryRef.shortName() + " map entry."))
+            GeneratedDocs.generated(
+                "Auto-generated codec for the @S0 map entry.", entryRef.shortName()))
         .public_()
         .static_()
         .final_()
-        .constructor(Constructor.builder().private_().build())
+        .constructor(J.constructor().private_().build())
         .method(
-            Method.named("encode")
+            J.method("encode")
                 .public_()
                 .static_()
-                .returnType(TypeRef.BYTES)
+                .returns(TypeRef.BYTES)
                 .param(entryRef, "v")
                 .thrown(TypeRef.IO_EXCEPTION)
                 .body(
-                    Element.expr("int size = getSerializedSize(v)"),
-                    Element.expr("byte[] buf = new byte[size]"),
-                    Element.expr("var out = @0.newInstance(buf)", TypeRefs.CODED_OUTPUT_STREAM),
-                    Element.expr("writeBody(out, v)"),
-                    Element.ret("buf"))
+                    J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+                    J.local(TypeRef.BYTES, "buf", "new byte[size]"),
+                    J.var("out", "@T0.newInstance(buf)", TypeRefs.CODED_OUTPUT_STREAM),
+                    J.expr("writeBody(out, v)"),
+                    J.ret("buf"))
                 .build())
         .method(
-            Method.named("encodeTo")
+            J.method("encodeTo")
                 .public_()
                 .static_()
                 .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
@@ -84,27 +79,27 @@ final class MapEntryCodecSourceMapping {
                 .param(entryRef, "v")
                 .thrown(TypeRef.IO_EXCEPTION)
                 .body(
-                    Element.expr("int size = getSerializedSize(v)"),
-                    Element.expr("out.writeTag(fieldNum, 2)"),
-                    Element.expr("out.writeUInt32NoTag(size)"),
-                    Element.expr("writeBody(out, v)"))
+                    J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+                    J.expr("out.writeTag(fieldNum, 2)"),
+                    J.expr("out.writeUInt32NoTag(size)"),
+                    J.expr("writeBody(out, v)"))
                 .build())
         .method(
-            Method.named("writeBody")
+            J.method("writeBody")
                 .private_()
                 .static_()
                 .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
                 .param(entryRef, "v")
                 .thrown(TypeRef.IO_EXCEPTION)
                 .body(
-                    Element.expr("out.@0(1, @1)", ScalarCodec.encodeCall(keyWire), keyArg),
+                    J.expr("out.@N0(1, @E1)", ScalarCodec.encodeCall(keyWire), keyArg),
                     entryValueEncode(f, map))
                 .build())
         .method(
-            Method.named("getSerializedSize")
+            J.method("getSerializedSize")
                 .public_()
                 .static_()
-                .returnType(TypeRef.Primitive.INT)
+                .returns(TypeRef.Primitive.INT)
                 .param(entryRef, "v")
                 .thrown(TypeRef.IO_EXCEPTION)
                 .body(mapEntrySizeBody(f, map, keyWire, keyArg))
@@ -112,30 +107,29 @@ final class MapEntryCodecSourceMapping {
         // A map entry is not a nesting level (protobuf-java counts only the value message), so its
         // decode is the plain body, not a DecodeScope delegate.
         .method(
-            Method.named("decode")
+            J.method("decode")
                 .public_()
                 .static_()
-                .returnType(entryRef)
+                .returns(entryRef)
                 .param(TypeRef.BYTES, "inBytes")
                 .thrown(TypeRef.IO_EXCEPTION)
                 .body(
-                    Element.expr("var dec = @0.start(inBytes)", TypeRefs.DECODER),
-                    Element.expr("var in = dec.in()"),
-                    Element.expr("var unknown = @0.builder()", TypeRefs.UNKNOWN_FIELDS),
+                    J.var("dec", "@T0.start(inBytes)", TypeRefs.DECODER),
+                    J.var("in", "dec.in()"),
+                    J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS),
                     emitFieldLocalInit("key", keyWire, TypeRefs.CODEC_DEFAULTS),
                     entryValueLocalInit(map, valueType),
-                    While.condition("true")
+                    J.whileLoop("true")
                         .body(
-                            LocalVar.builder(TypeRef.Primitive.INT, "tag")
-                                .assigned("@0.readTag(in)", TypeRefs.WIRE),
-                            If.condition("tag == 0").body(Element.of("break;")).build(),
-                            Switch.on("@0.tagFieldNumber(tag)", TypeRefs.WIRE)
+                            J.local(TypeRef.Primitive.INT, "tag", "@T0.readTag(in)", TypeRefs.WIRE),
+                            J.ifThen("tag == 0").body(J.breakLoop()).build(),
+                            J.switchOn("@T0.tagFieldNumber(tag)", TypeRefs.WIRE)
                                 .caseArms(
                                     emitFieldDecodeCase(1, "key", keyWire),
                                     entryValueDecodeCase(f, map, valueType))
-                                .defaultBody(Element.expr("unknown.add(in, tag)"))
+                                .defaultBody(J.expr("unknown.add(in, tag)"))
                                 .build(),
-                            Element.of(""))
+                            J.blank())
                         .build(),
                     entryResult(f, map, entryRef))
                 .build())
@@ -151,44 +145,44 @@ final class MapEntryCodecSourceMapping {
 
   /** Direct size computation for a map entry: key at field 1, value at field 2. */
   private static Element mapEntrySizeBody(
-      Field f, FieldShape.Map map, WireScalar keyWire, Object keyArg) {
+      Field f, FieldShape.Map map, WireScalar keyWire, RawExpr keyArg) {
     RawExpr keySize =
         keyWire == WireScalar.BYTES
-            ? RawExpr.of("@0.computeByteArraySize(1, @1)", TypeRefs.CODED_OUTPUT_STREAM, keyArg)
-            : RawExpr.of(
-                "@0.@1(1, @2)",
+            ? J.raw("@T0.computeByteArraySize(1, @E1)", TypeRefs.CODED_OUTPUT_STREAM, keyArg)
+            : J.raw(
+                "@T0.@N1(1, @E2)",
                 TypeRefs.CODED_OUTPUT_STREAM,
                 ScalarCodec.sizeCall(keyWire),
                 keyArg);
     return switch (map.value()) {
       case FieldShape.Message _ ->
-          Element.ret(
-              "@0 + @1.computeTagSize(2) + @1.computeInt32Size(1,"
-                  + " @2.getSerializedSize(v.value())) - 1 + @2.getSerializedSize(v.value())",
+          J.ret(
+              "@E0 + @T1.computeTagSize(2) + @T1.computeInt32Size(1,"
+                  + " @T2.getSerializedSize(v.value())) - 1 + @T2.getSerializedSize(v.value())",
               keySize,
               TypeRefs.CODED_OUTPUT_STREAM,
               entryValueCodec(f));
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
       case FieldShape.Enum _ ->
-          Element.ret(
-              "@0 + @1.computeInt32Size(2, v.value().getNumber())",
+          J.ret(
+              "@E0 + @T1.computeInt32Size(2, v.value().getNumber())",
               keySize,
               TypeRefs.CODED_OUTPUT_STREAM);
       case FieldShape.Scalar value -> {
         WireScalar valueWire = value.proto().wire();
         RawExpr valueSize =
             valueWire == WireScalar.BYTES
-                ? RawExpr.of(
-                    "@0.computeByteArraySize(2, v.value().toByteArray())",
+                ? J.raw(
+                    "@T0.computeByteArraySize(2, v.value().toByteArray())",
                     TypeRefs.CODED_OUTPUT_STREAM)
-                : RawExpr.of(
-                    "@0.@1(2, @2)",
+                : J.raw(
+                    "@T0.@N1(2, @E2)",
                     TypeRefs.CODED_OUTPUT_STREAM,
                     ScalarCodec.sizeCall(valueWire),
                     value.formatJavaType() != null
-                        ? FormatConversions.formatWrite(value.formatJavaType(), "v.value()")
-                        : "v.value()");
-        yield Element.ret("@0 + @1", keySize, valueSize);
+                        ? FormatConversions.formatWrite(value.formatJavaType(), J.raw("v.value()"))
+                        : J.raw("v.value()"));
+        yield J.ret("@E0 + @E1", keySize, valueSize);
       }
     };
   }
@@ -196,20 +190,19 @@ final class MapEntryCodecSourceMapping {
   /** The entry encoder's write of the value (field 2), which is written unconditionally. */
   private static Element entryValueEncode(Field f, FieldShape.Map map) {
     return switch (map.value()) {
-      case FieldShape.Message _ ->
-          Element.expr("@0.encodeTo(out, 2, v.value())", entryValueCodec(f));
+      case FieldShape.Message _ -> J.expr("@T0.encodeTo(out, 2, v.value())", entryValueCodec(f));
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
-      case FieldShape.Enum _ -> Element.expr("out.writeEnum(2, v.value().getNumber())");
+      case FieldShape.Enum _ -> J.expr("out.writeEnum(2, v.value().getNumber())");
       case FieldShape.Scalar value -> {
         WireScalar wire = value.proto().wire();
         // A bytes value unwraps to the raw array, as a bytes key does.
-        Object arg =
+        RawExpr arg =
             wire == WireScalar.BYTES
-                ? "v.value().toByteArray()"
+                ? J.raw("v.value().toByteArray()")
                 : value.formatJavaType() != null
-                    ? FormatConversions.formatWrite(value.formatJavaType(), "v.value()")
-                    : "v.value()";
-        yield Element.expr("out.@0(2, @1)", ScalarCodec.encodeCall(wire), arg);
+                    ? FormatConversions.formatWrite(value.formatJavaType(), J.raw("v.value()"))
+                    : J.raw("v.value()");
+        yield J.expr("out.@N0(2, @E1)", ScalarCodec.encodeCall(wire), arg);
       }
     };
   }
@@ -219,9 +212,9 @@ final class MapEntryCodecSourceMapping {
     return switch (map.value()) {
       // A missing message value is defaulted when the entry is built, so no default message is
       // decoded for an entry that carries one.
-      case FieldShape.Message _ -> Element.expr("@0 value = null", valueType);
+      case FieldShape.Message _ -> J.local(valueType, "value", "null");
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
-      case FieldShape.Enum _ -> Element.expr("@0 value = @0.forNumber(0)", valueType);
+      case FieldShape.Enum _ -> J.local(valueType, "value", "@T0.forNumber(0)", valueType);
       case FieldShape.Scalar value ->
           emitFieldLocalInit("value", value.proto().wire(), TypeRefs.CODEC_DEFAULTS);
     };
@@ -231,10 +224,10 @@ final class MapEntryCodecSourceMapping {
   private static Case entryValueDecodeCase(Field f, FieldShape.Map map, TypeRef valueType) {
     return switch (map.value()) {
       case FieldShape.Message _ ->
-          Case.of("2", Element.expr("value = @0.decode(in.readByteArray())", entryValueCodec(f)));
+          J.caseArm("2", J.expr("value = @T0.decode(in.readByteArray())", entryValueCodec(f)));
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
       case FieldShape.Enum _ ->
-          Case.of("2", Element.expr("value = @0.forNumber(in.readEnum())", valueType));
+          J.caseArm("2", J.expr("value = @T0.forNumber(in.readEnum())", valueType));
       case FieldShape.Scalar value -> emitFieldDecodeCase(2, "value", value.proto().wire());
     };
   }
@@ -244,27 +237,30 @@ final class MapEntryCodecSourceMapping {
    */
   private static Element entryResult(Field f, FieldShape.Map map, TypeRef.Named entryRef) {
     String keyJavaType = map.key().formatJavaType();
-    Object key = keyJavaType != null ? FormatConversions.formatParse(keyJavaType, "key") : "key";
+    RawExpr key =
+        keyJavaType != null
+            ? FormatConversions.formatParse(keyJavaType, J.raw("key"))
+            : J.raw("key");
     return switch (map.value()) {
       case FieldShape.Message _ ->
-          Element.ret(
-              "new @0(@2, value != null ? value : @1.decode(new byte[0]))",
+          J.ret(
+              "new @N0(@E2, value != null ? value : @T1.decode(new byte[0]))",
               entryRef.shortName(),
               entryValueCodec(f),
               key);
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
-      case FieldShape.Enum _ -> Element.ret("new @0(@1, @2)", entryRef.shortName(), key, "value");
+      case FieldShape.Enum _ -> J.ret("new @N0(@E1, value)", entryRef.shortName(), key);
       // A format-typed side decodes as its plain wire string (the locals hold the string default
       // when the field is absent) and parses here, so an unparseable value fails the decode and two
       // keys that parse alike collapse in the caller's map, the later winning.
       case FieldShape.Scalar value ->
-          Element.ret(
-              "new @0(@1, @2)",
+          J.ret(
+              "new @N0(@E1, @E2)",
               entryRef.shortName(),
               key,
               value.formatJavaType() != null
-                  ? FormatConversions.formatParse(value.formatJavaType(), "value")
-                  : "value");
+                  ? FormatConversions.formatParse(value.formatJavaType(), J.raw("value"))
+                  : J.raw("value"));
     };
   }
 
@@ -283,34 +279,32 @@ final class MapEntryCodecSourceMapping {
   /** Emit a decode local-initializer line for a map entry's scalar field. */
   private static Element emitFieldLocalInit(String name, WireScalar ws, TypeRef cd) {
     return switch (ws) {
-      case STRING -> Element.expr("String @0 = \"\"", name);
-      case BYTES -> Element.expr("@0 @1 = @2.bytes()", TypeRefs.BYTES, name, cd);
-      default ->
-          Element.expr("@0 @1 = @2.@3()", localTypeForWire(ws), name, cd, defaultForWire(ws));
+      case STRING -> J.local(TypeRef.STRING, name, "@S0", "");
+      case BYTES -> J.local(TypeRefs.BYTES, name, "@T0.bytes()", cd);
+      default -> J.local(localTypeForWire(ws), name, "@T0.@N1()", cd, defaultForWire(ws));
     };
   }
 
   /** Emit a decode case line for a map entry's scalar field. */
   private static Case emitFieldDecodeCase(int fieldNum, String name, WireScalar ws) {
-    return Case.of(
+    return J.caseArm(
         String.valueOf(fieldNum),
         switch (ws) {
-          case STRING -> Element.expr("@0 = in.readStringRequireUtf8()", name);
-          case BYTES ->
-              Element.expr("@0 = @1.of(in.readBytes().toByteArray())", name, TypeRefs.BYTES);
-          default -> Element.expr("@0 = @1", name, ScalarCodec.decodeCall(ws));
+          case STRING -> J.expr("@N0 = in.readStringRequireUtf8()", name);
+          case BYTES -> J.expr("@N0 = @T1.of(in.readBytes().toByteArray())", name, TypeRefs.BYTES);
+          default -> J.expr("@N0 = @E1", name, ScalarCodec.decodeCall(ws));
         });
   }
 
   /** The Java local type for a decoded map entry scalar. */
-  private static String localTypeForWire(WireScalar ws) {
+  private static TypeRef localTypeForWire(WireScalar ws) {
     return switch (ws) {
-      case INT32, UINT32, SINT_32, FIXED32 -> "int";
-      case INT64, UINT64, SINT_64, FIXED64 -> "long";
-      case FLOAT -> "float";
-      case DOUBLE -> "double";
-      case BOOL -> "boolean";
-      default -> "String";
+      case INT32, UINT32, SINT_32, FIXED32 -> TypeRef.Primitive.INT;
+      case INT64, UINT64, SINT_64, FIXED64 -> TypeRef.Primitive.LONG;
+      case FLOAT -> TypeRef.Primitive.FLOAT;
+      case DOUBLE -> TypeRef.Primitive.DOUBLE;
+      case BOOL -> TypeRef.Primitive.BOOLEAN;
+      default -> TypeRef.STRING;
     };
   }
 

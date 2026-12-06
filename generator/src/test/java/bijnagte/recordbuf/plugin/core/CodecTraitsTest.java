@@ -5,9 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
-import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -22,6 +20,7 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -137,11 +136,7 @@ class CodecTraitsTest {
 
   private static String render(Message m) {
     return SourceRenderer.render(
-        new JavaFile(
-            PKG,
-            Javadoc.builder().build(),
-            RecordSourceMapping.toSourceWithCodec(m, false),
-            new TypeCollector(PKG)));
+        J.javaFile(PKG, RecordSourceMapping.toSourceWithCodec(m, "test.proto", false), Set.of()));
   }
 
   /** Asserts the slot count, and that the rendered codec is chunked exactly when it is wide. */

@@ -49,14 +49,14 @@ sealed interface FieldCodec permits ScalarCodec, EnumCodec, MessageCodec, WktCod
    *
    * @param value the rendered expression of the member's value
    */
-  Element writeValue(Field f, String value);
+  Element writeValue(Field f, RawExpr value);
 
   /**
    * The statement that adds the encoded size of one value, held by a oneof member, to {@code size}.
    *
    * @param value the rendered expression of the member's value
    */
-  Element sizeValue(Field f, String value);
+  Element sizeValue(Field f, RawExpr value);
 
   /**
    * The decode arm of a oneof member: reads one value and hands its expression to {@code assign},
@@ -66,5 +66,5 @@ sealed interface FieldCodec permits ScalarCodec, EnumCodec, MessageCodec, WktCod
    *     else {@code null}: a message that occurs again merges into it
    * @param assign builds the statement that stores a decoded value expression
    */
-  Case decodeValueCase(Field f, RawExpr held, Function<Object, Element> assign);
+  Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign);
 }

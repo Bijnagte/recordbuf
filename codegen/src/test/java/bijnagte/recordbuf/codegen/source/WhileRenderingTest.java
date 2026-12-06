@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -32,20 +32,20 @@ class WhileRenderingTest {
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   @Test
   void while_with_body_renders_braced_block() throws Exception {
     String src =
         render(
-            RecordSpec.named("WhileLoop")
+            J.record(TypeRef.named("", "WhileLoop"))
                 .public_()
-                .component(Component.named("int", "value").build())
+                .component(J.component(TypeRef.of("int"), "value").build())
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
-                        .body(While.condition("value > 0").body(Element.ret()).build())
+                        .body(J.whileLoop("value > 0").body(J.ret()).build())
                         .build())
                 .build());
 
@@ -60,14 +60,10 @@ class WhileRenderingTest {
   void empty_body_renders_empty_loop() throws Exception {
     String src =
         render(
-            RecordSpec.named("WhileEmpty")
+            J.record(TypeRef.named("", "WhileEmpty"))
                 .public_()
-                .component(Component.named("int", "value").build())
-                .method(
-                    Method.named("demo")
-                        .public_()
-                        .body(While.condition("value > 0").build())
-                        .build())
+                .component(J.component(TypeRef.of("int"), "value").build())
+                .method(J.method("demo").public_().body(J.whileLoop("value > 0").build()).build())
                 .build());
 
     // An empty body still emits the header and the closing brace.

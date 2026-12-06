@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -18,61 +18,64 @@ import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 /**
- * The M4-C1 gate: build a <em>pure-Java</em> program through the AST and render it to source, then
- * compile that rendered source with the in-process {@code javac}. The program is a top-level record
- * {@code Sample} that owns a nested {@code enum SampleType} (the "fragment"), a {@code private int
- * number} field, its own constructor, and a {@code getNumber} method -- plus two static methods on
- * the record. Every method/constructor/static-block <em>body is a {@link List}&lt;{@link
- * Element}&gt; emitted verbatim</em>; the surrounding structure is the AST. So the test is the
- * proof that the "structural AST, line-emission bodies" hybrid renders compilable Java.
+ * Builds a <em>pure-Java</em> program through the AST and render it to source, then compile that
+ * rendered source with the in-process {@code javac}. The program is a top-level record {@code
+ * Sample} that owns a nested {@code enum SampleType}, a {@code private int number} field, its own
+ * constructor, and a {@code getNumber} method -- plus two static methods on the record. Every
+ * method/constructor/static-block body is a {@link List}&lt;{@link Element}&gt; of statement nodes;
+ * the surrounding structure is the AST. So the test is the proof that the typed AST renders
+ * compilable Java.
  */
 class JavaSourceTest {
 
+  private static final TypeRef SAMPLE = TypeRef.named("", "Sample");
+  private static final TypeRef SAMPLE_TYPE = TypeRef.named("", "SampleType");
+
   /** The nested enum, fully specified as an AST. */
   private static EnumSpec sampleType() {
-    return EnumSpec.named("SampleType")
+    return J.enumType(SAMPLE_TYPE)
         .public_()
         .enumConstant(
-            EnumConstant.named("A").ctorArgs("0").build(),
-            EnumConstant.named("B").ctorArgs("1").build())
-        .field(Component.named("int", "number").private_().build())
+            J.enumConstant("A").ctorArgs(J.raw("@L0", 0)).build(),
+            J.enumConstant("B").ctorArgs(J.raw("@L0", 1)).build())
+        .field(J.field(TypeRef.Primitive.INT, "number").private_().build())
         .constructor(
-            Constructor.builder()
+            J.constructor()
                 .param(TypeRef.Primitive.INT, "number")
-                .body(Element.of("this.number = number;"))
+                .body(J.expr("this.number = number"))
                 .build())
         .method(
-            Method.named("getNumber")
+            J.method("getNumber")
                 .public_()
-                .returnType(TypeRef.Primitive.INT)
-                .body(Element.of("return number;"))
+                .returns(TypeRef.Primitive.INT)
+                .body(J.ret("number"))
                 .build())
         .build();
   }
 
   /** The top-level record, with its nested type + two static methods as body members. */
   private static RecordSpec sample() {
-    return RecordSpec.named("Sample")
+    return J.record(SAMPLE)
         .public_()
         .component(
-            Component.named("int", "value").build(),
-            Component.named("byte[]", "items").build(),
-            Component.named("SampleType", "type").build())
+            J.component(TypeRef.Primitive.INT, "value").build(),
+            J.component(TypeRef.BYTES, "items").build(),
+            J.component(SAMPLE_TYPE, "type").build())
         .nested(sampleType())
         .method(
-            Method.named("toByteArray")
+            J.method("toByteArray")
                 .public_()
                 .static_()
-                .returnType(TypeRef.BYTES)
-                .param(TypeRef.of("Sample"), "s")
-                .body(Element.of("return new byte[] { 0 };"))
+                .returns(TypeRef.BYTES)
+                .param(SAMPLE, "s")
+                .body(J.ret("new byte[0]"))
                 .build(),
-            Method.named("fromBytes")
+            J.method("fromBytes")
                 .public_()
                 .static_()
-                .returnType(TypeRef.of("Sample"))
+                .returns(SAMPLE)
                 .param(TypeRef.BYTES, "b")
-                .body(Element.of("return new Sample(0, new byte[0], SampleType.A);"))
+                .body(J.ret("new Sample(0, new byte[0], SampleType.A)"))
                 .build())
         .build();
   }
@@ -80,12 +83,7 @@ class JavaSourceTest {
   @Test
   void renders_a_top_level_record_with_a_nested_enum_and_line_bodies() throws Exception {
     String src =
-        SourceRenderer.render(
-            new JavaFile(
-                "bijnagte.recordbuf.fixture",
-                new Javadoc(""),
-                sample(),
-                new TypeCollector("bijnagte.recordbuf.fixture")));
+        SourceRenderer.render(J.javaFile("bijnagte.recordbuf.fixture", sample(), Set.of()));
 
     assertTrue(src.contains("public record Sample("), "record header: " + src);
     assertTrue(src.contains("byte[] items"), "a byte[] component: " + src);
@@ -97,6 +95,23 @@ class JavaSourceTest {
     assertFalse(src.contains("import"), "self-contained, no imports: " + src);
 
     assertCompiles(src);
+  }
+
+  @Test
+  void enumConstantCtorArgsRenderAndImportTheirTypes() {
+    EnumSpec spec =
+        J.enumType(TypeRef.named("", "Color"))
+            .public_()
+            .enumConstant(
+                J.enumConstant("RED")
+                    .ctorArgs(J.raw("@T0.of()", TypeRef.of("java.util.List")), J.raw("@S0", "r"))
+                    .build())
+            .build();
+
+    String src = SourceRenderer.render(J.javaFile("p", spec, Set.of()));
+
+    assertTrue(src.contains("import java.util.List;"), src);
+    assertTrue(src.contains("RED(List.of(), \"r\")"), src);
   }
 
   /**

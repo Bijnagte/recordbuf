@@ -4,9 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
-import bijnagte.recordbuf.codegen.source.JavaFile;
-import bijnagte.recordbuf.codegen.source.Javadoc;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -17,6 +15,7 @@ import bijnagte.recordbuf.plugin.model.Oneof;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -50,9 +49,8 @@ class JavaTypeRecordSurfaceTest {
   }
 
   private static String render(Message m) {
-    TypeCollector ci = new TypeCollector(PKG);
     RecordSpec rec = RecordSourceMapping.toSource(m, PKG);
-    return SourceRenderer.render(new JavaFile(PKG, Javadoc.builder().build(), rec, ci));
+    return SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
   }
 
   private static Message message(List<Field> fields, List<Oneof> oneofs) {
@@ -100,9 +98,8 @@ class JavaTypeRecordSurfaceTest {
   }
 
   private static String renderWithCodec(Message m) {
-    TypeCollector ci = new TypeCollector(PKG);
-    RecordSpec rec = RecordSourceMapping.toSourceWithCodec(m, false);
-    return SourceRenderer.render(new JavaFile(PKG, Javadoc.builder().build(), rec, ci));
+    RecordSpec rec = RecordSourceMapping.toSourceWithCodec(m, "test.proto", false);
+    return SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
   }
 
   @Test
@@ -147,11 +144,7 @@ class JavaTypeRecordSurfaceTest {
             .build();
     String src =
         SourceRenderer.render(
-            new JavaFile(
-                PKG,
-                Javadoc.builder().build(),
-                InteropSourceMapping.toInterop(m, "id.proto"),
-                new TypeCollector(PKG)));
+            J.javaFile(PKG, InteropSourceMapping.toInterop(m, "id.proto"), Set.of()));
 
     // from: absent maps to null; a present wire string parses through the registry.
     assertTrue(
@@ -170,14 +163,13 @@ class JavaTypeRecordSurfaceTest {
   void format_field_jackson_emits_the_constant_pair() {
     String src =
         SourceRenderer.render(
-            new JavaFile(
+            J.javaFile(
                 PKG,
-                Javadoc.builder().build(),
                 RecordSourceMapping.toSource(
                     message(List.of(formatField("uid", 1, "java.util.UUID")), List.of()),
                     PKG,
                     true),
-                new TypeCollector(PKG)));
+                Set.of()));
 
     // The constant FormatSerializer/FormatDeserializer pair, on every format field — no per-field
     // class is generated.

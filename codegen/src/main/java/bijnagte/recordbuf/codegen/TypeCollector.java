@@ -17,10 +17,10 @@ import java.util.TreeSet;
  * file's deduplicated, grouped import block.
  *
  * <p>This is a clean-room, original implementation of the import-resolution contract the plugin's
- * hand-rolled writer used to provide; it is neither a dependency on, nor a copy of, {@code
- * palantir/javapoet}. The authoritative behavior it reproduces is the plugin's own (MIT-licensed)
- * collector, pinned by this module's {@code TypeCollectorTest}. See the plan's IP / clean-room
- * section in {@code docs/plans/2026-11-07-002-refactor-javapoet-writer-plan.md}.
+ * generated sources need; it is neither a dependency on, nor a copy of, {@code palantir/javapoet}.
+ * The authoritative behavior it reproduces is the plugin's own (MIT-licensed) collector, pinned by
+ * this module's {@code TypeCollectorTest}. See the plan's IP / clean-room section in {@code
+ * docs/plans/2026-11-07-002-refactor-javapoet-writer-plan.md}.
  *
  * <p><b>Never imported</b> -- resolved to its bare short name and contributing no import line --
  * are {@code java.lang.*} types and types in the file's own package. Every other referenced type is

@@ -124,8 +124,6 @@ class TypeCollectorTest {
     String resolved = ci.use(TypeRef.of("java.util.List<java.lang.Integer>"));
     // The base type java.util.List is imported; the generic arg is resolved through the
     // structured TypeRef path, so java.lang.Integer collapses to its short form Integer.
-    // (The legacy string-based use preserved the generic suffix verbatim; the structured API
-    // resolves each arg, which is the desired behavior.)
     assertEquals("List<Integer>", resolved);
     assertTrue(ci.importLines().contains("import java.util.List;"));
   }

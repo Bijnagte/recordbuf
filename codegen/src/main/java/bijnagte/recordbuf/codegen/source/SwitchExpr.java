@@ -5,35 +5,28 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
- * A switch-expression node, usable as an initializer in a {@link LocalVar}. Unlike {@link Switch}
- * (a statement-level {@link Element} with a statement body), this is a self-contained multi-line
- * {@code Formattable} expression that renders the entire {@code switch (subject) { … } } block.
+ * An arrow-form {@code switch} expression, usable as an initializer or as an {@code @E} argument.
+ * Each arm renders as {@code case LABEL -> expr;} on its own line, followed by an optional {@code
+ * default -> expr;} arm.
  *
- * <p>Each case arm is a single pattern {@code LABEL -> bodyExpr;} (the renderer appends {@code
- * ;\n}); the terminal {@code default -> defaultExpr;} clause is optional.
+ * <pre>{@code
+ * J.local(memberType, "member",
+ *     J.switchExpr("@N0", "tag").caseArm("1", J.raw("ONE")).defaultArm(J.raw("null")).build());
+ * }</pre>
  */
 public final class SwitchExpr implements Formattable {
 
   private final RawExpr subject;
   private final List<Arm> arms;
-  private final Formattable defaultArm;
+  private final @Nullable Formattable defaultArm;
 
-  private SwitchExpr(RawExpr subject, List<Arm> arms, Formattable defaultArm) {
+  private SwitchExpr(RawExpr subject, List<Arm> arms, @Nullable Formattable defaultArm) {
     this.subject = subject;
     this.arms = List.copyOf(arms);
     this.defaultArm = defaultArm;
-  }
-
-  /** Entry point: seed a builder with a static subject expression string. */
-  public static Builder on(String subject) {
-    return new Builder(RawExpr.of(subject));
-  }
-
-  /** Entry point: seed a builder with a {@code @N}-templated subject expression string. */
-  public static Builder on(String subjectTemplate, Object... subjectArgs) {
-    return new Builder(RawExpr.of(subjectTemplate, subjectArgs));
   }
 
   /** A single case arm: a switch pattern label + a {@code Formattable} body expression. */
@@ -43,7 +36,7 @@ public final class SwitchExpr implements Formattable {
   public static final class Builder {
     private final RawExpr subject;
     private final List<Arm> arms = new ArrayList<>();
-    private Formattable defaultArm;
+    private @Nullable Formattable defaultArm;
 
     Builder(RawExpr subject) {
       this.subject = subject;
@@ -77,12 +70,10 @@ public final class SwitchExpr implements Formattable {
     Set<TypeRef> refs = new LinkedHashSet<>();
     refs.addAll(subject.referencedTypes());
     for (Arm arm : arms) {
-      if (arm.body() instanceof RawExpr r) {
-        refs.addAll(r.referencedTypes());
-      }
+      refs.addAll(arm.body().referencedTypes());
     }
-    if (defaultArm instanceof RawExpr r) {
-      refs.addAll(r.referencedTypes());
+    if (defaultArm != null) {
+      refs.addAll(defaultArm.referencedTypes());
     }
     return refs;
   }

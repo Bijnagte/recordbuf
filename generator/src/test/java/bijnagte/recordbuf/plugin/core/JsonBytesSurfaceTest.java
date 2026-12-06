@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
@@ -17,6 +17,7 @@ import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -80,7 +81,7 @@ final class JsonBytesSurfaceTest {
 
   private static String render(boolean jackson) {
     RecordSpec spec = RecordSourceMapping.toSource(message(), "com.example", jackson);
-    JavaFile file = new JavaFile("com.example", null, spec, new TypeCollector("com.example"));
+    JavaFile file = J.javaFile("com.example", spec, Set.of());
     // Collapse GJF's line wrapping so the assertions read the annotations as single lines.
     return SourceRenderer.render(file, GoogleJavaFormatter.getInstance())
         .replaceAll("\\s+", " ")
@@ -145,7 +146,7 @@ final class JsonBytesSurfaceTest {
                         TypeRefs.EMPTY)))
             .build();
     RecordSpec spec = RecordSourceMapping.toSource(m, "com.example", true);
-    JavaFile file = new JavaFile("com.example", null, spec, new TypeCollector("com.example"));
+    JavaFile file = J.javaFile("com.example", spec, Set.of());
     String source =
         SourceRenderer.render(file, GoogleJavaFormatter.getInstance())
             .replaceAll("\\s+", " ")

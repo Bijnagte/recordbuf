@@ -1,7 +1,6 @@
 package bijnagte.recordbuf.codegen.source;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
@@ -9,16 +8,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * Guards the closedness of the idiom set (DEC-3 / B4). The body-lift builds toward a closed set of
- * {@link Element} nodes; {@link Fragment} is the documented escape for syntax the set has not yet
- * modeled. A growing fragment count signals an idiom the set could learn; widening the sealed set
- * without a reason is a red flag. This test pins the hierarchy to its current, intended closed
- * shape so the set cannot silently grow or drift -- the assertion list is updated intentionally as
- * control-flow nodes land (the next body-lift slice); raw-string bodies stay measured in the
- * fragment node.
+ * Guards the closedness of the idiom set. The body is a closed set of {@link Element} nodes, each
+ * one rendered statement form built through {@link J}; the set has no verbatim-line escape.
+ * Widening the sealed set without a reason is a red flag, so this test pins the hierarchy to its
+ * intended shape: the assertion list is updated on purpose when a statement node is added.
  */
 class SourceAstClosednessTest {
 
@@ -28,17 +25,18 @@ class SourceAstClosednessTest {
     assertEquals(
         new TreeSet<>(
             Arrays.asList(
+                "BlankLine",
+                "Break",
                 "Comment",
                 "ExprStatement",
                 "For",
-                "Fragment",
                 "If",
                 "LocalVar",
                 "Return",
                 "Switch",
                 "Throw",
                 // Try: decode arms catch a nested record's ConstraintViolationException and
-                // re-report it under the field (Jakarta validation, U5).
+                // re-report it under the field (Jakarta validation).
                 "Try",
                 "While")),
         permitted,
@@ -46,14 +44,8 @@ class SourceAstClosednessTest {
             + "justified by a mapping need, not drift");
   }
 
-  @Test
-  void fragmentEscapeIsLeafVerbatim() {
-    // A Element fragment renders its text unaltered.
-    assertTrue(new Fragment("x;").text().equals("x;"));
-  }
-
   /**
-   * U3: every {@code Type.*} header FQN list must be a {@code List} of {@code TypeRef}, not {@code
+   * Every {@code Type.*} header FQN list must be a {@code List} of {@code TypeRef}, not {@code
    * List} of {@code String}. Guards against regression to string-based FQN handling.
    */
   @Test
@@ -83,7 +75,7 @@ class SourceAstClosednessTest {
     }
   }
 
-  private static Field findField(Class<?> clazz, String name) {
+  private static @Nullable Field findField(Class<?> clazz, String name) {
     try {
       return clazz.getDeclaredField(name);
     } catch (NoSuchFieldException e) {

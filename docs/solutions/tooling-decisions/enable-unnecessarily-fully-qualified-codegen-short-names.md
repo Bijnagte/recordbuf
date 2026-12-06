@@ -80,7 +80,7 @@ that must stay qualified.
 
 ### 1. Fix the emitters to register-and-emit short names
 
-Each `*SourceMapping` builds `TypeRef` nodes and never writes a type name as text. The renderer's `TypeCollector` resolves each `TypeRef` to a short name plus its import (see `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`, guidance 5). A generator that used to hard-code a name now passes a `TypeRef`, so it emits the short name:
+Each `*SourceMapping` builds `TypeRef` nodes and never writes a type name as text. The renderer's `TypeCollector` resolves each `TypeRef` to a short name plus its import (see `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`, guidance 3, the `@T` placeholder). A generator that used to hard-code a name now passes a `TypeRef`, so it emits the short name:
 
 | Generator | Before (FQN) | After (imported short) |
 |---|---|---|

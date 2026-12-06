@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -29,23 +29,23 @@ class IfElseIfRenderingTest {
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   @Test
   void if_with_one_else_if_renders_a_two_clauses() throws Exception {
     String src =
         render(
-            RecordSpec.named("WithElseIf")
+            J.record(TypeRef.named("", "WithElseIf"))
                 .public_()
-                .component(Component.named("int", "value").build())
+                .component(J.component(TypeRef.of("int"), "value").build())
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            If.condition("value > 0")
-                                .body(Element.ret())
-                                .elseIf("value == 0", Element.ret())
+                            J.ifThen("value > 0")
+                                .body(J.ret())
+                                .elseIf(J.raw("value == 0"), J.ret())
                                 .build())
                         .build())
                 .build());
@@ -61,17 +61,17 @@ class IfElseIfRenderingTest {
   void if_else_if_then_terminal_else_renders_all_three_blocks() throws Exception {
     String src =
         render(
-            RecordSpec.named("FullChain")
+            J.record(TypeRef.named("", "FullChain"))
                 .public_()
-                .component(Component.named("int", "value").build())
+                .component(J.component(TypeRef.of("int"), "value").build())
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            If.condition("value > 0")
-                                .body(Element.ret())
-                                .elseIf("value == 0", Element.ret())
-                                .else_(Element.ret())
+                            J.ifThen("value > 0")
+                                .body(J.ret())
+                                .elseIf(J.raw("value == 0"), J.ret())
+                                .else_(J.ret())
                                 .build())
                         .build())
                 .build());

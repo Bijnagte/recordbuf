@@ -2,41 +2,29 @@ package bijnagte.recordbuf.codegen.source;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The leading modifier keywords for a declaration -- {@code public static final} for {@code static
- * final class GreeterCodec}, for example. The structured model (DEC-1) replaces the previous joined
- * string: a {@link Visibility} plus the orthogonal {@code abstract}/{@code static}/{@code final}/
- * {@code sealed}/{@code default} flags. The renderer joins the set tokens in canonical Java keyword
- * order via {@link #render()}.
+ * final class GreeterCodec}, for example. The model is a {@link Visibility} plus the orthogonal
+ * {@code abstract}/{@code static}/{@code final}/{@code sealed}/{@code default} flags. The renderer
+ * joins the set tokens in canonical Java keyword order via {@link #render()}.
  *
  * <p>Visibility is a single enum ({@link #visibility} = {@code null} means "no visibility keyword",
  * the package-private default). The orthogonal flags model the non-visibility modifier keywords. No
- * raw/escape modifier string exists -- every token the generator mappings use is a typed flag; a
- * new token, if it ever appears, is added the same way ({@code abstract} was added for the gRPC
- * server base class), mirroring the body AST's fragment escape.
+ * raw/escape modifier string exists: every token is a typed flag, and a new token is added as one.
  *
- * <p>Build via {@link #builder()}: the builder's toggles read as intent ({@code
- * Modifiers.builder().public_().static_().build()}). A node builder under {@link Type} exposes the
- * same toggles so a caller sets modifiers without ever naming a string.
+ * <p>The package's declaration builders hold a {@code Modifiers.Builder} behind their own toggles
+ * ({@code J.method("m").public_().static_()}), so a caller sets modifiers without ever naming a
+ * string.
  */
 public record Modifiers(
-    Visibility visibility,
+    @Nullable Visibility visibility,
     boolean isStatic,
     boolean isFinal,
     boolean isSealed,
     boolean isDefault,
     boolean isAbstract) {
-
-  /** A modifier set without {@code abstract}, the shape every declaration but one uses. */
-  public Modifiers(
-      Visibility visibility,
-      boolean isStatic,
-      boolean isFinal,
-      boolean isSealed,
-      boolean isDefault) {
-    this(visibility, isStatic, isFinal, isSealed, isDefault, false);
-  }
 
   /** A declaration's four visibility keywords. */
   public enum Visibility {
@@ -58,12 +46,12 @@ public record Modifiers(
   }
 
   /** A declaration with no modifiers of its own (renders {@code ""}). */
-  public static Modifiers none() {
-    return new Modifiers(null, false, false, false, false);
+  static Modifiers none() {
+    return new Modifiers(null, false, false, false, false, false);
   }
 
   /** A fresh, empty builder. */
-  public static Builder builder() {
+  static Builder builder() {
     return new Builder();
   }
 
@@ -114,8 +102,8 @@ public record Modifiers(
    * {@code true}; the visibility toggles ({@link #public_() public_()}/{@link #protected_()
    * protected_()}/{@link #private_() private_()}) delegate to the {@link #visibility} enum.
    */
-  public static final class Builder {
-    private Visibility visibility;
+  static final class Builder {
+    private @Nullable Visibility visibility;
     private boolean isStatic;
     private boolean isFinal;
     private boolean isSealed;
@@ -125,7 +113,7 @@ public record Modifiers(
     private Builder() {}
 
     /** Set the visibility dimension directly (the canonical entry point). */
-    public Builder visibility(Visibility v) {
+    public Builder visibility(@Nullable Visibility v) {
       this.visibility = v;
       return this;
     }

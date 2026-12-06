@@ -4,18 +4,18 @@ import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.Arg;
 import bijnagte.recordbuf.codegen.source.ArgValue;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
-import bijnagte.recordbuf.codegen.source.CommaList;
 import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.Constructor;
 import bijnagte.recordbuf.codegen.source.Element;
-import bijnagte.recordbuf.codegen.source.If;
+import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Javadoc;
-import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
+import bijnagte.recordbuf.codegen.source.SwitchExpr;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.json.FormatDeserializer;
@@ -84,18 +84,22 @@ public final class RecordSourceMapping {
   public static RecordSpec toSource(Message m, String pkg, boolean jackson) {
     TypeRef.Named recordRef = m.type();
     RecordSpec.Builder result =
-        RecordSpec.named(m.type())
+        J.record(m.type())
             .public_()
             .javadoc(
                 GeneratedDocs.type(
-                    m.comment(), "Auto-generated record for the " + m.name() + " proto message."))
-            .deprecated(m.deprecated())
-            .implementsFqns(m.interfaces().stream().map(TypeRef::fqn).toList());
+                    m.comment(),
+                    J.doc("Auto-generated record for the @S0 proto message.", m.name())));
+    if (m.deprecated()) {
+      result.deprecated();
+    }
+    // Re-parsed from the FQN, as before: a nested interface then resolves by its qualified name.
+    m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
 
     // 1. The components, one per proto field in declaration order. Each is built from its type
     // and name; the other settings keep their defaults.
     for (Field f : m.fields()) {
-      var comp = Component.type(scalarComponentType(f), f.javaName());
+      var comp = J.component(scalarComponentType(f), f.javaName());
       jacksonAnnotation(comp, f, jackson);
       temporalAnnotation(comp, f, jackson);
       runtimeValueAnnotation(comp, f, jackson);
@@ -122,48 +126,36 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * Map a message model to a source-AST {@link RecordSpec} WITH the nested {@code Codec} included.
-   * The codec (static encode and decode methods) is appended as a nested {@link Type} to the
-   * record's nested list, so the rendered source contains both the record shell and its codec.
-   */
-  public static RecordSpec toSourceWithCodec(Message m) {
-    return toSourceWithCodec(m, false);
-  }
-
-  /**
    * Map a message to its source-AST form (record shell + nested {@code Codec}), with the Jackson
    * surface switch: see {@link #toSource(Message, String, boolean)} for the annotation surface.
    * When {@code jackson} the record additionally carries the {@code jsonExtras} component (the
    * any-getter/any-setter retention pair) and a compact constructor normalizing it and the carrier.
-   * The extras are JSON-only: the codec neither writes them to the wire nor reads them from it.
+   * The extras are JSON-only: the codec neither writes them to the wire nor reads them from it. The
+   * codec (static encode and decode methods) is appended as a nested {@link Type} to the record's
+   * nested list, so the rendered source contains both the record shell and its codec.
+   *
+   * @param sourceName the {@code .proto} file name the message comes from (named by the Javadoc of
+   *     the nested {@code Interop})
    */
-  public static RecordSpec toSourceWithCodec(Message m, boolean jackson) {
+  public static RecordSpec toSourceWithCodec(Message m, String sourceName, boolean jackson) {
     TypeRef.Named recordRef = m.type();
     // The same components as toSource, plus the nested types and the constructor.
     RecordSpec.Builder result =
-        RecordSpec.named(m.type())
+        J.record(m.type())
             .public_()
-            .javadoc(
-                GeneratedDocs.type(
-                    m.comment(),
-                    baseRecordDescription(m)
-                        + (jackson
-                            ? "\n@"
-                                + "param jsonExtras retained unknown JSON properties, keyed by"
-                                + " property name; projected flat onto the JSON object and"
-                                + " absorbed from it on deserialization (JSON only: never written"
-                                + " to the wire)"
-                            : ".")))
-            .deprecated(m.deprecated())
-            .implementsFqns(m.interfaces().stream().map(TypeRef::fqn).toList())
-            .impl(TypeRefs.PROTOBUF_MESSAGE);
+            .javadoc(GeneratedDocs.type(m.comment(), recordDescription(m, jackson)));
+    if (m.deprecated()) {
+      result.deprecated();
+    }
+    m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
+    result.implement(TypeRefs.PROTOBUF_MESSAGE);
     if (jackson) {
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
       // object rather than written as null; a missing property still reads back as null.
       result.annotation(jsonIncludeNonNull());
     }
     for (Field f : m.fields()) {
-      var comp = Component.type(scalarComponentType(f), f.javaName());
+      var comp = J.component(scalarComponentType(f), f.javaName());
       jacksonAnnotation(comp, f, jackson);
       temporalAnnotation(comp, f, jackson);
       runtimeValueAnnotation(comp, f, jackson);
@@ -180,7 +172,7 @@ public final class RecordSourceMapping {
     }
     // Nested messages: each is emitted as an inner record, by recursion.
     for (Message nested : m.nestedMessages()) {
-      var nestedRec = toSourceWithCodec(nested, jackson);
+      var nestedRec = toSourceWithCodec(nested, sourceName, jackson);
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
       // built via the parent's type.sub(...) in the loader — so no package is threaded here.
       result.nested(nestedRec);
@@ -209,12 +201,12 @@ public final class RecordSourceMapping {
     // component.
     if (jackson) {
       var extras =
-          Component.type(TypeRefs.JSON_NODE_MAP, "jsonExtras")
-              .annotation(Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")))
+          J.component(TypeRefs.JSON_NODE_MAP, "jsonExtras")
+              .annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")))
               .annotation(
-                  Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnyGetter")))
+                  J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnyGetter")))
               .annotation(
-                  Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")))
+                  J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")))
               .annotation(Annotation.NULLABLE);
       Component extrasComp = extras.build();
       result.component(extrasComp);
@@ -226,9 +218,9 @@ public final class RecordSourceMapping {
     // Jackson-hidden when the file opts in: the binary carrier never appears in the record's JSON
     // (the "known fields + retained JSON extras" shape) — re-emitting its captured bytes is the
     // codec's wire job, not Jackson's.
-    var carrier = Component.type(TypeRefs.UNKNOWN_FIELDS, "unknownFields");
+    var carrier = J.component(TypeRefs.UNKNOWN_FIELDS, "unknownFields");
     if (jackson) {
-      carrier.annotation(Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
+      carrier.annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
     }
     Component carrierComp = carrier.build();
     result.component(carrierComp);
@@ -256,49 +248,22 @@ public final class RecordSourceMapping {
     // public compact constructor (a bare one is a javac "invalid canonical constructor"
     // error).
     Constructor.Builder cc =
-        Constructor.builder()
+        J.constructor()
             .public_()
             .compact()
-            .javadoc(
-                Javadoc.builder()
-                    .text(
-                        GeneratedFiles.MARKER
-                            + " Checks and normalizes the components on every construction"
-                            + " path (a direct `new`, the builder, the JSON creator and decode):"
-                            + (hasStrict
-                                ? " a null non-nullable or not_null component is a constraint"
-                                    + " violation,"
-                                : "")
-                            + (hasCollections
-                                ? " null repeated and map components become immutable empty"
-                                    + " collections,"
-                                : "")
-                            + (jackson
-                                ? " null well-known-type components with a zero value become"
-                                    + " that zero, the retained-JSON-properties map becomes a"
-                                    + " fresh mutable map,"
-                                : "")
-                            + " and a null carrier becomes empty().\n"
-                            + (hasStrict
-                                ? "\n@throws jakarta.validation.ConstraintViolationException"
-                                    + " naming each null non-nullable or not_null component\n"
-                                : ""))
-                    .build());
+            .javadoc(compactConstructorDoc(hasStrict, hasCollections, jackson));
     if (hasStrict) {
       // Created on the first violation only, so a valid construction allocates nothing.
       cc.body(
-          new LocalVar(
-              List.of(Annotation.NULLABLE),
-              TypeRefs.VIOLATION_COLLECTOR,
-              CodecTraits.VIOLATIONS,
-              RawExpr.of("null")));
+          J.local(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS, "null")
+              .annotation(Annotation.NULLABLE));
     }
     for (Field f : m.fields()) {
       String n = f.javaName();
       if (CodecTraits.isLazyCollection(f)) {
         // Null means "no elements": an immutable empty collection, with no allocation.
         TypeRef empty = f.isMap() ? TypeRefs.MAP : TypeRefs.LIST;
-        cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0.of() : " + n, empty)));
+        cc.body(J.expr("@N0 = @N0 == null ? @T1.of() : @N0", n, empty));
       } else if (isStrictComponent(f) || CodecTraits.isRequired(f)) {
         // A non-@Nullable component has no "absent" state, and a not_null one must be present:
         // null is bad data (the JSON creator turns a JSON null on an unconstrained field into
@@ -307,25 +272,21 @@ public final class RecordSourceMapping {
       } else if (jackson && !hasNullDefault(f) && !(f.type() instanceof TypeRef.Primitive)) {
         // A @Nullable well-known-type component with a zero value (Instant.EPOCH, ...): a JSON
         // null is that zero, as on the wire.
-        cc.body(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0 : " + n, defaultFor(f))));
+        cc.body(J.expr("@N0 = @N0 == null ? @E1 : @N0", n, defaultFor(f)));
       }
     }
     if (hasStrict) {
-      cc.body(
-          Element.expr(
-              RawExpr.of(
-                  "@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS)));
+      cc.body(J.expr("@T0.throwIfAny(@N1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS));
     }
     cc.body(
-        If.condition("unknownFields == null")
-            .body(Element.expr(RawExpr.of("unknownFields = @0.empty()", TypeRefs.UNKNOWN_FIELDS)))
+        J.ifThen("unknownFields == null")
+            .body(J.expr("unknownFields = @T0.empty()", TypeRefs.UNKNOWN_FIELDS))
             .build());
     if (jackson) {
       cc.body(
-          Element.expr(
-              RawExpr.of(
-                  "jsonExtras = new @0<>(jsonExtras == null ? new @0<>() : jsonExtras)",
-                  TypeRefs.LINKED_HASH_MAP)));
+          J.expr(
+              "jsonExtras = new @T0<>(jsonExtras == null ? new @T0<>() : jsonExtras)",
+              TypeRefs.LINKED_HASH_MAP));
     }
     result.constructor(cc.build());
 
@@ -340,34 +301,33 @@ public final class RecordSourceMapping {
         .method(be.factory())
         .nested(be.nested())
         .method(
-            Method.named("toBuilder")
+            J.method("toBuilder")
                 .public_()
-                .returnType(recordRef.sub("Builder"))
-                .body(Element.ret("new @0.Builder(this)", m.name()))
+                .returns(recordRef.sub("Builder"))
+                .body(J.ret("new @N0.Builder(this)", m.name()))
                 .build())
         .method(
-            Method.named("fromBytes")
+            J.method("fromBytes")
                 .javadoc(
-                    Javadoc.builder()
-                        .text(
-                            "This decode path is unfunded. For new code, prefer native protobuf decode + Interop.from().")
-                        .build())
+                    J.doc(
+                        "This decode path is unfunded. For new code, prefer native protobuf decode"
+                            + " + Interop.from()."))
                 .public_()
                 .static_()
-                .returnType(recordRef)
+                .returns(recordRef)
                 .param(TypeRef.BYTES, "in")
                 .thrown(TypeRef.IO_EXCEPTION)
-                .body(Element.ret("@0.decode(in)", codecRef))
+                .body(J.ret("@T0.decode(in)", codecRef))
                 .build())
 
         // Implements ProtobufMessage by delegating to the nested Codec.encode.
         .method(
-            Method.named("toByteArray")
+            J.method("toByteArray")
                 .public_()
-                .returnType(TypeRef.BYTES)
+                .returns(TypeRef.BYTES)
                 .thrown(TypeRef.IO_EXCEPTION)
-                .body(Element.ret("@0.encode(this)", codecRef))
-                .override(true)
+                .body(J.ret("@T0.encode(this)", codecRef))
+                .override()
                 .build())
 
         // Append the nested Codec, built from the same message model.
@@ -376,7 +336,7 @@ public final class RecordSourceMapping {
     if (m.protobufJava() != null && !m.protobufJava().isEmpty()) {
       // The record's own name occupies the declaring package, so the TypeCollector emits the
       // protobuf-java reference type fully qualified.
-      result.nested(InteropSourceMapping.toInterop(m, "", jackson));
+      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson));
     }
     // A jackson record reads JSON through a @JsonCreator factory: it turns a JSON null into the
     // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads
@@ -388,8 +348,50 @@ public final class RecordSourceMapping {
     return result.build();
   }
 
-  private static String baseRecordDescription(Message m) {
-    return "Auto-generated record for the " + m.name() + " proto message.";
+  /**
+   * The generated description of a record with a codec. On a jackson file it ends with the {@code
+   * jsonExtras} parameter tag: record components cannot carry their own Javadoc block (Error
+   * Prone's NotJavadoc).
+   */
+  private static Javadoc recordDescription(Message m, boolean jackson) {
+    Javadoc description = J.doc("Auto-generated record for the @S0 proto message.", m.name());
+    if (!jackson) {
+      return description;
+    }
+    return description.blockTag(
+        "param",
+        "jsonExtras retained unknown JSON properties, keyed by property name; projected flat onto"
+            + " the JSON object and absorbed from it on deserialization (JSON only: never written"
+            + " to the wire)");
+  }
+
+  /**
+   * The Javadoc of the compact constructor: what it normalizes, one clause per feature the record
+   * has, and the {@code @throws} tag when a null component is a constraint violation.
+   */
+  private static Javadoc compactConstructorDoc(
+      boolean hasStrict, boolean hasCollections, boolean jackson) {
+    Javadoc doc =
+        GeneratedDocs.generated(
+                "Checks and normalizes the components on every construction path (a direct @N0,"
+                    + " the builder, the JSON creator and decode):",
+                "new")
+            .sentenceIf(
+                hasStrict, "a null non-nullable or not_null component is a constraint violation,")
+            .sentenceIf(
+                hasCollections,
+                "null repeated and map components become immutable empty collections,")
+            .sentenceIf(
+                jackson,
+                "null well-known-type components with a zero value become that zero, the"
+                    + " retained-JSON-properties map becomes a fresh mutable map,")
+            .sentence("and a null carrier becomes empty().");
+    return hasStrict
+        ? doc.blockTag(
+            "throws",
+            "jakarta.validation.ConstraintViolationException naming each null non-nullable or"
+                + " not_null component")
+        : doc;
   }
 
   /**
@@ -401,7 +403,8 @@ public final class RecordSourceMapping {
    * {@code contentUsing} (the content is inert on a scalar); a repeated field sets {@code
    * contentUsing} only — the element type, so the list keeps its own container serialization.
    */
-  private static void temporalAnnotation(Component.Builder comp, Field f, boolean jackson) {
+  private static void temporalAnnotation(
+      Component.RecordComponentBuilder comp, Field f, boolean jackson) {
     temporalAnnotations(f, jackson).forEach(comp::annotation);
   }
 
@@ -441,16 +444,16 @@ public final class RecordSourceMapping {
     List<Arg> serArgs = new ArrayList<>();
     List<Arg> deArgs = new ArrayList<>();
     if (!container) {
-      serArgs.add(Arg.of("using", ArgValue.classLit(ser)));
-      deArgs.add(Arg.of("using", ArgValue.classLit(de)));
+      serArgs.add(J.arg("using", J.classLit(ser)));
+      deArgs.add(J.arg("using", J.classLit(de)));
     }
-    serArgs.add(Arg.of("contentUsing", ArgValue.classLit(ser)));
-    deArgs.add(Arg.of("contentUsing", ArgValue.classLit(de)));
+    serArgs.add(J.arg("contentUsing", J.classLit(ser)));
+    deArgs.add(J.arg("contentUsing", J.classLit(de)));
     return List.of(
-        Annotation.of(
+        J.annotation(
             TypeRef.of("tools.jackson.databind.annotation.JsonSerialize"),
             serArgs.toArray(new Arg[0])),
-        Annotation.of(
+        J.annotation(
             TypeRef.of("tools.jackson.databind.annotation.JsonDeserialize"),
             deArgs.toArray(new Arg[0])));
   }
@@ -463,7 +466,8 @@ public final class RecordSourceMapping {
    * as a map value. A singular field sets {@code using} + {@code contentUsing}; a repeated or map
    * field sets {@code contentUsing} only (its elements / values), as for temporals.
    */
-  private static void runtimeValueAnnotation(Component.Builder comp, Field f, boolean jackson) {
+  private static void runtimeValueAnnotation(
+      Component.RecordComponentBuilder comp, Field f, boolean jackson) {
     runtimeValueAnnotations(f, jackson).forEach(comp::annotation);
   }
 
@@ -528,18 +532,18 @@ public final class RecordSourceMapping {
     List<Arg> serArgs = new ArrayList<>();
     List<Arg> deArgs = new ArrayList<>();
     if (keySer != null && keyDe != null) {
-      serArgs.add(Arg.of("keyUsing", ArgValue.classLit(keySer)));
-      deArgs.add(Arg.of("keyUsing", ArgValue.classLit(keyDe)));
+      serArgs.add(J.arg("keyUsing", J.classLit(keySer)));
+      deArgs.add(J.arg("keyUsing", J.classLit(keyDe)));
     }
     if (valSer != null && valDe != null) {
-      serArgs.add(Arg.of("contentUsing", ArgValue.classLit(valSer)));
-      deArgs.add(Arg.of("contentUsing", ArgValue.classLit(valDe)));
+      serArgs.add(J.arg("contentUsing", J.classLit(valSer)));
+      deArgs.add(J.arg("contentUsing", J.classLit(valDe)));
     }
     return List.of(
-        Annotation.of(
+        J.annotation(
             TypeRef.of("tools.jackson.databind.annotation.JsonSerialize"),
             serArgs.toArray(new Arg[0])),
-        Annotation.of(
+        J.annotation(
             TypeRef.of("tools.jackson.databind.annotation.JsonDeserialize"),
             deArgs.toArray(new Arg[0])));
   }
@@ -588,25 +592,26 @@ public final class RecordSourceMapping {
    * the original field name alongside {@code json_name}). The annotation is ordered before the
    * component's {@code @Nullable}, ahead of the type.
    */
-  private static void jacksonAnnotation(Component.Builder comp, Field f, boolean jackson) {
+  private static void jacksonAnnotation(
+      Component.RecordComponentBuilder comp, Field f, boolean jackson) {
     if (!jackson) {
       return;
     }
     comp.annotation(
-        Annotation.of(
+        J.annotation(
             TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
-            Arg.of(null, f.jsonName())));
+            J.arg(null, f.jsonName())));
     comp.annotations(jsonAliases(f));
     if (f.type() instanceof TypeRef.Primitive) {
       // A missing or null primitive is its proto3 default (0 / false): Jackson 3 otherwise fails
       // it (FAIL_ON_NULL_FOR_PRIMITIVES is on by default), so partial JSON could not be read.
       comp.annotation(
-          Annotation.of(
+          J.annotation(
               TypeRef.of("com.fasterxml.jackson.annotation.JsonSetter"),
-              Arg.of(
+              J.arg(
                   "nulls",
-                  new ArgValue.Ref(
-                      TypeRef.named("com.fasterxml.jackson.annotation", "Nulls"), ".AS_EMPTY"))));
+                  J.constRef(
+                      TypeRef.named("com.fasterxml.jackson.annotation", "Nulls"), "AS_EMPTY"))));
     }
   }
 
@@ -647,13 +652,13 @@ public final class RecordSourceMapping {
    * an always-executed call, so a valid construction runs no extra branch of its own.
    */
   private static Element checkNotNull(String name, TypeRef recordRef) {
-    return Element.expr(
-        RawExpr.of(
-            "@0 = @1.checkNotNull(@0, @2, @3.class, \"@2\")",
-            CodecTraits.VIOLATIONS,
-            TypeRefs.VIOLATION_COLLECTOR,
-            name,
-            recordRef));
+    return J.expr(
+        "@N0 = @T1.checkNotNull(@N0, @N2, @T3.class, @S4)",
+        CodecTraits.VIOLATIONS,
+        TypeRefs.VIOLATION_COLLECTOR,
+        name,
+        recordRef,
+        name);
   }
 
   /**
@@ -686,7 +691,7 @@ public final class RecordSourceMapping {
 
     // 1. The @Nullable record component in the enclosing record.
     //    Import is registered by the collect() phase via Annotation.NULLABLE.type().
-    var componentBuilder = Component.type(ifaceRef, componentName);
+    var componentBuilder = J.component(ifaceRef, componentName);
     if (jackson) {
       // Flat JSON: the set member's wrapper is inlined into the record's object -- its single
       // renamed property appears at the top level. An unset oneof contributes nothing through the
@@ -699,14 +704,14 @@ public final class RecordSourceMapping {
           // its component is ignored and each member gets its own getter instead.
           .annotation(
               oneof.identityMembers().isEmpty()
-                  ? Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped"))
-                  : Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")))
+                  ? J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped"))
+                  : J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")))
           .annotation(jsonProperty(componentName + "$"));
     }
     // Jakarta constraints sit on the wrapper records' value components; @Valid here lets the
     // validator cascade from the record into whichever wrapper is set.
     if (oneof.members().stream().anyMatch(m -> !oneof.isIdentity(m) && hasConstraints(m))) {
-      componentBuilder.annotation(Annotation.of(TypeRefs.VALID));
+      componentBuilder.annotation(J.annotation(TypeRefs.VALID));
     }
     var component = componentBuilder.annotation(Annotation.NULLABLE).build();
 
@@ -718,10 +723,10 @@ public final class RecordSourceMapping {
     // member's concrete value type as the type argument (consumers discriminate with
     // instanceof Unwrapable<?>).
     InterfaceSpec.Builder iface =
-        InterfaceSpec.named(ifaceRef)
+        J.interfaceType(ifaceRef)
             .javadoc(
-                GeneratedDocs.type(
-                    null, "Auto-generated sealed interface for the " + ifaceName + " oneof."))
+                GeneratedDocs.generated(
+                    "Auto-generated sealed interface for the @S0 oneof.", ifaceName))
             .public_()
             .sealed_();
 
@@ -731,7 +736,7 @@ public final class RecordSourceMapping {
     for (Field member : oneof.members()) {
       if (oneof.isIdentity(member)) {
         // An identity case is the member's own type, permitted directly: no nested record.
-        iface.permitsType(member.type());
+        iface.permit(member.type());
         continue;
       }
       // Every oneof member (scalar, enum, or message) gets a dedicated nested record
@@ -741,19 +746,19 @@ public final class RecordSourceMapping {
       var valRef =
           new TypeRef.Named(
               recordRef.pkg(), List.of(recordRef.shortName(), ifaceName), valName, List.of());
-      iface.permitsType(valRef);
+      iface.permit(valRef);
       // The value component type, read from the model (see {@link Field#type()}) — the member's
       // referenced record/enum's fully-typed name, or its boxed/reference scalar form (oneof
       // members always carry presence, so a present-able boxed form).
       TypeRef valType = TypeRefs.boxed(member.type());
       RecordSpec wr =
-          RecordSpec.named(valRef)
+          J.record(valRef)
               .javadoc(
-                  GeneratedDocs.type(
-                      null, "Auto-generated record for the " + valName + " oneof value."))
+                  GeneratedDocs.generated(
+                      "Auto-generated record for the @S0 oneof value.", valName))
               .public_()
-              .implementsFqn(ifaceName) // in-package member: renders short
-              .impl(TypeRefs.unwrapableOf(valType))
+              .implement(TypeRef.of(ifaceName)) // in-package member: renders short
+              .implement(TypeRefs.unwrapableOf(valType))
               .component(oneofValueComponent(member, valType, jackson))
               .build();
       iface.nested(wr);
@@ -775,9 +780,9 @@ public final class RecordSourceMapping {
     TypeRef include =
         new TypeRef.Named(
             "com.fasterxml.jackson.annotation", List.of("JsonInclude"), "Include", List.of());
-    return Annotation.of(
+    return J.annotation(
         TypeRef.of("com.fasterxml.jackson.annotation.JsonInclude"),
-        Arg.of(null, new ArgValue.Ref(include, ".NON_NULL")));
+        J.arg(null, J.constRef(include, "NON_NULL")));
   }
 
   /**
@@ -787,7 +792,7 @@ public final class RecordSourceMapping {
    * regular field of that type carries.
    */
   private static Component oneofValueComponent(Field member, TypeRef valType, boolean jackson) {
-    var comp = Component.type(valType, "value");
+    var comp = J.component(valType, "value");
     if (jackson) {
       comp.annotation(jsonProperty(member.jsonName()));
       comp.annotations(jsonAliases(member));
@@ -815,57 +820,57 @@ public final class RecordSourceMapping {
     }
     List<Annotation> out = new ArrayList<>();
     if (c.notNull()) {
-      out.add(Annotation.of(TypeRefs.NOT_NULL));
+      out.add(J.annotation(TypeRefs.NOT_NULL));
     }
     if (c.notBlank()) {
-      out.add(Annotation.of(TypeRefs.NOT_BLANK));
+      out.add(J.annotation(TypeRefs.NOT_BLANK));
     }
     if (c.notEmpty()) {
-      out.add(Annotation.of(TypeRefs.NOT_EMPTY));
+      out.add(J.annotation(TypeRefs.NOT_EMPTY));
     }
     if (c.hasSize()) {
       List<Arg> bounds = new ArrayList<>();
       if (c.sizeMin() != null) {
-        bounds.add(Arg.of("min", ArgValue.lit(c.sizeMin().toString())));
+        bounds.add(J.arg("min", J.lit(c.sizeMin().toString())));
       }
       if (c.sizeMax() != null) {
-        bounds.add(Arg.of("max", ArgValue.lit(c.sizeMax().toString())));
+        bounds.add(J.arg("max", J.lit(c.sizeMax().toString())));
       }
-      out.add(Annotation.of(TypeRefs.SIZE, bounds.toArray(Arg[]::new)));
+      out.add(J.annotation(TypeRefs.SIZE, bounds.toArray(Arg[]::new)));
     }
     if (c.min() != null) {
-      out.add(Annotation.of(TypeRefs.MIN, longArg(c.min())));
+      out.add(J.annotation(TypeRefs.MIN, longArg(c.min())));
     }
     if (c.max() != null) {
-      out.add(Annotation.of(TypeRefs.MAX, longArg(c.max())));
+      out.add(J.annotation(TypeRefs.MAX, longArg(c.max())));
     }
     if (c.pattern() != null) {
       List<Arg> args = new ArrayList<>();
-      args.add(Arg.of("regexp", ArgValue.str(c.pattern())));
+      args.add(J.arg("regexp", J.str(c.pattern())));
       if (!c.patternFlags().isEmpty()) {
         args.add(
-            new Arg(
+            J.arg(
                 "flags",
                 c.patternFlags().stream()
-                    .<ArgValue>map(fl -> new ArgValue.Ref(TypeRefs.PATTERN_FLAG, "." + fl.name()))
-                    .toList()));
+                    .<ArgValue>map(fl -> J.constRef(TypeRefs.PATTERN_FLAG, fl.name()))
+                    .toArray(ArgValue[]::new)));
       }
-      out.add(Annotation.of(TypeRefs.PATTERN, args.toArray(Arg[]::new)));
+      out.add(J.annotation(TypeRefs.PATTERN, args.toArray(Arg[]::new)));
     }
     if (c.email()) {
-      out.add(Annotation.of(TypeRefs.EMAIL));
+      out.add(J.annotation(TypeRefs.EMAIL));
     }
     if (c.positive()) {
-      out.add(Annotation.of(TypeRefs.POSITIVE));
+      out.add(J.annotation(TypeRefs.POSITIVE));
     }
     if (c.past()) {
-      out.add(Annotation.of(TypeRefs.PAST));
+      out.add(J.annotation(TypeRefs.PAST));
     }
     if (c.future()) {
-      out.add(Annotation.of(TypeRefs.FUTURE));
+      out.add(J.annotation(TypeRefs.FUTURE));
     }
     if (c.valid()) {
-      out.add(Annotation.of(TypeRefs.VALID));
+      out.add(J.annotation(TypeRefs.VALID));
     }
     return out;
   }
@@ -875,19 +880,19 @@ public final class RecordSourceMapping {
    * literal beyond int range legal.
    */
   private static Arg longArg(long value) {
-    return Arg.of(null, ArgValue.lit(value + "L"));
+    return J.arg(null, J.lit(value + "L"));
   }
 
   /** {@code @JsonProperty("<name>")}. */
   private static Annotation jsonProperty(String name) {
-    return Annotation.of(
-        TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"), Arg.of(null, name));
+    return J.annotation(
+        TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"), J.arg(null, name));
   }
 
   /** {@code @JsonAlias("<name>")}. */
   private static Annotation jsonAlias(String name) {
-    return Annotation.of(
-        TypeRef.of("com.fasterxml.jackson.annotation.JsonAlias"), Arg.of(null, name));
+    return J.annotation(
+        TypeRef.of("com.fasterxml.jackson.annotation.JsonAlias"), J.arg(null, name));
   }
 
   /**
@@ -927,27 +932,26 @@ public final class RecordSourceMapping {
     boolean identity = oneof.isIdentity(member);
     TypeRef type = identity ? member.type() : TypeRefs.boxed(member.type());
     Element body =
-        Element.ret(
-            RawExpr.of(
-                identity
-                    ? "@0 instanceof @1 v ? v : null"
-                    : "@0 instanceof @1 v ? v.value() : null",
-                oneof.componentName(),
-                caseRef(recordRef, oneof, member)));
+        J.ret(
+            identity
+                ? J.raw(
+                    "@N0 instanceof @T1 v ? v : null",
+                    oneof.componentName(),
+                    caseRef(recordRef, oneof, member))
+                : J.raw(
+                    "@N0 instanceof @T1 v ? v.value() : null",
+                    oneof.componentName(),
+                    caseRef(recordRef, oneof, member)));
     Method.Builder getter =
-        Method.named(member.javaName())
+        J.method(member.javaName())
             .public_()
             .javadoc(
-                Javadoc.builder()
-                    .text(
-                        GeneratedFiles.MARKER
-                            + " The JSON value of the "
-                            + member.name()
-                            + " oneof case, or null when another case is set.\n")
-                    .build())
+                GeneratedDocs.generated(
+                    "The JSON value of the @S0 oneof case, or null when another case is set.",
+                    member.name()))
             .annotation(jsonProperty(member.jsonName()))
             .annotation(Annotation.NULLABLE)
-            .returnType(type);
+            .returns(type);
     for (Annotation a : temporalAnnotations(member, true)) {
       getter.annotation(a);
     }
@@ -1002,23 +1006,22 @@ public final class RecordSourceMapping {
 
     List<Method> methods = new ArrayList<>();
     Method.Builder factory =
-        Method.named("fromJson")
+        J.method("fromJson")
             .static_()
             .javadoc(
-                Javadoc.builder()
-                    .text(
-                        GeneratedFiles.MARKER
-                            + " The JSON creator: turns a JSON null into the proto3 default,"
-                            + " reports a null on a not_null field"
-                            + (m.oneofs().isEmpty()
-                                ? ""
-                                : ", binds each oneof from its flat member property and"
-                                    + " discriminator")
-                            + ", then delegates to the canonical constructor.\n")
-                    .build())
-            .annotation(Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonCreator")))
-            .returnType(recordRef);
-    List<String> ctorArgs = new ArrayList<>();
+                m.oneofs().isEmpty()
+                    ? GeneratedDocs.generated(
+                        "The JSON creator: turns a JSON null into the proto3 default, reports a"
+                            + " null on a not_null field, then delegates to the canonical"
+                            + " constructor.")
+                    : GeneratedDocs.generated(
+                        "The JSON creator: turns a JSON null into the proto3 default, reports a"
+                            + " null on a not_null field, binds each oneof from its flat member"
+                            + " property and discriminator, then delegates to the canonical"
+                            + " constructor."))
+            .annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonCreator")))
+            .returns(recordRef);
+    List<Formattable> ctorArgs = new ArrayList<>();
     List<Element> body = new ArrayList<>();
     boolean collects = false;
     for (Field f : m.fields()) {
@@ -1027,34 +1030,28 @@ public final class RecordSourceMapping {
       boolean strict = isStrictComponent(f);
       Param p =
           isComponentNullable(f) || strict
-              ? Param.of(f.type(), n, jsonProperty(f.jsonName()), Annotation.NULLABLE)
-              : Param.of(f.type(), n, jsonProperty(f.jsonName()));
+              ? J.param(f.type(), n, jsonProperty(f.jsonName()), Annotation.NULLABLE)
+              : J.param(f.type(), n, jsonProperty(f.jsonName()));
       factory.param(p);
       if (notNull) {
         collects = true;
         body.add(checkNotNull(n, recordRef));
       } else if (strict) {
-        body.add(Element.expr(RawExpr.of(n + " = " + n + " == null ? @0 : " + n, defaultFor(f))));
+        body.add(J.expr("@N0 = @N0 == null ? @E1 : @N0", n, defaultFor(f)));
       }
-      ctorArgs.add(n);
+      ctorArgs.add(J.raw("@N0", n));
     }
     if (m.fields().stream().anyMatch(CodecTraits::isRequired)) {
       // A not_null component is @NonNull, but JSON hands the creator null for a missing one; the
       // constructor reports it at runtime, as the builder's build() does.
-      factory.annotation(Annotation.suppressWarnings("NullAway"));
+      factory.annotation(J.suppressWarnings("NullAway"));
     }
     if (collects) {
       body.add(
           0,
-          new LocalVar(
-              List.of(Annotation.NULLABLE),
-              TypeRefs.VIOLATION_COLLECTOR,
-              CodecTraits.VIOLATIONS,
-              RawExpr.of("null")));
-      body.add(
-          Element.expr(
-              RawExpr.of(
-                  "@0.throwIfAny(@1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS)));
+          J.local(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS, "null")
+              .annotation(Annotation.NULLABLE));
+      body.add(J.expr("@T0.throwIfAny(@N1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS));
     }
 
     for (Oneof oneof : m.oneofs()) {
@@ -1083,27 +1080,23 @@ public final class RecordSourceMapping {
 
       // The discriminator method: the set member's JSON name, or null (omitted) when unset.
       Method.Builder disc =
-          Method.named(method)
+          J.method(method)
               .public_()
               .javadoc(
-                  Javadoc.builder()
-                      .text(
-                          GeneratedFiles.MARKER
-                              + " The JSON discriminator of the "
-                              + oneof.name()
-                              + " oneof: the set member's JSON name, or null when unset.\n")
-                      .build())
+                  GeneratedDocs.generated(
+                      "The JSON discriminator of the @S0 oneof: the set member's JSON name, or"
+                          + " null when unset.",
+                      oneof.name()))
               .annotation(jsonProperty(property))
               .annotation(Annotation.NULLABLE)
-              .returnType(TypeRef.STRING);
+              .returns(TypeRef.STRING);
       for (Field member : oneof.members()) {
         disc.body(
-            If.condition(
-                    "@0 instanceof @1", oneof.componentName(), caseRef(recordRef, oneof, member))
-                .body(Element.ret("\"" + member.jsonName() + "\""))
+            J.ifThen("@N0 instanceof @T1", oneof.componentName(), caseRef(recordRef, oneof, member))
+                .body(J.ret("@S0", member.jsonName()))
                 .build());
       }
-      methods.add(disc.body(Element.ret("null")).build());
+      methods.add(disc.body(J.ret("null")).build());
       // An identity oneof's members each get their own getter, after the discriminator; its
       // component is not unwrapped.
       if (!oneof.identityMembers().isEmpty()) {
@@ -1113,16 +1106,10 @@ public final class RecordSourceMapping {
       }
 
       // The factory's member + discriminator parameters, and the oneof's selection.
-      List<String> names = new ArrayList<>();
-      List<String> values = new ArrayList<>();
-      StringBuilder select = new StringBuilder();
-      // Template args: @0 the oneof's interface, @1 JsonOneof, @2 List, @3 Objects, then one
-      // wrapper record per member from @4 on.
-      List<Object> args =
-          new ArrayList<>(
-              List.of(oneof.iface(), TypeRefs.JSON_ONEOF, TypeRefs.LIST, TypeRefs.OBJECTS));
+      List<Formattable> names = new ArrayList<>();
+      List<Formattable> values = new ArrayList<>();
       // The discriminator precedes the members, so Jackson writes it first.
-      factory.param(Param.of(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE));
+      factory.param(J.param(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE));
       for (Field member : oneof.members()) {
         List<Annotation> anns = new ArrayList<>();
         anns.add(jsonProperty(member.jsonName()));
@@ -1131,64 +1118,50 @@ public final class RecordSourceMapping {
         anns.addAll(runtimeValueAnnotations(member, true));
         anns.add(Annotation.NULLABLE);
         factory.param(
-            Param.of(
+            J.param(
                 TypeRefs.boxed(member.type()), member.javaName(), anns.toArray(new Annotation[0])));
-        names.add("\"" + member.jsonName() + "\"");
-        values.add(member.javaName());
+        names.add(J.stringLiteral(member.jsonName()));
+        values.add(J.raw("@N0", member.javaName()));
       }
 
-      select
-          .append("@0 ")
-          .append(oneof.componentName())
-          .append(" = switch (@1.select(\"")
-          .append(oneof.name())
-          .append("\", ")
-          .append(method)
-          .append(", @2.of(")
-          .append(String.join(", ", names))
-          .append("), ")
-          .append(String.join(", ", values))
-          .append(")) {");
+      SwitchExpr.Builder select =
+          J.switchExpr(
+              "@T0.select(@S1, @N2, @T3.of(@E4), @E5)",
+              TypeRefs.JSON_ONEOF,
+              oneof.name(),
+              method,
+              TypeRefs.LIST,
+              J.commaList(names),
+              J.commaList(values));
       int i = 0;
       for (Field member : oneof.members()) {
         if (oneof.isIdentity(member)) {
-          select
-              .append(" case ")
-              .append(i++)
-              .append(" -> @3.requireNonNull(")
-              .append(member.javaName())
-              .append(");");
+          select.caseArm(
+              String.valueOf(i++),
+              J.raw("@T0.requireNonNull(@N1)", TypeRefs.OBJECTS, member.javaName()));
           continue;
         }
-        args.add(oneofValueRef(recordRef, oneof, member));
-        int valueArg = args.size() - 1;
-        select
-            .append(" case ")
-            .append(i++)
-            .append(" -> new @")
-            .append(valueArg)
-            .append("(@3.requireNonNull(")
-            .append(member.javaName())
-            .append("));");
+        select.caseArm(
+            String.valueOf(i++),
+            J.raw(
+                "new @T0(@T1.requireNonNull(@N2))",
+                oneofValueRef(recordRef, oneof, member),
+                TypeRefs.OBJECTS,
+                member.javaName()));
       }
-      select.append(" default -> null; }");
-      body.add(Element.expr(RawExpr.of(select.toString(), args.toArray())));
-      ctorArgs.add(oneof.componentName());
+      select.defaultArm(J.raw("null"));
+      body.add(J.local(oneof.iface(), oneof.componentName(), select.build()));
+      ctorArgs.add(J.raw("@N0", oneof.componentName()));
     }
     factory.param(
-        Param.of(
+        J.param(
             TypeRefs.JSON_NODE_MAP,
             "jsonExtras",
-            Annotation.of(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")),
+            J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")),
             Annotation.NULLABLE));
-    ctorArgs.add("jsonExtras");
-    ctorArgs.add("@0.empty()");
-    body.add(
-        Element.ret(
-            RawExpr.of(
-                "new @1(" + String.join(", ", ctorArgs) + ")",
-                TypeRefs.UNKNOWN_FIELDS,
-                recordRef)));
+    ctorArgs.add(J.raw("jsonExtras"));
+    ctorArgs.add(J.raw("@T0.empty()", TypeRefs.UNKNOWN_FIELDS));
+    body.add(J.ret("new @T0(@E1)", recordRef, J.commaList(ctorArgs)));
     methods.add(factory.body(body).build());
     return methods;
   }
@@ -1204,10 +1177,9 @@ public final class RecordSourceMapping {
     TypeRef.Named recordRef = m.type();
     // The nested static Builder class — header first, members accumulated below.
     ClassSpec.Builder builderClz =
-        ClassSpec.named(recordRef.sub("Builder"))
+        J.classType(recordRef.sub("Builder"))
             .javadoc(
-                GeneratedDocs.type(
-                    null, "Fluent, value-only builder for the " + m.name() + " record."))
+                GeneratedDocs.generated("Fluent, value-only builder for the @S0 record.", m.name()))
             .public_()
             .static_()
             .final_();
@@ -1219,7 +1191,7 @@ public final class RecordSourceMapping {
     // immutable empty collection, so the builder neither allocates nor copies them.
     for (Field f : m.fields()) {
       boolean lazy = CodecTraits.isLazyCollection(f);
-      var comp = Component.type(scalarComponentType(f), f.javaName()).private_();
+      var comp = J.field(scalarComponentType(f), f.javaName()).private_();
       if (!lazy) {
         comp.initializer(defaultFor(f));
       }
@@ -1231,7 +1203,7 @@ public final class RecordSourceMapping {
     // Oneof component storage fields, each defaulting to null.
     for (var oneof : m.oneofs()) {
       builderClz.field(
-          Component.type(
+          J.field(
                   new TypeRef.Named(
                       recordRef.pkg(),
                       List.of(recordRef.shortName()),
@@ -1239,56 +1211,54 @@ public final class RecordSourceMapping {
                       List.of()),
                   oneof.componentName())
               .annotation(Annotation.NULLABLE)
-              .initializer(RawExpr.of("null"))
+              .initializer(J.raw("null"))
               .private_()
               .build());
     }
     // Carrier storage field with default empty().
     builderClz.field(
-        Component.type(TypeRefs.UNKNOWN_FIELDS, "unknownFields")
-            .initializer(RawExpr.of("@0.empty()", TypeRefs.UNKNOWN_FIELDS))
+        J.field(TypeRefs.UNKNOWN_FIELDS, "unknownFields")
+            .initializer(J.raw("@T0.empty()", TypeRefs.UNKNOWN_FIELDS))
             .private_()
             .build());
     if (CodecTraits.carrierCollects(m)) {
       // A wide message's decode parts report violations into the carrier; never set otherwise.
       builderClz.field(
-          Component.type(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.CARRIER_VIOLATIONS)
+          J.field(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.CARRIER_VIOLATIONS)
               .annotation(Annotation.NULLABLE)
-              .initializer(RawExpr.of("null"))
+              .initializer(J.raw("null"))
               .private_()
               .build());
     }
     if (jackson) {
       // Storage for the jsonExtras component: a fresh mutable map.
       builderClz.field(
-          Component.type(TypeRefs.JSON_NODE_MAP, "jsonExtras")
+          J.field(TypeRefs.JSON_NODE_MAP, "jsonExtras")
               .annotation(Annotation.NULLABLE)
-              .initializer(RawExpr.of("new @0<>()", TypeRefs.LINKED_HASH_MAP))
+              .initializer(J.raw("new @T0<>()", TypeRefs.LINKED_HASH_MAP))
               .private_()
               .build());
     }
     // No-arg constructor: Java generates none once another constructor is declared.
-    builderClz.constructor(Constructor.builder().private_().body().build());
+    builderClz.constructor(J.constructor().private_().body().build());
 
     // The toBuilder copy constructor.
-    var copyCtor = Constructor.builder().private_().param(recordRef, "x");
+    var copyCtor = J.constructor().private_().param(recordRef, "x");
     for (Field f : m.fields()) {
       String fn = f.javaName();
-      copyCtor.body(Element.expr("this.@0 = x.@1()", fn, fn));
+      copyCtor.body(J.expr("this.@N0 = x.@N0()", fn));
     }
     // Oneof component copy.
     for (var oneof : m.oneofs()) {
-      copyCtor.body(Element.expr("this.@0 = x.@1()", oneof.componentName(), oneof.componentName()));
+      copyCtor.body(J.expr("this.@N0 = x.@N0()", oneof.componentName()));
     }
     if (jackson) {
       copyCtor.body(
-          Element.expr(
-              RawExpr.of(
-                  "this.jsonExtras = new @0<>(x.jsonExtras == null ? new @0<>() : x.jsonExtras);",
-                  TypeRefs.LINKED_HASH_MAP)));
+          J.expr(
+              "this.jsonExtras = new @T0<>(x.jsonExtras == null ? new @T0<>() : x.jsonExtras)",
+              TypeRefs.LINKED_HASH_MAP));
     }
-    builderClz.constructor(
-        copyCtor.body(Element.of("this.unknownFields = x.unknownFields;")).build());
+    builderClz.constructor(copyCtor.body(J.expr("this.unknownFields = x.unknownFields")).build());
 
     // Fluent setter for each field. Propagate the component's nullability: a @Nullable
     // component's setter accepts null (matching the record component), so callers (e.g. the
@@ -1298,25 +1268,25 @@ public final class RecordSourceMapping {
       String fieldName = f.javaName();
       Param param =
           isComponentNullable(f)
-              ? Param.of(scalarComponentType(f), fieldName, Annotation.NULLABLE)
-              : Param.of(scalarComponentType(f), fieldName);
+              ? J.param(scalarComponentType(f), fieldName, Annotation.NULLABLE)
+              : J.param(scalarComponentType(f), fieldName);
       builderClz.method(
-          Method.named(fieldName)
+          J.method(fieldName)
               .public_()
-              .returnType(builderType)
+              .returns(builderType)
               .param(param)
-              .body(Element.expr("this.@0 = @1", fieldName, fieldName), Element.ret("this"))
+              .body(J.expr("this.@N0 = @N0", fieldName), J.ret("this"))
               .build());
     }
     // Oneof fluent setter per component.
     for (var oneof : m.oneofs()) {
       String compName = oneof.componentName();
       builderClz.method(
-          Method.named(compName)
+          J.method(compName)
               .public_()
-              .returnType(builderType)
+              .returns(builderType)
               .param(
-                  Param.of(
+                  J.param(
                       new TypeRef.Named(
                           recordRef.pkg(),
                           List.of(recordRef.shortName()),
@@ -1324,73 +1294,72 @@ public final class RecordSourceMapping {
                           List.of()),
                       compName,
                       Annotation.NULLABLE))
-              .body(Element.expr("this.@0 = @1", compName, compName), Element.ret("this"))
+              .body(J.expr("this.@N0 = @N0", compName), J.ret("this"))
               .build());
     }
     // Carrier setter.
     builderClz.method(
-        Method.named("unknownFields")
+        J.method("unknownFields")
             .public_()
-            .returnType(builderType)
+            .returns(builderType)
             .param(TypeRefs.UNKNOWN_FIELDS, "unknownFields")
-            .body(Element.expr("this.unknownFields = unknownFields"), Element.ret("this"))
+            .body(J.expr("this.unknownFields = unknownFields"), J.ret("this"))
             .build());
     if (jackson) {
       // The retained unknown JSON properties: the setter defensively copies so a caller passing
       // an unmodifiable map does not poison the record.
       builderClz.method(
-          Method.named("jsonExtras")
+          J.method("jsonExtras")
               .public_()
-              .returnType(builderType)
-              .param(Param.of(TypeRefs.JSON_NODE_MAP, "jsonExtras", Annotation.NULLABLE))
+              .returns(builderType)
+              .param(J.param(TypeRefs.JSON_NODE_MAP, "jsonExtras", Annotation.NULLABLE))
               .body(
-                  Element.expr(
-                      RawExpr.of(
-                          "this.jsonExtras = new @0<>(jsonExtras == null ? new @0<>() : jsonExtras);",
-                          TypeRefs.LINKED_HASH_MAP)),
-                  Element.ret("this"))
+                  J.expr(
+                      "this.jsonExtras = new @T0<>(jsonExtras == null ? new @T0<>() : jsonExtras)",
+                      TypeRefs.LINKED_HASH_MAP),
+                  J.ret("this"))
               .build());
     }
 
     // build(): constructs the record.
-    List<String> ctorArgs = new ArrayList<>();
+    List<Formattable> ctorArgs = new ArrayList<>();
     for (Field f : m.fields()) {
-      ctorArgs.add(f.javaName());
+      ctorArgs.add(J.raw("@N0", f.javaName()));
     }
 
     for (var oneof : m.oneofs()) {
-      ctorArgs.add(oneof.componentName());
+      ctorArgs.add(J.raw("@N0", oneof.componentName()));
     }
     if (jackson) {
-      ctorArgs.add("jsonExtras");
+      ctorArgs.add(J.raw("jsonExtras"));
     }
-    ctorArgs.add("unknownFields");
+    ctorArgs.add(J.raw("unknownFields"));
     builderClz.method(
-        Method.named("build")
-            .javadoc(GeneratedDocs.type(null, "Builds a " + m.name() + " record."))
+        J.method("build")
+            .javadoc(GeneratedDocs.generated("Builds a @S0 record.", m.name()))
             // Null repeated/map storage reaches the constructor on purpose: its compact form
             // normalizes it to an immutable empty collection.
-            .annotation(Annotation.suppressWarnings("NullAway"))
+            .annotation(J.suppressWarnings("NullAway"))
             .public_()
-            .returnType(recordRef)
-            .body(Element.ret("new @0(@1)", recName, CommaList.of(ctorArgs)))
+            .returns(recordRef)
+            .body(J.ret("new @N0(@E1)", recName, J.commaList(ctorArgs)))
             .build());
 
     ClassSpec nestedBuilder = builderClz.build();
 
     // The static factory on the record, with javadoc.
     var builderFactory =
-        Method.named("builder")
+        J.method("builder")
             .javadoc(
-                GeneratedDocs.type(
-                    null,
-                    "Static factory for a fresh "
-                        + m.name()
-                        + " {@link Builder}. Build it fluently, then call {@link Builder#build()}."))
+                GeneratedDocs.generated(
+                    "Static factory for a fresh @S0 @T1. Build it fluently, then call @S2.",
+                    m.name(),
+                    builderType,
+                    "Builder.build()"))
             .public_()
             .static_()
-            .returnType(builderType)
-            .body(Element.ret("new @0.Builder()", recordRef))
+            .returns(builderType)
+            .body(J.ret("new @T0.Builder()", recordRef))
             .build();
 
     return new BuilderEmission(builderFactory, nestedBuilder);
@@ -1413,32 +1382,32 @@ public final class RecordSourceMapping {
     return switch (f.shape()) {
       case FieldShape.Wkt(WellKnownType wkt) -> {
         if (repeated) {
-          yield RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
+          yield J.raw("new @T0<>()", TypeRefs.ARRAY_LIST);
         }
         // A not_null well-known type has no default: it must be set.
         if (CodecTraits.isRequired(f)) {
-          yield RawExpr.of("null");
+          yield J.raw("null");
         }
         var z = wkt.zeroDefault();
-        yield z != null ? RawExpr.of("@0", z) : RawExpr.of("null");
+        yield z != null ? J.raw(z) : J.raw("null");
       }
       case FieldShape.Scalar(ProtoScalar proto, var _) -> {
         if (f.isNullable()) {
           // Optional scalar: null default, not a boxed 0.
-          yield RawExpr.of("null");
+          yield J.raw("null");
         }
         if (repeated) {
           // Mutable default: callers get a fresh ArrayList, never an immutable List.of().
-          yield RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST);
+          yield J.raw("new @T0<>()", TypeRefs.ARRAY_LIST);
         }
         yield switch (proto) {
-          case STRING -> RawExpr.of("\"\"");
-          case BYTES -> RawExpr.of("@0.empty()", TypeRefs.BYTES);
-          case BOOL -> RawExpr.of("false");
-          case FLOAT -> RawExpr.of("0.0f");
-          case DOUBLE -> RawExpr.of("0.0");
+          case STRING -> J.raw("@S0", "");
+          case BYTES -> J.raw("@T0.empty()", TypeRefs.BYTES);
+          case BOOL -> J.raw("false");
+          case FLOAT -> J.raw("0.0f");
+          case DOUBLE -> J.raw("0.0");
           case INT32, UINT32, SINT32, FIXED32, SFIXED32, INT64, UINT64, SINT64, FIXED64, SFIXED64 ->
-              RawExpr.of("0");
+              J.raw("0");
         };
       }
       // Singular MESSAGE/ENUM components are @Nullable in the record (presence-tracked; see
@@ -1446,9 +1415,9 @@ public final class RecordSourceMapping {
       // scalar would get (which would not even compile against a reference type). A repeated one
       // gets a mutable list.
       case FieldShape.Message _, FieldShape.Enum _ ->
-          repeated ? RawExpr.of("new @0<>()", TypeRefs.ARRAY_LIST) : RawExpr.of("null");
+          repeated ? J.raw("new @T0<>()", TypeRefs.ARRAY_LIST) : J.raw("null");
       // Map field: empty mutable map default.
-      case FieldShape.Map _ -> RawExpr.of("new @0<>()", TypeRefs.HASH_MAP);
+      case FieldShape.Map _ -> J.raw("new @T0<>()", TypeRefs.HASH_MAP);
     };
   }
 
@@ -1486,12 +1455,11 @@ public final class RecordSourceMapping {
     var entryRef = recordRef.sub(entryName);
     ClassSpec entryCodec = MapEntryCodecSourceMapping.emitEntryCodec(entryRef, f);
 
-    return RecordSpec.named(entryRef)
-        .javadoc(
-            GeneratedDocs.type(null, "Auto-generated record for the " + entryName + " map entry."))
+    return J.record(entryRef)
+        .javadoc(GeneratedDocs.generated("Auto-generated record for the @S0 map entry.", entryName))
         .public_()
-        .component(Component.type(keyTypeRef, "key").build())
-        .component(Component.type(valueTypeRef, "value").build())
+        .component(J.component(keyTypeRef, "key").build())
+        .component(J.component(valueTypeRef, "value").build())
         .nested(entryCodec)
         .build();
   }

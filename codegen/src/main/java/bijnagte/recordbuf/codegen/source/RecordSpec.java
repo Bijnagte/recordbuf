@@ -4,8 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A record. Components are {@link Component}s in the record header; the body may hold static
- * blocks, constructors, methods and nested types.
+ * A record declaration: {@code [mods] record Name(components) [implements ...] { body }}. The
+ * components (built with {@link J#component}) render in the header; the body renders its static
+ * blocks, constructors, methods and nested types in that order. Legal modifiers are visibility and
+ * {@code static}.
+ *
+ * <pre>{@code
+ * J.record(petType).public_()
+ *     .component(J.component(TypeRef.STRING, "name").build())
+ *     .build();
+ * }</pre>
  */
 public record RecordSpec(
     Modifiers mods,
@@ -19,43 +27,31 @@ public record RecordSpec(
     List<Method> methods,
     List<Type> nested)
     implements Type {
-  // Optional fields stay null/empty when a builder leaves them unset; the compact ctor seeds
-  // them:
-  // mods -> none, javadoc -> empty, annotations/implementsFqns + every body list -> empty.
+  // The builder seeds the optional fields (javadoc -> empty, every list -> empty); the compact ctor
+  // only takes immutable copies of the lists.
   public RecordSpec {
-    mods = mods == null ? Modifiers.none() : mods;
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    implementsFqns = implementsFqns == null ? List.of() : List.copyOf(implementsFqns);
-    components = components == null ? List.of() : List.copyOf(components);
-    staticBlocks = staticBlocks == null ? List.of() : List.copyOf(staticBlocks);
-    constructors = constructors == null ? List.of() : List.copyOf(constructors);
-    methods = methods == null ? List.of() : List.copyOf(methods);
-    nested = nested == null ? List.of() : List.copyOf(nested);
+    annotations = List.copyOf(annotations);
+    implementsFqns = List.copyOf(implementsFqns);
+    components = List.copyOf(components);
+    staticBlocks = List.copyOf(staticBlocks);
+    constructors = List.copyOf(constructors);
+    methods = List.copyOf(methods);
+    nested = List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
-  public static Builder named(TypeRef name) {
+  static Builder named(TypeRef name) {
     return new Builder(name);
-  }
-
-  /**
-   * A fresh builder from a short name only — a convenience for the default package (the {@link
-   * JavaFile} carries the real package); generator writers pass the model's fully-typed reference
-   * instead.
-   */
-  public static Builder named(String name) {
-    return new Builder(TypeRef.named("", name));
   }
 
   /** An accumulating, ergonomic {@link RecordSpec} builder. */
   public static final class Builder {
-    public Builder(TypeRef name) {
+    Builder(TypeRef name) {
       this.name = name;
     }
 
     private final Modifiers.Builder mods = Modifiers.builder();
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef name;
     private final List<TypeRef> implementsFqns = new ArrayList<>();
@@ -86,30 +82,14 @@ public record RecordSpec(
     }
 
     /** Mark the record {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
-    public Builder deprecated(boolean d) {
-      if (d) {
-        annotations.add(Annotation.DEPRECATED);
-      }
+    public Builder deprecated() {
+      annotations.add(Annotation.DEPRECATED);
       return this;
     }
 
-    /** Append one {@code implements} FQN (convenience — parsed to {@link TypeRef}). */
-    public Builder implementsFqn(String fqn) {
-      this.implementsFqns.add(TypeRef.of(fqn));
-      return this;
-    }
-
-    /** Append one {@code implements} {@link TypeRef}. */
-    public Builder impl(TypeRef ref) {
+    /** Append one {@code implements} type; calls accumulate. */
+    public Builder implement(TypeRef ref) {
       this.implementsFqns.add(ref);
-      return this;
-    }
-
-    /** Append {@code implements} FQN strings (convenience — parsed to {@link TypeRef}). */
-    public Builder implementsFqns(List<String> fqns) {
-      if (fqns != null) {
-        fqns.forEach(f -> implementsFqns.add(TypeRef.of(f)));
-      }
       return this;
     }
 
@@ -180,24 +160,6 @@ public record RecordSpec(
     /** Set the {@code static} flag. */
     public Builder static_() {
       mods.static_();
-      return this;
-    }
-
-    /** Set the {@code final} flag. */
-    public Builder final_() {
-      mods.final_();
-      return this;
-    }
-
-    /** Set the {@code sealed} flag. */
-    public Builder sealed_() {
-      mods.sealed_();
-      return this;
-    }
-
-    /** Set the {@code default} flag. */
-    public Builder default_() {
-      mods.default_();
       return this;
     }
 

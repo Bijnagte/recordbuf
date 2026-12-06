@@ -4,10 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A {@code enum Name [implements ...] { constants; body }}. The constant members are {@link
- * EnumConstant}s (rendered first, comma/semicolon-terminated); the remaining members (fields,
- * static blocks, constructors, methods, nested) follow the {@code ;} that terminates the constant
- * list, in canonical order.
+ * An enum declaration: {@code [mods] enum Name [implements ...] { constants; body }}. The {@link
+ * EnumConstant}s render first, comma-separated and closed by {@code ;}; the fields, static blocks,
+ * constructors, methods and nested types follow in that order. Legal modifiers are visibility and
+ * {@code static}.
+ *
+ * <pre>{@code
+ * J.enumType(colorType).public_()
+ *     .enumConstant(J.enumConstant("RED").ctorArgs(J.raw("@L0", 0)).build())
+ *     .build();
+ * }</pre>
  */
 public record EnumSpec(
     Modifiers mods,
@@ -22,44 +28,32 @@ public record EnumSpec(
     List<Method> methods,
     List<Type> nested)
     implements Type {
-  // Optional fields stay null/empty when a builder leaves them unset; the compact ctor seeds
-  // them:
-  // mods -> none, javadoc -> empty, annotations/implementsFqns + every body list -> empty sets.
+  // The builder seeds the optional fields (javadoc -> empty, every list -> empty); the compact ctor
+  // only takes immutable copies of the lists.
   public EnumSpec {
-    mods = mods == null ? Modifiers.none() : mods;
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    implementsFqns = implementsFqns == null ? List.of() : List.copyOf(implementsFqns);
-    enumConstants = enumConstants == null ? List.of() : List.copyOf(enumConstants);
-    fields = fields == null ? List.of() : List.copyOf(fields);
-    staticBlocks = staticBlocks == null ? List.of() : List.copyOf(staticBlocks);
-    constructors = constructors == null ? List.of() : List.copyOf(constructors);
-    methods = methods == null ? List.of() : List.copyOf(methods);
-    nested = nested == null ? List.of() : List.copyOf(nested);
+    annotations = List.copyOf(annotations);
+    implementsFqns = List.copyOf(implementsFqns);
+    enumConstants = List.copyOf(enumConstants);
+    fields = List.copyOf(fields);
+    staticBlocks = List.copyOf(staticBlocks);
+    constructors = List.copyOf(constructors);
+    methods = List.copyOf(methods);
+    nested = List.copyOf(nested);
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
-  public static Builder named(TypeRef name) {
+  static Builder named(TypeRef name) {
     return new Builder(name);
-  }
-
-  /**
-   * A fresh builder from a short name only — a convenience for the default package (the {@link
-   * JavaFile} carries the real package); generator writers pass the model's fully-typed reference
-   * instead.
-   */
-  public static Builder named(String name) {
-    return new Builder(TypeRef.named("", name));
   }
 
   /** An accumulating, ergonomic {@link EnumSpec} builder. */
   public static final class Builder {
-    public Builder(TypeRef name) {
+    Builder(TypeRef name) {
       this.name = name;
     }
 
     private final Modifiers.Builder mods = Modifiers.builder();
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final List<Annotation> annotations = new ArrayList<>();
     private final TypeRef name;
     private final List<TypeRef> implementsFqns = new ArrayList<>();
@@ -91,30 +85,14 @@ public record EnumSpec(
     }
 
     /** Mark the enum {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
-    public Builder deprecated(boolean d) {
-      if (d) {
-        annotations.add(Annotation.DEPRECATED);
-      }
+    public Builder deprecated() {
+      annotations.add(Annotation.DEPRECATED);
       return this;
     }
 
-    /** Append one {@code implements} FQN (convenience — parsed to {@link TypeRef}). */
-    public Builder implementsFqn(String fqn) {
-      this.implementsFqns.add(TypeRef.of(fqn));
-      return this;
-    }
-
-    /** Append one {@code implements} {@link TypeRef}. */
-    public Builder impl(TypeRef ref) {
+    /** Append one {@code implements} type; calls accumulate. */
+    public Builder implement(TypeRef ref) {
       this.implementsFqns.add(ref);
-      return this;
-    }
-
-    /** Append {@code implements} FQN strings (convenience — parsed to {@link TypeRef}). */
-    public Builder implementsFqns(List<String> fqns) {
-      if (fqns != null) {
-        fqns.forEach(f -> implementsFqns.add(TypeRef.of(f)));
-      }
       return this;
     }
 
@@ -193,24 +171,6 @@ public record EnumSpec(
     /** Set the {@code static} flag. */
     public Builder static_() {
       mods.static_();
-      return this;
-    }
-
-    /** Set the {@code final} flag. */
-    public Builder final_() {
-      mods.final_();
-      return this;
-    }
-
-    /** Set the {@code sealed} flag. */
-    public Builder sealed_() {
-      mods.sealed_();
-      return this;
-    }
-
-    /** Set the {@code default} flag. */
-    public Builder default_() {
-      mods.default_();
       return this;
     }
 

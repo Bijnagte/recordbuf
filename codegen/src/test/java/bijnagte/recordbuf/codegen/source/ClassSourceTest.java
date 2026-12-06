@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import bijnagte.recordbuf.runtime.Bytes;
 import java.io.File;
 import java.net.URI;
@@ -19,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
@@ -29,66 +29,97 @@ import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 /**
- * The M4-C2b-2a gate: the M4-C2a AST can now also render a nested, statically-scoped <em>class</em>
- * -- the per-message {@code Codec} that M4-C2b-2+ will fill with {@code encode}/{@code decode}.
- * This is the first record/codec shape on the AST: a record (the {@code Message} shell) owning a
- * nested {@code public static final class Codec} whose private constructor + two trivial method
- * bodies prove, through {@link SourceRenderer} + the in-process {@code javac}, that a static class
- * nests inside a record and renders compilable Java. The method BODIES are {@code List<Element>}s
- * already (the "line-emission for the rest" half), so no further AST node is needed for the codec
- * skeleton; M4-C2b-2b fills {@code encode}/{@code decode}'s bodies with the real per-field wire
- * logic.
+ * A nested, statically-scoped <em>class</em> on the AST: the per-message {@code Codec}. A record
+ * (the {@code Message} shell) owns a nested {@code public static final class Codec} whose private
+ * constructor + trivial or real method bodies prove, through {@link SourceRenderer} + the
+ * in-process {@code javac}, that a static class nests inside a record and renders compilable Java.
+ * The method bodies are {@code List<Element>}s, so no further AST node is needed for a codec.
  */
 class ClassSourceTest {
 
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
+  private static final TypeRef BYTES_RUNTIME = TypeRef.of("bijnagte.recordbuf.runtime.Bytes");
+
+  /** A codec encode body: a stream over a fresh buffer, the given writes, then the bytes. */
+  private static List<Element> encodeBody(Element... writes) {
+    List<Element> body = new ArrayList<>();
+    body.add(J.var("bos", "new java.io.ByteArrayOutputStream()"));
+    body.add(J.var("out", "com.google.protobuf.CodedOutputStream.newInstance(bos)"));
+    body.addAll(List.of(writes));
+    body.add(J.expr("out.flush()"));
+    body.add(J.ret("bos.toByteArray()"));
+    return body;
+  }
+
+  /**
+   * A codec decode body: a decoder over {@code inBytes}, the field locals, the tag loop that
+   * dispatches the case arms and skips unknown tags, then a return of the new record.
+   */
+  private static List<Element> decodeBody(
+      String recordName, String ctorArgs, List<LocalVar> locals, Case... arms) {
+    List<Element> body = new ArrayList<>();
+    body.add(J.var("dec", "bijnagte.recordbuf.runtime.Decoder.start(inBytes)"));
+    body.add(J.var("in", "dec.in()"));
+    body.addAll(locals);
+    body.add(
+        J.whileLoop("true")
+            .body(
+                J.local(
+                    TypeRef.Primitive.INT, "tag", "bijnagte.recordbuf.runtime.Wire.readTag(in)"),
+                J.ifThen("tag == 0").body(J.breakLoop()).build(),
+                J.switchOn("bijnagte.recordbuf.runtime.Wire.tagFieldNumber(tag)")
+                    .caseArm(List.of(arms))
+                    .defaultBody(J.expr("bijnagte.recordbuf.runtime.Wire.skip(in, tag)"))
+                    .build())
+            .build());
+    body.add(J.ret("new " + recordName + "(" + ctorArgs + ")"));
+    return body;
+  }
+
   /** A message shell record with a nested {@code public static final class Codec} skeleton. */
   private static RecordSpec messageWithCodec() {
     ClassSpec codec =
-        ClassSpec.named("Codec")
+        J.classType(TypeRef.named("", "Codec"))
             .public_()
             .static_()
             .final_()
-            .javadoc(new Javadoc("Wire codec for the MessageRec record."))
-            // M4-C2b-2b-1: the codec's members are built with @RecordBuilder's fluent builders,
-            // so a caller sets only the elements it needs -- and the `throws` clause rides on the
-            // new `thrown` field (M4-C2b's per-message encode/decode are `throws IOException`).
-            .constructor(Constructor.builder().private_().build())
+            .javadoc(J.doc("Wire codec for the MessageRec record."))
+            // The codec's members are built with the J facade's fluent builders, so a caller sets
+            // only the elements it needs; the `throws` clause rides on the `thrown` field.
+            .constructor(J.constructor().private_().build())
             .method(
-                Method.named("encode")
+                J.method("encode")
                     .public_()
                     .static_()
-                    .returnType(TypeRef.BYTES)
+                    .returns(TypeRef.BYTES)
                     .param(TypeRef.of("MessageRec"), "v")
                     .thrown(TypeRef.IO_EXCEPTION)
-                    .body(Element.of("return new byte[0];"))
+                    .body(J.ret("new byte[0]"))
                     .build(),
-                Method.named("decode")
+                J.method("decode")
                     .public_()
                     .static_()
-                    .returnType(TypeRef.of("MessageRec"))
+                    .returns(TypeRef.of("MessageRec"))
                     .param(TypeRef.BYTES, "inBytes")
                     .thrown(TypeRef.IO_EXCEPTION)
-                    .body(Element.of("return new MessageRec(0);"))
+                    .body(J.ret("new MessageRec(0)"))
                     .build())
             .build();
-    return RecordSpec.named("MessageRec")
+    return J.record(TypeRef.named("", "MessageRec"))
         .public_()
-        .component(Component.named("int", "id").build())
+        .component(J.component(TypeRef.of("int"), "id").build())
         .nested(codec)
         .build();
   }
 
   @Test
   void renders_a_nested_static_class_through_the_ast_and_compiles() throws Exception {
-    TypeCollector ci = new TypeCollector("bijnagte.recordbuf.codegen.source");
     String src =
         SourceRenderer.render(
-            new JavaFile(
-                "bijnagte.recordbuf.codegen.source", new Javadoc(""), messageWithCodec(), ci));
+            J.javaFile("bijnagte.recordbuf.codegen.source", messageWithCodec(), Set.of()));
 
-    // The shape that M4-C2b-2 targets: a message record that owns a nested static Codec class.
+    // The shape under test: a message record that owns a nested static Codec class.
     assertTrue(src.contains("public record MessageRec("), "the record shell: " + src);
     assertTrue(src.contains("public static final class Codec"), "a nested static class: " + src);
     assertTrue(src.contains("private Codec()"), "the Codec's private constructor: " + src);
@@ -138,24 +169,21 @@ class ClassSourceTest {
   }
 
   /**
-   * The M4-C2b-2b-2 gate: a record that OWNS a nested {@code public static final class Codec} whose
-   * {@code encode}/ {@code decode} bodies are REAL scalar codec bodies -- they call the runtime's
-   * {@link bijnagte.recordbuf.runtime.Decoder} / {@link bijnagte.recordbuf.runtime.Wire} / {@link
+   * A record that OWNS a nested {@code public static final class Codec} whose {@code encode}/
+   * {@code decode} bodies are REAL scalar codec bodies -- they call the runtime's {@link
+   * bijnagte.recordbuf.runtime.Decoder} / {@link bijnagte.recordbuf.runtime.Wire} / {@link
    * bijnagte.recordbuf.runtime.CodecDefaults} helpers just as {@code CodecGenerator} does today,
    * but expressed via {@link Element}s in the source AST. The bodies reference the runtime module's
    * classes fully-qualified so the file needs no runtime imports; the compile classpath is the
    * test's own runtime classpath so {@code javac} sees the referenced classes. The first real codec
    * -- singular int fields, no oneof, no WKT, no nested-message resolution, no unknown-field
-   * carrier -- the subset the plan scoped as the M4-C2b-2b-2 gate. M4-C2b-2b-3+ (deferred) fills in
-   * the remaining field families.
+   * carrier.
    */
   @Test
   void message_owns_a_nested_static_codec_with_real_scalar_bodies() throws Exception {
-    TypeCollector ci = new TypeCollector("bijnagte.recordbuf.codegen.source");
     String src =
         SourceRenderer.render(
-            new JavaFile(
-                "bijnagte.recordbuf.codegen.source", new Javadoc(""), recordWithRealCodec(), ci));
+            J.javaFile("bijnagte.recordbuf.codegen.source", recordWithRealCodec(), Set.of()));
     // The shape assertions: the nested Codec class + its encode/decode signatures + the runtime
     // references in the bodies all render.
     assertTrue(src.contains("public static final class Codec"), "a nested static class: " + src);
@@ -186,9 +214,9 @@ class ClassSourceTest {
   }
 
   /**
-   * M4-C2b-2b-3 gate: a record with THREE scalar fields (int, long, String) and a nested {@code
-   * Codec} whose encode/decode bodies are real multi-scalar codec bodies -- proving the shape works
-   * for more than one field family and more than one wire type in the same codec. Unlike {@link
+   * A record with THREE scalar fields (int, long, String) and a nested {@code Codec} whose
+   * encode/decode bodies are real multi-scalar codec bodies -- proving the shape works for more
+   * than one field family and more than one wire type in the same codec. Unlike {@link
    * #recordWithRealCodec()} which handles a single int field, this handles int + long + string,
    * exercising {@code writeInt32 / writeInt64 / writeString} on the encode side and {@code
    * readInt32 / readInt64 / readString} on the decode side, all under one tag-loop switch with a
@@ -197,14 +225,10 @@ class ClassSourceTest {
    */
   @Test
   void message_owns_a_nested_static_codec_with_real_multi_scalar_bodies() throws Exception {
-    TypeCollector ci = new TypeCollector("bijnagte.recordbuf.codegen.source");
     String src =
         SourceRenderer.render(
-            new JavaFile(
-                "bijnagte.recordbuf.codegen.source",
-                new Javadoc(""),
-                recordWithRealMultiScalarCodec(),
-                ci));
+            J.javaFile(
+                "bijnagte.recordbuf.codegen.source", recordWithRealMultiScalarCodec(), Set.of()));
     // Shape assertions: the nested Codec class + its encode/decode signatures + all three
     // wire-type helpers referenced in the body (int32, int64, string).
     assertTrue(src.contains("class Codec"), "the nested Codec class must render");
@@ -232,21 +256,17 @@ class ClassSourceTest {
   }
 
   /**
-   * M4-C2b-2c gate: a semantic-equivalence round-trip. Renders the multi-scalar codec source,
-   * compiles it to a temp dir with the runtime on the compile classpath, loads the resulting
-   * classes via a URLClassLoader with the same runtime classpath, calls {@code
-   * Codec.encode(record)} via reflection, then {@code Codec.decode(bytes)} via reflection, and
-   * asserts the decoded record's field values match the original byte-for-byte. This is the first
-   * proof that the source-AST shape produces runnable code that behaves correctly, not just
-   * compiles.
+   * A semantic-equivalence round-trip. Renders the multi-scalar codec source, compiles it to a temp
+   * dir with the runtime on the compile classpath, loads the resulting classes via a URLClassLoader
+   * with the same runtime classpath, calls {@code Codec.encode(record)} via reflection, then {@code
+   * Codec.decode(bytes)} via reflection, and asserts the decoded record's field values match the
+   * original byte-for-byte. This is the first proof that the source-AST shape produces runnable
+   * code that behaves correctly, not just compiles.
    */
   @Test
   void multi_scalar_codec_round_trips_via_urlclassloader_and_reflection() throws Exception {
     String pkg = "bijnagte.recordbuf.codegen.source.roundtrip";
-    TypeCollector ci = new TypeCollector(pkg);
-    String src =
-        SourceRenderer.render(
-            new JavaFile(pkg, new Javadoc(""), recordWithRealMultiScalarCodec(), ci));
+    String src = SourceRenderer.render(J.javaFile(pkg, recordWithRealMultiScalarCodec(), Set.of()));
 
     // 1. Compile to a temp dir with the runtime on the classpath.
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -314,132 +334,123 @@ class ClassSourceTest {
 
   private static RecordSpec recordWithRealMultiScalarCodec() {
     ClassSpec codec =
-        ClassSpec.named("Codec")
+        J.classType(TypeRef.named("", "Codec"))
             .public_()
             .static_()
             .final_()
-            .javadoc(new Javadoc("Wire codec for the RecordWithRealMultiScalar record."))
-            .constructor(Constructor.builder().private_().build())
+            .javadoc(J.doc("Wire codec for the RecordWithRealMultiScalar record."))
+            .constructor(J.constructor().private_().build())
             .method(
-                // M4-C2b-2b-3: the multi-scalar encode body -- three guarded writes for int
+                // The multi-scalar encode body -- three guarded writes for int
                 // (field 1), long (field 2), and String (field 3).
-                Method.named("encode")
+                J.method("encode")
                     .public_()
                     .static_()
-                    .returnType(TypeRef.BYTES)
+                    .returns(TypeRef.BYTES)
                     .param(TypeRef.of("RecordWithRealMultiScalar"), "v")
                     .thrown(TypeRef.IO_EXCEPTION)
                     .body(
-                        Element.of("var bos = new java.io.ByteArrayOutputStream();"),
-                        Element.of(
-                            "var out = com.google.protobuf.CodedOutputStream.newInstance(bos);"),
-                        Element.of(
-                            "if (v.id() != bijnagte.recordbuf.runtime.CodecDefaults.int32()) "
-                                + "out.writeInt32(1, v.id());"),
-                        Element.of(
-                            "if (v.value() != bijnagte.recordbuf.runtime.CodecDefaults.int64()) "
-                                + "out.writeInt64(2, v.value());"),
-                        Element.of("if (!v.text().isEmpty()) " + "out.writeString(3, v.text());"),
-                        Element.of("out.flush(); return bos.toByteArray();"))
+                        encodeBody(
+                            J.ifThen("v.id() != bijnagte.recordbuf.runtime.CodecDefaults.int32()")
+                                .body(J.expr("out.writeInt32(1, v.id())"))
+                                .build(),
+                            J.ifThen(
+                                    "v.value() != bijnagte.recordbuf.runtime.CodecDefaults.int64()")
+                                .body(J.expr("out.writeInt64(2, v.value())"))
+                                .build(),
+                            J.ifThen("!v.text().isEmpty()")
+                                .body(J.expr("out.writeString(3, v.text())"))
+                                .build()))
                     .build(),
-                // M4-C2b-2b-3: the multi-scalar decode body -- three per-field default-init,
+                // The multi-scalar decode body -- three per-field default-init,
                 // then a tag-loop switch that dispatches to the correct read for each field
                 // number and skips unknown tags.
-                Method.named("decode")
+                J.method("decode")
                     .public_()
                     .static_()
-                    .returnType(TypeRef.of("RecordWithRealMultiScalar"))
+                    .returns(TypeRef.of("RecordWithRealMultiScalar"))
                     .param(TypeRef.BYTES, "inBytes")
                     .thrown(TypeRef.IO_EXCEPTION)
                     .body(
-                        Element.of("var dec = bijnagte.recordbuf.runtime.Decoder.start(inBytes);"),
-                        Element.of("var in = dec.in();"),
-                        Element.of("int id = bijnagte.recordbuf.runtime.CodecDefaults.int32();"),
-                        Element.of(
-                            "long value = bijnagte.recordbuf.runtime.CodecDefaults.int64();"),
-                        Element.of(
-                            "String text = bijnagte.recordbuf.runtime.CodecDefaults.string();"),
-                        Element.of("while (true) {"),
-                        Element.of("    int tag = bijnagte.recordbuf.runtime.Wire.readTag(in);"),
-                        Element.of("    if (tag == 0) break;"),
-                        Element.of(
-                            "    switch (bijnagte.recordbuf.runtime.Wire.tagFieldNumber(tag)) {"),
-                        Element.of("      case 1 -> id = in.readInt32();"),
-                        Element.of("      case 2 -> value = in.readInt64();"),
-                        Element.of("      case 3 -> text = in.readString();"),
-                        Element.of(
-                            "      default -> bijnagte.recordbuf.runtime.Wire.skip(in, tag);"),
-                        Element.of("    }"),
-                        Element.of("}"),
-                        Element.of("return new RecordWithRealMultiScalar(id, value, text);"))
+                        decodeBody(
+                            "RecordWithRealMultiScalar",
+                            "id, value, text",
+                            List.of(
+                                J.local(
+                                    TypeRef.Primitive.INT,
+                                    "id",
+                                    "bijnagte.recordbuf.runtime.CodecDefaults.int32()"),
+                                J.local(
+                                    TypeRef.Primitive.LONG,
+                                    "value",
+                                    "bijnagte.recordbuf.runtime.CodecDefaults.int64()"),
+                                J.local(
+                                    TypeRef.STRING,
+                                    "text",
+                                    "bijnagte.recordbuf.runtime.CodecDefaults.string()")),
+                            J.caseArm("1", J.expr("id = in.readInt32()")),
+                            J.caseArm("2", J.expr("value = in.readInt64()")),
+                            J.caseArm("3", J.expr("text = in.readString()"))))
                     .build())
             .build();
-    return RecordSpec.named("RecordWithRealMultiScalar")
+    return J.record(TypeRef.named("", "RecordWithRealMultiScalar"))
         .public_()
         .component(
-            Component.named("int", "id").build(),
-            Component.named("long", "value").build(),
-            Component.named("String", "text").build())
+            J.component(TypeRef.of("int"), "id").build(),
+            J.component(TypeRef.of("long"), "value").build(),
+            J.component(TypeRef.of("String"), "text").build())
         .nested(codec)
         .build();
   }
 
   private static RecordSpec recordWithRealCodec() {
     ClassSpec codec =
-        ClassSpec.named("Codec")
+        J.classType(TypeRef.named("", "Codec"))
             .public_()
             .static_()
             .final_()
-            .javadoc(new Javadoc("Wire codec for the RecordWithRealCodec record."))
-            .constructor(Constructor.builder().private_().build())
+            .javadoc(J.doc("Wire codec for the RecordWithRealCodec record."))
+            .constructor(J.constructor().private_().build())
             .method(
-                // M4-C2b-2b-2: the codec's encode is the real scalar-encode body -- a fresh
-                // runtime Encoder, a per-field guarded write, and a finish. No oneof / no WKT /
-                // no nested-message / no unknown-field carrier -- deferred to M4-C2b-2b-3+.
-                Method.named("encode")
+                // The codec's encode is the real scalar-encode body -- a fresh runtime Encoder, a
+                // per-field guarded write, and a finish. No oneof / no WKT / no nested-message /
+                // no unknown-field carrier.
+                J.method("encode")
                     .public_()
                     .static_()
-                    .returnType(TypeRef.BYTES)
+                    .returns(TypeRef.BYTES)
                     .param(TypeRef.of("RecordWithRealCodec"), "v")
                     .thrown(TypeRef.IO_EXCEPTION)
                     .body(
-                        Element.of("var bos = new java.io.ByteArrayOutputStream();"),
-                        Element.of(
-                            "var out = com.google.protobuf.CodedOutputStream.newInstance(bos);"),
-                        Element.of(
-                            "if (v.id() != bijnagte.recordbuf.runtime.CodecDefaults.int32()) "
-                                + "out.writeInt32(1, v.id());"),
-                        Element.of("out.flush(); return bos.toByteArray();"))
+                        encodeBody(
+                            J.ifThen("v.id() != bijnagte.recordbuf.runtime.CodecDefaults.int32()")
+                                .body(J.expr("out.writeInt32(1, v.id())"))
+                                .build()))
                     .build(),
                 // The codec's decode is the real tag-loop body: a fresh runtime Decoder, a
                 // per-field default-init, the tag/field-number loop, a switch that dispatches
                 // to the field, and a return built from the locally-decoded values.
-                Method.named("decode")
+                J.method("decode")
                     .public_()
                     .static_()
-                    .returnType(TypeRef.of("RecordWithRealCodec"))
+                    .returns(TypeRef.of("RecordWithRealCodec"))
                     .param(TypeRef.BYTES, "inBytes")
                     .thrown(TypeRef.IO_EXCEPTION)
                     .body(
-                        Element.of("var dec = bijnagte.recordbuf.runtime.Decoder.start(inBytes);"),
-                        Element.of("var in = dec.in();"),
-                        Element.of("int id = bijnagte.recordbuf.runtime.CodecDefaults.int32();"),
-                        Element.of("while (true) {"),
-                        Element.of("    int tag = bijnagte.recordbuf.runtime.Wire.readTag(in);"),
-                        Element.of("    if (tag == 0) break;"),
-                        Element.of(
-                            "    switch (bijnagte.recordbuf.runtime.Wire.tagFieldNumber(tag)) {"),
-                        Element.of("      case 1 -> id = in.readInt32();"),
-                        Element.of(
-                            "      default -> bijnagte.recordbuf.runtime.Wire.skip(in, tag);"),
-                        Element.of("    }"),
-                        Element.of("}"),
-                        Element.of("return new RecordWithRealCodec(id);"))
+                        decodeBody(
+                            "RecordWithRealCodec",
+                            "id",
+                            List.of(
+                                J.local(
+                                    TypeRef.Primitive.INT,
+                                    "id",
+                                    "bijnagte.recordbuf.runtime.CodecDefaults.int32()")),
+                            J.caseArm("1", J.expr("id = in.readInt32()"))))
                     .build())
             .build();
-    return RecordSpec.named("RecordWithRealCodec")
+    return J.record(TypeRef.named("", "RecordWithRealCodec"))
         .public_()
-        .component(Component.named("int", "id").build())
+        .component(J.component(TypeRef.of("int"), "id").build())
         .nested(codec)
         .build();
   }
@@ -449,119 +460,107 @@ class ClassSourceTest {
    */
   @Test
   void record_with_bytes_component_renders_and_compiles() throws Exception {
-    TypeCollector ci = new TypeCollector(PKG);
 
-    var dataField = Component.named("bijnagte.recordbuf.runtime.Bytes", "data").build();
+    var dataField = J.component(TypeRef.of("bijnagte.recordbuf.runtime.Bytes"), "data").build();
 
     var encode =
-        Method.named("encode")
+        J.method("encode")
             .public_()
             .static_()
-            .returnType(TypeRef.BYTES)
+            .returns(TypeRef.BYTES)
             .param(TypeRef.of("RecordWithBytes"), "v")
             .thrown(TypeRef.IO_EXCEPTION)
-            .body(
-                Element.of("var bos = new java.io.ByteArrayOutputStream();"),
-                Element.of("var out = com.google.protobuf.CodedOutputStream.newInstance(bos);"),
-                Element.of("out.writeByteArray(1, v.data().toByteArray());"),
-                Element.of("out.flush(); return bos.toByteArray();"))
+            .body(encodeBody(J.expr("out.writeByteArray(1, v.data().toByteArray())")))
             .build();
 
     var decode =
-        Method.named("decode")
+        J.method("decode")
             .public_()
             .static_()
-            .returnType(TypeRef.of("RecordWithBytes"))
+            .returns(TypeRef.of("RecordWithBytes"))
             .param(TypeRef.BYTES, "inBytes")
             .thrown(TypeRef.IO_EXCEPTION)
             .body(
-                Element.of("var dec = bijnagte.recordbuf.runtime.Decoder.start(inBytes);"),
-                Element.of("var in = dec.in();"),
-                Element.of(
-                    "bijnagte.recordbuf.runtime.Bytes data = bijnagte.recordbuf.runtime.Bytes.empty();"),
-                Element.of("while (true) {"),
-                Element.of("    int tag = bijnagte.recordbuf.runtime.Wire.readTag(in);"),
-                Element.of("    if (tag == 0) break;"),
-                Element.of("    switch (bijnagte.recordbuf.runtime.Wire.tagFieldNumber(tag)) {"),
-                Element.of(
-                    "      case 1 -> data = bijnagte.recordbuf.runtime.Bytes.of(in.readBytes().toByteArray());"),
-                Element.of("      default -> bijnagte.recordbuf.runtime.Wire.skip(in, tag);"),
-                Element.of("    }"),
-                Element.of("}"),
-                Element.of("return new RecordWithBytes(data);"))
+                decodeBody(
+                    "RecordWithBytes",
+                    "data",
+                    List.of(
+                        J.local(BYTES_RUNTIME, "data", "bijnagte.recordbuf.runtime.Bytes.empty()")),
+                    J.caseArm(
+                        "1",
+                        J.expr(
+                            "data = bijnagte.recordbuf.runtime.Bytes.of(in.readBytes().toByteArray())"))))
             .build();
 
     ClassSpec codec =
-        ClassSpec.named("Codec").public_().static_().final_().method(encode, decode).build();
+        J.classType(TypeRef.named("", "Codec"))
+            .public_()
+            .static_()
+            .final_()
+            .method(encode, decode)
+            .build();
 
     var record =
-        RecordSpec.named("RecordWithBytes")
+        J.record(TypeRef.named("", "RecordWithBytes"))
             .public_()
-            .final_()
             .component(dataField)
             .nested(codec)
             .build();
 
-    String src = SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), record, ci));
+    String src = SourceRenderer.render(J.javaFile(PKG, record, Set.of()));
     assertCompilesWithRuntime("RecordWithBytes", src);
   }
 
   @Test
   void record_with_bytes_round_trips_via_urlclassloader_and_reflection() throws Exception {
-    var dataField = Component.named("bijnagte.recordbuf.runtime.Bytes", "data").build();
+    var dataField = J.component(TypeRef.of("bijnagte.recordbuf.runtime.Bytes"), "data").build();
 
     var encode =
-        Method.named("encode")
+        J.method("encode")
             .public_()
             .static_()
-            .returnType(TypeRef.BYTES)
+            .returns(TypeRef.BYTES)
             .param(TypeRef.of("RecordWithBytes"), "v")
             .thrown(TypeRef.IO_EXCEPTION)
-            .body(
-                Element.of("var bos = new java.io.ByteArrayOutputStream();"),
-                Element.of("var out = com.google.protobuf.CodedOutputStream.newInstance(bos);"),
-                Element.of("out.writeByteArray(1, v.data().toByteArray());"),
-                Element.of("out.flush(); return bos.toByteArray();"))
+            .body(encodeBody(J.expr("out.writeByteArray(1, v.data().toByteArray())")))
             .build();
 
     var decode =
-        Method.named("decode")
+        J.method("decode")
             .public_()
             .static_()
-            .returnType(TypeRef.of("RecordWithBytes"))
+            .returns(TypeRef.of("RecordWithBytes"))
             .param(TypeRef.BYTES, "inBytes")
             .thrown(TypeRef.IO_EXCEPTION)
             .body(
-                Element.of("var dec = bijnagte.recordbuf.runtime.Decoder.start(inBytes);"),
-                Element.of("var in = dec.in();"),
-                Element.of(
-                    "bijnagte.recordbuf.runtime.Bytes data = bijnagte.recordbuf.runtime.Bytes.empty();"),
-                Element.of("while (true) {"),
-                Element.of("    int tag = bijnagte.recordbuf.runtime.Wire.readTag(in);"),
-                Element.of("    if (tag == 0) break;"),
-                Element.of("    switch (bijnagte.recordbuf.runtime.Wire.tagFieldNumber(tag)) {"),
-                Element.of(
-                    "      case 1 -> data = bijnagte.recordbuf.runtime.Bytes.of(in.readBytes().toByteArray());"),
-                Element.of("      default -> bijnagte.recordbuf.runtime.Wire.skip(in, tag);"),
-                Element.of("    }"),
-                Element.of("}"),
-                Element.of("return new RecordWithBytes(data);"))
+                decodeBody(
+                    "RecordWithBytes",
+                    "data",
+                    List.of(
+                        J.local(BYTES_RUNTIME, "data", "bijnagte.recordbuf.runtime.Bytes.empty()")),
+                    J.caseArm(
+                        "1",
+                        J.expr(
+                            "data = bijnagte.recordbuf.runtime.Bytes.of(in.readBytes().toByteArray())"))))
             .build();
 
     ClassSpec codec =
-        ClassSpec.named("Codec").public_().static_().final_().method(encode, decode).build();
+        J.classType(TypeRef.named("", "Codec"))
+            .public_()
+            .static_()
+            .final_()
+            .method(encode, decode)
+            .build();
 
     var record =
-        RecordSpec.named("RecordWithBytes")
+        J.record(TypeRef.named("", "RecordWithBytes"))
             .public_()
-            .final_()
             .component(dataField)
             .nested(codec)
             .build();
 
     String pkg = "bijnagte.recordbuf.codegen.source.roundtrip";
-    TypeCollector ci = new TypeCollector(pkg);
-    String src = SourceRenderer.render(new JavaFile(pkg, new Javadoc(""), record, ci));
+    String src = SourceRenderer.render(J.javaFile(pkg, record, Set.of()));
 
     // 1. Compile to a temp dir with the runtime on the classpath.
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

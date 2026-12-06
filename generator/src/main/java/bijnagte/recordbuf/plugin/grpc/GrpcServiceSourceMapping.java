@@ -1,18 +1,14 @@
 package bijnagte.recordbuf.plugin.grpc;
 
-import bijnagte.recordbuf.codegen.source.BinaryLiteral;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
-import bijnagte.recordbuf.codegen.source.CommaList;
-import bijnagte.recordbuf.codegen.source.Component;
-import bijnagte.recordbuf.codegen.source.Constructor;
-import bijnagte.recordbuf.codegen.source.Element;
+import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.JavaKeywords;
 import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Modifiers;
 import bijnagte.recordbuf.codegen.source.RawExpr;
-import bijnagte.recordbuf.codegen.source.StringLiteral;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
@@ -138,105 +134,96 @@ public final class GrpcServiceSourceMapping {
     TypeRef.Named blockingStub = self.sub(JavaNames.cap(service.name()) + "BlockingStub");
 
     ClassSpec.Builder grpc =
-        ClassSpec.named(self)
+        J.classType(self)
             .public_()
             .final_()
             .javadoc(
                 GeneratedDocs.type(
                     null,
-                    "gRPC stubs for the "
-                        + service.fullName()
-                        + " service: the method descriptors, the server base class and the client"
-                        + " stubs."));
+                    J.doc(
+                        "gRPC stubs for the @S0 service: the method descriptors, the server base"
+                            + " class and the client stubs.",
+                        service.fullName())));
 
     grpc.field(
-        Component.type(TypeRef.STRING, "SERVICE_NAME")
+        J.field(TypeRef.STRING, "SERVICE_NAME")
             .public_()
             .static_()
             .final_()
-            .javadoc(Javadoc.builder().text("The full name of the service.").build())
-            .initializer(new StringLiteral(service.fullName()))
+            .javadoc(J.doc("The full name of the service."))
+            .initializer(J.stringLiteral(service.fullName()))
             .build());
     grpc.field(
-        Component.type(SOURCE, "DESCRIPTOR")
+        J.field(SOURCE, "DESCRIPTOR")
             .private_()
             .static_()
             .final_()
             .initializer(descriptorSource(protoFileName, descriptorChunks))
             .build());
-    List<Object> methodConstants = new ArrayList<>();
+    List<Formattable> serviceArgs = new ArrayList<>();
+    serviceArgs.add(J.raw("SERVICE_NAME"));
+    serviceArgs.add(J.raw("DESCRIPTOR"));
     for (Service.Rpc rpc : service.rpcs()) {
       grpc.field(
-          Component.type(methodDescriptorType(rpc), constantName(rpc))
+          J.field(methodDescriptorType(rpc), constantName(rpc))
               .private_()
               .static_()
               .final_()
               .initializer(methodDescriptor(rpc))
               .build());
-      methodConstants.add(constantName(rpc));
+      serviceArgs.add(J.raw("@N0", constantName(rpc)));
     }
-    List<Object> serviceArgs = new ArrayList<>();
-    serviceArgs.add("SERVICE_NAME");
-    serviceArgs.add("DESCRIPTOR");
-    serviceArgs.addAll(methodConstants);
     grpc.field(
-        Component.type(SERVICE_DESCRIPTOR, "SERVICE_DESCRIPTOR")
+        J.field(SERVICE_DESCRIPTOR, "SERVICE_DESCRIPTOR")
             .private_()
             .static_()
             .final_()
-            .initializer(RawExpr.of("@0.service(@1)", RECORDBUF_GRPC, CommaList.of(serviceArgs)))
+            .initializer(J.raw("@T0.service(@E1)", RECORDBUF_GRPC, J.commaList(serviceArgs)))
             .build());
 
-    grpc.constructor(Constructor.builder().private_().build());
+    grpc.constructor(J.constructor().private_().build());
 
     for (Service.Rpc rpc : service.rpcs()) {
       grpc.method(
-          Method.named("get" + JavaNames.cap(methodName(rpc)) + "Method")
+          J.method("get" + JavaNames.cap(methodName(rpc)) + "Method")
               .public_()
               .static_()
-              .returnType(methodDescriptorType(rpc))
-              .javadoc(
-                  Javadoc.builder().text("The descriptor of the ", rpc.name(), " rpc.").build())
-              .body(Element.ret("@0", constantName(rpc)))
+              .returns(methodDescriptorType(rpc))
+              .javadoc(J.doc("The descriptor of the @S0 rpc.", rpc.name()))
+              .body(J.ret("@N0", constantName(rpc)))
               .build());
     }
     grpc.method(
-        Method.named("getServiceDescriptor")
+        J.method("getServiceDescriptor")
             .public_()
             .static_()
-            .returnType(SERVICE_DESCRIPTOR)
-            .javadoc(Javadoc.builder().text("The descriptor of the service.").build())
-            .body(Element.ret("SERVICE_DESCRIPTOR"))
+            .returns(SERVICE_DESCRIPTOR)
+            .javadoc(J.doc("The descriptor of the service."))
+            .body(J.ret("SERVICE_DESCRIPTOR"))
             .build());
     grpc.method(
-        Method.named("newStub")
+        J.method("newStub")
             .public_()
             .static_()
-            .returnType(stub)
+            .returns(stub)
             .param(CHANNEL, "channel")
-            .javadoc(
-                Javadoc.builder()
-                    .text("A new async stub that supports every rpc of the service.")
-                    .build())
-            .body(Element.ret("@0.newStub(@0::new, channel)", stub))
+            .javadoc(J.doc("A new async stub that supports every rpc of the service."))
+            .body(J.ret("@T0.newStub(@T0::new, channel)", stub))
             .build());
     grpc.method(
-        Method.named("newBlockingStub")
+        J.method("newBlockingStub")
             .public_()
             .static_()
-            .returnType(blockingStub)
+            .returns(blockingStub)
             .param(CHANNEL, "channel")
-            .javadoc(
-                Javadoc.builder()
-                    .text("A new blocking stub for the unary and server-streaming rpcs.")
-                    .build())
-            .body(Element.ret("@0.newStub(@0::new, channel)", blockingStub))
+            .javadoc(J.doc("A new blocking stub for the unary and server-streaming rpcs."))
+            .body(J.ret("@T0.newStub(@T0::new, channel)", blockingStub))
             .build());
 
     grpc.nested(
         implBase(service, implBase), stub(service, stub), blockingStub(service, blockingStub));
 
-    return GeneratedFiles.javaSource(javaPackage, protoFileName, grpc.build(), formatter);
+    return GeneratedFiles.javaSource(javaPackage, grpc.build(), formatter);
   }
 
   private static void requireSupported(
@@ -260,63 +247,63 @@ public final class GrpcServiceSourceMapping {
 
   private static ClassSpec implBase(Service service, TypeRef.Named implBase) {
     ClassSpec.Builder base =
-        ClassSpec.named(implBase)
+        J.classType(implBase)
             .public_()
             .abstract_()
             .static_()
-            .impl(BINDABLE_SERVICE)
+            .implement(BINDABLE_SERVICE)
             .javadoc(
                 GeneratedDocs.type(
                     service.comment(),
-                    "The server base class of the "
-                        + service.fullName()
-                        + " service. Extend it and override the rpcs the server implements; the"
-                        + " others answer UNIMPLEMENTED."));
-    List<RawExpr> adds = new ArrayList<>();
+                    J.doc(
+                        "The server base class of the @S0 service. Extend it and override the rpcs"
+                            + " the server implements; the others answer UNIMPLEMENTED.",
+                        service.fullName())));
+    List<Formattable> adds = new ArrayList<>();
     for (Service.Rpc rpc : service.rpcs()) {
       String name = methodName(rpc);
       String constant = constantName(rpc);
-      Method.Builder method = Method.named(name).public_().javadoc(rpcDoc(rpc));
+      Method.Builder method = J.method(name).public_().javadoc(rpcDoc(rpc));
       if (streamsRequests(rpc)) {
         method
-            .returnType(observer(requestType(rpc)))
+            .returns(observer(requestType(rpc)))
             .param(observer(responseType(rpc)), "responseObserver")
             .body(
-                Element.ret(
-                    "@0.asyncUnimplementedStreamingCall(@1, responseObserver)",
+                J.ret(
+                    "@T0.asyncUnimplementedStreamingCall(@N1, responseObserver)",
                     SERVER_CALLS,
                     constant));
       } else {
         method
-            .returnType(TypeRef.Primitive.VOID)
+            .returns(TypeRef.Primitive.VOID)
             .param(requestType(rpc), "request")
             .param(observer(responseType(rpc)), "responseObserver")
             .body(
-                Element.expr(
-                    "@0.asyncUnimplementedUnaryCall(@1, responseObserver)",
+                J.expr(
+                    "@T0.asyncUnimplementedUnaryCall(@N1, responseObserver)",
                     SERVER_CALLS,
                     constant));
       }
       base.method(method.build());
       adds.add(
-          RawExpr.of(
-              ".addMethod(@0, @1.@2(this::@3))",
+          J.raw(
+              ".addMethod(@N0, @T1.@N2(this::@N3))",
               constant,
               SERVER_CALLS,
               serverCall(rpc.kind()),
               name));
     }
     base.method(
-        Method.named("bindService")
-            .override(true)
+        J.method("bindService")
+            .override()
             .public_()
             .final_()
-            .returnType(SERVER_SERVICE_DEFINITION)
+            .returns(SERVER_SERVICE_DEFINITION)
             .body(
-                Element.ret(
-                    "@0.builder(SERVICE_DESCRIPTOR)@1.build()",
+                J.ret(
+                    "@T0.builder(SERVICE_DESCRIPTOR)@E1.build()",
                     SERVER_SERVICE_DEFINITION,
-                    RawExpr.of(joinTemplate(adds.size()), adds)))
+                    J.raw(joinTemplate(adds.size()), adds.toArray())))
             .build());
     return base.build();
   }
@@ -328,19 +315,20 @@ public final class GrpcServiceSourceMapping {
         stubShell(
             stub,
             ABSTRACT_ASYNC_STUB,
-            "The async client stub of the "
-                + service.fullName()
-                + " service, for every rpc. Responses arrive on a StreamObserver.");
+            J.doc(
+                "The async client stub of the @S0 service, for every rpc. Responses arrive on a"
+                    + " StreamObserver.",
+                service.fullName()));
     for (Service.Rpc rpc : service.rpcs()) {
-      RawExpr call = RawExpr.of("getChannel().newCall(@0, getCallOptions())", constantName(rpc));
-      Method.Builder method = Method.named(methodName(rpc)).public_().javadoc(rpcDoc(rpc));
+      RawExpr call = J.raw("getChannel().newCall(@N0, getCallOptions())", constantName(rpc));
+      Method.Builder method = J.method(methodName(rpc)).public_().javadoc(rpcDoc(rpc));
       if (streamsRequests(rpc)) {
         method
-            .returnType(observer(requestType(rpc)))
+            .returns(observer(requestType(rpc)))
             .param(observer(responseType(rpc)), "responseObserver")
             .body(
-                Element.ret(
-                    "@0.@1(@2, responseObserver)",
+                J.ret(
+                    "@T0.@N1(@E2, responseObserver)",
                     CLIENT_CALLS,
                     rpc.kind() == Service.Kind.BIDI_STREAMING
                         ? "asyncBidiStreamingCall"
@@ -348,12 +336,12 @@ public final class GrpcServiceSourceMapping {
                     call));
       } else {
         method
-            .returnType(TypeRef.Primitive.VOID)
+            .returns(TypeRef.Primitive.VOID)
             .param(requestType(rpc), "request")
             .param(observer(responseType(rpc)), "responseObserver")
             .body(
-                Element.expr(
-                    "@0.@1(@2, request, responseObserver)",
+                J.expr(
+                    "@T0.@N1(@E2, request, responseObserver)",
                     CLIENT_CALLS,
                     rpc.kind() == Service.Kind.SERVER_STREAMING
                         ? "asyncServerStreamingCall"
@@ -370,24 +358,25 @@ public final class GrpcServiceSourceMapping {
         stubShell(
             stub,
             ABSTRACT_BLOCKING_STUB,
-            "The blocking client stub of the "
-                + service.fullName()
-                + " service, for its unary and server-streaming rpcs.");
+            J.doc(
+                "The blocking client stub of the @S0 service, for its unary and server-streaming"
+                    + " rpcs.",
+                service.fullName()));
     for (Service.Rpc rpc : service.rpcs()) {
       if (streamsRequests(rpc)) {
         continue;
       }
       boolean serverStreaming = rpc.kind() == Service.Kind.SERVER_STREAMING;
       spec.method(
-          Method.named(methodName(rpc))
+          J.method(methodName(rpc))
               .public_()
               .javadoc(rpcDoc(rpc))
-              .returnType(
+              .returns(
                   serverStreaming ? ITERATOR.withGenerics(responseType(rpc)) : responseType(rpc))
               .param(requestType(rpc), "request")
               .body(
-                  Element.ret(
-                      "@0.@1(getChannel(), @2, getCallOptions(), request)",
+                  J.ret(
+                      "@T0.@N1(getChannel(), @N2, getCallOptions(), request)",
                       CLIENT_CALLS,
                       serverStreaming ? "blockingServerStreamingCall" : "blockingUnaryCall",
                       constantName(rpc)))
@@ -398,41 +387,41 @@ public final class GrpcServiceSourceMapping {
 
   /** A stub class: its private constructor and the {@code build} override grpc-java calls. */
   private static ClassSpec.Builder stubShell(
-      TypeRef.Named stub, TypeRef.Named base, String description) {
-    return ClassSpec.named(stub)
+      TypeRef.Named stub, TypeRef.Named base, Javadoc description) {
+    return J.classType(stub)
         .public_()
         .static_()
         .final_()
         .extend(base.withGenerics(stub))
         .javadoc(GeneratedDocs.type(null, description))
         .constructor(
-            Constructor.builder()
+            J.constructor()
                 .private_()
                 .param(CHANNEL, "channel")
                 .param(CALL_OPTIONS, "callOptions")
-                .body(Element.expr("super(channel, callOptions)"))
+                .body(J.expr("super(channel, callOptions)"))
                 .build())
         .method(
-            Method.named("build")
-                .override(true)
+            J.method("build")
+                .override()
                 .visibility(Modifiers.Visibility.PROTECTED)
-                .returnType(stub)
+                .returns(stub)
                 .param(CHANNEL, "channel")
                 .param(CALL_OPTIONS, "callOptions")
-                .body(Element.ret("new @0(channel, callOptions)", stub))
+                .body(J.ret("new @T0(channel, callOptions)", stub))
                 .build());
   }
 
   // --- descriptors ---
 
   private static RawExpr methodDescriptor(Service.Rpc rpc) {
-    return RawExpr.of(
-        "@0.method(@1.@2, SERVICE_NAME, @3, @4, @5, DESCRIPTOR)",
+    return J.raw(
+        "@T0.method(@T1.@N2, SERVICE_NAME, @S3, @E4, @E5, DESCRIPTOR)",
         RECORDBUF_GRPC,
         METHOD_TYPE,
         // Service.Kind's constants are named after grpc-java's MethodType.
         rpc.kind().name(),
-        new StringLiteral(rpc.name()),
+        rpc.name(),
         marshaller(rpc.request()),
         marshaller(rpc.response()));
   }
@@ -442,13 +431,13 @@ public final class GrpcServiceSourceMapping {
     TypeRef javaType = Objects.requireNonNull(type.javaType(), type.protoFqn());
     WellKnownType wkt = type.wkt();
     if (wkt == null) {
-      return RawExpr.of("@0.marshaller(@1::fromBytes)", RECORDBUF_GRPC, javaType);
+      return J.raw("@T0.marshaller(@T1::fromBytes)", RECORDBUF_GRPC, javaType);
     }
     return switch (wkt) {
-      case EMPTY -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "empty");
-      case TIMESTAMP -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "timestamp");
-      case DURATION -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "duration");
-      case FIELD_MASK -> RawExpr.of("@0.@1()", RECORDBUF_GRPC, "fieldMask");
+      case EMPTY -> J.raw("@T0.empty()", RECORDBUF_GRPC);
+      case TIMESTAMP -> J.raw("@T0.timestamp()", RECORDBUF_GRPC);
+      case DURATION -> J.raw("@T0.duration()", RECORDBUF_GRPC);
+      case FIELD_MASK -> J.raw("@T0.fieldMask()", RECORDBUF_GRPC);
       case BOOL_VALUE,
           INT32_VALUE,
           UINT32_VALUE,
@@ -458,8 +447,8 @@ public final class GrpcServiceSourceMapping {
           DOUBLE_VALUE,
           STRING_VALUE,
           BYTES_VALUE ->
-          RawExpr.of(
-              "@0.wrapper(@1.@2, @3.class)",
+          J.raw(
+              "@T0.wrapper(@T1.@N2, @T3.class)",
               RECORDBUF_GRPC,
               WKT_WRAP,
               Objects.requireNonNull(wkt.wire(), type.protoFqn()).name(),
@@ -470,12 +459,12 @@ public final class GrpcServiceSourceMapping {
   }
 
   private static RawExpr descriptorSource(String protoFileName, List<String> chunks) {
-    List<Object> args = new ArrayList<>();
-    args.add(new StringLiteral(protoFileName));
+    List<Formattable> args = new ArrayList<>();
+    args.add(J.stringLiteral(protoFileName));
     for (String chunk : chunks) {
-      args.add(new BinaryLiteral(chunk));
+      args.add(J.binaryLiteral(chunk));
     }
-    return RawExpr.of("@0.source(@1)", FILE_DESCRIPTORS, CommaList.of(args));
+    return J.raw("@T0.source(@E1)", FILE_DESCRIPTORS, J.commaList(args));
   }
 
   // --- names and types ---
@@ -542,16 +531,16 @@ public final class GrpcServiceSourceMapping {
   private static Javadoc rpcDoc(Service.Rpc rpc) {
     @Nullable String comment = rpc.comment();
     if (comment != null && !comment.isBlank()) {
-      return Javadoc.builder().text(comment).build();
+      return J.protoComment(comment);
     }
-    return Javadoc.builder().text("The ", rpc.name(), " rpc.").build();
+    return J.doc("The @S0 rpc.", rpc.name());
   }
 
-  /** {@code @0@1...@n-1}: one placeholder per chained call. */
+  /** {@code @E0@E1...@E(n-1)}: one sub-expression per chained call, with no separator. */
   private static String joinTemplate(int count) {
     StringBuilder template = new StringBuilder();
     for (int i = 0; i < count; i++) {
-      template.append('@').append(i);
+      template.append("@E").append(i);
     }
     return template.toString();
   }

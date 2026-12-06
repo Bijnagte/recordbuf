@@ -7,6 +7,7 @@ import org.jreleaser.model.api.deploy.maven.MavenCentralMavenDeployer
 plugins {
     java
     application
+    jacoco
     // Activates the default Error Prone check set; NullAway is added via the
     // `errorprone` configuration below. The plugin auto-forks javac and adds
     // the --add-exports/--add-opens JEP 396 needs (JDK 16+), so NullAway's
@@ -199,6 +200,67 @@ tasks.test {
     // plugin (the launched plugin's set lives in the `application` block above) so GJF can run here
     // too. Both reference the same `gjfJvmArgs` fact, so they cannot drift.
     jvmArgs(gjfJvmArgs)
+}
+
+// Coverage over this module's own unit tests. Scope = the hand-written plugin classes. Two sets of
+// classes that land in the same classes directory are generated, not ours, and are out:
+//   - recordbuf/**: the protobuf-java output of recordbuf_options.proto (the typed option extensions);
+//   - bijnagte/recordbuf/plugin/model/*Builder.class and *Builder$*.class: the record-builder
+//     annotation processor's `<Record>Builder` factories and nested `With` interfaces. The model
+//     package holds no hand-written class with that suffix (cli.RequestBuilder is hand-written and
+//     in another package, so it stays in scope).
+// The one FileCollection is shared by jacocoTestReport and jacocoTestCoverageVerification, so the
+// gate measures exactly what the report shows.
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+val coveredClassDirectories: FileCollection =
+    files(sourceSets.main.map { it.output.classesDirs }).asFileTree.matching {
+        exclude("recordbuf/**")
+        exclude("bijnagte/recordbuf/plugin/model/*Builder.class")
+        exclude("bijnagte/recordbuf/plugin/model/*Builder$*.class")
+    }
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(coveredClassDirectories)
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+// The gate minimums were recorded on 2026-12-05 from the module's own unit tests over the scope above
+// (jacocoTestReport counters: LINE 6759 covered / 636 missed = 0.9139; BRANCH 3065 covered / 739
+// missed = 0.8057), each floored to 2 decimal places. Lowering either minimum is a stop condition:
+// escalate rather than relax the gate.
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(coveredClassDirectories)
+    violationRules {
+        rule {
+            element = "BUNDLE"
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.91".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "0.80".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
+tasks.test {
+    finalizedBy(tasks.jacocoTestReport)
 }
 
 // NullAway via `options.errorprone { … }` (the DSL the plugin needs on JDK 16+;

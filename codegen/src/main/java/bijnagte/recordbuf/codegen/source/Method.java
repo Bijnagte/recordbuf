@@ -4,18 +4,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A method. {@code mods returnType name(params)[ throws <exceptions>] { body }}. Built via the
- * hand-written fluent {@link Builder}, so a caller sets only the elements it needs; the <em>compact
- * constructor</em> seeds the optional fields (javadoc, modifiers, the exception list, and the body)
- * to their defaults when the caller leaves them unset, which keeps the record's accessors non-null.
- * Each exception type in the list is resolved through the collector; a non-empty list renders the
- * throws clause between the params and the block. An {@code abstract} method (the {@code interface}
- * case) renders the declaration followed by {@code ;} and no block.
+ * A method: {@code [annotations] [mods] ReturnType name(params) [throws ...] { body }}. The return
+ * type defaults to {@code void}; each thrown type is imported through the file's type collector. An
+ * {@code abstract} method renders its declaration followed by {@code ;} and no block. Legal
+ * modifiers are visibility, {@code static}, {@code final}, {@code abstract} and {@code default}.
  *
- * <p>The {@link #annotations()} list is the uniform first-class annotation list (e.g. {@link
- * Annotation#OVERRIDE} on an overriding method). A builder {@code override(boolean)} sugar adds the
- * {@link Annotation#OVERRIDE} marker when true -- the previous per-method boolean flag now lives as
- * an annotation instance, not a parallel field.
+ * <pre>{@code
+ * J.method("size").public_().override()
+ *     .returns(TypeRef.Primitive.INT)
+ *     .body(J.ret("values.size()"))
+ *     .build();
+ * }</pre>
  */
 public record Method(
     Javadoc javadoc,
@@ -25,42 +24,38 @@ public record Method(
     String name,
     List<Param> params,
     List<TypeRef> thrown,
-    List<Element> body,
-    boolean abstractDecl) {
-  // The builder leaves the optional fields unset (null); the compact constructor seeds them to
-  // their defaults so a caller sets only what it needs and the accessors stay non-null.
+    List<Element> body) {
+  // The builder seeds the optional fields (javadoc -> empty, return type -> void, every list ->
+  // empty) so a caller sets only what it needs; the compact constructor only takes immutable
+  // copies of the lists.
   public Method {
-    javadoc = javadoc == null ? Javadoc.empty() : javadoc;
-    mods = mods == null ? Modifiers.none() : mods;
-    annotations = annotations == null ? List.of() : List.copyOf(annotations);
-    params = params == null ? List.of() : List.copyOf(params);
-    thrown = thrown == null ? List.of() : List.copyOf(thrown);
-    body = body == null ? List.of() : List.copyOf(body);
-    returnType = returnType == null ? TypeRef.Primitive.VOID : returnType;
+    annotations = List.copyOf(annotations);
+    params = List.copyOf(params);
+    thrown = List.copyOf(thrown);
+    body = List.copyOf(body);
   }
 
   /**
    * Entry point: a method identified by {@link #name}, the one always-required field, taken at
-   * construction — the optional elements accumulate as before.
+   * construction — the optional elements accumulate.
    */
-  public static Builder named(String name) {
+  static Builder named(String name) {
     return new Builder(name);
   }
 
   /** An accumulating, ergonomic {@link Method} builder. */
   public static final class Builder {
-    private Javadoc javadoc;
+    private Javadoc javadoc = Javadoc.empty();
     private final Modifiers.Builder mods = Modifiers.builder();
     private final List<Annotation> annotations = new ArrayList<>();
-    private TypeRef returnType;
+    private TypeRef returnType = TypeRef.Primitive.VOID;
     private final String name;
     private final List<Param> params = new ArrayList<>();
     private final List<TypeRef> thrown = new ArrayList<>();
     private final List<Element> body = new ArrayList<>();
-    private boolean abstractDecl;
 
     /** Seed the {@link #name} (the one always-required field); the rest accumulate. */
-    public Builder(String name) {
+    Builder(String name) {
       this.name = name;
     }
 
@@ -85,19 +80,16 @@ public record Method(
     }
 
     /**
-     * Render {@code @Override} before the modifier line (adds the {@link Annotation#OVERRIDE}
-     * marker).
+     * Render {@code @Override} before the modifiers (adds the {@link Annotation#OVERRIDE} marker).
      */
-    public Builder override(boolean o) {
-      if (o) {
-        annotations.add(Annotation.OVERRIDE);
-      }
+    public Builder override() {
+      annotations.add(Annotation.OVERRIDE);
       return this;
     }
 
-    /** Set the return type. */
-    public Builder returnType(TypeRef rt) {
-      this.returnType = rt;
+    /** Set the return type; unset renders {@code void}. */
+    public Builder returns(TypeRef type) {
+      this.returnType = type;
       return this;
     }
 
@@ -137,9 +129,9 @@ public record Method(
       return this;
     }
 
-    /** Mark this an abstract declaration ({@code ;}, no block). */
-    public Builder abstractDecl(boolean a) {
-      this.abstractDecl = a;
+    /** Set the {@code abstract} flag: the method renders as a declaration ending in {@code ;}. */
+    public Builder abstract_() {
+      mods.abstract_();
       return this;
     }
 
@@ -173,12 +165,6 @@ public record Method(
       return this;
     }
 
-    /** Set the {@code sealed} flag. */
-    public Builder sealed_() {
-      mods.sealed_();
-      return this;
-    }
-
     /** Set the {@code default} flag. */
     public Builder default_() {
       mods.default_();
@@ -187,8 +173,7 @@ public record Method(
 
     /** Construct the {@link Method}. */
     public Method build() {
-      return new Method(
-          javadoc, mods.build(), annotations, returnType, name, params, thrown, body, abstractDecl);
+      return new Method(javadoc, mods.build(), annotations, returnType, name, params, thrown, body);
     }
   }
 }

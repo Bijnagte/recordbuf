@@ -150,9 +150,9 @@ class BuilderEmissionTest {
     String src = generatedSource(file(), FILE);
 
     // R6: generated Javadoc on the accessors.
-    assertTrue(src.contains("Static factory for a fresh Sample"), src);
-    assertTrue(src.contains("Fluent, value-only builder for the Sample"), src);
-    assertTrue(src.contains("Builds a Sample record"), src);
+    assertTrue(src.contains("Static factory for a fresh {@code Sample}"), src);
+    assertTrue(src.contains("Fluent, value-only builder for the {@code Sample}"), src);
+    assertTrue(src.contains("Builds a {@code Sample} record"), src);
   }
 
   @Test

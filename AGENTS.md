@@ -191,6 +191,8 @@ consult it when orienting to the codebase or discussing domain concepts.
     `MethodName` (snake_case test-method names), `LocalVariableName` (`_e` sentinel).
     `AvoidStarImport` was once deferred alongside those (the JUnit `Assertions.*` star imports);
     re-enabled once the two remaining star imports were expanded to explicit imports.
+    `IllegalInstantiation` bans `new <codegen node record>(` in the generator, so it builds nodes through
+    `J`; `config/checkstyle/suppressions.xml` scopes it to the generator (other modules are suppressed).
   - **Config gotchas:** the XML config must carry its `<!DOCTYPE …>` (checkstyle's `XmlLoader`
     validates the root module against it; a bare root throws "Unable to create Root Module" — the
     PUBLIC DTD id resolves to a copy bundled in the checkstyle jar, so no network fetch even with
@@ -257,12 +259,18 @@ consult it when orienting to the codebase or discussing domain concepts.
   other module gets a logging framework, and no generated code (`.rec` surface) depends on one (R22).
   `PluginMain.java`'s `System.in`/`System.out` remain the sanctioned protoc-plugin stdio protocol
   I/O, not application logging.
-- **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures` only).** `fixtures/build.gradle`
+- **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures`, `:recordbuf-generator`, `:recordbuf-codegen`).** `fixtures/build.gradle`
   applies `jacoco` (`jacoco = "0.8.14"` in the catalog) and wires `jacocoTestReport` and
-  `jacocoTestCoverageVerification`, which `check` depends on. The scope is the runtime, json and
-  avro module classes plus the module's `.rec` output; the vendored `com.google.protobuf_test_messages`
+  `jacocoTestCoverageVerification`, which `check` depends on. The scope is the runtime, json,
+  avro, graphql and grpc module classes, the module's `.rec` output, and the generator and codegen
+  classes (measured from those modules' own unit-test exec data; same exclusions as their own gates); the vendored `com.google.protobuf_test_messages`
   package is excluded as new scope. The minimums are LINE 0.8, BRANCH 0.7 (raised from the
   pre-restructure baseline 0.6222 / 0.5545). Do not lower them (see the matrix rules below).
+  `:recordbuf-generator` and `:recordbuf-codegen` each gate their own unit-test coverage the same way
+  (`generator/build.gradle.kts`, `codegen/build.gradle.kts`; minimums LINE 0.91 / BRANCH 0.80 and
+  LINE 0.85 / BRANCH 0.78, measured 2026-12-05). Codegen measures all its main classes; the generator
+  excludes the generated classes: `recordbuf/**` (protobuf output of the options proto) and the
+  record-builder `model/*Builder` classes with their nested `With` interfaces. Do not lower these either.
 - **Protobuf runtime:** generated codecs use
   `com.google.protobuf.{CodedInputStream,CodedOutputStream}` — keep
   `com.google.protobuf:protobuf-java` (`4.36.2`, pinned in the catalog) on
@@ -306,7 +314,7 @@ details. Rules:
   yet): `./gradlew test`
 - Missing golden seeding (writes missing only, never overwrites):
   `./gradlew :recordbuf-fixtures:seedGoldens`
-- Coverage report: `./gradlew :recordbuf-fixtures:jacocoTestReport`
+- Coverage report: `./gradlew :recordbuf-fixtures:jacocoTestReport` (also `:recordbuf-generator:` and `:recordbuf-codegen:`)
 - Profile a benchmark (JFR; async-profiler too when `ASYNC_PROFILER_LIB` is set):
   `./gradlew :recordbuf-benchmarks:profile -Pbench=ConformanceBenchmark.decode [-PprofileQuick]` — prints
   top CPU and allocation frames; artifacts in `benchmarks/build/profiles/`. See
@@ -341,6 +349,10 @@ details. Rules:
   hand-patching generated outputs; if you must, say so.
 - The `com.google.protobuf.compiler` shim: don't rename or refactor without a
   reason.
+- Generator code builds Java only through the `J` facade (`codegen/.../source/J.java`), with
+  typed placeholders (`@T`, `@N`, `@S`, `@L`, `@E`) in every template; a refactor that must not
+  change output proves it by diffing the generated sources before and after (see
+  `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`).
 
 ## Verification before "done"
 

@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -31,21 +31,18 @@ class IfRenderingTest {
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, new Javadoc(""), r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   @Test
   void if_then_only_renders_a_single_braced_block() throws Exception {
     String src =
         render(
-            RecordSpec.named("ThenOnly")
+            J.record(TypeRef.named("", "ThenOnly"))
                 .public_()
-                .component(Component.named("int", "value").build())
+                .component(J.component(TypeRef.of("int"), "value").build())
                 .method(
-                    Method.named("demo")
-                        .public_()
-                        .body(If.condition("true").body(Element.ret()).build())
-                        .build())
+                    J.method("demo").public_().body(J.ifThen("true").body(J.ret()).build()).build())
                 .build());
 
     assertTrue(src.contains("if (true) {"), "the guarded clause renders: " + src);
@@ -59,17 +56,13 @@ class IfRenderingTest {
   void if_with_terminal_else_renders_both_braced_blocks() throws Exception {
     String src =
         render(
-            RecordSpec.named("ThenElse")
+            J.record(TypeRef.named("", "ThenElse"))
                 .public_()
-                .component(Component.named("int", "value").build())
+                .component(J.component(TypeRef.of("int"), "value").build())
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
-                        .body(
-                            If.condition("value > 0")
-                                .body(Element.ret())
-                                .else_(Element.ret())
-                                .build())
+                        .body(J.ifThen("value > 0").body(J.ret()).else_(J.ret()).build())
                         .build())
                 .build());
 

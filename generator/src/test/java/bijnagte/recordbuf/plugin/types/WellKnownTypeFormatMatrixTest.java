@@ -187,8 +187,7 @@ class WellKnownTypeFormatMatrixTest {
         case CODEC ->
             GeneratedFiles.javaSource(
                 PACKAGE,
-                PROBE_FILE,
-                RecordSourceMapping.toSourceWithCodec(holder, true),
+                RecordSourceMapping.toSourceWithCodec(holder, "test.proto", true),
                 Formatter.IDENTITY);
         case INTEROP -> InteropSourceMapping.toInterop(holder, PROBE_FILE, true);
         case AVRO -> {

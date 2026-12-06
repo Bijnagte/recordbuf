@@ -2,13 +2,16 @@ package bijnagte.recordbuf.plugin.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -87,5 +90,52 @@ class ComponentNameLoaderTest {
         "message Clash: fields \"FieldName8\" and \"fieldName8\" both map to the Java name"
             + " \"fieldName8\"; rename one of them",
         e.getMessage());
+  }
+
+  @Test
+  void reservedWordFieldFailsNamingFileMessageAndField() {
+    DescriptorProto msg =
+        DescriptorProto.newBuilder().setName("Edge").addField(int32Field("default", 1)).build();
+
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> loadMessage(msg));
+
+    String text = Objects.requireNonNull(e.getMessage());
+    assertTrue(text.contains("Edge.proto"), text);
+    assertTrue(text.contains("message Edge"), text);
+    assertTrue(text.contains("field \"default\""), text);
+    assertTrue(text.contains("json_name"), text);
+  }
+
+  @Test
+  void reservedWordOneofFailsNamingFileMessageAndOneof() {
+    DescriptorProto msg =
+        DescriptorProto.newBuilder()
+            .setName("Edge")
+            .addField(int32Field("a", 1).setOneofIndex(0))
+            .addOneofDecl(OneofDescriptorProto.newBuilder().setName("package"))
+            .build();
+
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> loadMessage(msg));
+
+    String text = Objects.requireNonNull(e.getMessage());
+    assertTrue(text.contains("Edge.proto"), text);
+    assertTrue(text.contains("message Edge"), text);
+    assertTrue(text.contains("oneof \"package\""), text);
+  }
+
+  @Test
+  void contextualKeywordFieldIsAccepted() {
+    Message msg =
+        loadMessage(
+            DescriptorProto.newBuilder()
+                .setName("Edge")
+                .addField(int32Field("record", 1))
+                .addField(int32Field("var", 2))
+                .build());
+
+    assertEquals("record", msg.fields().get(0).javaName());
+    assertEquals("var", msg.fields().get(1).javaName());
   }
 }
