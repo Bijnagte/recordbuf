@@ -1,15 +1,14 @@
 package bijnagte.recordbuf.codegen.source;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link Break} and {@link BlankLine} are named forms of the {@link Fragment} lines they replace:
- * each must render byte-identically to the fragment it stands for, inside a control-flow body.
+ * {@link Break} renders {@code break;} and {@link BlankLine} renders an empty line, each inside a
+ * control-flow body.
  */
 class BreakBlankLineRenderTest {
 
@@ -17,34 +16,29 @@ class BreakBlankLineRenderTest {
 
   private static String renderWhileBody(Element body) {
     RecordSpec r =
-        RecordSpec.named("WhileBody")
+        J.record(TypeRef.named("", "WhileBody"))
             .public_()
-            .component(Component.named("int", "value").build())
+            .component(J.component(TypeRef.of("int"), "value").build())
             .method(
-                Method.named("demo")
+                J.method("demo")
                     .public_()
-                    .body(While.condition("value > 0").body(body).build())
+                    .body(J.whileLoop("value > 0").body(body).build())
                     .build())
             .build();
-    return SourceRenderer.render(new JavaFile(PKG, r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   @Test
-  void break_in_while_body_renders_like_break_fragment() {
-    String viaBreak = renderWhileBody(new Break());
-    String viaFragment = renderWhileBody(new Fragment("break;"));
+  void break_in_while_body_renders_break_statement() {
+    String src = renderWhileBody(J.breakLoop());
 
-    assertEquals(viaFragment, viaBreak);
-    assertTrue(viaBreak.contains("while (value > 0) {"), viaBreak);
-    assertTrue(viaBreak.contains("break;"), viaBreak);
+    assertTrue(src.contains("while (value > 0) {\nbreak;\n}"), src);
   }
 
   @Test
-  void blank_line_in_while_body_renders_like_empty_fragment() {
-    String viaBlankLine = renderWhileBody(new BlankLine());
-    String viaFragment = renderWhileBody(new Fragment(""));
+  void blank_line_in_while_body_renders_an_empty_line() {
+    String src = renderWhileBody(J.blank());
 
-    assertEquals(viaFragment, viaBlankLine);
-    assertTrue(viaBlankLine.contains("while (value > 0) {"), viaBlankLine);
+    assertTrue(src.contains("while (value > 0) {\n\n}"), src);
   }
 }

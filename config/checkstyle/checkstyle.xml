@@ -28,6 +28,10 @@
   <!-- Fail the build on any violation; mirror the project's "block the build" discipline. -->
   <property name="severity" value="error"/>
 
+  <module name="SuppressionFilter">
+    <property name="file" value="${config_loc}/suppressions.xml"/>
+  </module>
+
   <module name="TreeWalker">
     <!--
       Generated types are Javadoc-clean by construction (the generator emits a minimal Javadoc on
@@ -62,5 +66,59 @@
     <module name="MemberName"/>
     <module name="ParameterName"/>
     <module name="TypeName"/>
+
+    <!--
+      The codegen DSL is built only through the J facade (docs/plans/2026-12-05-001, KTD1). The
+      static factories and Builder constructors are package-private, but a record keeps its public
+      canonical constructor, so this rule bans `new <node record>(` outside :recordbuf-codegen.
+      It is scoped to :recordbuf-generator (main and test) by suppressions.xml, which suppresses it
+      everywhere else: codegen builds its own nodes. A new node record in
+      bijnagte.recordbuf.codegen.source must be added to this list.
+    -->
+    <module name="IllegalInstantiation">
+      <property name="classes"
+                value="bijnagte.recordbuf.codegen.source.Annotation,
+bijnagte.recordbuf.codegen.source.Arg,
+bijnagte.recordbuf.codegen.source.ArgValue.Str,
+ArgValue.Str,
+bijnagte.recordbuf.codegen.source.ArgValue.Ref,
+ArgValue.Ref,
+bijnagte.recordbuf.codegen.source.ArgValue.Lit,
+ArgValue.Lit,
+bijnagte.recordbuf.codegen.source.BinaryLiteral,
+bijnagte.recordbuf.codegen.source.BlankLine,
+bijnagte.recordbuf.codegen.source.Break,
+bijnagte.recordbuf.codegen.source.Case,
+bijnagte.recordbuf.codegen.source.ClassSpec,
+bijnagte.recordbuf.codegen.source.CommaList,
+bijnagte.recordbuf.codegen.source.Comment,
+bijnagte.recordbuf.codegen.source.Component,
+bijnagte.recordbuf.codegen.source.Constructor,
+bijnagte.recordbuf.codegen.source.ElseIf,
+bijnagte.recordbuf.codegen.source.EnumConstant,
+bijnagte.recordbuf.codegen.source.EnumSpec,
+bijnagte.recordbuf.codegen.source.ExprStatement,
+bijnagte.recordbuf.codegen.source.For,
+bijnagte.recordbuf.codegen.source.If,
+bijnagte.recordbuf.codegen.source.InterfaceSpec,
+bijnagte.recordbuf.codegen.source.JavaFile,
+bijnagte.recordbuf.codegen.source.Javadoc,
+bijnagte.recordbuf.codegen.source.Lambda,
+bijnagte.recordbuf.codegen.source.LocalVar,
+bijnagte.recordbuf.codegen.source.Method,
+bijnagte.recordbuf.codegen.source.Modifiers,
+bijnagte.recordbuf.codegen.source.Param,
+bijnagte.recordbuf.codegen.source.RawExpr,
+bijnagte.recordbuf.codegen.source.RecordSpec,
+bijnagte.recordbuf.codegen.source.Return,
+bijnagte.recordbuf.codegen.source.StaticBlock,
+bijnagte.recordbuf.codegen.source.StringLiteral,
+bijnagte.recordbuf.codegen.source.Switch,
+bijnagte.recordbuf.codegen.source.SwitchExpr.Arm,
+SwitchExpr.Arm,
+bijnagte.recordbuf.codegen.source.Throw,
+bijnagte.recordbuf.codegen.source.Try,
+bijnagte.recordbuf.codegen.source.While"/>
+    </module>
   </module>
 </module>

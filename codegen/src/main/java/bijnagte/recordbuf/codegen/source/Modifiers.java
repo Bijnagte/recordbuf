@@ -14,11 +14,11 @@ import java.util.List;
  * the package-private default). The orthogonal flags model the non-visibility modifier keywords. No
  * raw/escape modifier string exists -- every token the generator mappings use is a typed flag; a
  * new token, if it ever appears, is added the same way ({@code abstract} was added for the gRPC
- * server base class), mirroring the body AST's fragment escape.
+ * server base class).
  *
- * <p>Build via {@link #builder()}: the builder's toggles read as intent ({@code
- * Modifiers.builder().public_().static_().build()}). A node builder under {@link Type} exposes the
- * same toggles so a caller sets modifiers without ever naming a string.
+ * <p>The package's declaration builders hold a {@code Modifiers.Builder} behind their own toggles
+ * ({@code J.method("m").public_().static_()}), so a caller sets modifiers without ever naming a
+ * string.
  */
 public record Modifiers(
     Visibility visibility,
@@ -27,16 +27,6 @@ public record Modifiers(
     boolean isSealed,
     boolean isDefault,
     boolean isAbstract) {
-
-  /** A modifier set without {@code abstract}, the shape every declaration but one uses. */
-  public Modifiers(
-      Visibility visibility,
-      boolean isStatic,
-      boolean isFinal,
-      boolean isSealed,
-      boolean isDefault) {
-    this(visibility, isStatic, isFinal, isSealed, isDefault, false);
-  }
 
   /** A declaration's four visibility keywords. */
   public enum Visibility {
@@ -58,12 +48,12 @@ public record Modifiers(
   }
 
   /** A declaration with no modifiers of its own (renders {@code ""}). */
-  public static Modifiers none() {
-    return new Modifiers(null, false, false, false, false);
+  static Modifiers none() {
+    return new Modifiers(null, false, false, false, false, false);
   }
 
   /** A fresh, empty builder. */
-  public static Builder builder() {
+  static Builder builder() {
     return new Builder();
   }
 
@@ -114,7 +104,7 @@ public record Modifiers(
    * {@code true}; the visibility toggles ({@link #public_() public_()}/{@link #protected_()
    * protected_()}/{@link #private_() private_()}) delegate to the {@link #visibility} enum.
    */
-  public static final class Builder {
+  static final class Builder {
     private Visibility visibility;
     private boolean isStatic;
     private boolean isFinal;

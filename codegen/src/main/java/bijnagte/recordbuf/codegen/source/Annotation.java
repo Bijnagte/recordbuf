@@ -17,7 +17,7 @@ import java.util.List;
 public record Annotation(TypeRef type, List<Arg> args) {
 
   /** An annotation of {@code type} with the given arguments. */
-  public static Annotation of(TypeRef type, Arg... args) {
+  static Annotation of(TypeRef type, Arg... args) {
     return new Annotation(type, args == null ? List.of() : List.of(args));
   }
 
@@ -32,17 +32,6 @@ public record Annotation(TypeRef type, List<Arg> args) {
   /** {@code @Override}. */
   public static final Annotation OVERRIDE =
       new Annotation(TypeRef.of("java.lang.Override"), List.of());
-
-  /**
-   * {@code @SuppressWarnings(names...)}. Each name is a {@link Arg} with a blank positional name
-   * and the list of strings as its values (rendered as a {@code {"a", "b"}} array literal).
-   */
-  public static Annotation suppressWarnings(String... names) {
-    if (names.length == 0) {
-      return new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of());
-    }
-    return new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of(Arg.of(null, names)));
-  }
 
   /** {@code @SuppressWarnings("all")}. */
   public static final Annotation SUPPRESS_ALL =

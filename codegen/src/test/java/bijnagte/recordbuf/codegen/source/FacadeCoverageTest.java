@@ -26,7 +26,6 @@ class FacadeCoverageTest {
   private static final Map<Class<?>, String> NOT_ON_THE_FACADE =
       Map.of(
           Modifiers.class, "the modifier set a declaration builder's toggles fill in",
-          Fragment.class, "the legacy verbatim line; J.blank and J.breakLoop replace it",
           ElseIf.class, "an if clause, built by the J.ifThen builder's elseIf");
 
   @Test

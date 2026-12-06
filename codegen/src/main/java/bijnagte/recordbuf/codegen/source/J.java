@@ -25,6 +25,8 @@ import java.util.Set;
  */
 public final class J {
 
+  private static final TypeRef SUPPRESS_WARNINGS = TypeRef.of("java.lang.SuppressWarnings");
+
   private J() {}
 
   // ---- declarations ----------------------------------------------------------------------------
@@ -430,7 +432,7 @@ public final class J {
    */
   public static Try tryCatch(
       List<Element> body, TypeRef catchType, String name, List<Element> handler) {
-    return Try.of(body, catchType, name, handler);
+    return new Try(body, catchType, name, handler);
   }
 
   /**
@@ -544,7 +546,7 @@ public final class J {
    * @return the list
    */
   public static CommaList commaList(Formattable... elements) {
-    return CommaList.of((Object[]) elements);
+    return new CommaList(List.of(elements));
   }
 
   /**
@@ -556,7 +558,7 @@ public final class J {
    * @return the list
    */
   public static CommaList commaList(List<? extends Formattable> elements) {
-    return CommaList.of(elements);
+    return new CommaList(List.copyOf(elements));
   }
 
   /**
@@ -620,7 +622,10 @@ public final class J {
    * @return the annotation
    */
   public static Annotation suppressWarnings(String... names) {
-    return Annotation.suppressWarnings(names);
+    if (names.length == 0) {
+      return new Annotation(SUPPRESS_WARNINGS, List.of());
+    }
+    return new Annotation(SUPPRESS_WARNINGS, List.of(Arg.of(null, names)));
   }
 
   /**
@@ -658,7 +663,7 @@ public final class J {
    * @return the value
    */
   public static ArgValue.Str str(String text) {
-    return ArgValue.str(text);
+    return new ArgValue.Str(text);
   }
 
   /**
@@ -670,7 +675,7 @@ public final class J {
    * @return the value
    */
   public static ArgValue.Lit lit(String text) {
-    return ArgValue.lit(text);
+    return new ArgValue.Lit(text);
   }
 
   /**
@@ -682,7 +687,7 @@ public final class J {
    * @return the value
    */
   public static ArgValue.Ref classLit(TypeRef type) {
-    return ArgValue.classLit(type);
+    return new ArgValue.Ref(type, ".class");
   }
 
   /**
@@ -695,7 +700,7 @@ public final class J {
    * @return the value
    */
   public static ArgValue.Ref constRef(TypeRef type, String constant) {
-    return ArgValue.constRef(type, constant);
+    return new ArgValue.Ref(type, "." + constant);
   }
 
   // ---- docs ------------------------------------------------------------------------------------

@@ -21,12 +21,12 @@ public record Param(List<Annotation> annotations, TypeRef type, String name) {
   }
 
   /** A parameter with no annotations. */
-  public static Param of(TypeRef type, String name) {
+  static Param of(TypeRef type, String name) {
     return new Param(null, type, name);
   }
 
   /** A parameter carrying the given annotations. */
-  public static Param of(TypeRef type, String name, Annotation... annotations) {
+  static Param of(TypeRef type, String name, Annotation... annotations) {
     return new Param(annotations == null ? null : List.of(annotations), type, name);
   }
 }

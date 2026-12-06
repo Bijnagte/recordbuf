@@ -29,27 +29,6 @@ public record For(TypeRef type, String name, RawExpr iterable, List<Element> bod
     body = body == null ? List.of() : List.copyOf(body);
   }
 
-  /** Entry point: seed a builder with a declaration pattern and a static iterable string. */
-  public static Builder enhanced(String pattern, String iterable) {
-    return builder(pattern, RawExpr.of(iterable));
-  }
-
-  /** Entry point: seed a builder with a declaration pattern and a {@code @N}-templated iterable. */
-  public static Builder enhanced(String pattern, String iterableTemplate, Object... iterArgs) {
-    return builder(pattern, RawExpr.of(iterableTemplate, iterArgs));
-  }
-
-  /** Splits a {@code "Type name"} or {@code "var name"} pattern at its last space. */
-  private static Builder builder(String pattern, RawExpr iterable) {
-    int space = pattern.lastIndexOf(' ');
-    if (space < 0) {
-      throw new IllegalArgumentException("for-each pattern '" + pattern + "' has no type");
-    }
-    String declared = pattern.substring(0, space).strip();
-    TypeRef type = declared.equals("var") ? null : TypeRef.of(declared);
-    return new Builder(type, pattern.substring(space + 1), iterable);
-  }
-
   /**
    * An accumulating, ergonomic {@link For} builder; the loop variable and the iterable are supplied
    * at construction.

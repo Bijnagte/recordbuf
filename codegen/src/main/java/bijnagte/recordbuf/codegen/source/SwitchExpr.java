@@ -28,16 +28,6 @@ public final class SwitchExpr implements Formattable {
     this.defaultArm = defaultArm;
   }
 
-  /** Entry point: seed a builder with a static subject expression string. */
-  public static Builder on(String subject) {
-    return new Builder(RawExpr.of(subject));
-  }
-
-  /** Entry point: seed a builder with a {@code @N}-templated subject expression string. */
-  public static Builder on(String subjectTemplate, Object... subjectArgs) {
-    return new Builder(RawExpr.of(subjectTemplate, subjectArgs));
-  }
-
   /** A single case arm: a switch pattern label + a {@code Formattable} body expression. */
   public record Arm(String pattern, Formattable body) {}
 

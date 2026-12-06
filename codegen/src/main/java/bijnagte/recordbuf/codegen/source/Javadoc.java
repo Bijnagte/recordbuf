@@ -5,13 +5,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 
 /**
- * A Javadoc block comment for a declaration. It is either an immutable sequence of typed {@link
- * Segment}s, built from typed templates ({@link #of}, {@link #sentence}, {@link #protoComment} and
- * the other factories), or a legacy {@link #raw()} string. An empty or blank doc renders nothing;
- * otherwise it renders as a {@code /**}-delimited block comment.
+ * A Javadoc block comment for a declaration: an immutable sequence of typed {@link Segment}s, built
+ * from typed templates through {@link J#doc} and {@link J#protoComment} and extended with {@link
+ * #sentence} and the other instance methods. An empty or blank doc renders nothing; otherwise it
+ * renders as a {@code /**}-delimited block comment.
  *
  * <p>A doc template uses the {@link RawExpr} placeholders with doc meanings:
  *
@@ -37,22 +36,13 @@ import org.jspecify.annotations.Nullable;
  * J.doc("Decodes a @T0.", messageType).paragraph().sentence("Unknown fields are kept.");
  * }</pre>
  *
- * @param raw the legacy text, rendered with HTML escaping only; {@code null} for a segment doc
- * @param segments the typed segments, in order; empty for a legacy doc
+ * @param segments the typed segments, in order
  */
-public record Javadoc(@Nullable String raw, List<Segment> segments) {
+public record Javadoc(List<Segment> segments) {
 
-  /** Copies the segments and rejects a doc that is both legacy text and segments. */
+  /** Copies the segments. */
   public Javadoc {
     segments = List.copyOf(segments);
-    if (raw != null && !segments.isEmpty()) {
-      throw new IllegalArgumentException("A Javadoc is either raw text or segments, not both");
-    }
-  }
-
-  /** A legacy doc from raw text, rendered with HTML escaping only. */
-  public Javadoc(@Nullable String raw) {
-    this(raw, List.of());
   }
 
   /** One typed piece of a doc. */
@@ -158,8 +148,8 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
   }
 
   /** An empty javadoc that renders nothing -- the builder default when a declaration has no doc. */
-  public static Javadoc empty() {
-    return new Javadoc(null);
+  static Javadoc empty() {
+    return new Javadoc(List.of());
   }
 
   /**
@@ -172,20 +162,18 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
    * @throws IllegalArgumentException if an argument does not fit its slot or the text holds a
    *     literal link or code inline tag
    */
-  public static Javadoc of(String template, Object... args) {
-    return new Javadoc(null, parse(template, args));
+  static Javadoc of(String template, Object... args) {
+    return new Javadoc(parse(template, args));
   }
 
   /**
-   * A doc holding a {@code .proto} comment, escaped when rendered. A comment without a comment end,
-   * a unicode-escape prefix, a line starting with {@code @} or an inline tag opener renders as a
-   * legacy {@code new Javadoc(comment)} does.
+   * A doc holding a {@code .proto} comment, escaped when rendered.
    *
    * @param text the comment as protoc reports it
    * @return a new doc
    */
-  public static Javadoc protoComment(String text) {
-    return new Javadoc(null, List.of(new ProtoComment(text)));
+  static Javadoc protoComment(String text) {
+    return new Javadoc(List.of(new ProtoComment(text)));
   }
 
   /**
@@ -196,13 +184,13 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
    * @return a new doc
    */
   public Javadoc sentence(String template, Object... args) {
-    List<Segment> next = new ArrayList<>(segmentsToExtend());
+    List<Segment> next = new ArrayList<>(segments);
     if (!next.isEmpty()
         && !(next.getLast() instanceof LineBreak || next.getLast() instanceof Paragraph)) {
       next.add(new Text(" "));
     }
     next.addAll(parse(template, args));
-    return new Javadoc(null, next);
+    return new Javadoc(next);
   }
 
   /**
@@ -223,13 +211,13 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
   }
 
   /**
-   * This doc followed directly by the segments of {@code more}, which must be a segment doc.
+   * This doc followed directly by the segments of {@code more}.
    *
    * @param more the doc to join on
    * @return a new doc
    */
   public Javadoc append(Javadoc more) {
-    return append(more.segmentsToExtend());
+    return append(more.segments);
   }
 
   /** This doc followed by a line break. */
@@ -263,9 +251,6 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
 
   /** Whether this javadoc renders anything (i.e. is non-blank). */
   public boolean present() {
-    if (raw != null) {
-      return !raw.isBlank();
-    }
     for (Segment segment : segments) {
       boolean content =
           switch (segment) {
@@ -298,15 +283,12 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
 
   /**
    * The escaped text between the comment delimiters, before the {@code *} line prefixes: a {@code
-   * \n} separates lines. A legacy doc returns its raw text unescaped.
+   * \n} separates lines.
    *
    * @param ctx the render-time resolution context for linked types
    * @return the doc body
    */
   public String body(ResolutionContext ctx) {
-    if (raw != null) {
-      return raw;
-    }
     StringBuilder out = new StringBuilder();
     for (Segment segment : segments) {
       switch (segment) {
@@ -323,21 +305,10 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
     return out.toString();
   }
 
-  public static Builder builder() {
-    return new Builder();
-  }
-
   private Javadoc append(List<Segment> more) {
-    List<Segment> next = new ArrayList<>(segmentsToExtend());
+    List<Segment> next = new ArrayList<>(segments);
     next.addAll(more);
-    return new Javadoc(null, next);
-  }
-
-  private List<Segment> segmentsToExtend() {
-    if (raw != null) {
-      throw new IllegalStateException("A raw-text Javadoc cannot be extended with segments");
-    }
-    return segments;
+    return new Javadoc(next);
   }
 
   /** Parses a doc template with the {@link RawExpr} placeholder parser and maps it to segments. */
@@ -369,7 +340,7 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
       }
       case NAME, STRING -> new Code((String) arg);
       case LITERAL -> new Literal(String.valueOf(arg));
-      case EXPR, LEGACY ->
+      case EXPR ->
           throw new IllegalArgumentException(
               "Javadoc template '"
                   + template
@@ -412,39 +383,6 @@ public record Javadoc(@Nullable String raw, List<Segment> segments) {
         out.append(c);
       }
       lineStart = lineStart && Character.isWhitespace(c);
-    }
-  }
-
-  /**
-   * A fluent builder that accumulates one or more text segments, concatenated (joined together)
-   * into the javadoc rendered text.
-   */
-  public static final class Builder {
-    private final StringBuilder text = new StringBuilder();
-
-    private Builder() {}
-
-    /**
-     * Appends one or more text segments. All segments -- across this call and any others -- are
-     * concatenated in order into the rendered javadoc; a single call may take several varargs
-     * segments, so repeated calls are not required. Null is a no-op: a {@code null} vararg array or
-     * any {@code null} element renders nothing, so a nullable source segment can pass straight
-     * through (a {@code null} segment yields no text, exactly like a blank comment).
-     */
-    public Builder text(String... segments) {
-      if (segments != null) {
-        for (String segment : segments) {
-          if (segment != null) {
-            text.append(segment);
-          }
-        }
-      }
-      return this;
-    }
-
-    /** Joins the accumulated segments into a {@link Javadoc}; no segments renders nothing. */
-    public Javadoc build() {
-      return text.length() == 0 ? Javadoc.empty() : new Javadoc(text.toString());
     }
   }
 }

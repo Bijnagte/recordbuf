@@ -4,8 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
-import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -16,6 +15,7 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +58,7 @@ class MapJavaTypeSurfaceTest {
   }
 
   private static String render(Type rec) {
-    return SourceRenderer.render(new JavaFile(PKG, rec, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
   }
 
   @Test

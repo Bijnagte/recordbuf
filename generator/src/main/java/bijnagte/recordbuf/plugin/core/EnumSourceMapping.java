@@ -47,8 +47,10 @@ public final class EnumSourceMapping {
             .public_()
             .javadoc(
                 GeneratedDocs.type(
-                    proto.comment(), J.doc("Auto-generated enum for the @S0 proto enum.", name)))
-            .deprecated(proto.deprecated());
+                    proto.comment(), J.doc("Auto-generated enum for the @S0 proto enum.", name)));
+    if (proto.deprecated()) {
+      result.deprecated();
+    }
     // Re-parsed from the FQN, as before: a nested interface then resolves by its qualified name.
     proto.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
 
@@ -57,8 +59,10 @@ public final class EnumSourceMapping {
       EnumConstant.Builder constant =
           J.enumConstant(c.name())
               .ctorArgs(Integer.toString(c.number()))
-              .javadoc(GeneratedDocs.type(c.comment(), J.doc("Enum constant @S0.", c.name())))
-              .deprecated(c.deprecated());
+              .javadoc(GeneratedDocs.type(c.comment(), J.doc("Enum constant @S0.", c.name())));
+      if (c.deprecated()) {
+        constant.deprecated();
+      }
       if (jackson && !c.aliases().isEmpty()) {
         constant.annotation(
             J.annotation(

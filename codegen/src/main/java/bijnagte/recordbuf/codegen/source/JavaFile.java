@@ -19,18 +19,8 @@ import java.util.Set;
  */
 public record JavaFile(String packageName, Type top, TypeCollector ci, Set<TypeRef> externalRefs) {
 
-  /** A file with the given collector and no external refs. */
-  public JavaFile(String packageName, Type top, TypeCollector ci) {
-    this(packageName, top, ci, Set.of());
-  }
-
-  /** A file with its own {@link TypeCollector} for {@code packageName} and no external refs. */
-  public JavaFile(String packageName, Type top) {
-    this(packageName, top, new TypeCollector(packageName), Set.of());
-  }
-
   /** A file with its own {@link TypeCollector} for {@code packageName}. */
-  public JavaFile(String packageName, Type top, Set<TypeRef> externalRefs) {
+  JavaFile(String packageName, Type top, Set<TypeRef> externalRefs) {
     this(packageName, top, new TypeCollector(packageName), externalRefs);
   }
 

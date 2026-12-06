@@ -16,48 +16,6 @@ package bijnagte.recordbuf.codegen.source;
 public sealed interface ArgValue permits ArgValue.Str, ArgValue.Ref, ArgValue.Lit {
 
   /**
-   * Build a string-literal value.
-   *
-   * @param text the literal text (rendered quoted)
-   * @return the value
-   */
-  static Str str(String text) {
-    return new Str(text);
-  }
-
-  /**
-   * Build a class-literal value over a type reference: renders as {@code <resolved name>.class}.
-   *
-   * @param ref the type the literal is taken from
-   * @return the value
-   */
-  static Ref classLit(TypeRef ref) {
-    return new Ref(ref, ".class");
-  }
-
-  /**
-   * Build a constant-reference value over a type reference: renders as {@code <resolved
-   * name>.<constant>}, such as an enum constant.
-   *
-   * @param ref the type that declares the constant
-   * @param constant the constant's name
-   * @return the value
-   */
-  static Ref constRef(TypeRef ref, String constant) {
-    return new Ref(ref, "." + constant);
-  }
-
-  /**
-   * Build a verbatim literal value, such as a number.
-   *
-   * @param text the literal source text, rendered as given
-   * @return the value
-   */
-  static Lit lit(String text) {
-    return new Lit(text);
-  }
-
-  /**
    * A string-literal value; the renderer owns the quoting and escapes backslashes, quotes and line
    * breaks.
    *

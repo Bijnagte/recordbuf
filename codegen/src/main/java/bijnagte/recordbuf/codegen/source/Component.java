@@ -40,20 +40,6 @@ public record Component(
   }
 
   /**
-   * Entry point: a field identified by its {@link #type} and {@link #name} — the two required
-   * elements — taken at construction; the optional ones (Javadoc, modifiers, annotations,
-   * initializer) accumulate as before.
-   */
-  public static Builder named(String fqn, String name) {
-    return new Builder(TypeRef.of(fqn), name);
-  }
-
-  /** Entry point with a pre-structured {@link TypeRef}. */
-  public static Builder type(TypeRef type, String name) {
-    return new Builder(type, name);
-  }
-
-  /**
    * A builder for a record component: annotations and Javadoc only, since a component takes no
    * modifiers.
    */
@@ -171,104 +157,6 @@ public record Component(
 
     /** Set the {@code final} flag. */
     public FieldBuilder final_() {
-      mods.final_();
-      return this;
-    }
-
-    /** Construct the {@link Component}. */
-    public Component build() {
-      return new Component(javadoc, mods.build(), annotations, type, name, initializer);
-    }
-  }
-
-  /** An accumulating, ergonomic {@link Component} builder for either a field or a component. */
-  public static final class Builder {
-    private Javadoc javadoc;
-    private final Modifiers.Builder mods = Modifiers.builder();
-    private final List<Annotation> annotations = new ArrayList<>();
-    private final TypeRef type;
-    private final String name;
-    private Formattable initializer;
-
-    /** Seed the two required fields ({@code type}, {@code name}); the rest accumulate. */
-    public Builder(TypeRef type, String name) {
-      this.type = type;
-      this.name = name;
-    }
-
-    /**
-     * Seed the two required fields from a bare FQN string (parsed to {@link TypeRef} internally).
-     */
-    public Builder(String fqn, String name) {
-      this(TypeRef.of(fqn), name);
-    }
-
-    /** The field's Javadoc. */
-    public Builder javadoc(Javadoc d) {
-      this.javadoc = d;
-      return this;
-    }
-
-    /** Append each annotation in the list; calls accumulate. */
-    public Builder annotations(List<Annotation> anns) {
-      if (anns != null) {
-        annotations.addAll(anns);
-      }
-      return this;
-    }
-
-    /** Append one annotation. */
-    public Builder annotation(Annotation a) {
-      this.annotations.add(a);
-      return this;
-    }
-
-    /** Mark the field {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
-    public Builder deprecated(boolean d) {
-      if (d) {
-        annotations.add(Annotation.DEPRECATED);
-      }
-      return this;
-    }
-
-    /** Mark the field {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
-    public Builder deprecated() {
-      annotations.add(Annotation.DEPRECATED);
-      return this;
-    }
-
-    /** Set the initializer Formattable (absent/null means none). */
-    public Builder initializer(Formattable i) {
-      this.initializer = i;
-      return this;
-    }
-
-    /** Set the {@code public} visibility. */
-    public Builder public_() {
-      mods.public_();
-      return this;
-    }
-
-    /** Set the {@code private} visibility. */
-    public Builder private_() {
-      mods.private_();
-      return this;
-    }
-
-    /** Set the visibility dimension directly. */
-    public Builder visibility(Modifiers.Visibility v) {
-      mods.visibility(v);
-      return this;
-    }
-
-    /** Set the {@code static} flag. */
-    public Builder static_() {
-      mods.static_();
-      return this;
-    }
-
-    /** Set the {@code final} flag. */
-    public Builder final_() {
       mods.final_();
       return this;
     }

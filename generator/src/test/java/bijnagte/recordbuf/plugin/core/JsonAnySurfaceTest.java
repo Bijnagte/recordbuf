@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
@@ -15,6 +15,7 @@ import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.Message;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -60,7 +61,7 @@ final class JsonAnySurfaceTest {
 
   private static String render(boolean jackson) {
     RecordSpec spec = RecordSourceMapping.toSourceWithCodec(message(), jackson);
-    JavaFile file = new JavaFile("com.example", spec, new TypeCollector("com.example"));
+    JavaFile file = J.javaFile("com.example", spec, Set.of());
     return SourceRenderer.render(file, GoogleJavaFormatter.getInstance());
   }
 

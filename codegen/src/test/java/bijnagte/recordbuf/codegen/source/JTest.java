@@ -1,10 +1,10 @@
 package bijnagte.recordbuf.codegen.source;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
@@ -16,8 +16,8 @@ import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 /**
- * The {@link J} facade: {@code J.var} renders a {@code var} local, and each new {@code J} factory
- * or builder verb produces the same output as the older factory or verb it stands beside.
+ * The {@link J} facade: each factory builds the node it names, and the statement and expression
+ * factories render the Java their templates describe.
  */
 class JTest {
 
@@ -33,12 +33,12 @@ class JTest {
 
   private static String renderMethod(TypeRef returnType, Element... body) {
     RecordSpec r =
-        RecordSpec.named(HOLDER)
+        J.record(HOLDER)
             .public_()
             .method(
-                Method.named("demo")
+                J.method("demo")
                     .public_()
-                    .returnType(returnType)
+                    .returns(returnType)
                     .param(TypeRef.Primitive.INT, "x")
                     .param(TypeRef.named("java.util", "List", TypeRef.STRING), "items")
                     .body(body)
@@ -48,7 +48,7 @@ class JTest {
   }
 
   private static String render(Type top) {
-    return SourceRenderer.render(new JavaFile(PKG, top, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, top, Set.of()));
   }
 
   @Test
@@ -60,13 +60,8 @@ class JTest {
   }
 
   @Test
-  void var_renders_like_a_var_expression_statement() {
-    assertEquals(
-        renderBody(Element.expr("var out = @0.newInstance(buf)", STREAM)),
-        renderBody(J.var("out", "@T0.newInstance(buf)", STREAM)));
-    assertEquals(
-        renderBody(Element.expr("var n = @0", RawExpr.of("x + 1"))),
-        renderBody(J.var("n", J.raw("x + 1"))));
+  void var_with_a_built_initializer_renders_the_expression() {
+    assertTrue(renderBody(J.var("n", J.raw("x + 1"))).contains("var n = x + 1;"));
   }
 
   @Test
@@ -85,78 +80,86 @@ class JTest {
   }
 
   @Test
-  void annotated_local_renders_like_the_local_var_builder() {
+  void annotated_local_renders_its_annotation_before_the_type() {
     TypeRef collector = TypeRef.named("p", "Collector");
-    assertEquals(
-        renderBody(
-            LocalVar.builder(collector, "v").annotation(Annotation.NULLABLE).assigned("null")),
-        renderBody(J.local(collector, "v", "null").annotation(Annotation.NULLABLE)));
+    String src = renderBody(J.local(collector, "v", "null").annotation(Annotation.NULLABLE));
+
+    assertTrue(src.contains("@Nullable Collector v = null;"), src);
   }
 
   @Test
-  void statement_factories_render_like_the_element_factories() {
-    assertEquals(
-        renderBody(Element.expr("@0.add(@1)", "items", new StringLiteral("a"))),
-        renderBody(J.expr("@N0.add(@S1)", "items", "a")));
-    assertEquals(
-        renderBody(Element.expr(RawExpr.of("items.clear()"))),
-        renderBody(J.expr(J.raw("items.clear()"))));
-    assertEquals(
-        renderBody(Element.local(TypeRef.Primitive.INT, "size", "@0.size()", "items")),
-        renderBody(J.local(TypeRef.Primitive.INT, "size", "@N0.size()", "items")));
-    assertEquals(
-        renderBody(LocalVar.builder(TypeRef.Primitive.INT, "n").assigned(RawExpr.of("x"))),
-        renderBody(J.local(TypeRef.Primitive.INT, "n", J.raw("x"))));
-    assertEquals(renderBody(Element.ret()), renderBody(J.ret()));
-    assertEquals(renderBody(Element.comment("note")), renderBody(J.comment("note")));
-    assertEquals(
-        renderBody(Element.throwOf("new @0(@1)", TypeRef.IO_EXCEPTION, new StringLiteral("x"))),
-        renderBody(J.throwing("new @T0(@S1)", TypeRef.IO_EXCEPTION, "x")));
-    assertEquals(renderBody(Element.throwOf(RawExpr.of("e"))), renderBody(J.throwing(J.raw("e"))));
+  void statement_factories_render_their_templates() {
+    String src =
+        renderBody(
+            J.expr("@N0.add(@S1)", "items", "a"),
+            J.expr(J.raw("items.clear()")),
+            J.local(TypeRef.Primitive.INT, "size", "@N0.size()", "items"),
+            J.local(TypeRef.Primitive.INT, "n", J.raw("x")),
+            J.comment("note"),
+            J.ret());
+
+    assertTrue(src.contains("items.add(\"a\");"), src);
+    assertTrue(src.contains("items.clear();"), src);
+    assertTrue(src.contains("int size = items.size();"), src);
+    assertTrue(src.contains("int n = x;"), src);
+    assertTrue(src.contains("// note"), src);
+    assertTrue(src.contains("return;"), src);
+  }
+
+  @Test
+  void throw_factories_render_a_throw_statement() {
+    assertTrue(
+        renderBody(J.throwing("new @T0(@S1)", TypeRef.IO_EXCEPTION, "x"))
+            .contains("throw new IOException(\"x\");"));
+    assertTrue(renderBody(J.throwing(J.raw("e"))).contains("throw e;"));
+  }
+
+  @Test
+  void leaf_factories_build_their_nodes() {
     assertEquals(new Break(), J.breakLoop());
     assertEquals(new BlankLine(), J.blank());
+    assertEquals(new Return(null), J.ret());
+    assertEquals(new Comment("note"), J.comment("note"));
+    assertEquals(new Return(RawExpr.typed("x")), J.ret(J.raw("x")));
+    assertEquals(new Throw(RawExpr.typed("e")), J.throwing(J.raw("e")));
   }
 
   @Test
-  void return_factories_render_like_the_element_factories() {
-    assertEquals(
-        renderMethod(TypeRef.STRING, Element.ret("@0.valueOf(@1)", TypeRef.STRING, "x")),
-        renderMethod(TypeRef.STRING, J.ret("@T0.valueOf(@N1)", TypeRef.STRING, "x")));
-    assertEquals(
-        renderMethod(TypeRef.Primitive.INT, Element.ret(RawExpr.of("x"))),
-        renderMethod(TypeRef.Primitive.INT, J.ret(J.raw("x"))));
+  void return_factories_render_a_return_statement() {
+    assertTrue(
+        renderMethod(TypeRef.STRING, J.ret("@T0.valueOf(@N1)", TypeRef.STRING, "x"))
+            .contains("return String.valueOf(x);"));
+    assertTrue(renderMethod(TypeRef.Primitive.INT, J.ret(J.raw("x"))).contains("return x;"));
   }
 
   @Test
-  void control_flow_factories_render_like_the_node_entry_points() {
-    assertEquals(
-        renderBody(If.condition("x == @0", 0).body(Element.ret()).else_(Element.ret()).build()),
-        renderBody(J.ifThen("x == @L0", 0).body(J.ret()).else_(J.ret()).build()));
-    assertEquals(
-        renderBody(If.condition("x > 0").body(Element.ret()).build()),
-        renderBody(J.ifThen(J.raw("x > 0")).body(J.ret()).build()));
-    assertEquals(
-        renderBody(While.condition("@0 > 0", "x").body(new Break()).build()),
-        renderBody(J.whileLoop("@N0 > 0", "x").body(J.breakLoop()).build()));
-    assertEquals(
-        renderBody(For.enhanced("var _e", "@0", "items").body(Element.ret()).build()),
-        renderBody(J.forEachVar("_e", "@N0", "items").body(J.ret()).build()));
-    assertEquals(
-        renderBody(For.enhanced("String _e", "items").body(Element.ret()).build()),
-        renderBody(J.forEach(TypeRef.of("String"), "_e", "items").body(J.ret()).build()));
-    assertEquals(
+  void control_flow_factories_render_their_statements() {
+    String src =
         renderBody(
-            Switch.on("@0", "x")
-                .caseArm(Case.of("1", Element.ret()))
-                .defaultBody(Element.ret())
-                .build()),
-        renderBody(
-            J.switchOn("@N0", "x").caseArm(J.caseArm("1", J.ret())).defaultBody(J.ret()).build()));
-    assertEquals(Case.of(List.of("1", "2"), Element.ret()), J.caseArm(List.of("1", "2"), J.ret()));
-    List<Element> body = List.of(Element.expr("x++"));
-    List<Element> handler = List.of(Element.ret());
+            J.ifThen("x == @L0", 0).body(J.ret()).else_(J.breakLoop()).build(),
+            J.ifThen(J.raw("x > 0")).body(J.ret()).build(),
+            J.whileLoop("@N0 > 0", "x").body(J.breakLoop()).build(),
+            J.forEachVar("_e", "@N0", "items").body(J.ret()).build(),
+            J.forEach(TypeRef.STRING, "_s", "items").body(J.ret()).build(),
+            J.switchOn("@N0", "x").caseArm(J.caseArm("1", J.ret())).defaultBody(J.ret()).build());
+
+    assertTrue(src.contains("if (x == 0) {\nreturn;\n} else {\nbreak;\n}"), src);
+    assertTrue(src.contains("if (x > 0) {\nreturn;\n}"), src);
+    assertTrue(src.contains("while (x > 0) {\nbreak;\n}"), src);
+    assertTrue(src.contains("for (var _e : items) {\nreturn;\n}"), src);
+    assertTrue(src.contains("for (String _s : items) {\nreturn;\n}"), src);
+    assertTrue(src.contains("switch (x) {\ncase 1 -> return;\ndefault -> return;\n}"), src);
+  }
+
+  @Test
+  void case_and_try_factories_build_their_nodes() {
     assertEquals(
-        Try.of(body, TypeRef.IO_EXCEPTION, "e", handler),
+        new Case(List.of("1", "2"), List.of(new Return(null))),
+        J.caseArm(List.of("1", "2"), J.ret()));
+    List<Element> body = List.of(J.expr("x++"));
+    List<Element> handler = List.of(J.ret());
+    assertEquals(
+        new Try(body, TypeRef.IO_EXCEPTION, "e", handler),
         J.tryCatch(body, TypeRef.IO_EXCEPTION, "e", handler));
   }
 
@@ -172,93 +175,103 @@ class JTest {
   }
 
   @Test
-  void expression_factories_render_like_the_node_factories() {
+  void expression_factories_render_their_expressions() {
+    assertEquals("in -> in", J.lambda("in", J.raw("in")).render(null));
+    assertEquals("(a, b) -> a", J.lambda(List.of("a", "b"), J.raw("a")).render(null));
+    assertEquals("\"a\", b", J.commaList(J.stringLiteral("a"), J.raw("b")).render(null));
+    assertEquals("\"a\"", J.commaList(List.of(J.stringLiteral("a"))).render(null));
     assertEquals(
-        Lambda.expr("in", RawExpr.of("in")).render(null), J.lambda("in", J.raw("in")).render(null));
-    assertEquals(
-        Lambda.expr(List.of("a", "b"), RawExpr.of("a")).render(null),
-        J.lambda(List.of("a", "b"), J.raw("a")).render(null));
-    assertEquals(Lambda.block("e", Element.ret()), J.blockLambda("e", J.ret()));
-    assertEquals(
-        Lambda.block(List.of("a", "b"), List.of(Element.ret())),
-        J.blockLambda(List.of("a", "b"), List.of(J.ret())));
-    assertEquals(
-        CommaList.of(new StringLiteral("a"), RawExpr.of("b")).render(null),
-        J.commaList(J.stringLiteral("a"), J.raw("b")).render(null));
-    assertEquals(
-        CommaList.of(List.of(new StringLiteral("a"))).render(null),
-        J.commaList(List.of(J.stringLiteral("a"))).render(null));
-    assertEquals(
-        SwitchExpr.on("@0", "x").caseArm("1", RawExpr.of("ONE")).build().render(null),
+        "switch (x) {\ncase 1 -> ONE;\n}",
         J.switchExpr("@N0", "x").caseArm("1", J.raw("ONE")).build().render(null));
+    assertEquals(
+        new Lambda(List.of("e"), null, List.of(new Return(null))), J.blockLambda("e", J.ret()));
+    assertEquals(
+        new Lambda(List.of("a", "b"), null, List.of(new Return(null))),
+        J.blockLambda(List.of("a", "b"), List.of(J.ret())));
     assertEquals(new StringLiteral("a\"b"), J.stringLiteral("a\"b"));
     assertEquals(new BinaryLiteral("\0\1"), J.binaryLiteral("\0\1"));
-    assertEquals(RawExpr.unchecked("@N0;", "x"), J.unchecked("@N0;", "x"));
   }
 
   @Test
-  void annotation_and_doc_factories_equal_the_node_factories() {
+  void unchecked_renders_text_the_checked_factory_rejects() {
+    assertEquals("x;", J.unchecked("@N0;", "x").render(null));
+    assertThrows(IllegalArgumentException.class, () -> J.raw("@N0;", "x"));
+  }
+
+  @Test
+  void annotation_and_doc_factories_build_their_nodes() {
     TypeRef.Named type = TypeRef.named("p", "Ann");
-    assertEquals(Annotation.of(type, Arg.of("a", "b")), J.annotation(type, J.arg("a", "b")));
-    assertEquals(Annotation.suppressWarnings("x", "y"), J.suppressWarnings("x", "y"));
     assertEquals(
-        Arg.of(null, ArgValue.str("s"), ArgValue.lit("1"), ArgValue.classLit(type)),
+        new Annotation(type, List.of(new Arg("a", List.of(new ArgValue.Str("b"))))),
+        J.annotation(type, J.arg("a", "b")));
+    assertEquals(
+        new Annotation(
+            TypeRef.of("java.lang.SuppressWarnings"),
+            List.of(new Arg(null, List.of(new ArgValue.Str("x"), new ArgValue.Str("y"))))),
+        J.suppressWarnings("x", "y"));
+    assertEquals(
+        new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of()), J.suppressWarnings());
+    assertEquals(
+        new Arg(
+            null,
+            List.of(
+                new ArgValue.Str("s"), new ArgValue.Lit("1"), new ArgValue.Ref(type, ".class"))),
         J.arg(null, J.str("s"), J.lit("1"), J.classLit(type)));
     assertEquals(new ArgValue.Ref(type, ".NON_NULL"), J.constRef(type, "NON_NULL"));
-    assertEquals(Javadoc.of("Decodes a @T0.", type), J.doc("Decodes a @T0.", type));
-    assertEquals(Javadoc.protoComment("a */ b"), J.protoComment("a */ b"));
     assertEquals(
-        new JavaFile(PKG, RecordSpec.named(HOLDER).build(), Set.of(type)).toSource(),
-        J.javaFile(PKG, J.record(HOLDER).build(), Set.of(type)).toSource());
+        List.of(new Javadoc.Text("Decodes a "), new Javadoc.Link(type), new Javadoc.Text(".")),
+        J.doc("Decodes a @T0.", type).segments());
+    assertEquals(List.of(new Javadoc.ProtoComment("a */ b")), J.protoComment("a */ b").segments());
+    assertEquals(
+        Set.of(type), J.javaFile(PKG, J.record(HOLDER).build(), Set.of(type)).externalRefs());
   }
 
   @Test
-  void declaration_verbs_build_the_same_node_as_the_old_verbs() {
+  void declaration_verbs_add_their_header_types_and_annotations() {
     TypeRef.Named iface = TypeRef.named("p", "Iface");
-    assertEquals(
-        ClassSpec.named(HOLDER).impl(iface).extend(iface).deprecated(true).build(),
-        J.classType(HOLDER).implement(iface).extend(iface).deprecated().build());
-    assertEquals(
-        RecordSpec.named(HOLDER).impl(iface).deprecated(true).build(),
-        J.record(HOLDER).implement(iface).deprecated().build());
-    assertEquals(
-        EnumSpec.named(HOLDER).impl(iface).deprecated(true).build(),
-        J.enumType(HOLDER).implement(iface).deprecated().build());
-    assertEquals(
-        InterfaceSpec.named(HOLDER).permitsType(iface).deprecated(true).build(),
-        J.interfaceType(HOLDER).permit(iface).deprecated().build());
+    ClassSpec cls = J.classType(HOLDER).implement(iface).extend(iface).deprecated().build();
+    assertEquals(List.of(iface), cls.implementsFqns());
+    assertEquals(List.of(iface), cls.extendsFqns());
+    assertEquals(List.of(Annotation.DEPRECATED), cls.annotations());
+    RecordSpec rec = J.record(HOLDER).implement(iface).deprecated().build();
+    assertEquals(List.of(iface), rec.implementsFqns());
+    assertEquals(List.of(Annotation.DEPRECATED), rec.annotations());
+    EnumSpec enm = J.enumType(HOLDER).implement(iface).deprecated().build();
+    assertEquals(List.of(iface), enm.implementsFqns());
+    assertEquals(List.of(Annotation.DEPRECATED), enm.annotations());
+    InterfaceSpec itf = J.interfaceType(HOLDER).permit(iface).deprecated().build();
+    assertEquals(List.of(iface), itf.permitsFqns());
+    assertEquals(List.of(Annotation.DEPRECATED), itf.annotations());
   }
 
   @Test
-  void member_verbs_build_the_same_node_as_the_old_verbs() {
+  void member_verbs_build_the_member_nodes() {
     assertEquals(
-        Method.named("m").returnType(TypeRef.STRING).override(true).build(),
-        J.method("m").returns(TypeRef.STRING).override().build());
-    assertEquals(Constructor.builder().private_().build(), J.constructor().private_().build());
-    assertEquals(
-        Component.type(TypeRef.STRING, "name").annotation(Annotation.NULLABLE).build(),
-        J.component(TypeRef.STRING, "name").annotation(Annotation.NULLABLE).build());
-    assertEquals(
-        Component.type(TypeRef.STRING, "NAME")
-            .public_()
-            .static_()
-            .final_()
-            .initializer(new StringLiteral("n"))
-            .deprecated(true)
-            .build(),
+        List.of(Annotation.OVERRIDE),
+        J.method("m").returns(TypeRef.STRING).override().build().annotations());
+    assertEquals(TypeRef.STRING, J.method("m").returns(TypeRef.STRING).build().returnType());
+    assertEquals(Modifiers.builder().private_().build(), J.constructor().private_().build().mods());
+    Component component =
+        J.component(TypeRef.STRING, "name").annotation(Annotation.NULLABLE).build();
+    assertEquals(List.of(Annotation.NULLABLE), component.annotations());
+    assertEquals(Modifiers.none(), component.mods());
+    Component field =
         J.field(TypeRef.STRING, "NAME")
             .public_()
             .static_()
             .final_()
             .initializer(J.stringLiteral("n"))
             .deprecated()
-            .build());
+            .build();
+    assertEquals("public static final", field.mods().render());
+    assertEquals(new StringLiteral("n"), field.initializer());
+    assertEquals(List.of(Annotation.DEPRECATED), field.annotations());
+    EnumConstant constant = J.enumConstant("RED").ctorArgs("0").deprecated().build();
+    assertEquals(List.of("0"), constant.ctorArgs());
+    assertEquals(List.of(Annotation.DEPRECATED), constant.annotations());
+    assertEquals(new StaticBlock(List.of(new Comment("c"))), J.staticBlock(J.comment("c")));
     assertEquals(
-        EnumConstant.named("RED").ctorArgs("0").deprecated(true).build(),
-        J.enumConstant("RED").ctorArgs("0").deprecated().build());
-    assertEquals(StaticBlock.of(Element.comment("c")), J.staticBlock(J.comment("c")));
-    assertEquals(
-        Param.of(TypeRef.STRING, "s", Annotation.NULLABLE),
+        new Param(List.of(Annotation.NULLABLE), TypeRef.STRING, "s"),
         J.param(TypeRef.STRING, "s", Annotation.NULLABLE));
   }
 

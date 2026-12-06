@@ -26,23 +26,13 @@ public record Switch(RawExpr subject, List<Case> cases, List<Element> defaultBod
     defaultBody = defaultBody == null ? List.of() : List.copyOf(defaultBody);
   }
 
-  /** Entry point: seed a builder with a static subject expression string. */
-  public static Builder on(String subject) {
-    return new Builder(RawExpr.of(subject));
-  }
-
-  /** Entry point: seed a builder with a {@code @N}-templated subject expression string. */
-  public static Builder on(String subjectTemplate, Object... subjectArgs) {
-    return new Builder(RawExpr.of(subjectTemplate, subjectArgs));
-  }
-
   /** An accumulating, ergonomic {@link Switch} builder; the subject is supplied at construction. */
   public static final class Builder {
     private final RawExpr subject;
     private List<Case> cases = new ArrayList<>();
     private List<Element> defaultBody = new ArrayList<>();
 
-    public Builder(RawExpr subject) {
+    Builder(RawExpr subject) {
       Objects.requireNonNull(subject);
       this.subject = subject;
     }

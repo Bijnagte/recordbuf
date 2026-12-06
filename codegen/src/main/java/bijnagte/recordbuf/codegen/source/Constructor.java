@@ -21,10 +21,6 @@ public record Constructor(
   // javadoc -> empty, mods -> none, body -> empty list (an empty ctor body, e.g. a private no-arg
   // Codec ctor). `params` is required. A convenience 4-arg form (non-compact) keeps the
   // historical shape for callers that never build a record-compact constructor.
-  public Constructor(Javadoc javadoc, Modifiers mods, List<Param> params, List<Element> body) {
-    this(javadoc, mods, params, body, false);
-  }
-
   public Constructor {
     javadoc = javadoc == null ? Javadoc.empty() : javadoc;
     mods = mods == null ? Modifiers.none() : mods;
@@ -33,7 +29,7 @@ public record Constructor(
   }
 
   /** A fresh constructor builder. */
-  public static Builder builder() {
+  static Builder builder() {
     return new Builder();
   }
 
@@ -44,6 +40,8 @@ public record Constructor(
     private final List<Param> params = new ArrayList<>();
     private final List<Element> body = new ArrayList<>();
     private boolean compact = false;
+
+    Builder() {}
 
     /** The constructor's Javadoc. */
     public Builder javadoc(Javadoc d) {

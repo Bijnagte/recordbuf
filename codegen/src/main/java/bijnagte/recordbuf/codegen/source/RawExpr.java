@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
  * each resolved at render time. The template is parsed into {@link #segments()} once, at
  * construction, and rendered from them.
  *
- * <p><b>Typed templates</b> ({@link #typed(String, Object...)}, {@link #unchecked(String,
- * Object...)}) use a placeholder of {@code @} + kind + index; the index digits are greedy
- * ({@code @T10} is index 10):
+ * <p>Generator code builds one through {@link J#raw} (checked text) or {@link J#unchecked} (the
+ * single escape from the text check). A template uses a placeholder of {@code @} + kind + index;
+ * the index digits are greedy ({@code @T10} is index 10):
  *
  * <ul>
  *   <li>{@code @T0}: a {@link TypeRef}, rendered resolved (short name or FQN) and imported
@@ -31,16 +31,10 @@ import org.jspecify.annotations.Nullable;
  * <p>An {@code @} not followed by a kind letter and a digit is text, so {@code @Nullable} stays
  * text. Construction fails with {@link IllegalArgumentException} when an argument does not match
  * its slot's kind, when one index is used under two kinds, when a slot has no argument, when an
- * argument is not referenced, or when a legacy {@code @0} placeholder appears. {@link #typed} also
- * rejects statement syntax in the template text (a {@code ;}, a brace, a double quote, a leading
- * {@code return} or {@code throw}), pointing to the statement node to build instead; {@link
- * #unchecked} skips only that text check.
- *
- * <p><b>Legacy templates</b> ({@link #of(String, Object...)}) use {@code @N} (zero-based digits)
- * and {@code @@}, are never text-checked, and accept any arg: a {@link Formattable} renders through
- * {@link Formattable#render(ResolutionContext)}, anything else (e.g. a {@link String}) verbatim
- * through {@link String#valueOf(Object)}. A legacy template with no args renders verbatim. The only
- * construction check is that no {@code @N} index is out of bounds.
+ * argument is not referenced, or when an unkinded digit placeholder such as {@code @0} appears. A
+ * checked template also rejects statement syntax in its text (a {@code ;}, a brace, a double quote,
+ * a leading {@code return} or {@code throw}), pointing to the statement node to build instead; the
+ * unchecked form skips only that text check.
  *
  * <p>At collect time ({@link #referencedTypes()}), {@link Formattable} args contribute their own
  * {@code referencedTypes()} (unioned into the result); other args are skipped (no import needed).
@@ -80,7 +74,7 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
    */
   public record Slot(Kind kind, int index) implements Segment {
 
-    /** The placeholder as written in a template, e.g. {@code @T0} or legacy {@code @0}. */
+    /** The placeholder as written in a template, e.g. {@code @T0}. */
     public String placeholder() {
       return "@" + kind.letter() + index;
     }
@@ -88,8 +82,6 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
 
   /** The kind of a placeholder slot, which decides the argument it accepts and how it renders. */
   public enum Kind {
-    /** A legacy {@code @0} slot: any argument, no check. */
-    LEGACY(""),
     /** {@code @T}: a {@link TypeRef}. */
     TYPE("T"),
     /** {@code @N}: a Java identifier or dotted identifier chain. */
@@ -107,7 +99,7 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
       this.letter = letter;
     }
 
-    /** The letter after {@code @} in a placeholder; empty for {@link #LEGACY}. */
+    /** The letter after {@code @} in a placeholder. */
     public String letter() {
       return letter;
     }
@@ -125,32 +117,6 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
   }
 
   /**
-   * Create a legacy {@code RawExpr} from a template and varargs, with a fail-fast out-of-bounds
-   * check.
-   *
-   * @param template the source-code template with {@code @N} placeholders
-   * @param args the positional argument list
-   * @return a new {@link RawExpr}
-   * @throws IllegalArgumentException if the template contains a {@code @N} with N &ge; args.length
-   */
-  public static RawExpr of(String template, Object... args) {
-    return legacy(template, List.of(args));
-  }
-
-  /** Create a legacy {@code RawExpr} from a template and a list. */
-  public static RawExpr of(String template, List<?> args) {
-    return legacy(template, List.copyOf(args));
-  }
-
-  /**
-   * Create a legacy {@code RawExpr} from a template with {@link TypeRef} args (convenience
-   * overload).
-   */
-  public static RawExpr of(String template, TypeRef... args) {
-    return of(template, (Object[]) args);
-  }
-
-  /**
    * Create a checked typed-template {@code RawExpr}: argument kinds and the template text are both
    * checked at construction.
    *
@@ -161,7 +127,7 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
    * @throws IllegalArgumentException if an argument does not fit its slot, or the template text
    *     contains statement syntax or a double quote
    */
-  public static RawExpr typed(String template, Object... args) {
+  static RawExpr typed(String template, Object... args) {
     return kinded(template, List.of(args), true);
   }
 
@@ -174,7 +140,7 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
    * @return a new {@link RawExpr}
    * @throws IllegalArgumentException if an argument does not fit its slot
    */
-  public static RawExpr unchecked(String template, Object... args) {
+  static RawExpr unchecked(String template, Object... args) {
     return kinded(template, List.of(args), false);
   }
 
@@ -215,61 +181,8 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
     return switch (slot.kind()) {
       case STRING -> new StringLiteral((String) arg).render(ctx);
       case NAME, LITERAL -> String.valueOf(arg);
-      case LEGACY, TYPE, EXPR -> renderArg(arg, ctx);
+      case TYPE, EXPR -> ((Formattable) arg).render(ctx);
     };
-  }
-
-  private static String renderArg(Object arg, ResolutionContext ctx) {
-    if (arg instanceof Formattable f) {
-      return f.render(ctx);
-    }
-    return String.valueOf(arg);
-  }
-
-  /** Parses a legacy {@code @N} template; a legacy template with no args renders verbatim. */
-  private static RawExpr legacy(String template, List<Object> args) {
-    List<Segment> segments = new ArrayList<>();
-    StringBuilder text = new StringBuilder();
-    int maxIdx = -1;
-    for (int i = 0; i < template.length(); i++) {
-      char c = template.charAt(i);
-      if (c == '@' && i + 1 < template.length()) {
-        char next = template.charAt(i + 1);
-        if (next == '@') {
-          text.append('@');
-          i++;
-        } else if (Character.isDigit(next)) {
-          int end = i + 2;
-          while (end < template.length() && Character.isDigit(template.charAt(end))) {
-            end++;
-          }
-          int idx = Integer.parseInt(template.substring(i + 1, end));
-          maxIdx = Math.max(maxIdx, idx);
-          flush(text, segments);
-          segments.add(new Slot(Kind.LEGACY, idx));
-          i = end - 1;
-        } else {
-          text.append(c);
-        }
-      } else {
-        text.append(c);
-      }
-    }
-    flush(text, segments);
-    if (maxIdx >= args.size()) {
-      throw new IllegalArgumentException(
-          "RawExpr @N out of bounds: template '"
-              + template
-              + "' requires N<="
-              + maxIdx
-              + " but got "
-              + args.size()
-              + " arg(s)");
-    }
-    if (args.isEmpty()) {
-      return new RawExpr(template, args, List.of(new Text(template)));
-    }
-    return new RawExpr(template, args, segments);
   }
 
   /** Parses and checks a kinded template. */
@@ -291,9 +204,9 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
           throw new IllegalArgumentException(
               "RawExpr template '"
                   + template
-                  + "' uses a legacy @"
+                  + "' uses an unkinded @"
                   + next
-                  + " placeholder; a typed template takes only kinded placeholders"
+                  + " placeholder; a template takes only kinded placeholders"
                   + " (@T, @N, @S, @L, @E + index)");
         }
         if (i + 2 < template.length() && isAsciiDigit(template.charAt(i + 2))) {
@@ -388,7 +301,6 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
           case STRING -> arg instanceof String;
           case LITERAL -> arg instanceof Integer || arg instanceof Boolean;
           case EXPR -> arg instanceof Formattable && !(arg instanceof TypeRef);
-          case LEGACY -> true;
         };
     if (fits) {
       return;
@@ -405,7 +317,6 @@ public record RawExpr(String template, List<Object> args, List<Segment> segments
               arg instanceof TypeRef
                   ? "a Formattable expression; pass a TypeRef through @T" + slot.index()
                   : "a Formattable expression";
-          case LEGACY -> "any value";
         };
     String got = arg.getClass().getName() + (arg instanceof String s ? " '" + s + "'" : "");
     throw new IllegalArgumentException(

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.IdentityFormatter;
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,13 +21,12 @@ class FormatterTest {
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static JavaFile smallRecord() {
-    TypeCollector ci = new TypeCollector(PKG);
     Type top =
-        RecordSpec.named("Sample")
+        J.record(TypeRef.named("", "Sample"))
             .public_()
-            .component(Component.named("int", "id").build())
+            .component(J.component(TypeRef.Primitive.INT, "id").build())
             .build();
-    return new JavaFile(PKG, top, ci);
+    return J.javaFile(PKG, top, Set.of());
   }
 
   @Test

@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -32,20 +32,20 @@ class SwitchRenderingTest {
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   @Test
   void empty_arm_renders_empty_block() {
     String src =
         render(
-            RecordSpec.named("SwitchEmpty")
+            J.record(TypeRef.named("", "SwitchEmpty"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            Switch.on("x")
+                            J.switchOn("x")
                                 .caseArm("1") // empty arm: no body.
                                 .build())
                         .build())
@@ -60,15 +60,15 @@ class SwitchRenderingTest {
   void single_statement_arm_renders_unbraced() {
     String src =
         render(
-            RecordSpec.named("SwitchSingle")
+            J.record(TypeRef.named("", "SwitchSingle"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            Switch.on("Wire.tagFieldNumber(tag)")
-                                .caseArm("1", Element.of("value = in.readInt64();"))
-                                .defaultBody(Element.of("unknown.add(in, tag);"))
+                            J.switchOn("Wire.tagFieldNumber(tag)")
+                                .caseArm("1", J.expr("value = in.readInt64()"))
+                                .defaultBody(J.expr("unknown.add(in, tag)"))
                                 .build())
                         .build())
                 .build());
@@ -85,15 +85,14 @@ class SwitchRenderingTest {
   void multi_pattern_arm_joins_with_comma_and_braces() {
     String src =
         render(
-            RecordSpec.named("SwitchMulti")
+            J.record(TypeRef.named("", "SwitchMulti"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .body(
-                            Switch.on("x")
-                                .caseArm(
-                                    List.of("1", "2"), Element.of("x = 1;"), Element.of("x = 2;"))
+                            J.switchOn("x")
+                                .caseArm(List.of("1", "2"), J.expr("x = 1"), J.expr("x = 2"))
                                 .build())
                         .build())
                 .build());
@@ -108,17 +107,17 @@ class SwitchRenderingTest {
   void switch_statement_compiles() throws Exception {
     String src =
         render(
-            RecordSpec.named("SwitchCompiles")
+            J.record(TypeRef.named("", "SwitchCompiles"))
                 .public_()
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
                         .param(TypeRef.OBJECT, "n")
                         .body(
-                            Switch.on("n.hashCode()")
-                                .caseArm("1", Element.of("System.out.println(1);"))
-                                .caseArm("2", Element.of("System.out.println(2);"))
-                                .defaultBody(Element.of("System.out.println(0);"))
+                            J.switchOn("n.hashCode()")
+                                .caseArm("1", J.expr("System.out.println(1)"))
+                                .caseArm("2", J.expr("System.out.println(2)"))
+                                .defaultBody(J.expr("System.out.println(0)"))
                                 .build())
                         .build())
                 .build());

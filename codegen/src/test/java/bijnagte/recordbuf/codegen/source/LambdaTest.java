@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.ResolutionContext;
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,35 +34,35 @@ class LambdaTest {
   private static final TypeRef ARRAY_LIST = TypeRef.of("java.util.ArrayList");
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   // --- expression body ---
 
   @Test
   void oneParameterIsBare() {
-    Lambda lambda = Lambda.expr("env", RawExpr.of("env.getSource()"));
+    Lambda lambda = J.lambda("env", J.raw("env.getSource()"));
 
     assertEquals("env -> env.getSource()", lambda.render(CTX));
   }
 
   @Test
   void severalParametersAreParenthesized() {
-    Lambda lambda = Lambda.expr(List.of("a", "b"), RawExpr.of("a + b"));
+    Lambda lambda = J.lambda(List.of("a", "b"), J.raw("a + b"));
 
     assertEquals("(a, b) -> a + b", lambda.render(CTX));
   }
 
   @Test
   void noParametersAreAnEmptyPair() {
-    Lambda lambda = Lambda.expr(List.of(), RawExpr.of("42"));
+    Lambda lambda = J.lambda(List.of(), J.raw("42"));
 
     assertEquals("() -> 42", lambda.render(CTX));
   }
 
   @Test
   void expressionBodyResolvesTypeArguments() {
-    Lambda lambda = Lambda.expr("x", RawExpr.of("@0.of(x)", LIST));
+    Lambda lambda = J.lambda("x", J.raw("@T0.of(x)", LIST));
 
     assertEquals("x -> List.of(x)", lambda.render(CTX));
     assertEquals(Set.of(LIST), lambda.referencedTypes());
@@ -74,10 +73,7 @@ class LambdaTest {
   @Test
   void blockBodyRendersEachElementBetweenBraces() {
     Lambda lambda =
-        Lambda.block(
-            "env",
-            LocalVar.builder(LIST, "values").assigned("@0.of()", LIST),
-            Element.ret("values"));
+        J.blockLambda("env", J.local(LIST, "values", "@T0.of()", LIST), J.ret("values"));
 
     assertEquals("env -> {\nList values = List.of();\nreturn values;\n}", lambda.render(CTX));
   }
@@ -85,8 +81,7 @@ class LambdaTest {
   @Test
   void blockBodyRendersControlFlow() {
     Lambda lambda =
-        Lambda.block(
-            "x", If.condition("x == null").body(Element.ret("0")).build(), Element.ret("x.size()"));
+        J.blockLambda("x", J.ifThen("x == null").body(J.ret("0")).build(), J.ret("x.size()"));
 
     assertEquals("x -> {\nif (x == null) {\nreturn 0;\n}\nreturn x.size();\n}", lambda.render(CTX));
   }
@@ -94,7 +89,7 @@ class LambdaTest {
   @Test
   void blockBodyResolvesTypesLikeTheEnclosingFile() {
     ResolutionContext collided = new ResolutionContext(PKG, Set.of("List"));
-    Lambda lambda = Lambda.block("x", LocalVar.builder(LIST, "values").assigned("x"));
+    Lambda lambda = J.blockLambda("x", J.local(LIST, "values", "x"));
 
     assertEquals("x -> {\njava.util.List values = x;\n}", lambda.render(collided));
   }
@@ -102,10 +97,10 @@ class LambdaTest {
   @Test
   void blockBodyReportsTheTypesItReferences() {
     Lambda lambda =
-        Lambda.block(
+        J.blockLambda(
             "x",
-            LocalVar.builder(LIST, "values").assigned("new @0<>()", ARRAY_LIST),
-            Element.throwOf("new @0()", TypeRef.of("java.lang.IllegalStateException")));
+            J.local(LIST, "values", "new @T0<>()", ARRAY_LIST),
+            J.throwing("new @T0()", TypeRef.of("java.lang.IllegalStateException")));
 
     assertEquals(
         Set.of(LIST, ARRAY_LIST, TypeRef.of("java.lang.IllegalStateException")),
@@ -116,7 +111,7 @@ class LambdaTest {
   void aLambdaHasOneBodyKind() {
     assertThrows(
         IllegalArgumentException.class,
-        () -> new Lambda(List.of("x"), RawExpr.of("x"), List.of(Element.ret("x"))));
+        () -> new Lambda(List.of("x"), J.raw("x"), List.of(J.ret("x"))));
   }
 
   // --- inside a generated file ---
@@ -124,28 +119,28 @@ class LambdaTest {
   @Test
   void aLambdaArgumentImportsItsTypesAndCompiles() throws Exception {
     Lambda block =
-        Lambda.block(
+        J.blockLambda(
             "x",
-            LocalVar.builder(LIST, "copy").assigned("@0.copyOf(x)", LIST),
-            If.condition("copy.isEmpty()").body(Element.ret("null")).build(),
-            Element.ret("copy.get(0)"));
+            J.local(LIST, "copy", "@T0.copyOf(x)", LIST),
+            J.ifThen("copy.isEmpty()").body(J.ret("null")).build(),
+            J.ret("copy.get(0)"));
     String src =
         render(
-            RecordSpec.named("Holder")
+            J.record(TypeRef.named("", "Holder"))
                 .public_()
-                .component(Component.named("int", "value").build())
+                .component(J.component(TypeRef.of("int"), "value").build())
                 .method(
-                    Method.named("first")
+                    J.method("first")
                         .public_()
-                        .returnType(TypeRef.of("java.lang.Object"))
+                        .returns(TypeRef.of("java.lang.Object"))
                         .param(LIST, "input")
                         .body(
-                            LocalVar.builder(
-                                    TypeRef.of(
-                                        "java.util.function.Function<java.util.List, java.lang.Object>"),
-                                    "pick")
-                                .assigned("@0", block),
-                            Element.ret("pick.apply(input)"))
+                            J.local(
+                                TypeRef.of(
+                                    "java.util.function.Function<java.util.List, java.lang.Object>"),
+                                "pick",
+                                block),
+                            J.ret("pick.apply(input)"))
                         .build())
                 .build());
 
@@ -158,18 +153,18 @@ class LambdaTest {
   void anExpressionLambdaInsideAnExpressionCompiles() throws Exception {
     String src =
         render(
-            RecordSpec.named("Mapper")
+            J.record(TypeRef.named("", "Mapper"))
                 .public_()
-                .component(Component.named("int", "value").build())
+                .component(J.component(TypeRef.of("int"), "value").build())
                 .method(
-                    Method.named("sizes")
+                    J.method("sizes")
                         .public_()
-                        .returnType(TypeRef.of("java.util.List<java.lang.Integer>"))
+                        .returns(TypeRef.of("java.util.List<java.lang.Integer>"))
                         .param(TypeRef.of("java.util.List<java.lang.String>"), "names")
                         .body(
-                            Element.ret(
-                                "names.stream().map(@0).toList()",
-                                Lambda.expr("name", RawExpr.of("name.length()"))))
+                            J.ret(
+                                "names.stream().map(@E0).toList()",
+                                J.lambda("name", J.raw("name.length()"))))
                         .build())
                 .build());
 

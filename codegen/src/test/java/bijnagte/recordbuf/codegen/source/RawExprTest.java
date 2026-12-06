@@ -19,75 +19,49 @@ class RawExprTest {
   }
 
   @Test
-  void of_withNoArgs_rendersTemplateVerbatim() {
-    RawExpr r = RawExpr.of("var x = 42;");
-    assertEquals("var x = 42;", r.render(ctx(false)));
+  void typed_withNoArgs_rendersTemplateVerbatim() {
+    RawExpr r = RawExpr.typed("x + 42");
+    assertEquals("x + 42", r.render(ctx(false)));
   }
 
   @Test
-  void at0_rendersFirstTypeRefArg() {
-    RawExpr r = RawExpr.of("new @0<>()", TypeRef.of("java.util.HashMap"));
-    assertEquals("new HashMap<>()", r.render(ctx(false)));
-  }
-
-  @Test
-  void at0_collidedTypeRef_rendersFqn() {
-    RawExpr r = RawExpr.of("new @0<>()", TypeRef.of("com.foo.Builder"));
+  void typeSlot_collidedTypeRef_rendersFqn() {
+    RawExpr r = RawExpr.typed("new @T0<>()", TypeRef.of("com.foo.Builder"));
     assertEquals("new com.foo.Builder<>()", r.render(ctx(true)));
   }
 
   @Test
   void escapedAt_rendersLiteralAt() {
-    RawExpr r = RawExpr.of("price is @@", TypeRef.of("java.util.List"));
+    RawExpr r = RawExpr.typed("price is @@", new Object[0]);
     assertEquals("price is @", r.render(ctx(false)));
   }
 
   @Test
   void twoTypeRefArgs_renderInOrder() {
     RawExpr r =
-        RawExpr.of(
-            "@0 = new @1()", TypeRef.of("java.util.HashMap"), TypeRef.of("java.lang.Object"));
-    // Note: "java.lang.Object" → Named("java.lang","Object",[]) → resolves to "Object" (java.lang
-    // skip).
+        RawExpr.typed(
+            "@T0 = new @T1()", TypeRef.of("java.util.HashMap"), TypeRef.of("java.lang.Object"));
+    // "java.lang.Object" resolves to "Object" (java.lang is skipped).
     assertEquals("HashMap = new Object()", r.render(ctx(false)));
   }
 
   @Test
-  void mixedStringAndTypeRefArgs() {
-    RawExpr r =
-        RawExpr.of(
-            "var @0 = new @1<>();",
-            "items",
-            TypeRef.of("java.util.ArrayList"),
-            TypeRef.of("java.lang.String"));
-    // TypeRef.of("java.util.ArrayList") has no generic args so renders as bare "ArrayList".
-    assertEquals("var items = new ArrayList<>();", r.render(ctx(false)));
-  }
-
-  @Test
   void nestedRawExpr_inArgs() {
-    RawExpr inner = RawExpr.of("@0.foo()", TypeRef.of("java.util.List"));
-    RawExpr outer = RawExpr.of("return @0;", inner);
-    assertEquals("return List.foo();", outer.render(ctx(false)));
+    RawExpr inner = RawExpr.typed("@T0.foo()", TypeRef.of("java.util.List"));
+    RawExpr outer = RawExpr.typed("wrap(@E0)", inner);
+    assertEquals("wrap(List.foo())", outer.render(ctx(false)));
   }
 
   @Test
-  void of_outOfBounds_throwsIAE() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> RawExpr.of("@0 = @1", TypeRef.of("java.util.HashMap")));
-  }
-
-  @Test
-  void of_emptyTemplate_doesNotThrow() {
-    RawExpr r = RawExpr.of("");
+  void emptyTemplate_doesNotThrow() {
+    RawExpr r = RawExpr.typed("");
     assertEquals("", r.render(ctx(false)));
   }
 
   @Test
   void collect_registersTypeRefs() {
     TypeCollector ci = new TypeCollector("com.example");
-    RawExpr r = RawExpr.of("var x = new @0<>()", TypeRef.of("java.util.HashMap"));
+    RawExpr r = RawExpr.typed("new @T0<>()", TypeRef.of("java.util.HashMap"));
     ci.accumulate(r.referencedTypes());
     ci.finalizeResolution();
     assertTrue(
@@ -96,24 +70,12 @@ class RawExprTest {
   }
 
   @Test
-  void failFast_atOneWithZeroArgs_throws() {
-    assertThrows(IllegalArgumentException.class, () -> RawExpr.of("x = @1"));
-  }
-
-  @Test
-  void failFast_at0WithOneArg_ok() {
-    RawExpr r = RawExpr.of("x = @0", TypeRef.of("java.util.List"));
-    assertTrue(r.render(ctx(false)).contains("List"));
-  }
-
-  @Test
-  void collect_skipsStringArgs() {
+  void collect_skipsNameArgs() {
     TypeCollector ci = new TypeCollector("com.example");
-    // String arg should produce no import
-    RawExpr r = RawExpr.of("return @0;", "someString");
+    RawExpr r = RawExpr.typed("@N0", "someName");
     ci.accumulate(r.referencedTypes());
     ci.finalizeResolution();
-    assertTrue(ci.importLines().isEmpty(), "string args produce no imports");
+    assertTrue(ci.importLines().isEmpty(), "name args produce no imports");
   }
 
   // ---- Typed templates: @ + kind + index (RawExpr.typed / RawExpr.unchecked) ----
@@ -192,7 +154,7 @@ class RawExprTest {
 
   @Test
   void typed_exprSlot_rendersLambdaAndUnionsItsTypes() {
-    Lambda lambda = Lambda.expr("x", RawExpr.typed("@T0.of(x)", LIST));
+    Lambda lambda = J.lambda("x", RawExpr.typed("@T0.of(x)", LIST));
     RawExpr r = RawExpr.typed("map(@E0)", lambda);
     assertEquals("map(x -> List.of(x))", r.render(ctx(false)));
     assertEquals(Set.of(LIST), r.referencedTypes());
@@ -228,8 +190,9 @@ class RawExprTest {
   }
 
   @Test
-  void typed_mixingLegacyAndKindedPlaceholders_fails() {
+  void typed_unkindedDigitPlaceholder_fails() {
     typedFails("@0.add(@T1)", "items", LIST);
+    typedFails("x = @0", LIST);
   }
 
   @Test
@@ -288,14 +251,6 @@ class RawExprTest {
   void typed_doubleAt_rendersLiteralAt() {
     assertEquals("@foo", RawExpr.typed("@@foo").render(ctx(false)));
     assertEquals("@T0", RawExpr.typed("@@T0").render(ctx(false)));
-  }
-
-  @Test
-  void of_legacyDigitPlaceholdersWithStrings_renderAsToday() {
-    assertEquals("out.write(x)", RawExpr.of("out.@0(@1)", "write", "x").render(ctx(false)));
-    // Legacy templates are never parsed for kinded placeholders or text-checked.
-    assertEquals("@T0 x;", RawExpr.of("@T0 x;").render(ctx(false)));
-    assertEquals("a @@ b", RawExpr.of("a @@ b").render(ctx(false)));
   }
 
   @Test

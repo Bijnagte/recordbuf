@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -30,20 +30,20 @@ class ForRenderingTest {
   private static final String PKG = "bijnagte.recordbuf.codegen.source";
 
   private static String render(RecordSpec r) {
-    return SourceRenderer.render(new JavaFile(PKG, r, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, r, Set.of()));
   }
 
   @Test
   void for_each_with_body_renders_braced_block() throws Exception {
     String src =
         render(
-            RecordSpec.named("ForLoop")
+            J.record(TypeRef.named("", "ForLoop"))
                 .public_()
-                .component(Component.named("java.util.List<String>", "value").build())
+                .component(J.component(TypeRef.of("java.util.List<String>"), "value").build())
                 .method(
-                    Method.named("demo")
+                    J.method("demo")
                         .public_()
-                        .body(For.enhanced("var _e", "value()").body(Element.ret()).build())
+                        .body(J.forEachVar("_e", "value()").body(J.ret()).build())
                         .build())
                 .build());
 
@@ -56,14 +56,11 @@ class ForRenderingTest {
   void empty_body_renders_empty_loop() throws Exception {
     String src =
         render(
-            RecordSpec.named("ForEmpty")
+            J.record(TypeRef.named("", "ForEmpty"))
                 .public_()
-                .component(Component.named("java.util.List<String>", "value").build())
+                .component(J.component(TypeRef.of("java.util.List<String>"), "value").build())
                 .method(
-                    Method.named("demo")
-                        .public_()
-                        .body(For.enhanced("var _e", "value()").build())
-                        .build())
+                    J.method("demo").public_().body(J.forEachVar("_e", "value()").build()).build())
                 .build());
 
     // An empty body still emits the header and the closing brace.

@@ -23,12 +23,12 @@ public record Case(List<String> patterns, List<Element> body) {
   }
 
   /** Create a case arm with one pattern and one or more body elements. */
-  public static Case of(String pattern, Element... body) {
+  static Case of(String pattern, Element... body) {
     return new Case(List.of(pattern), body == null ? List.of() : List.of(body));
   }
 
   /** Create a case arm with several patterns and one or more body elements. */
-  public static Case of(List<String> patterns, Element... body) {
+  static Case of(List<String> patterns, Element... body) {
     return new Case(
         patterns == null ? List.of() : patterns, body == null ? List.of() : List.of(body));
   }

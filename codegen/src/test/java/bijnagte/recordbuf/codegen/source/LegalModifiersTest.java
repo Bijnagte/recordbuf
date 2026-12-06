@@ -32,22 +32,17 @@ class LegalModifiersTest {
           Method.Builder.class, Set.of(VISIBILITY, "static_", "final_", "abstract_", "default_"),
           Constructor.Builder.class, Set.of(VISIBILITY),
           Component.FieldBuilder.class, Set.of(VISIBILITY, "static_", "final_"),
-          // The builder for either a field or a component; the field set is the wider of the two.
-          Component.Builder.class, Set.of(VISIBILITY, "static_", "final_"),
           Component.RecordComponentBuilder.class, Set.of());
 
   /** Builders of nodes that are not declarations: they have no modifiers. */
   private static final Set<Class<?>> NO_MODIFIERS =
       Set.of(
           EnumConstant.Builder.class,
-          StaticBlock.Builder.class,
-          LocalVar.Builder.class,
           If.Builder.class,
           While.Builder.class,
           For.Builder.class,
           Switch.Builder.class,
-          SwitchExpr.Builder.class,
-          Javadoc.Builder.class);
+          SwitchExpr.Builder.class);
 
   @Test
   void each_declaration_builder_has_exactly_its_legal_toggles() {

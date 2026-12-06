@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<!--
+  Scopes checkstyle.xml rules that apply to one module only. Checkstyle matches `files` against the
+  absolute path of each source file.
+
+  IllegalInstantiation bans `new <codegen node record>(` so generator code builds nodes through
+  the J facade. It applies to :recordbuf-generator (generator/src, main and test) only:
+  :recordbuf-codegen builds its own nodes, and no other module uses the DSL. The negative lookahead
+  suppresses the rule for every file outside generator/src.
+-->
+<suppressions>
+  <suppress checks="IllegalInstantiation" files="^(?!.*[\\/]generator[\\/]src[\\/]).*$"/>
+</suppressions>

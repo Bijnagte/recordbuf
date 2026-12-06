@@ -34,22 +34,22 @@ public record Lambda(List<String> params, Formattable expression, List<Element> 
   }
 
   /** A lambda with one parameter and an expression body. */
-  public static Lambda expr(String param, Formattable expression) {
+  static Lambda expr(String param, Formattable expression) {
     return new Lambda(List.of(param), expression, List.of());
   }
 
   /** A lambda with the given parameters and an expression body. */
-  public static Lambda expr(List<String> params, Formattable expression) {
+  static Lambda expr(List<String> params, Formattable expression) {
     return new Lambda(params, expression, List.of());
   }
 
   /** A lambda with one parameter and a block body. */
-  public static Lambda block(String param, Element... body) {
+  static Lambda block(String param, Element... body) {
     return new Lambda(List.of(param), null, List.of(body));
   }
 
   /** A lambda with the given parameters and a block body. */
-  public static Lambda block(List<String> params, List<Element> body) {
+  static Lambda block(List<String> params, List<Element> body) {
     return new Lambda(params, null, body);
   }
 

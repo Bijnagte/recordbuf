@@ -27,16 +27,6 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
     elseBody = elseBody == null ? List.of() : List.copyOf(elseBody);
   }
 
-  /** Entry point: seed a builder with a static guard expression. */
-  public static Builder condition(String condition) {
-    return new Builder(RawExpr.of(condition));
-  }
-
-  /** Entry point: seed a builder with a {@code @N}-templated guard expression. */
-  public static Builder condition(String template, Object... args) {
-    return new Builder(RawExpr.of(template, args));
-  }
-
   /**
    * An accumulating, ergonomic {@link If} builder; the guard expression is supplied at
    * construction.
@@ -47,7 +37,7 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
     private final List<ElseIf> elseIf = new ArrayList<>();
     private List<Element> elseBody = new ArrayList<>();
 
-    public Builder(RawExpr condition) {
+    Builder(RawExpr condition) {
       this.condition = condition;
     }
 
@@ -73,8 +63,7 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
 
     /**
      * Primary {@code else-if} API: add a clause with a {@link RawExpr} guard and one or more body
-     * elements. Use this for both static guards ({@code RawExpr.of("c")}) and {@code @N}-templated
-     * guards ({@code RawExpr.of(template, args)}).
+     * elements. Build the guard with {@code J.raw}.
      *
      * @param guard the {@link RawExpr} guard expression
      * @param s the branch elements
@@ -82,29 +71,6 @@ public record If(RawExpr condition, List<Element> body, List<ElseIf> elseIf, Lis
      */
     public Builder elseIf(RawExpr guard, Element... s) {
       this.elseIf.add(new ElseIf(guard, s == null ? List.of() : List.of(s)));
-      return this;
-    }
-
-    /**
-     * Convenience overload for a static (non-templated) guard.
-     *
-     * @param c the guard expression (no positional args)
-     * @param s the branch elements
-     * @return the same builder
-     */
-    public Builder elseIf(String c, Element... s) {
-      return elseIf(RawExpr.of(c), s);
-    }
-
-    /**
-     * Convenience overload for a static guard with an existing {@code List} of branch elements.
-     *
-     * @param c the guard expression (no positional args)
-     * @param s the branch elements (or {@code null} for an empty clause)
-     * @return the same builder
-     */
-    public Builder elseIf(String c, List<Element> s) {
-      this.elseIf.add(new ElseIf(RawExpr.of(c), s == null ? List.of() : s));
       return this;
     }
 

@@ -18,7 +18,6 @@ import bijnagte.recordbuf.codegen.source.ExprStatement;
 import bijnagte.recordbuf.codegen.source.For;
 import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.Formatter;
-import bijnagte.recordbuf.codegen.source.Fragment;
 import bijnagte.recordbuf.codegen.source.If;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.JavaFile;
@@ -46,8 +45,7 @@ import org.jspecify.annotations.Nullable;
  * Renders a {@link Type} tree to Java source, top-down. Import resolution is two-phase (collect the
  * whole tree into a {@link TypeCollector}, {@link TypeCollector#finalizeResolution() finalize},
  * then render). Structure is rendered from the AST; method/constructor/static-block bodies are the
- * {@code List} of {@link Element}s (idiom nodes + the {@link Fragment} escape) joined verbatim in
- * document order.
+ * {@code List} of {@link Element}s (the closed set of statement nodes) rendered in document order.
  *
  * <p>The renderer emits valid Java <em>without any indentation</em>: it writes tokens and newlines
  * but no leading whitespace, and leaves all whitespace layout (indentation, blank lines, brace
@@ -297,9 +295,8 @@ public final class SourceRenderer {
 
     /**
      * Walk a method/static-block body and aggregate {@link TypeRef}s found in {@link LocalVar} and
-     * {@link ExprStatement} nodes into {@link #accumulated}, alongside declaration types. {@link
-     * Fragment} and control-flow nodes ({@link If}, {@link For}, etc.) recurse into their nested
-     * bodies.
+     * {@link ExprStatement} nodes into {@link #accumulated}, alongside declaration types.
+     * Control-flow nodes ({@link If}, {@link For}, etc.) recurse into their nested bodies.
      */
     private void collectBody(Element e) {
       switch (e) {
@@ -747,7 +744,6 @@ public final class SourceRenderer {
     private void renderStatement(Element s, StringBuilder out) {
       var ctx = currentContext();
       switch (s) {
-        case Fragment fr -> out.append(fr.text()).append('\n');
         case Break b -> out.append("break;\n");
         case BlankLine b -> out.append('\n');
         case Return r -> {
@@ -896,8 +892,7 @@ public final class SourceRenderer {
 
     /**
      * Whether an element can stand alone as an arrow arm ({@code case x -> stmt;}): an expression,
-     * a throw, or a fragment. A control-flow statement ({@code if}, {@code try}, a loop) needs a
-     * block.
+     * or a throw. A control-flow statement ({@code if}, {@code try}, a loop) needs a block.
      */
     private static boolean isInlineArm(Element e) {
       return !(e instanceof If
@@ -945,14 +940,10 @@ public final class SourceRenderer {
 
     /**
      * Render a single-element arm body inline (no leading whitespace, no trailing newline) so it
-     * can sit on the arm's {@code case … -> } line. For a {@link Fragment} the trailing whitespace
-     * is trimmed so it ends the arm line cleanly; a structured body is rendered then trimmed as a
-     * best-effort fallback.
+     * can sit on the arm's {@code case … -> } line; the rendered statement is trimmed so it ends
+     * the arm line cleanly.
      */
     private String renderBodyInline(Element s) {
-      if (s instanceof Fragment fr) {
-        return fr.text().stripTrailing();
-      }
       StringBuilder sb = new StringBuilder();
       renderStatement(s, sb);
       return sb.toString().stripTrailing();
@@ -1032,58 +1023,29 @@ public final class SourceRenderer {
   }
 
   /**
-   * Render a Javadoc block comment. A segment doc renders its escaped {@link Javadoc#body} with
-   * type links resolved through {@code ctx}; a legacy raw doc renders through {@link
-   * #javadoc(String)}. A doc that is not {@link Javadoc#present() present} renders nothing.
+   * Render a Javadoc block comment: the doc's escaped {@link Javadoc#body} with type links resolved
+   * through {@code ctx}. A doc that is not {@link Javadoc#present() present} renders nothing.
+   * Emitted at zero indentation -- a formatter aligns it.
    */
   static String javadoc(Javadoc doc, ResolutionContext ctx) {
     if (!doc.present()) {
       return "";
     }
-    String raw = doc.raw();
-    return raw != null ? javadoc(raw) : block(doc.body(ctx), false);
-  }
-
-  /**
-   * Render a Javadoc block comment from raw text. Null or blank {@code raw} returns the empty
-   * string (renders nothing). Emitted at zero indentation -- a formatter aligns it.
-   */
-  static String javadoc(@Nullable String raw) {
-    if (raw == null || raw.isBlank()) {
-      return "";
-    }
-    return block(raw, true);
+    return block(doc.body(ctx));
   }
 
   /** Frames {@code body} as a block comment, one {@code " * "} line per body line. */
-  private static String block(String body, boolean escapeHtml) {
+  private static String block(String body) {
     StringBuilder sb = new StringBuilder();
     sb.append("/**\n");
     for (String l : body.strip().lines().toList()) {
       if (l.isEmpty()) {
         sb.append(" *\n");
       } else {
-        sb.append(" * ").append(escapeHtml ? escapeHtml(l) : l).append('\n');
+        sb.append(" * ").append(l).append('\n');
       }
     }
     sb.append("*/");
     return sb.toString();
-  }
-
-  static String escapeHtml(String s) {
-    StringBuilder out = new StringBuilder(s.length());
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      if (c == '&') {
-        out.append("&amp;");
-      } else if (c == '<') {
-        out.append("&lt;");
-      } else if (c == '>') {
-        out.append("&gt;");
-      } else {
-        out.append(c);
-      }
-    }
-    return out.toString();
   }
 }

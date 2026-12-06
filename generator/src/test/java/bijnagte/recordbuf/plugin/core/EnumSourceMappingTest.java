@@ -4,14 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
 import bijnagte.recordbuf.codegen.source.EnumSpec;
-import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.plugin.model.Enum;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
  */
 class EnumSourceMappingTest {
 
-  /** The package the rendered enum lives in; also the {@link TypeCollector} declaring package. */
+  /** The package the rendered enum lives in. */
   private static final String PKG = "bijnagte.recordbuf.enumcore";
 
   /**
@@ -54,9 +54,8 @@ class EnumSourceMappingTest {
 
   @Test
   void maps_the_proto_enum_through_the_source_ast_and_compiles() throws Exception {
-    TypeCollector ci = new TypeCollector(PKG);
     EnumSpec e = EnumSourceMapping.toSource(color(), PKG, false);
-    String src = SourceRenderer.render(new JavaFile(PKG, e, ci));
+    String src = SourceRenderer.render(J.javaFile(PKG, e, Set.of()));
 
     assertTrue(src.contains("public enum Color {"), "enum header: " + src);
     assertTrue(src.contains("RED(0)"), "a constant with its number: " + src);
@@ -105,14 +104,12 @@ class EnumSourceMappingTest {
                         .aliases(List.of("moo"))
                         .build()))
             .build();
-    TypeCollector withJackson = new TypeCollector(PKG);
     String jackson =
         SourceRenderer.render(
-            new JavaFile(PKG, EnumSourceMapping.toSource(aliased, PKG, true), withJackson));
-    TypeCollector withoutJackson = new TypeCollector(PKG);
+            J.javaFile(PKG, EnumSourceMapping.toSource(aliased, PKG, true), Set.of()));
     String plain =
         SourceRenderer.render(
-            new JavaFile(PKG, EnumSourceMapping.toSource(aliased, PKG, false), withoutJackson));
+            J.javaFile(PKG, EnumSourceMapping.toSource(aliased, PKG, false), Set.of()));
 
     assertTrue(jackson.contains("@JsonAlias(\"moo\")"), "the alias on MOO: " + jackson);
     assertTrue(jackson.contains("MOO(2)"), "the merged constant keeps its number: " + jackson);

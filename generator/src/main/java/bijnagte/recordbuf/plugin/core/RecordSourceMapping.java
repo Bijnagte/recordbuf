@@ -89,8 +89,10 @@ public final class RecordSourceMapping {
             .javadoc(
                 GeneratedDocs.type(
                     m.comment(),
-                    J.doc("Auto-generated record for the @S0 proto message.", m.name())))
-            .deprecated(m.deprecated());
+                    J.doc("Auto-generated record for the @S0 proto message.", m.name())));
+    if (m.deprecated()) {
+      result.deprecated();
+    }
     // Re-parsed from the FQN, as before: a nested interface then resolves by its qualified name.
     m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
 
@@ -145,8 +147,10 @@ public final class RecordSourceMapping {
     RecordSpec.Builder result =
         J.record(m.type())
             .public_()
-            .javadoc(GeneratedDocs.type(m.comment(), recordDescription(m, jackson)))
-            .deprecated(m.deprecated());
+            .javadoc(GeneratedDocs.type(m.comment(), recordDescription(m, jackson)));
+    if (m.deprecated()) {
+      result.deprecated();
+    }
     m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
     result.implement(TypeRefs.PROTOBUF_MESSAGE);
     if (jackson) {

@@ -1,7 +1,6 @@
 package bijnagte.recordbuf.codegen.source;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
@@ -12,13 +11,10 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * Guards the closedness of the idiom set (DEC-3 / B4). The body-lift builds toward a closed set of
- * {@link Element} nodes; {@link Fragment} is the documented escape for syntax the set has not yet
- * modeled. A growing fragment count signals an idiom the set could learn; widening the sealed set
- * without a reason is a red flag. This test pins the hierarchy to its current, intended closed
- * shape so the set cannot silently grow or drift -- the assertion list is updated intentionally as
- * control-flow nodes land (the next body-lift slice); raw-string bodies stay measured in the
- * fragment node.
+ * Guards the closedness of the idiom set. The body is a closed set of {@link Element} nodes, each
+ * one rendered statement form built through {@link J}; the set has no verbatim-line escape.
+ * Widening the sealed set without a reason is a red flag, so this test pins the hierarchy to its
+ * intended shape: the assertion list is updated on purpose when a statement node is added.
  */
 class SourceAstClosednessTest {
 
@@ -33,7 +29,6 @@ class SourceAstClosednessTest {
                 "Comment",
                 "ExprStatement",
                 "For",
-                "Fragment",
                 "If",
                 "LocalVar",
                 "Return",
@@ -46,12 +41,6 @@ class SourceAstClosednessTest {
         permitted,
         "the Element idiom set must stay closed; a new node means a new rendered idiom -- "
             + "justified by a mapping need, not drift");
-  }
-
-  @Test
-  void fragmentEscapeIsLeafVerbatim() {
-    // A Element fragment renders its text unaltered.
-    assertTrue(new Fragment("x;").text().equals("x;"));
   }
 
   /**

@@ -41,7 +41,7 @@ public record Method(
    * Entry point: a method identified by {@link #name}, the one always-required field, taken at
    * construction — the optional elements accumulate as before.
    */
-  public static Builder named(String name) {
+  static Builder named(String name) {
     return new Builder(name);
   }
 
@@ -57,7 +57,7 @@ public record Method(
     private final List<Element> body = new ArrayList<>();
 
     /** Seed the {@link #name} (the one always-required field); the rest accumulate. */
-    public Builder(String name) {
+    Builder(String name) {
       this.name = name;
     }
 
@@ -82,27 +82,10 @@ public record Method(
     }
 
     /**
-     * Render {@code @Override} before the modifier line (adds the {@link Annotation#OVERRIDE}
-     * marker).
-     */
-    public Builder override(boolean o) {
-      if (o) {
-        annotations.add(Annotation.OVERRIDE);
-      }
-      return this;
-    }
-
-    /**
      * Render {@code @Override} before the modifiers (adds the {@link Annotation#OVERRIDE} marker).
      */
     public Builder override() {
       annotations.add(Annotation.OVERRIDE);
-      return this;
-    }
-
-    /** Set the return type. */
-    public Builder returnType(TypeRef rt) {
-      this.returnType = rt;
       return this;
     }
 

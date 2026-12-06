@@ -23,9 +23,4 @@ public record Try(List<Element> body, TypeRef catchType, String name, List<Eleme
     body = body == null ? List.of() : List.copyOf(body);
     handler = handler == null ? List.of() : List.copyOf(handler);
   }
-
-  /** A try statement catching {@code catchType} as {@code name}. */
-  public static Try of(List<Element> body, TypeRef catchType, String name, List<Element> handler) {
-    return new Try(body, catchType, name, handler);
-  }
 }

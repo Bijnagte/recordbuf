@@ -19,16 +19,6 @@ public record While(RawExpr condition, List<Element> body) implements Element {
     body = body == null ? List.of() : List.copyOf(body);
   }
 
-  /** Entry point: seed a builder with a static loop-condition expression. */
-  public static Builder condition(String condition) {
-    return new Builder(RawExpr.of(condition));
-  }
-
-  /** Entry point: seed a builder with a {@code @N}-templated loop-condition expression. */
-  public static Builder condition(String template, Object... args) {
-    return new Builder(RawExpr.of(template, args));
-  }
-
   /**
    * An accumulating, ergonomic {@link While} builder; the loop condition is supplied at
    * construction.
@@ -37,7 +27,7 @@ public record While(RawExpr condition, List<Element> body) implements Element {
     private final RawExpr condition;
     private List<Element> body = List.of();
 
-    public Builder(RawExpr condition) {
+    Builder(RawExpr condition) {
       this.condition = condition;
     }
 

@@ -5,13 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.source.ClassSpec;
-import bijnagte.recordbuf.codegen.source.Component;
-import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Javadoc;
-import bijnagte.recordbuf.codegen.source.Method;
-import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -22,11 +18,11 @@ import org.junit.jupiter.api.Test;
  * comment body stays intact, matching recordbuf's clean-output style.
  *
  * <p>Proto source comments come from {@code source_code_info} and are raw text; nothing in the
- * model is HTML-escaped, so the escaping must land in the renderer.
+ * model is HTML-escaped, so the escaping lands in the doc's segments at render time.
  *
- * <p>A segment {@link Javadoc} renders through {@link SourceRenderer#javadoc(Javadoc,
- * ResolutionContext)}, and the file's collect pass gathers its type links, so a linked type is
- * imported or qualified by the same collision rule as a type in code.
+ * <p>A {@link Javadoc} renders through {@link SourceRenderer#javadoc(Javadoc, ResolutionContext)},
+ * and the file's collect pass gathers its type links, so a linked type is imported or qualified by
+ * the same collision rule as a type in code.
  */
 class SourceRendererJavadocTest {
 
@@ -34,15 +30,19 @@ class SourceRendererJavadocTest {
   private static final ResolutionContext CTX = new ResolutionContext(PKG, Set.of());
   private static final TypeRef.Named PET = TypeRef.named("c.d", "Pet");
 
+  private static String comment(String text) {
+    return SourceRenderer.javadoc(J.protoComment(text), CTX);
+  }
+
   @Test
-  void noOpForNullOrBlankCommentReturnsEmpty() {
-    assertTrue(SourceRenderer.javadoc(null).isBlank(), "null raw renders nothing");
-    assertTrue(SourceRenderer.javadoc("   \n\t  ").isBlank(), "blank raw renders nothing");
+  void noOpForBlankCommentReturnsEmpty() {
+    assertTrue(comment("").isBlank(), "empty comment renders nothing");
+    assertTrue(comment("   \n\t  ").isBlank(), "blank comment renders nothing");
   }
 
   @Test
   void emitsMultilineBlockComment() {
-    String out = SourceRenderer.javadoc("Line one.\nLine two.");
+    String out = comment("Line one.\nLine two.");
     assertTrue(out.startsWith("/**"), "block opens with /**");
     assertTrue(out.contains(" * Line one."), "first content line prefixed ' * '");
     assertTrue(out.contains(" * Line two."), "second content line prefixed ' * '");
@@ -52,8 +52,7 @@ class SourceRendererJavadocTest {
   @Test
   void escapesHtmlSignificantCharacters() {
     String out =
-        SourceRenderer.javadoc(
-            "See <tag> and & ampersand, plus @NotNull stays bare; &amp; becomes &amp;amp;.");
+        comment("See <tag> and & ampersand, plus @NotNull stays bare; &amp; becomes &amp;amp;.");
     assertTrue(out.contains("&lt;tag&gt;"), "angle brackets escape to &lt;/&gt;");
     assertFalse(out.contains("<tag>"), "raw <tag> must be escaped");
     assertTrue(out.contains("&amp;"), "bare & escapes to &amp;");
@@ -64,7 +63,7 @@ class SourceRendererJavadocTest {
 
   @Test
   void emptyLineInSourceCommentRendersAsStar() {
-    String out = SourceRenderer.javadoc("First.\n\nSecond.");
+    String out = comment("First.\n\nSecond.");
     assertTrue(out.contains(" *\n"), "a blank source line renders as ' *'");
     assertTrue(out.contains(" * First."), "first line still renders its text");
     assertTrue(out.contains(" * Second."), "second line still renders its text");
@@ -72,7 +71,7 @@ class SourceRendererJavadocTest {
 
   @Test
   void trimsLeadingAndTrailingBlankLines() {
-    String out = SourceRenderer.javadoc("\n\nFirst\n  Second  \n");
+    String out = comment("\n\nFirst\n  Second  \n");
     assertTrue(out.startsWith("/**"), "leading blank lines trimmed; block opens with /**");
     assertFalse(out.trim().endsWith("  */"), "trailing blank lines trimmed");
   }
@@ -83,24 +82,10 @@ class SourceRendererJavadocTest {
     // formatter (GJF in production) owns the whitespace layout, including Javadoc alignment. So a
     // Javadoc block has no leading whitespace regardless of nesting -- the renderer owns structure
     // only.
-    String out = SourceRenderer.javadoc("Nested");
+    String out = comment("Nested");
     assertTrue(out.startsWith("/**"), "block opens at column 0, no leading indent");
     assertTrue(out.contains(" * Nested"), "content line prefixed ' * ' at column 0");
     assertFalse(out.startsWith(" "), "no leading whitespace -- formatting is the formatter's job");
-  }
-
-  @Test
-  void escapeHtmlIsIdempotentForUnaffectedChars() {
-    assertEquals("hello", SourceRenderer.escapeHtml("hello"));
-    assertEquals("@Nullable", SourceRenderer.escapeHtml("@Nullable"));
-    assertEquals("a.b.c", SourceRenderer.escapeHtml("a.b.c"));
-  }
-
-  @Test
-  void escapeHtmlHandlesAllThreeSpecialChars() {
-    assertTrue(SourceRenderer.escapeHtml("a & b").equals("a &amp; b"));
-    assertTrue(SourceRenderer.escapeHtml("a < b").equals("a &lt; b"));
-    assertTrue(SourceRenderer.escapeHtml("a > b").equals("a &gt; b"));
   }
 
   // The bare-@ ordering and @Deprecated-on-its-own-line tests from the original JavadocEmissionTest
@@ -110,14 +95,17 @@ class SourceRendererJavadocTest {
 
   // --- segment docs ---
 
+  private static ClassSpec.Builder codec() {
+    return J.classType(TypeRef.named("", "Codec"));
+  }
+
   private static String render(ClassSpec c) {
-    return SourceRenderer.render(new JavaFile(PKG, c, new TypeCollector(PKG)));
+    return SourceRenderer.render(J.javaFile(PKG, c, Set.of()));
   }
 
   @Test
   void linkedTypeIsImported() {
-    String out =
-        render(ClassSpec.named("Codec").javadoc(Javadoc.of("Decodes a @T0.", PET)).build());
+    String out = render(codec().javadoc(J.doc("Decodes a @T0.", PET)).build());
 
     assertTrue(out.contains("import c.d.Pet;\n"), out);
     assertTrue(out.contains(" * Decodes a {@link Pet}.\n"), out);
@@ -127,9 +115,9 @@ class SourceRendererJavadocTest {
   void linkedTypeSharingAShortNameWithACodeTypeIsQualifiedLikeIt() {
     String out =
         render(
-            ClassSpec.named("Codec")
-                .javadoc(Javadoc.of("Decodes a @T0.", PET))
-                .field(Component.type(TypeRef.named("e.f", "Pet"), "other").build())
+            codec()
+                .javadoc(J.doc("Decodes a @T0.", PET))
+                .field(J.field(TypeRef.named("e.f", "Pet"), "other").build())
                 .build());
 
     assertFalse(out.contains("import c.d.Pet;"), out);
@@ -142,14 +130,14 @@ class SourceRendererJavadocTest {
   void linksInMemberDocsAreCollected() {
     String out =
         render(
-            ClassSpec.named("Codec")
+            codec()
                 .field(
-                    Component.named("int", "size")
-                        .javadoc(Javadoc.of("Counts @T0.", TypeRef.named("x.y", "Field")))
+                    J.field(TypeRef.Primitive.INT, "size")
+                        .javadoc(J.doc("Counts @T0.", TypeRef.named("x.y", "Field")))
                         .build())
                 .method(
-                    Method.named("run")
-                        .javadoc(Javadoc.of("Runs @T0.", TypeRef.named("x.y", "Job")))
+                    J.method("run")
+                        .javadoc(J.doc("Runs @T0.", TypeRef.named("x.y", "Job")))
                         .build())
                 .build());
 
@@ -164,10 +152,7 @@ class SourceRendererJavadocTest {
     TypeRef.Named self = TypeRef.named(PKG, "Pet");
     String out =
         SourceRenderer.render(
-            new JavaFile(
-                PKG,
-                RecordSpec.named(self).javadoc(Javadoc.of("A @T0.", self)).build(),
-                new TypeCollector(PKG)));
+            J.javaFile(PKG, J.record(self).javadoc(J.doc("A @T0.", self)).build(), Set.of()));
 
     assertFalse(out.contains("import "), out);
     assertTrue(out.contains(" * A {@link Pet}.\n"), out);
@@ -176,11 +161,11 @@ class SourceRendererJavadocTest {
   @Test
   void docOnlyTypeChangesNoOtherTypesResolution() {
     ClassSpec.Builder plain =
-        ClassSpec.named("Codec")
-            .field(Component.type(TypeRef.named("java.util", "List"), "items").build())
-            .field(Component.type(TypeRef.named("x.y", "Map"), "index").build());
+        codec()
+            .field(J.field(TypeRef.named("java.util", "List"), "items").build())
+            .field(J.field(TypeRef.named("x.y", "Map"), "index").build());
     String without = render(plain.build());
-    String with = render(plain.javadoc(Javadoc.of("Links @T0.", PET)).build());
+    String with = render(plain.javadoc(J.doc("Links @T0.", PET)).build());
 
     String withoutDocOrImport =
         with.replace("import c.d.Pet;\n", "").replace("/**\n * Links {@link Pet}.\n*/\n", "");
@@ -190,7 +175,7 @@ class SourceRendererJavadocTest {
   @Test
   void segmentDocFramesLinesParagraphsAndBlockTags() {
     Javadoc doc =
-        Javadoc.of("One.")
+        J.doc("One.")
             .lineBreak()
             .sentence("Two.")
             .paragraph()
@@ -203,25 +188,20 @@ class SourceRendererJavadocTest {
   }
 
   @Test
-  void protoCommentWithoutSpecialCharactersRendersLikeTheRawText() {
-    for (String comment :
-        List.of(
-            "Plain.",
-            "  Leading and trailing.  \n",
-            "Line one.\n\nLine three, with <tag> & a mid-line @ sign.",
-            " Indented first line.\n   second line\n")) {
-      assertEquals(
-          SourceRenderer.javadoc(new Javadoc(comment), CTX),
-          SourceRenderer.javadoc(Javadoc.protoComment(comment), CTX),
-          comment);
-    }
+  void protoCommentWithoutSpecialCharactersRendersAsItsText() {
+    assertEquals("/**\n * Plain.\n*/", comment("Plain."));
+    assertEquals("/**\n * Leading and trailing.\n*/", comment("  Leading and trailing.  \n"));
+    assertEquals(
+        "/**\n * Line one.\n *\n * Line three, with &lt;tag&gt; &amp; a mid-line @ sign.\n*/",
+        comment("Line one.\n\nLine three, with <tag> & a mid-line @ sign."));
+    assertEquals(
+        "/**\n * Indented first line.\n *    second line\n*/",
+        comment(" Indented first line.\n   second line\n"));
   }
 
   @Test
   void protoCommentEscapesWhatWouldBreakTheBlock() {
-    String out =
-        SourceRenderer.javadoc(
-            Javadoc.protoComment("see a */ b, C:\\users\n  @deprecated old\n{@link Missing}"), CTX);
+    String out = comment("see a */ b, C:\\users\n  @deprecated old\n{@link Missing}");
 
     assertEquals(
         "/**\n * see a *&#47; b, C:&#92;users\n *   &#64;deprecated old\n * &#123;@link Missing}\n*/",
@@ -229,9 +209,7 @@ class SourceRendererJavadocTest {
   }
 
   @Test
-  void rawDocRendersThroughTheContextEntryPointUnchanged() {
-    assertEquals(
-        SourceRenderer.javadoc("a < b"), SourceRenderer.javadoc(new Javadoc("a < b"), CTX));
-    assertEquals("", SourceRenderer.javadoc(Javadoc.empty(), CTX));
+  void emptyDocRendersNothing() {
+    assertEquals("", SourceRenderer.javadoc(J.doc(""), CTX));
   }
 }

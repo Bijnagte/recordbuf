@@ -31,12 +31,12 @@ public record Arg(String name, List<ArgValue> values) {
    * @param values the ordered value expressions
    * @return the argument
    */
-  public static Arg of(String name, String... values) {
+  static Arg of(String name, String... values) {
     List<ArgValue> wrapped = new ArrayList<>(values.length);
     for (String v : values) {
-      wrapped.add(ArgValue.str(v));
+      wrapped.add(new ArgValue.Str(v));
     }
-    return new Arg(name, values == null ? List.of() : List.copyOf(wrapped));
+    return new Arg(name, List.copyOf(wrapped));
   }
 
   /**
@@ -46,7 +46,7 @@ public record Arg(String name, List<ArgValue> values) {
    * @param values the ordered values
    * @return the argument
    */
-  public static Arg of(String name, ArgValue... values) {
+  static Arg of(String name, ArgValue... values) {
     return new Arg(name, values == null ? List.of() : List.of(values));
   }
 

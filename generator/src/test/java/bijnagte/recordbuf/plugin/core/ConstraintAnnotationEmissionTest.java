@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -215,7 +216,7 @@ final class ConstraintAnnotationEmissionTest {
 
   private static String render(Message m, boolean jackson) {
     RecordSpec spec = RecordSourceMapping.toSourceWithCodec(m, jackson);
-    JavaFile file = new JavaFile(PKG, spec, new TypeCollector(PKG));
+    JavaFile file = J.javaFile(PKG, spec, Set.of());
     return SourceRenderer.render(file, GoogleJavaFormatter.getInstance());
   }
 

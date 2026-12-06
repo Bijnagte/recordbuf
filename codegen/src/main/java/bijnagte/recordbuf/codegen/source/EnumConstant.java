@@ -25,7 +25,7 @@ public record EnumConstant(
    * Entry point: a constant identified by {@link #name}, the one always-required field; the ctor
    * args, Javadoc, and annotations accumulate as before.
    */
-  public static Builder named(String name) {
+  static Builder named(String name) {
     return new Builder(name);
   }
 
@@ -37,7 +37,7 @@ public record EnumConstant(
     private final List<Annotation> annotations = new ArrayList<>();
 
     /** Seed the {@link #name} (the one always-required field); the rest accumulate. */
-    public Builder(String name) {
+    Builder(String name) {
       this.name = name;
     }
 
@@ -70,14 +70,6 @@ public record EnumConstant(
     /** Append one annotation. */
     public Builder annotation(Annotation a) {
       this.annotations.add(a);
-      return this;
-    }
-
-    /** Mark the constant {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
-    public Builder deprecated(boolean d) {
-      if (d) {
-        annotations.add(Annotation.DEPRECATED);
-      }
       return this;
     }
 

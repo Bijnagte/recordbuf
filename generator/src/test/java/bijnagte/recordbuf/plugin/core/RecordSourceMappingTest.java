@@ -6,8 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.SourceRenderer;
-import bijnagte.recordbuf.codegen.TypeCollector;
-import bijnagte.recordbuf.codegen.source.JavaFile;
+import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Enum;
@@ -27,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -54,9 +54,8 @@ class RecordSourceMappingTest {
 
   @Test
   void maps_the_message_shell_through_the_source_ast_and_compiles() throws Exception {
-    TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSource(address(PKG), PKG);
-    String src = SourceRenderer.render(new JavaFile(PKG, rec, ci));
+    String src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
 
     // The record shell -- header + scalar components + the message's Javadoc; no codec yet.
     assertTrue(src.contains("public record Address("), "the record header: " + src);
@@ -90,9 +89,8 @@ class RecordSourceMappingTest {
    */
   @Test
   void maps_the_message_with_nested_codec_through_the_source_ast_and_compiles() throws Exception {
-    TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(address(PKG));
-    String src = SourceRenderer.render(new JavaFile(PKG, rec, ci));
+    String src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
 
     // The shell is still there:
     assertTrue(src.contains("public record Address("), "the record header: " + src);
@@ -136,10 +134,9 @@ class RecordSourceMappingTest {
    */
   @Test
   void codec_round_trips_through_the_source_ast_and_runtime() throws Exception {
-    TypeCollector ci = new TypeCollector("bijnagte.recordbuf.plugin.writer.it");
     var rec = RecordSourceMapping.toSourceWithCodec(address("bijnagte.recordbuf.plugin.writer.it"));
     String src =
-        SourceRenderer.render(new JavaFile("bijnagte.recordbuf.plugin.writer.it", rec, ci));
+        SourceRenderer.render(J.javaFile("bijnagte.recordbuf.plugin.writer.it", rec, Set.of()));
 
     // Compile in-memory; output to a temp class dir.
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -209,10 +206,9 @@ class RecordSourceMappingTest {
    */
   @Test
   void builder_round_trips_through_the_source_ast() throws Exception {
-    TypeCollector ci = new TypeCollector("bijnagte.recordbuf.plugin.writer.it");
     var rec = RecordSourceMapping.toSourceWithCodec(address("bijnagte.recordbuf.plugin.writer.it"));
     String src =
-        SourceRenderer.render(new JavaFile("bijnagte.recordbuf.plugin.writer.it", rec, ci));
+        SourceRenderer.render(J.javaFile("bijnagte.recordbuf.plugin.writer.it", rec, Set.of()));
 
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     var diags = new DiagnosticCollector<JavaFileObject>();
@@ -397,9 +393,8 @@ class RecordSourceMappingTest {
             .comment("A record with a repeated int32 field.")
             .build();
 
-    TypeCollector ci = new TypeCollector(PKG);
     RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m);
-    String source = SourceRenderer.render(new JavaFile(PKG, ast, ci));
+    String source = SourceRenderer.render(J.javaFile(PKG, ast, Set.of()));
     assertTrue(
         source.contains("List") && source.contains("Integer"),
         "rendered repeated scalar must declare a List<Integer> component:\n" + source);
@@ -425,9 +420,8 @@ class RecordSourceMappingTest {
                         .jsonName("jsonName")
                         .build()))
             .build();
-    var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
-    var file = new JavaFile(PKG, rec, ci);
+    var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     assertTrue(
         src.contains("@Nullable") && src.contains("Integer opt"),
@@ -454,9 +448,8 @@ class RecordSourceMappingTest {
             .fields(List.of(count))
             .comment("A record with a UInt32Value field.")
             .build();
-    var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m, true);
-    var src = SourceRenderer.render(new JavaFile(PKG, rec, ci));
+    var src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
     assertTrue(
         src.contains("JsonUInt32.Serializer") && src.contains("JsonUInt32.Deserializer"),
         "the UInt32Value field pins the JsonUInt32 pair: " + src);
@@ -482,9 +475,8 @@ class RecordSourceMappingTest {
             .fields(List.of(count))
             .comment("A record with a UInt64Value field.")
             .build();
-    var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m, true);
-    var src = SourceRenderer.render(new JavaFile(PKG, rec, ci));
+    var src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
     assertTrue(
         src.contains("JsonUInt64.Serializer") && src.contains("JsonUInt64.Deserializer"),
         "the UInt64Value field pins the JsonUInt64 pair: " + src);
@@ -522,9 +514,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "Parent"))
             .fields(List.of(single, items))
             .build();
-    TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSource(parent, PKG);
-    var file = new JavaFile(PKG, rec, ci);
+    var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     assertTrue(src.contains("Sub single"), "singular nested-message field:\n" + src);
     assertTrue(src.contains("List<Sub> items"), "repeated nested-message:\n" + src);
@@ -548,9 +539,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "Parent"))
             .oneofs(List.of(choice))
             .build();
-    TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSource(parent, PKG);
-    var file = new JavaFile(PKG, rec, ci);
+    var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     // M4-C2b-2b-12: @Nullable Choice choice component + nested sealed interface.
     // @Nullable is rendered on its own line above the component type (uniform annotation list).
@@ -579,9 +569,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "HasMap"))
             .fields(List.of(tags))
             .build();
-    TypeCollector ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSource(m, PKG);
-    var file = new JavaFile(PKG, rec, ci);
+    var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     assertTrue(
         src.contains("Map<String, String>"), "map field should be Map<String, String>:\n" + src);
@@ -613,9 +602,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "NestedMsg"))
             .fields(List.of(single))
             .build();
-    var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(parent);
-    var file = new JavaFile(PKG, rec, ci);
+    var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     // The generated source should contain the nested-message codec dispatch.
     assertTrue(
@@ -648,9 +636,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "MapMsg"))
             .fields(List.of(mapField))
             .build();
-    var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
-    var file = new JavaFile(PKG, rec, ci);
+    var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     // Verify the entry type is emitted
     assertTrue(src.contains("ScoresEntry"), "entry type emitted: " + src);
@@ -683,9 +670,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "EnumMsg"))
             .fields(List.of(colorField))
             .build();
-    var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
-    var file = new JavaFile(PKG, rec, ci);
+    var file = J.javaFile(PKG, rec, Set.of());
     var src = SourceRenderer.render(file);
     // The decode path looks the number up exactly, keeping a number no constant has as unknown
     assertTrue(
@@ -721,9 +707,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(PKG, "EnumMsg"))
             .fields(List.of(colorField))
             .build();
-    var ci = new TypeCollector(PKG);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
-    var src = SourceRenderer.render(new JavaFile(PKG, rec, ci));
+    var src = SourceRenderer.render(J.javaFile(PKG, rec, Set.of()));
 
     // The record component is @Nullable Color, and the builder-storage default is null -- not 0.
     // The @Nullable annotation renders on its own line above the component type.
@@ -768,9 +753,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(pkg, "Item"))
             .fields(List.of(id, item))
             .build();
-    var itemCi = new TypeCollector(pkg);
     var itemAst = RecordSourceMapping.toSourceWithCodec(itemModel);
-    var itemFile = new JavaFile(pkg, itemAst, itemCi);
+    var itemFile = J.javaFile(pkg, itemAst, Set.of());
     var itemSrc = SourceRenderer.render(itemFile);
 
     // Build the Sample model (single Item + repeated Item).
@@ -801,9 +785,8 @@ class RecordSourceMappingTest {
             .type(TypeRef.named(pkg, "Sample"))
             .fields(List.of(single, items))
             .build();
-    var sampleCi = new TypeCollector(pkg);
     var sampleAst = RecordSourceMapping.toSourceWithCodec(sampleModel);
-    var sampleFile = new JavaFile(pkg, sampleAst, sampleCi);
+    var sampleFile = J.javaFile(pkg, sampleAst, Set.of());
     var sampleSrc = SourceRenderer.render(sampleFile);
 
     // Verify both sources contain the expected codec dispatch.
@@ -931,9 +914,8 @@ class RecordSourceMappingTest {
     var fields = List.of(iF, fx, sF, bF, packed, nested, subs, mapF, presence);
     var m =
         Message.builder().name("Compat").type(TypeRef.named(pkg, "Compat")).fields(fields).build();
-    var ci = new TypeCollector(pkg);
     var rec = RecordSourceMapping.toSourceWithCodec(m);
-    var file = new JavaFile(pkg, rec, ci);
+    var file = J.javaFile(pkg, rec, Set.of());
     var src = SourceRenderer.render(file);
     // Verify key dispatches are present.
     assertTrue(src.contains("record Compat"), "record header: " + src);

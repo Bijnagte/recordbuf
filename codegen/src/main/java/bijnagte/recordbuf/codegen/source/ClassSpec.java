@@ -46,22 +46,13 @@ public record ClassSpec(
   }
 
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
-  public static Builder named(TypeRef name) {
+  static Builder named(TypeRef name) {
     return new Builder(name);
-  }
-
-  /**
-   * A fresh builder from a short name only — a convenience for the default package (the {@link
-   * JavaFile} carries the real package); generator writers pass the model's fully-typed reference
-   * instead.
-   */
-  public static Builder named(String name) {
-    return new Builder(TypeRef.named("", name));
   }
 
   /** An accumulating, ergonomic {@link ClassSpec} builder. */
   public static final class Builder {
-    public Builder(TypeRef name) {
+    Builder(TypeRef name) {
       this.name = name;
     }
 
@@ -98,22 +89,8 @@ public record ClassSpec(
     }
 
     /** Mark the class {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
-    public Builder deprecated(boolean d) {
-      if (d) {
-        annotations.add(Annotation.DEPRECATED);
-      }
-      return this;
-    }
-
-    /** Mark the class {@code @Deprecated} (adds the {@link Annotation#DEPRECATED} marker). */
     public Builder deprecated() {
       annotations.add(Annotation.DEPRECATED);
-      return this;
-    }
-
-    /** Append one {@code extends} FQN (convenience — parsed to {@link TypeRef}). */
-    public Builder extendsFqn(String fqn) {
-      this.extendsFqns.add(TypeRef.of(fqn));
       return this;
     }
 
@@ -123,37 +100,9 @@ public record ClassSpec(
       return this;
     }
 
-    /** Append {@code extends} FQN strings (convenience — parsed to {@link TypeRef}). */
-    public Builder extendsFqns(List<String> fqns) {
-      if (fqns != null) {
-        fqns.forEach(f -> extendsFqns.add(TypeRef.of(f)));
-      }
-      return this;
-    }
-
-    /** Append one {@code implements} FQN (convenience — parsed to {@link TypeRef}). */
-    public Builder implementsFqn(String fqn) {
-      this.implementsFqns.add(TypeRef.of(fqn));
-      return this;
-    }
-
-    /** Append one {@code implements} {@link TypeRef}. */
-    public Builder impl(TypeRef ref) {
-      this.implementsFqns.add(ref);
-      return this;
-    }
-
     /** Append one {@code implements} type; calls accumulate. */
     public Builder implement(TypeRef ref) {
       this.implementsFqns.add(ref);
-      return this;
-    }
-
-    /** Append {@code implements} FQN strings (convenience — parsed to {@link TypeRef}). */
-    public Builder implementsFqns(List<String> fqns) {
-      if (fqns != null) {
-        fqns.forEach(f -> implementsFqns.add(TypeRef.of(f)));
-      }
       return this;
     }
 
