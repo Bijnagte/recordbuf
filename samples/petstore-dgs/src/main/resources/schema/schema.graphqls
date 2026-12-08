@@ -1,0 +1,23 @@
+# The only schema the app writes by hand. Every other type (Pet, Order, the Dog | Cat | Bird union,
+# Order.pets) comes from graphql/io/github/bijnagte/petstore/model/petstore.graphqls, which the
+# recordbuf generator writes from petstore.proto. That includes the input types the mutations below
+# take (PetInput, PlaceOrderRequestInput): the generator makes one for every request type of a
+# `service` in the proto, and the data fetchers read the argument straight into the record.
+
+type Query {
+  pets: [Pet!]!
+  pet(id: ID!): Pet
+  order(id: ID!): Order
+}
+
+type Mutation {
+  createPet(input: PetInput!): Pet!
+  updatePet(input: PetInput!): Pet!
+  deletePet(id: ID!): Boolean!
+  placeOrder(input: PlaceOrderRequestInput!): Order!
+  advanceOrder(input: AdvanceOrderRequestInput!): Order!
+}
+
+type Subscription {
+  watchOrder(orderId: ID!): OrderStatusUpdate!
+}

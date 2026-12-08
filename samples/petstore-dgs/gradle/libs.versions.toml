@@ -1,0 +1,26 @@
+[versions]
+spring-boot = "4.2.0"
+# Netflix DGS 12.2 is built on Spring Boot 4.2, the version above. Its platform BOM also imports
+# the Spring Boot BOM, so the two stay aligned.
+dgs = "12.2.0"
+protobuf = "4.36.2"
+gradle-protobuf = "0.10.1"
+recordbuf = "0.0.1-SNAPSHOT"
+# Not managed by Spring Boot; serves the federation _entities and _service fields.
+federation-jvm = "7.1.1"
+spotless = "8.11.0"
+google-java-format = "2.0.0"
+
+[libraries]
+dgs-platform-dependencies = { module = "com.netflix.graphql.dgs:graphql-dgs-platform-dependencies", version.ref = "dgs" }
+dgs-starter = { module = "com.netflix.graphql.dgs:graphql-dgs-spring-graphql-starter" }
+recordbuf-runtime = { module = "io.github.bijnagte.recordbuf:recordbuf-runtime", version.ref = "recordbuf" }
+recordbuf-json = { module = "io.github.bijnagte.recordbuf:recordbuf-json", version.ref = "recordbuf" }
+recordbuf-graphql = { module = "io.github.bijnagte.recordbuf:recordbuf-graphql", version.ref = "recordbuf" }
+federation-graphql-java-support = { module = "com.apollographql.federation:federation-graphql-java-support", version.ref = "federation-jvm" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

@@ -74,7 +74,7 @@ A missing property fails with a message that names it.
 
 ## Subscriptions
 
-Spring serves a GraphQL subscription as server-sent events and Micronaut and SmallRye serve it over
+Spring and DGS (which runs on Spring for GraphQL) serve a GraphQL subscription as server-sent events and Micronaut and SmallRye serve it over
 WebSocket, so the target names the transport and the suite ships both clients:
 
 - `SseSubscriptions`: `POST /graphql` with `Accept: text/event-stream`, on the JDK `HttpClient`.
@@ -102,7 +102,7 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 | `RestScenarios` | yes | n/a (no REST) | planned | planned |
 | `EventScenarios` | yes | n/a (no REST) | planned | planned |
 | `GrpcScenarios` | yes | n/a (no gRPC) | planned | planned |
-| `GraphQlQueryScenarios` | yes | planned | planned | planned |
-| `GraphQlMutationScenarios` | yes | planned | planned | planned |
-| `GraphQlFederationScenarios` | yes | planned | planned | planned |
-| `GraphQlSubscriptionScenarios` | yes | planned | planned | planned |
+| `GraphQlQueryScenarios` | yes | yes | planned | planned |
+| `GraphQlMutationScenarios` | yes | yes | planned | planned |
+| `GraphQlFederationScenarios` | yes | yes | planned | planned |
+| `GraphQlSubscriptionScenarios` | yes | yes | planned | planned |
