@@ -44,6 +44,8 @@ A singular id without presence (a plain `string`, integer or `bool` field, not `
 
 `RecordbufGraphQl.federated` builds the federated schema. It needs `com.apollographql.federation:federation-graphql-java-support` on the app's classpath; recordbuf-graphql only compiles against it. An app with no entities leaves it out and skips `federationSchemaUrl()`.
 
+A framework that runs the federation transform itself, such as Netflix DGS, cannot call `federated`. It takes the two pieces `federated` installs instead: `RecordbufGraphQl.entitiesFetcher(wiring...)` is the `_entities` data fetcher and `RecordbufGraphQl.entityTypeResolver(wiring...)` is the `_Entity` type resolver, merged with the same rules (a type wired twice throws `IllegalArgumentException`). Neither touches the federation library, which the framework brings. In DGS they are the two overrides of a `DgsFederationResolver`.
+
 ```mermaid
 flowchart TB
   proto["pet.proto<br/>(recordbuf.graphql, ref and entity options)"] -->|"generator, graphql on"| sdl["pet.graphqls<br/>(object and input types, unions, edges, @key)"]
