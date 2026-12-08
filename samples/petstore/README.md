@@ -30,17 +30,18 @@ flowchart TB
 | Builders instead of constructors | every `*.builder()` and `toBuilder()` call in `domain/` |
 | REST with the records as bodies, via Jackson | `rest/` |
 | gRPC stubs generated from the proto's `service`s, with the records as the messages | `PetServiceGrpc` and `OrderServiceGrpc` (generated), extended in `grpc/` |
-| gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` |
+| gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` (the other gRPC scenarios are `GrpcScenarios`) |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
 | GraphQL schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids`, `graphql/GraphQlConfig` |
-| GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `graphql/GraphQlApiTest` |
+| GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `GraphQlMutationScenarios` |
 | `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
-| Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `graphql/GraphQlApiTest` |
-| GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController` |
+| Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `GraphQlFederationScenarios` |
+| GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController`, `GraphQlSubscriptionScenarios` |
 | Validation constraints, enforced by Spring on REST and by the app on gRPC and GraphQL mutations | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService`, `graphql/GraphQlValidation` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
-| Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest` |
+| Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest`, `grpc/GrpcApiTest` |
+| One black-box test suite, shared with the other pet store samples | `../scenarios`, bound to this app by the `scenarios/Spring*ScenariosTest` classes |
 
 ## Run it
 
@@ -104,8 +105,8 @@ curl -X POST localhost:8080/orders/<an order id>/status -H 'content-type: applic
 ```
 
 GraphQL has the `advanceOrder(input: AdvanceOrderRequestInput!)` mutation and gRPC the
-`OrderService/AdvanceOrder` rpc. Like gRPC's `WatchOrder`, the stream reports changes from the
-moment you subscribe, so it stays quiet until an order is advanced.
+`OrderService/AdvanceOrder` rpc. Like gRPC's `WatchOrder`, the stream's first message is the order's
+current status, and then comes each change until the order is delivered.
 
 For gRPC, `./gradlew runGrpcClient` lists the pets with the generated blocking stub. The server
 serves gRPC reflection, so `grpcurl` works too:
@@ -124,6 +125,16 @@ Iterator<OrderStatusUpdate> updates = OrderServiceGrpc.newBlockingStub(channel)
 ```
 
 Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting).
+
+Most tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): black-box REST,
+gRPC and GraphQL scenarios that call the app over the network. `build.gradle` compiles the suite's
+four source directories into the test source set, and `src/test/.../scenarios/Spring*ScenariosTest`
+start the app on random ports and bind each scenario class to it. The tests that stay in this sample
+need the app's internals: `grpc/GrpcApiTest` and `graphql/GraphQlApiTest` (watcher counts after a
+cancel, the generated schema resource, unknown fields through a stored record),
+`grpc/GrpcReflectionTest`, `domain/SchemaShapeTest`, `domain/ServiceTest`,
+`evolution/UnknownFieldsTest` and `GenerationSmokeTest`. Spotless formats the suite too: the scenario
+directory is a project of this build (`settings.gradle.kts`) that carries only the formatter.
 
 ## How the gRPC side works
 

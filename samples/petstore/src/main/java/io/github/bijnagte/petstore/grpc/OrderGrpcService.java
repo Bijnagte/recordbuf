@@ -42,7 +42,10 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     GrpcCalls.respond(responseObserver, () -> orders.advance(request.orderId(), request.status()));
   }
 
-  /** Streams the order's status changes and completes once it is delivered. */
+  /**
+   * Streams the order's current status, then each change, and completes once it is delivered. An
+   * order that is already delivered gets that one update and completes.
+   */
   @Override
   public void watchOrder(
       WatchOrderRequest request, StreamObserver<OrderStatusUpdate> responseObserver) {

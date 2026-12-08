@@ -84,7 +84,7 @@ class ServiceTest {
   }
 
   @Test
-  void watchersSeeStatusChangesUntilTheyStop() {
+  void watchersSeeTheCurrentStatusThenChangesUntilTheyStop() {
     Pet pet = petService.create(Pet.builder().name("Rex").build());
     Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
     List<OrderStatusUpdate> seen = new ArrayList<>();
@@ -94,8 +94,23 @@ class ServiceTest {
     stop.run();
     orderService.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED);
 
+    assertEquals(
+        List.of(OrderStatus.ORDER_STATUS_PLACED, OrderStatus.ORDER_STATUS_PACKED),
+        seen.stream().map(OrderStatusUpdate::status).toList());
+  }
+
+  @Test
+  void aWatcherOfADeliveredOrderStillGetsItsCurrentStatus() {
+    Pet pet = petService.create(Pet.builder().name("Rex").build());
+    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    orderService.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+    List<OrderStatusUpdate> seen = new ArrayList<>();
+
+    orderService.watch(order.id(), seen::add);
+
     assertEquals(1, seen.size());
-    assertEquals(OrderStatus.ORDER_STATUS_PACKED, seen.get(0).status());
+    assertEquals(order.id().toString(), seen.get(0).orderId());
+    assertEquals(OrderStatus.ORDER_STATUS_DELIVERED, seen.get(0).status());
   }
 
   @Test

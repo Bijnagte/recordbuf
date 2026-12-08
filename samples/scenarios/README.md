@@ -1,0 +1,108 @@
+# Pet store scenarios
+
+A black-box test suite for the pet store, shared by every sample under `samples/`. Each scenario
+talks to a running pet store over the network (HTTP, gRPC, and GraphQL subscriptions) and knows
+nothing about the framework that serves it, so one set of assertions checks that Spring, DGS,
+Micronaut and Quarkus all serve the same contract from the same `.proto`.
+
+It is **test source, not a Gradle project**: there is no build file and no jar. Each sample adds the
+directories it needs to its own test source set and compiles them there. That way the scenarios use
+that sample's own generated records (`Pet.builder()`, `Order`, ...) as the client model, with no
+second copy of the generated classes on the classpath.
+
+## Source directories
+
+| Directory | Contents | A sample adds it when it serves |
+|---|---|---|
+| `src/common/java` | `PetStoreTarget`, `ExternalTarget`, the subscription clients, and the HTTP, JSON and GraphQL helpers | always |
+| `src/rest/java` | `RestScenarios`, `EventScenarios` | REST |
+| `src/grpc/java` | `GrpcScenarios` | gRPC |
+| `src/graphql/java` | `GraphQlQueryScenarios`, `GraphQlMutationScenarios`, `GraphQlFederationScenarios`, `GraphQlSubscriptionScenarios` | GraphQL |
+
+`GrpcScenarios.petCreatedOverRestIsReturnedByGrpc` and `EventScenarios.rejectedOrdersAreNotLogged` also
+call the other transports (REST, and GraphQL), because they check that the transports share one store.
+
+A sample that adds only `common` and `graphql` compiles and runs only GraphQL scenarios. The GraphQL
+scenarios are split into four classes so a framework can bind only what it supports: queries,
+mutations over the generated input types, federation, and subscriptions.
+
+The suite needs `recordbuf-json` (the Jackson module) and the sample's generated records on the test
+classpath, plus JUnit 5. `GrpcScenarios` also needs a network gRPC transport (`grpc-netty` or
+`grpc-netty-shaded`) next to the generated stubs. The `common` directory uses the JDK's `HttpClient`
+and `WebSocket` only.
+
+## Binding a sample
+
+Every scenario class is abstract and asks for the app through one method:
+
+```java
+protected abstract PetStoreTarget target();
+```
+
+A `PetStoreTarget` holds the HTTP base URI, the gRPC host and port, and the `SubscriptionTransport`
+the app serves GraphQL subscriptions on. A sample binds each scenario class twice.
+
+**In its framework test harness**, for the JVM run in `check`. The binding extends the scenario
+class, starts the app on random ports and builds the target from them. The Spring sample's
+`SpringRestScenariosTest` is the model:
+
+```java
+@SpringBootTest(webEnvironment = RANDOM_PORT, properties = "spring.grpc.server.port=0")
+class SpringRestScenariosTest extends RestScenarios {
+  @LocalServerPort int port;
+  @Autowired GrpcServerLifecycle grpc;
+
+  @Override
+  protected PetStoreTarget target() {
+    return new PetStoreTarget(
+        URI.create("http://localhost:" + port), "localhost", grpc.getPort(), new SseSubscriptions());
+  }
+}
+```
+
+**Through `ExternalTarget`**, for an app that is already running, such as a native executable. The
+binding returns `ExternalTarget.fromSystemProperties()`, and the test run is given the address:
+
+| System property | Meaning |
+|---|---|
+| `petstore.http.url` | HTTP base URI, for example `http://localhost:8080` |
+| `petstore.grpc.host` | gRPC host |
+| `petstore.grpc.port` | gRPC port |
+| `petstore.subscriptions` | `sse` or `graphql-ws` |
+
+A missing property fails with a message that names it.
+
+## Subscriptions
+
+Spring serves a GraphQL subscription as server-sent events and Micronaut and SmallRye serve it over
+WebSocket, so the target names the transport and the suite ships both clients:
+
+- `SseSubscriptions`: `POST /graphql` with `Accept: text/event-stream`, on the JDK `HttpClient`.
+- `GraphQlWsSubscriptions`: the `graphql-transport-ws` protocol (`connection_init`/`connection_ack`,
+  `subscribe`, `next`, `complete`) on the JDK `WebSocket`, at `/graphql`.
+
+## Writing a scenario
+
+- Create your own data. Never assume an empty store, or counts beyond "the seeded pets exist".
+- Never reach into the app. An order changes status only through `AdvanceOrder`, over whichever
+  transport the scenario tests.
+- A watch stream sends the order's current status first, once its watcher is registered. A scenario
+  that watches an order opens the stream, waits for that first update, and only then advances the
+  order; it never sleeps.
+- Error contracts are part of the shared surface: REST's 400 `Invalid request` body with a
+  `violations` list, and GraphQL's `extensions.classification` (`NOT_FOUND`, `BAD_REQUEST`).
+
+What needs the app's internals (watcher counts after a cancel, gRPC reflection, the generated schema
+resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a framework test.
+
+## Coverage matrix
+
+| Scenario class | Spring | DGS | Micronaut | Quarkus |
+|---|---|---|---|---|
+| `RestScenarios` | yes | n/a (no REST) | planned | planned |
+| `EventScenarios` | yes | n/a (no REST) | planned | planned |
+| `GrpcScenarios` | yes | n/a (no gRPC) | planned | planned |
+| `GraphQlQueryScenarios` | yes | planned | planned | planned |
+| `GraphQlMutationScenarios` | yes | planned | planned | planned |
+| `GraphQlFederationScenarios` | yes | planned | planned | planned |
+| `GraphQlSubscriptionScenarios` | yes | planned | planned | planned |

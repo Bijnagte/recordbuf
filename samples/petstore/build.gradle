@@ -79,6 +79,16 @@ sourceSets {
             srcDir '../proto'
         }
     }
+    test {
+        java {
+            // The black-box scenario suite shared by every sample: this sample serves every
+            // transport, so it compiles all four directories. See ../scenarios/README.md.
+            srcDir '../scenarios/src/common/java'
+            srcDir '../scenarios/src/rest/java'
+            srcDir '../scenarios/src/grpc/java'
+            srcDir '../scenarios/src/graphql/java'
+        }
+    }
 }
 
 protobuf {
@@ -127,6 +137,28 @@ spotless {
         target 'src/**/*.java'
         googleJavaFormat(libs.versions.google.java.format.get())
     }
+}
+
+// Spotless only formats files inside its own project directory, so the shared scenario sources get a
+// Gradle project of their own that carries nothing but the formatter. check and spotlessApply here
+// run it too, so this build formats and checks the suite along with the sample.
+project(':scenarios') {
+    apply plugin: 'com.diffplug.spotless'
+    repositories {
+        mavenCentral()
+    }
+    spotless {
+        java {
+            target 'src/**/*.java'
+            googleJavaFormat(libs.versions.google.java.format.get())
+        }
+    }
+}
+tasks.named('check') {
+    dependsOn ':scenarios:spotlessCheck'
+}
+tasks.named('spotlessApply') {
+    dependsOn ':scenarios:spotlessApply'
 }
 
 tasks.withType(Test).configureEach {

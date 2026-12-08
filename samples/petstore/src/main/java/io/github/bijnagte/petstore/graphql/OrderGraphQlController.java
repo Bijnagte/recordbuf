@@ -57,8 +57,9 @@ class OrderGraphQlController {
   }
 
   /**
-   * Streams the order's later status changes and completes once it is delivered. Cancelling the
-   * subscription unregisters the watcher.
+   * Streams the order's current status, then each change, and completes once it is delivered. An
+   * order that is already delivered gets that one update and completes. Cancelling the subscription
+   * unregisters the watcher.
    */
   @SubscriptionMapping
   Flux<OrderStatusUpdate> watchOrder(@Argument UUID orderId) {

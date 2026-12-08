@@ -111,10 +111,12 @@ public class OrderService {
   }
 
   /**
-   * Watches an order's status changes.
+   * Watches an order's status. The listener first gets one update with the order's current status,
+   * then one for every later change. The first update is delivered after the listener is
+   * registered, so a watcher that has received it will see every later {@link #advance}.
    *
    * @param id the order id
-   * @param listener called for every later change
+   * @param listener called with the current status, then for every later change
    * @return a handle that stops the watching
    * @throws NotFoundException when there is no such order
    */
@@ -123,6 +125,12 @@ public class OrderService {
     CopyOnWriteArrayList<Consumer<OrderStatusUpdate>> forOrder =
         listeners.computeIfAbsent(id, k -> new CopyOnWriteArrayList<>());
     forOrder.add(listener);
+    listener.accept(
+        OrderStatusUpdate.builder()
+            .orderId(id.toString())
+            .status(get(id).status())
+            .at(clock.instant())
+            .build());
     return () -> forOrder.remove(listener);
   }
 
