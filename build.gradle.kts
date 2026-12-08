@@ -265,34 +265,46 @@ subprojects {
     }
 }
 
-// The pet store sample (samples/petstore) is a standalone build that includes THIS build to pick up
-// the in-repo generator and runtime (its settings.gradle.kts has `includeBuild("../..")`). Gradle
-// does not allow the reverse include as well, so the sample is not part of this build; `check` runs
-// it as a separate Gradle invocation instead. A change here that breaks the sample fails the build.
-val petstoreSample by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Builds and tests samples/petstore against the generator and runtime in this repo."
-    // The sample's own build compiles these projects too. Build them here first, so the nested
-    // Gradle finds them up to date instead of racing this build for the same output directories.
-    dependsOn(
-        ":recordbuf-generator:installDist",
-        ":recordbuf-runtime:jar",
-        ":recordbuf-json:jar",
-        ":recordbuf-avro:jar",
-        ":recordbuf-graphql:jar",
-        ":recordbuf-grpc:jar",
-    )
-    // The nested build keeps its own task history, so it re-runs those jars and the launcher install
-    // and rewrites them. Run it after every other module finished, so it cannot do that while a
-    // module's protoc is executing the launcher.
-    mustRunAfter(
-        listOf("generator", "runtime", "json", "avro", "graphql", "grpc", "codegen", "options", "fixtures", "benchmarks")
-            .map { ":recordbuf-$it:build" }
-    )
-    workingDir = layout.projectDirectory.dir("samples/petstore").asFile
-    commandLine("./gradlew", "build", "--console=plain")
+// Each sample (samples/<dir>) is a standalone build that includes THIS build to pick up the in-repo
+// generator and runtime (its settings.gradle.kts has `includeBuild("../..")`). Gradle does not allow
+// the reverse include as well, so the samples are not part of this build; `check` runs each one as a
+// separate Gradle invocation instead. A change here that breaks a sample fails the build. The nested
+// builds run one after another, not in parallel: each substitutes the same recordbuf projects, so
+// concurrent runs would race on the same jars and launcher.
+val sampleDirs = listOf("petstore")
+
+// Task name for a sample directory: petstore -> petstoreSample, petstore-dgs -> petstoreDgsSample.
+fun sampleTaskName(dir: String): String =
+    dir.split('-').mapIndexed { index, part -> if (index == 0) part else part.replaceFirstChar { it.uppercase() } }
+        .joinToString("") + "Sample"
+
+sampleDirs.forEachIndexed { index, dir ->
+    tasks.register<Exec>(sampleTaskName(dir)) {
+        group = "verification"
+        description = "Builds and tests samples/$dir against the generator and runtime in this repo."
+        // The sample's own build compiles these projects too. Build them here first, so the nested
+        // Gradle finds them up to date instead of racing this build for the same output directories.
+        dependsOn(
+            ":recordbuf-generator:installDist",
+            ":recordbuf-runtime:jar",
+            ":recordbuf-json:jar",
+            ":recordbuf-avro:jar",
+            ":recordbuf-graphql:jar",
+            ":recordbuf-grpc:jar",
+        )
+        // The nested build keeps its own task history, so it re-runs those jars and the launcher install
+        // and rewrites them. Run it after every other module finished, so it cannot do that while a
+        // module's protoc is executing the launcher.
+        mustRunAfter(
+            listOf("generator", "runtime", "json", "avro", "graphql", "grpc", "codegen", "options", "fixtures", "benchmarks")
+                .map { ":recordbuf-$it:build" }
+        )
+        if (index > 0) mustRunAfter(sampleTaskName(sampleDirs[index - 1]))
+        workingDir = layout.projectDirectory.dir("samples/$dir").asFile
+        commandLine("./gradlew", "build", "--console=plain")
+    }
 }
 
 tasks.named("check") {
-    dependsOn(petstoreSample)
+    dependsOn(sampleDirs.map { sampleTaskName(it) })
 }
