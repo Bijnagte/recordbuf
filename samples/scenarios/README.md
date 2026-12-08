@@ -99,10 +99,10 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 
 | Scenario class | Spring | DGS | Micronaut | Quarkus |
 |---|---|---|---|---|
-| `RestScenarios` | yes | n/a (no REST) | planned | planned |
-| `EventScenarios` | yes | n/a (no REST) | planned | planned |
-| `GrpcScenarios` | yes | n/a (no gRPC) | planned | planned |
-| `GraphQlQueryScenarios` | yes | yes | planned | planned |
-| `GraphQlMutationScenarios` | yes | yes | planned | planned |
-| `GraphQlFederationScenarios` | yes | yes | planned | planned |
-| `GraphQlSubscriptionScenarios` | yes | yes | planned | planned |
+| `RestScenarios` | yes | n/a (no REST) | yes | planned |
+| `EventScenarios` | yes | n/a (no REST) | yes | planned |
+| `GrpcScenarios` | yes | n/a (no gRPC) | yes | planned |
+| `GraphQlQueryScenarios` | yes | yes | yes | planned |
+| `GraphQlMutationScenarios` | yes | yes | yes | planned |
+| `GraphQlFederationScenarios` | yes | yes | yes | planned |
+| `GraphQlSubscriptionScenarios` | yes | yes | yes | planned |

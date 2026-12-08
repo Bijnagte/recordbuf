@@ -1,0 +1,162 @@
+# Pet store sample: Micronaut
+
+The pet store on [Micronaut](https://micronaut.io/) 5, over REST, gRPC and GraphQL, with the Avro
+event log. It uses the same `.proto` as the [Spring sample](../petstore/README.md), and the records
+that recordbuf generates from it are the domain model, with no DTOs and no mappers. This sample
+shows what Micronaut's own pieces (Jackson databind, `micronaut-grpc`, `micronaut-graphql`) need to
+take the code and the wiring recordbuf generates.
+
+```mermaid
+flowchart TB
+  proto["petstore.proto (shared)"] -->|"protoc + recordbuf<br/>graphql=on"| rec["Records, Avro twins, converters"]
+  rec --> svc["PetService / OrderService"]
+  svc --> rest["REST controllers<br/>(Jackson databind + RecordbufJsonModule)"]
+  svc --> grpc["gRPC services (micronaut-grpc binds the ImplBase beans)"]
+  svc --> gql["GraphQL data fetchers"]
+  proto -->|"graphql=on parameter"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
+  sdl --> bean["GraphQL bean (GraphQlConfig)"]
+  gql --> bean
+  bean --> http["POST /graphql (micronaut-graphql)"]
+  bean --> ws["graphql-ws on /graphql<br/>(watchOrder subscription)"]
+  svc -->|"order placed"| log["Avro event log"]
+  log --> events["GET /events"]
+  grpc --> watch["WatchOrder (server streaming)"]
+```
+
+## What it demonstrates
+
+| Feature | Where to look |
+|---|---|
+| Records generated from one schema, with the GraphQL surface switched on by a plugin parameter | `samples/proto/petstore/v1/petstore.proto` (shared; this build adds `../proto` as a proto source directory), `option 'graphql=on'` in `build.gradle` |
+| REST with the records as bodies, through Jackson databind (not Micronaut Serde) | `rest/`, `config/JsonConfig` |
+| The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
+| Validation with Hibernate Validator used directly, on every transport | `config/ValidationConfig`, `rest/RestValidation`, `grpc/GrpcCalls`, `graphql/GraphQlValidation` |
+| gRPC stubs generated from the proto's `service`s, bound by `micronaut-grpc` | `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
+| gRPC server reflection, so grpcurl works | `grpc/GrpcReflection`, `grpc/GrpcReflectionTest` |
+| Server streaming, with the current status first | `WatchOrder` in `grpc/OrderGrpcService`, `domain/OrderService.watch` |
+| A `GraphQL` bean built from the generated schema and wiring, with Apollo Federation | `graphql/GraphQlConfig`, `GraphQlFederationScenarios` |
+| The `Order.pets` edge and `_entities` batched through DataLoaders | `GraphQlConfig.dataLoaderRegistry` |
+| Mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Inputs.argument` in `graphql/PetDataFetchers`, `graphql/OrderDataFetchers` |
+| Subscriptions over graphql-ws, and the watcher released on cancel | `graphql/OrderDataFetchers.watchOrder`, `graphql/CancellingGraphQlInvocation`, `graphql/GraphQlSubscriptionWatcherTest` |
+| Error classification (`BAD_REQUEST`, `NOT_FOUND`, `inputPaths`) | `graphql/GraphQlErrors` |
+| Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
+| The shared black-box scenario suite, every transport | `../scenarios`, bound by `scenarios/Micronaut*ScenariosTest` |
+
+## Run it
+
+The sample is a standalone Gradle build that includes the recordbuf repository two directories up,
+so it always builds against the current generator and runtime. Run it from this directory (JDK 25):
+
+```bash
+./gradlew run
+```
+
+REST and GraphQL are on port 8080 and gRPC on 9090. The app starts with three pets. The requests
+are the ones in the [Spring sample's README](../petstore/README.md#run-it), except for
+subscriptions, which are graphql-ws on a WebSocket, not server-sent events:
+
+```bash
+curl localhost:8080/pets
+curl localhost:8080/events        # the order event, decoded from Avro
+curl localhost:8080/graphql -H 'content-type: application/json' \
+  -d '{"query":"{ pets { name priceCents kind { __typename ... on Dog { breed } } } }"}'
+grpcurl -plaintext localhost:9090 list
+websocat -E --protocol graphql-transport-ws ws://localhost:8080/graphql   # then send:
+#   {"type":"connection_init"}
+#   {"id":"1","type":"subscribe","payload":{"query":"subscription { watchOrder(orderId: \"<an order id>\") { status } }"}}
+```
+
+Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting). Most
+tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): `build.gradle`
+compiles its four source directories into the test source set, and the
+`scenarios/Micronaut*ScenariosTest` classes start the app on random HTTP and gRPC ports
+(`src/test/resources/application-test.properties`) and bind each scenario class to it, with the
+graphql-ws subscription client. Each test class starts its own application. The tests that stay in
+this sample need the app's internals: `grpc/GrpcReflectionTest` and
+`graphql/GraphQlSubscriptionWatcherTest` (the watcher count after a cancel).
+
+## How Micronaut wires recordbuf
+
+**Micronaut 5, because of Jackson.** recordbuf's JSON support is built on Jackson 3
+(`tools.jackson`). Micronaut 4 is on Jackson 2, which cannot register a Jackson 3 module, so this
+sample uses the Micronaut 5 platform (5.2.9 with Gradle plugin 5.1.0), whose
+`micronaut-jackson-databind` is Jackson 3. It runs on the repository's Gradle 9.9.1 and the Java 25
+toolchain unchanged.
+
+**JSON: Jackson databind, not Micronaut Serde.** `micronaut-jackson-databind` is the JSON codec, so
+Jackson reads the generated records through the annotations recordbuf put on them. Serde would need
+introspection metadata on every record, which the generated sources do not carry. Micronaut puts
+every `JacksonModule` bean into the mapper it builds, so `config/JsonConfig` is one bean returning
+`new RecordbufJsonModule()`. The module is also in `META-INF/services`, which Micronaut's module
+scan would pick up; the bean makes the registration explicit.
+
+**Errors on REST.** A body Jackson cannot bind reaches the app as Jackson's own exception, not
+wrapped in a Micronaut one, and a syntax error as Micronaut's `JsonSyntaxException`.
+`rest/RestExceptionHandler` is a controller with global `@Error` methods that answers
+`NotFoundException`, `ConstraintViolationException` (which is also what wire decode and record
+constructors throw) and `JacksonException` (through `JsonViolations.from`) with the shared 400
+`Invalid request` problem body and 404. Its members and `application/problem+json` content type
+match Spring's `ProblemDetail`.
+
+**Validation: Hibernate Validator directly.** Micronaut's own validation (`micronaut-validation`)
+validates from introspection metadata, which means `@Introspected` on the type. The generated
+records carry Jakarta annotations but not `@Introspected`, so `config/ValidationConfig` builds a
+plain Jakarta `Validator` with Hibernate Validator and the controllers, gRPC services and GraphQL
+data fetchers call it themselves, as the Spring sample's gRPC services do. Neither
+`hibernate-validator` nor Jakarta EL is managed by the Micronaut platform, so `libs.versions.toml`
+pins them.
+
+**gRPC: `micronaut-grpc-server-runtime`.** It starts a gRPC server and binds every `BindableService`
+bean. `PetGrpcService` and `OrderGrpcService` extend the generated `ImplBase` classes and are
+`@Singleton`s, so there is nothing else to register. Reflection is one more `BindableService` bean
+(`grpc/GrpcReflection`, `ProtoReflectionServiceV1` from `grpc-services`). The Micronaut platform
+manages grpc-java 1.82, recordbuf-grpc builds against 1.84, and Gradle would mix the two, so
+`build.gradle` imports the `grpc-bom` at the version in the catalog.
+
+**GraphQL: a `GraphQL` bean.** `micronaut-graphql` serves whichever `GraphQL` bean the app defines.
+`graphql/GraphQlConfig` builds it: it parses the runtime's scalar and federation files by URL
+(`RecordbufGraphQl.scalarsSchemaUrl()`, `federationSchemaUrl()`), the generated `petstore.graphqls`
+(`build.gradle` copies it into the jar's resources) and the hand-written root file, applies
+`RecordbufGraphQl.configure` with `PetstoreGraphQlWiring` plus the root data fetchers, and builds the
+schema with `RecordbufGraphQl.federated`. Unlike Spring, which scans `graphql/**`, there is no
+scan: the two files are named in `schemaFiles()`. Error classification is a
+`DataFetcherExceptionHandler` set on the `GraphQL` builder (`graphql/GraphQlErrors`).
+
+**DataLoaders: a prototype registry.** `micronaut-graphql` asks for a `DataLoaderRegistry` bean for
+every request, so the one in `GraphQlConfig` is `@Prototype`: each request, and each subscription,
+gets fresh loaders. The edge and entity helpers look a loader up under `Class#getName()`, so the
+registry registers one mapped batch loader for `Pet` and one for `Order` under those names.
+
+**Subscriptions: graphql-ws.** `application.properties` turns on `graphql.graphql-ws` and moves its
+path from the default `/graphql-ws` to `/graphql`, so subscriptions use the same URL as queries.
+`watchOrder` returns a Reactor `Flux` over `OrderService.watch`, which completes on
+`ORDER_STATUS_DELIVERED`. See below for what the sample adds to make a cancel release the watcher.
+
+## Things to know
+
+- **graphql-ws in `micronaut-graphql` 5.1.0 does not cancel a subscription when the WebSocket
+  closes** (nor when the client sends `complete`) until the stream emits again, so the order
+  watcher stays registered for as long as the order stays quiet. It also keys active subscriptions
+  by the message id alone, not per connection, so a leaked subscription `1` turns the next
+  connection's `1` away with close code 4409. `graphql/CancellingGraphQlInvocation` works around it:
+  it wraps `GraphQLInvocation`, ends every subscription's event stream when the
+  `WebSocketSessionClosedEvent` for its WebSocket arrives, and so cancels the app's publisher. It
+  finds the session's request in the `httpRequest` session attribute, which is the handler's own
+  bookkeeping, so it can break on a Micronaut upgrade; `GraphQlSubscriptionWatcherTest` would
+  show it.
+- Micronaut builds its Jackson mapper with `ACCEPT_SINGLE_VALUE_AS_ARRAY` and
+  `UNWRAP_SINGLE_VALUE_ARRAYS` on and `FAIL_ON_UNKNOWN_PROPERTIES` off. The records keep unknown
+  properties, as the scenario suite checks; the array settings are Micronaut's defaults and make
+  its JSON a little more lenient than Spring's.
+- Micronaut runs the HTTP endpoints on the event loop. The sample's services are in-memory, so
+  nothing blocks; a service that blocks needs `@ExecuteOn(TaskExecutors.BLOCKING)`.
+- `@MicronautTest` starts one application per test class, so the seven scenario bindings start it
+  seven times.
+
+## Using recordbuf with Micronaut in your own project
+
+This build is the template; see the [Spring sample](../petstore/README.md#using-recordbuf-in-your-own-project)
+for the two differences (depend on the released `io.github.bijnagte.recordbuf` artifacts instead of
+including this repository, and point the protobuf Gradle plugin at the released
+`protoc-gen-recordbuf` launcher). Versions: Micronaut platform 5.2.9, Micronaut Gradle plugin 5.1.0,
+Gradle 9.9.1; the Micronaut platform BOM is applied by the plugin (`micronaut { version = ... }`).

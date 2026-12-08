@@ -1,0 +1,181 @@
+// The sample's build is Groovy on purpose: the protobuf Gradle plugin's per-task DSL is only
+// comfortable to drive from Groovy (see fixtures/build.gradle in the repository root for the
+// details). Everything else is what an ordinary Micronaut project would have.
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.google.protobuf:protobuf-gradle-plugin:${libs.versions.gradle.protobuf.get()}"
+    }
+}
+
+plugins {
+    id 'java'
+    alias(libs.plugins.micronaut.application)
+    alias(libs.plugins.spotless)
+}
+apply plugin: 'com.google.protobuf'
+
+group = 'io.github.bijnagte.petstore'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+micronaut {
+    version = libs.versions.micronaut.platform.get()
+    runtime('netty')
+    testRuntime('junit5')
+    processing {
+        incremental(true)
+        annotations('io.github.bijnagte.petstore.*')
+    }
+}
+
+application {
+    mainClass = 'io.github.bijnagte.petstore.Application'
+}
+
+dependencies {
+    // Keeps every io.grpc artifact on the version recordbuf-grpc builds against (see the catalog).
+    implementation platform(libs.grpc.bom)
+
+    // recordbuf: the generated records call into the runtime; JSON and Avro are default-on
+    // bindings, so their support libraries must be on the compile classpath too.
+    implementation libs.recordbuf.runtime
+    implementation libs.recordbuf.json
+    implementation libs.recordbuf.avro
+    // The GraphQL bridge's runtime. Generated wiring needs it, and it brings graphql-java.
+    implementation libs.recordbuf.graphql
+    // The gRPC stubs recordbuf generates for the proto's services run on this module (it brings
+    // grpc-java). Generation is on by default for any file that declares a service.
+    implementation libs.recordbuf.grpc
+    implementation libs.jspecify
+    // The recordbuf options proto extends descriptor.proto, so protoc needs the well-known types
+    // that this jar provides.
+    implementation libs.protobuf.java
+
+    // JSON through Jackson databind, not Micronaut Serde, so recordbuf's RecordbufJsonModule
+    // (Jackson annotations on the generated records) applies.
+    implementation 'io.micronaut:micronaut-jackson-databind'
+    implementation 'io.micronaut.graphql:micronaut-graphql'
+    implementation 'io.micronaut.grpc:micronaut-grpc-server-runtime'
+    // Serves gRPC server reflection from the descriptors the generated stubs embed.
+    implementation 'io.grpc:grpc-services'
+    // Validation: Hibernate Validator used directly as a Jakarta Validator (see README.md).
+    implementation libs.hibernate.validator
+    // Hibernate Validator evaluates message expressions with Jakarta EL.
+    runtimeOnly libs.expressly
+    // Only apps that serve federation entities need this: it adds _entities and _service.
+    implementation libs.federation.graphql.java.support
+
+    runtimeOnly 'ch.qos.logback:logback-classic'
+
+    testImplementation 'io.grpc:grpc-inprocess'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The protoc plugin only exists as an executable. This sample points protoc at the launcher built
+// from the repository, which keeps it in step with the generator. A project outside this
+// repository would download the released launcher (or the fat-jar wrapper) instead; see README.md.
+def recordbufLauncher = file('../../generator/build/install/protoc-gen-recordbuf/bin/protoc-gen-recordbuf')
+def installLauncher = gradle.includedBuild('recordbuf-root').task(':recordbuf-generator:installDist')
+def optionsProtoDir = file('../../options/src/main/proto')
+
+sourceSets {
+    main {
+        proto {
+            // The pet store proto is shared by every sample under samples/.
+            srcDir '../proto'
+        }
+    }
+    test {
+        java {
+            // The black-box scenario suite shared by every sample: this sample serves every
+            // transport, so it compiles all four directories. See ../scenarios/README.md.
+            srcDir '../scenarios/src/common/java'
+            srcDir '../scenarios/src/rest/java'
+            srcDir '../scenarios/src/grpc/java'
+            srcDir '../scenarios/src/graphql/java'
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+    }
+    plugins {
+        create('recordbuf') {
+            path = recordbufLauncher.absolutePath
+        }
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            // The sample uses only recordbuf records, so the protobuf-java classes are not generated.
+            task.builtins.removeByName('java')
+            task.plugins.create('recordbuf') {
+                // GraphQL comes from this plugin parameter, not from a file option: the proto is
+                // shared with samples that do not serve GraphQL.
+                option 'graphql=on'
+            }
+            task.includeDirs.from(optionsProtoDir)
+            task.dependsOn installLauncher
+            // The plugin executable is not a tracked input, so track its install dir to regenerate
+            // whenever the generator changes.
+            task.inputs.dir(file('../../generator/build/install/protoc-gen-recordbuf')).optional()
+        }
+    }
+}
+
+// The generator writes the GraphQL schema (graphql/<java package path>/petstore.graphqls) next to the
+// generated Java sources. Package just the schema files from there as classpath resources, where
+// the GraphQL bean (GraphQlConfig) reads them.
+tasks.named('processResources') {
+    def generatedRecordbuf = layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')
+    from(generatedRecordbuf) {
+        include '**/*.graphqls'
+    }
+    dependsOn 'generateProto'
+}
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        googleJavaFormat(libs.versions.google.java.format.get())
+    }
+}
+
+// Spotless only formats files inside its own project directory, so the shared scenario sources get a
+// Gradle project of their own that carries nothing but the formatter. check and spotlessApply here
+// run it too, so this build formats and checks the suite along with the sample.
+project(':scenarios') {
+    apply plugin: 'com.diffplug.spotless'
+    repositories {
+        mavenCentral()
+    }
+    spotless {
+        java {
+            target 'src/**/*.java'
+            googleJavaFormat(libs.versions.google.java.format.get())
+        }
+    }
+}
+tasks.named('check') {
+    dependsOn ':scenarios:spotlessCheck'
+}
+tasks.named('spotlessApply') {
+    dependsOn ':scenarios:spotlessApply'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}

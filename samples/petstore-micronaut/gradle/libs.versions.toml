@@ -1,0 +1,36 @@
+[versions]
+# Micronaut 5 is the line on Jackson 3 (tools.jackson), which recordbuf-json targets; Micronaut 4
+# is on Jackson 2 and cannot register recordbuf's module. This is the platform BOM version: the
+# Gradle plugin below applies it, so the Micronaut artifacts need no versions of their own.
+micronaut-platform = "5.2.9"
+micronaut-gradle-plugin = "5.1.0"
+# grpc-java as recordbuf-grpc builds against it. The Micronaut platform manages an older grpc (1.82),
+# and Gradle would mix the two, so the sample imports this BOM to keep every io.grpc artifact aligned.
+grpc = "1.84.1"
+protobuf = "4.36.2"
+gradle-protobuf = "0.10.1"
+recordbuf = "0.0.1-SNAPSHOT"
+# Not managed by the Micronaut platform; serves the federation _entities and _service fields.
+federation-jvm = "7.1.1"
+# Not managed by the Micronaut platform (it manages micronaut-hibernate-validator, which is not used).
+hibernate-validator = "9.2.0.Final"
+expressly = "6.0.0"
+spotless = "8.11.0"
+google-java-format = "2.0.0"
+
+[libraries]
+recordbuf-runtime = { module = "io.github.bijnagte.recordbuf:recordbuf-runtime", version.ref = "recordbuf" }
+recordbuf-json = { module = "io.github.bijnagte.recordbuf:recordbuf-json", version.ref = "recordbuf" }
+recordbuf-avro = { module = "io.github.bijnagte.recordbuf:recordbuf-avro", version.ref = "recordbuf" }
+recordbuf-graphql = { module = "io.github.bijnagte.recordbuf:recordbuf-graphql", version.ref = "recordbuf" }
+recordbuf-grpc = { module = "io.github.bijnagte.recordbuf:recordbuf-grpc", version.ref = "recordbuf" }
+federation-graphql-java-support = { module = "com.apollographql.federation:federation-graphql-java-support", version.ref = "federation-jvm" }
+hibernate-validator = { module = "org.hibernate.validator:hibernate-validator", version.ref = "hibernate-validator" }
+expressly = { module = "org.glassfish.expressly:expressly", version.ref = "expressly" }
+grpc-bom = { module = "io.grpc:grpc-bom", version.ref = "grpc" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
+
+[plugins]
+micronaut-application = { id = "io.micronaut.application", version.ref = "micronaut-gradle-plugin" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
