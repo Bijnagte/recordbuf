@@ -57,6 +57,9 @@ The stubs are built on grpc-java's own types, so the tooling around them works u
 - **Server reflection.** Each `<Service>Grpc` embeds the descriptor of its `.proto` file and of every file it imports, and puts it on the method and service descriptors. `ProtoReflectionServiceV1` (from `io.grpc:grpc-services`) lists the service and resolves its types, so `grpcurl` and Postman work. Spring's gRPC server turns reflection on when `grpc-services` is on the classpath.
 - **Health, in-process channels, Spring.** These see only grpc-java's service and channel types.
 
+!!! note "Keep grpc-java on one version"
+    `recordbuf-grpc` brings grpc-java as a dependency. A framework platform that also manages grpc-java (Micronaut's, for example) can pin an older version, and Gradle then resolves a mix: `grpc-api` from one release, `grpc-core` and `grpc-services` from another. Import `io.grpc:grpc-bom` at the version `recordbuf-bom` lists, after the framework's platform, so every grpc-java artifact resolves to that one version.
+
 The stubs are not source-compatible with protoc-gen-grpc-java's: the same names, but the message types are the records. On the wire they are identical, so a recordbuf server and a protoc-gen-grpc-java client (or the other way round) interoperate.
 
 ## Errors and validation
