@@ -1,0 +1,156 @@
+// The sample's build is Groovy on purpose: the protobuf Gradle plugin's per-task DSL is only
+// comfortable to drive from Groovy (see fixtures/build.gradle in the repository root for the
+// details). Everything else is what an ordinary Quarkus project would have.
+plugins {
+    id 'java'
+    alias(libs.plugins.quarkus) apply false
+    alias(libs.plugins.protobuf) apply false
+    alias(libs.plugins.spotless)
+}
+
+// The Quarkus plugin adds source sets with hyphenated names (native-test, quarkus-generated-sources,
+// quarkus-test-generated-sources). The protobuf plugin (0.10.1) looks up each source set's
+// configurations by "<name>CompileOnly" and "<name>Implementation", but Gradle camel-cases them
+// (nativeTestCompileOnly), so applying the two plugins together fails with "Configuration with name
+// 'native-testCompileOnly' not found". Declaring the names the protobuf plugin looks for, before
+// either plugin is applied, is enough: Quarkus never uses them, and neither does this build.
+['native-test', 'quarkus-generated-sources', 'quarkus-test-generated-sources'].each { name ->
+    ['CompileOnly', 'Implementation'].each { suffix ->
+        configurations.create(name + suffix)
+    }
+}
+apply plugin: 'io.quarkus'
+apply plugin: 'com.google.protobuf'
+
+group = 'io.github.bijnagte.petstore'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(libs.quarkus.bom)
+    // Keeps every io.grpc artifact on the version recordbuf-grpc builds against (see the catalog).
+    implementation platform(libs.grpc.bom)
+
+    // recordbuf: the generated records call into the runtime; JSON and Avro are default-on
+    // bindings, so their support libraries must be on the compile classpath too. There is no
+    // recordbuf-graphql: this sample does not use the generated schema (SmallRye is code-first).
+    implementation libs.recordbuf.runtime
+    implementation libs.recordbuf.json
+    implementation libs.recordbuf.avro
+    // The gRPC stubs recordbuf generates for the proto's services run on this module (it brings
+    // grpc-java). Generation is on by default for any file that declares a service.
+    implementation libs.recordbuf.grpc
+    implementation libs.jspecify
+    // The recordbuf options proto extends descriptor.proto, so protoc needs the well-known types
+    // that this jar provides.
+    implementation libs.protobuf.java
+
+    implementation 'io.quarkus:quarkus-arc'
+    // REST with Jackson. Quarkus 4's Jackson is Jackson 3, the line recordbuf-json targets.
+    implementation 'io.quarkus:quarkus-rest-jackson'
+    implementation 'io.quarkus:quarkus-grpc'
+    implementation 'io.quarkus:quarkus-smallrye-graphql'
+    implementation 'io.quarkus:quarkus-hibernate-validator'
+    // Serves gRPC server reflection from the descriptors the generated stubs embed.
+    implementation 'io.grpc:grpc-services'
+
+    testImplementation 'io.quarkus:quarkus-junit'
+    testImplementation 'io.grpc:grpc-inprocess'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The protoc plugin only exists as an executable. This sample points protoc at the launcher built
+// from the repository, which keeps it in step with the generator. A project outside this
+// repository would download the released launcher (or the fat-jar wrapper) instead; see README.md.
+def recordbufLauncher = file('../../generator/build/install/protoc-gen-recordbuf/bin/protoc-gen-recordbuf')
+def installLauncher = gradle.includedBuild('recordbuf-root').task(':recordbuf-generator:installDist')
+def optionsProtoDir = file('../../options/src/main/proto')
+
+sourceSets {
+    main {
+        proto {
+            // The pet store proto is shared by every sample under samples/. It lives outside
+            // src/main/proto on purpose: Quarkus's own gRPC code generation scans that directory,
+            // and recordbuf generates the gRPC stubs here instead.
+            srcDir '../proto'
+        }
+    }
+    test {
+        java {
+            // The black-box scenario suite shared by every sample: this sample serves every
+            // transport, so it compiles all four directories. See ../scenarios/README.md.
+            srcDir '../scenarios/src/common/java'
+            srcDir '../scenarios/src/rest/java'
+            srcDir '../scenarios/src/grpc/java'
+            srcDir '../scenarios/src/graphql/java'
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+    }
+    plugins {
+        create('recordbuf') {
+            path = recordbufLauncher.absolutePath
+        }
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            // The sample uses only recordbuf records, so the protobuf-java classes are not generated.
+            task.builtins.removeByName('java')
+            // No graphql=on: SmallRye GraphQL is code-first and reads the records, so the
+            // generated schema and wiring are not used here.
+            task.plugins.create('recordbuf')
+            task.includeDirs.from(optionsProtoDir)
+            task.dependsOn installLauncher
+            // The plugin executable is not a tracked input, so track its install dir to regenerate
+            // whenever the generator changes.
+            task.inputs.dir(file('../../generator/build/install/protoc-gen-recordbuf')).optional()
+        }
+    }
+}
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        googleJavaFormat(libs.versions.google.java.format.get())
+    }
+}
+
+// Spotless only formats files inside its own project directory, so the shared scenario sources get a
+// Gradle project of their own that carries nothing but the formatter. check and spotlessApply here
+// run it too, so this build formats and checks the suite along with the sample.
+project(':scenarios') {
+    apply plugin: 'com.diffplug.spotless'
+    repositories {
+        mavenCentral()
+    }
+    spotless {
+        java {
+            target 'src/**/*.java'
+            googleJavaFormat(libs.versions.google.java.format.get())
+        }
+    }
+}
+tasks.named('check') {
+    dependsOn ':scenarios:spotlessCheck'
+}
+tasks.named('spotlessApply') {
+    dependsOn ':scenarios:spotlessApply'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
+}

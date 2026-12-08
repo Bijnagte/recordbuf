@@ -271,7 +271,7 @@ subprojects {
 // separate Gradle invocation instead. A change here that breaks a sample fails the build. The nested
 // builds run one after another, not in parallel: each substitutes the same recordbuf projects, so
 // concurrent runs would race on the same jars and launcher.
-val sampleDirs = listOf("petstore", "petstore-dgs", "petstore-micronaut")
+val sampleDirs = listOf("petstore", "petstore-dgs", "petstore-micronaut", "petstore-quarkus")
 
 // Task name for a sample directory: petstore -> petstoreSample, petstore-dgs -> petstoreDgsSample.
 fun sampleTaskName(dir: String): String =

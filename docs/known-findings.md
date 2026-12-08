@@ -63,3 +63,64 @@ reproducibility. `AvroBridge.stableConversionOrder` now sorts each run of those 
 bridge reads the source back (registration order is semantically irrelevant), pinning the
 generated source byte-for-byte by the generator's own guarantee. Regression tests:
 `AvroBridgeTest` in `:recordbuf-generator`.
+
+## SmallRye GraphQL cannot take a generated record as an input type
+
+Found while building the Quarkus pet store sample (Quarkus 4.0.1, SmallRye GraphQL 3.0.0.Beta9). A
+`@GraphQLApi` method that takes a generated record as an argument (`createPet(Pet input)`,
+`placeOrder(PlaceOrderRequest input)`) stops the application at startup: SmallRye fails with `Name
+must be non-null, non-empty and match [_A-Za-z][_0-9A-Za-z]* - was 'kind$'` for a record with a oneof
+and `type UnknownFields not found in schema` for any other. SmallRye appears to read a record's input
+fields from the canonical constructor's parameters. `@JsonIgnore` on the carriers (`jsonExtras`,
+`unknownFields`, the oneof holder `kind$`) sits on the component's field and accessor but not on that
+constructor, so SmallRye turns each carrier into an input field. The same records work as output types:
+SmallRye honours `@JsonIgnore` there and leaves the carriers out. Nothing short of annotating the
+generated records fixes it (they are generated, so the sample cannot), so the sample serves no mutation
+that takes a record: `createPet`, `updatePet`, `placeOrder` and `advanceOrder` are missing from its
+schema, and every shared GraphQL scenario that creates its data through one is disabled in the Quarkus
+bindings (the REST-seeded `QuarkusGraphQlTest` covers the queries, the `Order.pets` edge, `deletePet`
+and the subscription instead).
+
+## SmallRye GraphQL cannot expose a oneof as a union
+
+Found with the Quarkus pet store sample. The oneof `Pet.kind` is a sealed interface component (`kind$`)
+that recordbuf marks `@JsonIgnore`, so SmallRye leaves it out of the `Pet` type: the schema has no
+`kind` field, and `Dog`, `Cat` and `Bird` are not types at all. Exposing it would need a union, and
+SmallRye builds one only from a marker interface annotated `@Union` (the annotation's target is `TYPE`),
+and a `@oneOf` input only from `@OneOf` on the input type. Both annotations belong on the Java type,
+which here is generated, so the Quarkus sample does not expose `kind` and the scenarios that query it
+(`... on Dog { breed }`) or send the `@oneOf` `kind` input are disabled.
+
+## SmallRye GraphQL cannot serve federation for generated records
+
+Found with the Quarkus pet store sample. SmallRye's federation support is annotation-driven: `@Key` on
+the Java type and `@Resolver` on a method, with federation switched on by configuration. recordbuf
+generates the records, which carry no such annotations, so the sample has no `_entities` or `_service`
+field and no `@key` in its SDL, and the federation scenario is disabled in the Quarkus binding. (The
+other samples get federation from the generated schema and `RecordbufGraphQl.federated`, which a
+code-first server does not use.)
+
+## Quarkus's gRPC server needs a PrototypeMarshaller
+
+Found with the Quarkus pet store sample. Quarkus 4 serves gRPC with Vert.x's gRPC server (the
+`io.vertx.grpcio` bridge) and offers no grpc-java server, and the bridge casts every method's marshaller
+to `io.grpc.MethodDescriptor.PrototypeMarshaller` to read a protobuf-java message prototype from it (for
+gRPC JSON). `RecordbufGrpc`'s marshallers are plain `Marshaller`s over records, so a recordbuf
+`BindableService` stops the server at startup with a `ClassCastException` in `BridgeMessageDecoder`. The
+prototype is read with a cast to `MessageLite` and used only for JSON, so a marshaller that implements
+`PrototypeMarshaller` and answers `null` is enough for the binary wire format. The sample works around it
+in `grpc/VertxMarshallers`, which rebuilds each service definition with wrapped marshallers (and
+`grpc/GrpcBindings`, because the generated `bindService()` is final and Quarkus rejects any other
+`BindableService` bean). Every Quarkus 4 adopter of recordbuf's gRPC stubs hits this; the fix belongs in
+`RecordbufGrpc`: make its marshallers `PrototypeMarshaller`s.
+
+## Quarkus's gRPC server fails an undecodable request with INTERNAL
+
+Found with the Quarkus pet store sample. A request whose bytes decode to an invalid record (a `string`
+field with a UUID `java_type` holding `not-a-uuid`) makes `RecordbufGrpc`'s marshaller throw a
+`StatusRuntimeException` with `INVALID_ARGUMENT`. grpc-java's server turns an exception from `parse` into
+`UNKNOWN` (which the shared `GrpcScenarios.unparseableIdOnTheWireFailsTheCall` and
+`unparseablePetIdInAnOrderFailsTheCall` assert), but Vert.x's gRPC server does not catch it at all: it logs
+"Uncaught exception received by Vert.x" and resets the stream, so the client sees `INTERNAL`. The call
+still fails and nothing is stored; only the status code differs, and the marshaller cannot choose it, so
+the two scenarios are disabled in the Quarkus binding.

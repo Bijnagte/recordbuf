@@ -99,10 +99,14 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 
 | Scenario class | Spring | DGS | Micronaut | Quarkus |
 |---|---|---|---|---|
-| `RestScenarios` | yes | n/a (no REST) | yes | planned |
-| `EventScenarios` | yes | n/a (no REST) | yes | planned |
-| `GrpcScenarios` | yes | n/a (no gRPC) | yes | planned |
-| `GraphQlQueryScenarios` | yes | yes | yes | planned |
-| `GraphQlMutationScenarios` | yes | yes | yes | planned |
-| `GraphQlFederationScenarios` | yes | yes | yes | planned |
-| `GraphQlSubscriptionScenarios` | yes | yes | yes | planned |
+| `RestScenarios` | yes | n/a (no REST) | yes | yes |
+| `EventScenarios` | yes | n/a (no REST) | yes | partial: 1 of 2 (the other sends a GraphQL mutation) |
+| `GrpcScenarios` | yes | n/a (no gRPC) | yes | partial: 9 of 11 (INTERNAL, not UNKNOWN, for an undecodable request) |
+| `GraphQlQueryScenarios` | yes | yes | yes | partial: 1 of 3 (no `kind`, no input types) |
+| `GraphQlMutationScenarios` | yes | yes | yes | no: 0 of 8 (SmallRye cannot take a record as input) |
+| `GraphQlFederationScenarios` | yes | yes | yes | no (SmallRye needs `@Key` on the Java type) |
+| `GraphQlSubscriptionScenarios` | yes | yes | yes | no (its data needs the mutations); covered by a sample test |
+
+Quarkus runs the scenario classes it can and disables the rest method by method, each with a reason that
+names its entry in [`docs/known-findings.md`](../../docs/known-findings.md); see
+[its README](../petstore-quarkus/README.md#gaps-smallrye-graphql-and-the-generated-records).

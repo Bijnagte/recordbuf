@@ -1,0 +1,29 @@
+[versions]
+# Quarkus 4 is the line on Jackson 3 (tools.jackson), which recordbuf-json targets; Quarkus 3 is on
+# Jackson 2 and cannot register recordbuf's module. This is the platform BOM version, and the
+# Gradle plugin below is released in step with it.
+quarkus = "4.0.1"
+# grpc-java and protobuf-java as recordbuf builds against them. The Quarkus platform manages older
+# ones, and Gradle would mix the two, so the sample imports the grpc BOM and constrains
+# protobuf-java to keep every artifact aligned.
+grpc = "1.84.1"
+protobuf = "4.36.2"
+gradle-protobuf = "0.10.1"
+recordbuf = "0.0.1-SNAPSHOT"
+spotless = "8.11.0"
+google-java-format = "2.0.0"
+
+[libraries]
+quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
+recordbuf-runtime = { module = "io.github.bijnagte.recordbuf:recordbuf-runtime", version.ref = "recordbuf" }
+recordbuf-json = { module = "io.github.bijnagte.recordbuf:recordbuf-json", version.ref = "recordbuf" }
+recordbuf-avro = { module = "io.github.bijnagte.recordbuf:recordbuf-avro", version.ref = "recordbuf" }
+recordbuf-grpc = { module = "io.github.bijnagte.recordbuf:recordbuf-grpc", version.ref = "recordbuf" }
+grpc-bom = { module = "io.grpc:grpc-bom", version.ref = "grpc" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
+
+[plugins]
+protobuf = { id = "com.google.protobuf", version.ref = "gradle-protobuf" }
+quarkus = { id = "io.quarkus", version.ref = "quarkus" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
