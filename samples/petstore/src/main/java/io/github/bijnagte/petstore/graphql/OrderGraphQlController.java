@@ -3,6 +3,7 @@ package io.github.bijnagte.petstore.graphql;
 import bijnagte.recordbuf.graphql.Inputs;
 import graphql.schema.DataFetchingEnvironment;
 import io.github.bijnagte.petstore.domain.OrderService;
+import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
@@ -17,9 +18,10 @@ import org.springframework.stereotype.Controller;
 import reactor.core.publisher.Flux;
 
 /**
- * GraphQL access to orders: the {@code order} query, the {@code placeOrder} mutation and {@code
- * watchOrder}, the subscription that mirrors the gRPC {@code WatchOrder} stream. {@code Order.pets}
- * is not written here: it is generated from the {@code ref} option on {@code Order.pet_ids}.
+ * GraphQL access to orders: the {@code order} query, the {@code placeOrder} and {@code
+ * advanceOrder} mutations and {@code watchOrder}, the subscription that mirrors the gRPC {@code
+ * WatchOrder} stream. {@code Order.pets} is not written here: it is generated from the {@code ref}
+ * option on {@code Order.pet_ids}.
  */
 @Controller
 class OrderGraphQlController {
@@ -45,6 +47,13 @@ class OrderGraphQlController {
   Order placeOrder(DataFetchingEnvironment env) {
     PlaceOrderRequest request = Inputs.argument(env, "input", PlaceOrderRequest.class);
     return orders.place(GraphQlValidation.validated(validator, request));
+  }
+
+  /** Reads {@code AdvanceOrderRequestInput} into the {@code AdvanceOrderRequest} record. */
+  @MutationMapping
+  Order advanceOrder(DataFetchingEnvironment env) {
+    AdvanceOrderRequest request = Inputs.argument(env, "input", AdvanceOrderRequest.class);
+    return orders.advance(request.orderId(), request.status());
   }
 
   /**

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.bijnagte.petstore.domain.OrderService;
+import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.DeletePetRequest;
 import io.github.bijnagte.petstore.model.GetOrderRequest;
@@ -127,6 +128,61 @@ class GrpcApiTest {
             StatusRuntimeException.class,
             () -> orders().getOrder(GetOrderRequest.builder().id(UUID.randomUUID()).build()));
     assertEquals(Status.Code.NOT_FOUND, e.getStatus().getCode());
+  }
+
+  @Test
+  void advanceOrderMovesAPlacedOrderAndALaterGetOrderSeesIt() {
+    Pet pet = newPet("Advanced");
+    Order order =
+        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+
+    Order advanced =
+        orders()
+            .advanceOrder(
+                AdvanceOrderRequest.builder()
+                    .orderId(order.id())
+                    .status(OrderStatus.ORDER_STATUS_PACKED)
+                    .build());
+
+    assertEquals(OrderStatus.ORDER_STATUS_PACKED, advanced.status());
+    assertEquals(advanced, orders().getOrder(GetOrderRequest.builder().id(order.id()).build()));
+  }
+
+  @Test
+  void advancingAnUnknownOrderIsNotFound() {
+    StatusRuntimeException e =
+        assertThrows(
+            StatusRuntimeException.class,
+            () ->
+                orders()
+                    .advanceOrder(
+                        AdvanceOrderRequest.builder()
+                            .orderId(UUID.randomUUID())
+                            .status(OrderStatus.ORDER_STATUS_PACKED)
+                            .build()));
+    assertEquals(Status.Code.NOT_FOUND, e.getStatus().getCode());
+  }
+
+  @Test
+  void aWatchOrderStreamOpenedBeforeAdvanceOrderReceivesTheUpdate() throws InterruptedException {
+    Pet pet = newPet("Followed");
+    Order order =
+        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    Iterator<OrderStatusUpdate> updates =
+        orders().watchOrder(WatchOrderRequest.builder().orderId(order.id().toString()).build());
+    awaitWatchers(order.id(), 1);
+
+    orders()
+        .advanceOrder(
+            AdvanceOrderRequest.builder()
+                .orderId(order.id())
+                .status(OrderStatus.ORDER_STATUS_DELIVERED)
+                .build());
+
+    OrderStatusUpdate update = updates.next();
+    assertEquals(order.id().toString(), update.orderId());
+    assertEquals(OrderStatus.ORDER_STATUS_DELIVERED, update.status());
+    assertFalse(updates.hasNext());
   }
 
   @Test

@@ -9,7 +9,7 @@ flowchart TB
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
   svc --> gql["GraphQL controllers (/graphql)"]
-  proto -->|"graphql option"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
+  proto -->|"graphql=on parameter"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
   sdl --> gql
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
@@ -42,13 +42,13 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
 
 | You want to see | Look at |
 |---|---|
-| Records generated from one schema | `src/main/proto/petstore/v1/petstore.proto` |
+| Records generated from one schema | `samples/proto/petstore/v1/petstore.proto` (shared by every pet store sample) |
 | A sealed oneof (`Pet.Kind`: dog, cat or bird) | `Pet` in the proto, and `SchemaShapeTest` |
 | `Timestamp` as `java.time.Instant`, repeated and map fields | `Pet.addedAt`, `Pet.tags`, `Order.attributes` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | **REST** with the records as request and response bodies | `rest/` |
 | **gRPC** stubs generated from the proto's services, with the records as the messages | `grpc/` extends the generated `PetServiceGrpc` and `OrderServiceGrpc`; `WatchOrder` for server streaming; reflection for grpcurl |
-| **GraphQL** schema and wiring generated from the same proto | `(recordbuf.graphql)` in the proto, `graphql/` |
+| **GraphQL** schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
 | A graph edge from a relationship (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids` |
 | Apollo Federation entities | `(recordbuf.entity)` in the proto |
 | Validation constraints on every transport | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService` |

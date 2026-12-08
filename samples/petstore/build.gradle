@@ -72,6 +72,15 @@ def recordbufLauncher = file('../../generator/build/install/protoc-gen-recordbuf
 def installLauncher = gradle.includedBuild('recordbuf-root').task(':recordbuf-generator:installDist')
 def optionsProtoDir = file('../../options/src/main/proto')
 
+sourceSets {
+    main {
+        proto {
+            // The pet store proto is shared by every sample under samples/.
+            srcDir '../proto'
+        }
+    }
+}
+
 protobuf {
     protoc {
         artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
@@ -85,7 +94,14 @@ protobuf {
         all().configureEach { task ->
             // The sample uses only recordbuf records, so the protobuf-java classes are not generated.
             task.builtins.removeByName('java')
-            task.plugins.create('recordbuf')
+            task.plugins.create('recordbuf') {
+                // GraphQL comes from this plugin parameter, not from a file option: the proto is
+                // shared with samples that do not serve GraphQL. The test-only legacy proto stays
+                // without it.
+                if (task.name == 'generateProto') {
+                    option 'graphql=on'
+                }
+            }
             task.includeDirs.from(optionsProtoDir)
             task.dependsOn installLauncher
             // The plugin executable is not a tracked input, so track its install dir to regenerate

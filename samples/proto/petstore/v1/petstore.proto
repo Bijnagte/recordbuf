@@ -1,3 +1,6 @@
+// The pet store schema, shared by every sample under samples/ (Spring, DGS, Micronaut, Quarkus).
+// Each sample adds this directory as a proto source directory. Whether a sample also gets a GraphQL
+// schema is its build's choice (the graphql=on plugin parameter), not this file's.
 syntax = "proto3";
 
 package petstore.v1;
@@ -7,8 +10,6 @@ import "recordbuf_options.proto";
 
 option java_package = "io.github.bijnagte.petstore.model";
 option java_multiple_files = true;
-// Also generate the GraphQL schema (graphql/.../petstore.graphqls) and its wiring.
-option (recordbuf.graphql) = true;
 
 // ---- Domain ---------------------------------------------------------------
 
@@ -126,6 +127,12 @@ message WatchOrderRequest {
   string order_id = 1;
 }
 
+message AdvanceOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  string order_id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+  OrderStatus status = 2;
+}
+
 message OrderStatusUpdate {
   string order_id = 1;
   OrderStatus status = 2;
@@ -157,5 +164,6 @@ service PetService {
 service OrderService {
   rpc PlaceOrder(PlaceOrderRequest) returns (Order);
   rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc AdvanceOrder(AdvanceOrderRequest) returns (Order);
   rpc WatchOrder(WatchOrderRequest) returns (stream OrderStatusUpdate);
 }

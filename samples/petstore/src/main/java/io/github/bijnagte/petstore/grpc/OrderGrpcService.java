@@ -1,6 +1,7 @@
 package io.github.bijnagte.petstore.grpc;
 
 import io.github.bijnagte.petstore.domain.OrderService;
+import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.GetOrderRequest;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderServiceGrpc;
@@ -34,6 +35,11 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
   @Override
   public void getOrder(GetOrderRequest request, StreamObserver<Order> responseObserver) {
     GrpcCalls.respond(responseObserver, () -> orders.get(request.id()));
+  }
+
+  @Override
+  public void advanceOrder(AdvanceOrderRequest request, StreamObserver<Order> responseObserver) {
+    GrpcCalls.respond(responseObserver, () -> orders.advance(request.orderId(), request.status()));
   }
 
   /** Streams the order's status changes and completes once it is delivered. */

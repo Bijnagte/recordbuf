@@ -11,7 +11,7 @@ flowchart TB
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
   svc --> gql["GraphQL controllers (/graphql)"]
-  proto -->|"graphql option"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
+  proto -->|"graphql=on parameter"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
   sdl --> gql
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
@@ -23,7 +23,7 @@ flowchart TB
 
 | Feature | Where to look |
 |---|---|
-| Records generated from one schema | `src/main/proto/petstore/v1/petstore.proto` |
+| Records generated from one schema | `samples/proto/petstore/v1/petstore.proto` (shared by every pet store sample; this build adds `../proto` as a proto source directory) |
 | Sealed oneof (`Pet.Kind`: dog, cat or bird) | `Pet` in the proto, `SeedData` and `SchemaShapeTest` |
 | `Timestamp` as `java.time.Instant`, repeated and map fields | `Pet.addedAt`, `Pet.tags`, `Order.attributes` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
@@ -32,7 +32,7 @@ flowchart TB
 | gRPC stubs generated from the proto's `service`s, with the records as the messages | `PetServiceGrpc` and `OrderServiceGrpc` (generated), extended in `grpc/` |
 | gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
-| GraphQL schema and wiring generated from the same proto | `(recordbuf.graphql)` in the proto, `graphql/` |
+| GraphQL schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids`, `graphql/GraphQlConfig` |
 | GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `graphql/GraphQlApiTest` |
 | `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
@@ -94,9 +94,18 @@ curl -N localhost:8080/graphql -H 'content-type: application/json' -H 'accept: t
   -d '{"query":"subscription { watchOrder(orderId: \"<an order id>\") { status at } }"}'
 ```
 
-Nothing in the sample moves an order past `PLACED` over a transport, so this stream stays quiet
-until `OrderService.advance` is called; `GraphQlApiTest` and `GrpcApiTest` call it. Like gRPC's
-`WatchOrder`, it reports changes from the moment you subscribe.
+`AdvanceOrder` moves an order to a new status over every transport, and each move reaches the
+watchers. Over REST, `POST /orders/{id}/status` takes the generated `AdvanceOrderRequest` as its
+body (the id in the path wins):
+
+```bash
+curl -X POST localhost:8080/orders/<an order id>/status -H 'content-type: application/json' \
+  -d '{"status":"ORDER_STATUS_SHIPPED"}'
+```
+
+GraphQL has the `advanceOrder(input: AdvanceOrderRequestInput!)` mutation and gRPC the
+`OrderService/AdvanceOrder` rpc. Like gRPC's `WatchOrder`, the stream reports changes from the
+moment you subscribe, so it stays quiet until an order is advanced.
 
 For gRPC, `./gradlew runGrpcClient` lists the pets with the generated blocking stub. The server
 serves gRPC reflection, so `grpcurl` works too:
@@ -129,8 +138,10 @@ The application decides its own error policy. `grpc/GrpcCalls` maps a `NotFoundE
 
 ## How the GraphQL side works
 
-GraphQL is opt-in. `option (recordbuf.graphql) = true;` at the top of `petstore.proto` turns it on
-for that file (the plugin parameter `graphql=on` turns it on for every file). It needs the Jackson
+GraphQL is opt-in. Here `build.gradle` turns it on with the plugin parameter `graphql=on` for every
+file; the proto itself carries no GraphQL option, because it is shared with samples that do not
+serve GraphQL (the file option `option (recordbuf.graphql) = true;` would turn it on for one file
+and wins over the parameter). It needs the Jackson
 surface, which is on by default, because GraphQL renders values the way Jackson does.
 
 **Generated from the proto:**
@@ -151,8 +162,8 @@ surface, which is on by default, because GraphQL renders values the way Jackson 
 
 **Written by hand:**
 
-- `src/main/resources/graphql/schema.graphqls`: only the `Query` and `Subscription` roots.
-- `PetGraphQlController` and `OrderGraphQlController`: `pets`, `pet(id)`, `order(id)` and
+- `src/main/resources/graphql/schema.graphqls`: only the `Query`, `Mutation` and `Subscription` roots.
+- `PetGraphQlController` and `OrderGraphQlController`: `pets`, `pet(id)`, `order(id)`, `advanceOrder(input)` and
   `watchOrder(orderId)`, calling the same `PetService` and `OrderService` as REST and gRPC.
   `watchOrder` adapts `OrderService.watch` to a `Flux` the same way `OrderGrpcService` adapts it to
   a gRPC stream: it completes on `ORDER_STATUS_DELIVERED` and unregisters the watcher on cancel.

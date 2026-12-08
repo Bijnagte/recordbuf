@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.bijnagte.petstore.model.Cat;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderEvent;
+import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.Pet;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -152,6 +154,49 @@ class RestApiTest {
                     .retrieve()
                     .toBodilessEntity());
     assertViolationOn(bad, "petIds");
+  }
+
+  @Test
+  void advancingAnOrderReturnsItWithTheNewStatus() {
+    Pet pet = createCat();
+    Order order =
+        client()
+            .post()
+            .uri("/orders")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build())
+            .retrieve()
+            .body(Order.class);
+
+    Order advanced =
+        client()
+            .post()
+            .uri("/orders/{id}/status", order.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"status\":\"ORDER_STATUS_SHIPPED\"}")
+            .retrieve()
+            .body(Order.class);
+
+    assertEquals(OrderStatus.ORDER_STATUS_SHIPPED, advanced.status());
+    assertEquals(order.toBuilder().status(OrderStatus.ORDER_STATUS_SHIPPED).build(), advanced);
+    assertEquals(
+        advanced, client().get().uri("/orders/{id}", order.id()).retrieve().body(Order.class));
+  }
+
+  @Test
+  void advancingAnUnknownOrderIsNotFound() {
+    HttpClientErrorException gone =
+        org.junit.jupiter.api.Assertions.assertThrows(
+            HttpClientErrorException.class,
+            () ->
+                client()
+                    .post()
+                    .uri("/orders/{id}/status", UUID.randomUUID())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"status\":\"ORDER_STATUS_SHIPPED\"}")
+                    .retrieve()
+                    .toBodilessEntity());
+    assertEquals(HttpStatus.NOT_FOUND, gone.getStatusCode());
   }
 
   private HttpClientErrorException postPet(Object body) {

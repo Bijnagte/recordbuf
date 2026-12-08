@@ -360,6 +360,29 @@ class GraphQlApiTest {
             assertEquals(Map.of("gift", "yes"), orders.get(UUID.fromString(id)).attributes()));
   }
 
+  @Test
+  void advanceOrderMutationReturnsTheNewStatus() {
+    Order order = placeOrder(newPet("Shipped"));
+
+    graphQl
+        .document(
+            """
+            mutation($input: AdvanceOrderRequestInput!) {
+              advanceOrder(input: $input) { id status }
+            }
+            """)
+        .variable(
+            "input", Map.of("orderId", order.id().toString(), "status", "ORDER_STATUS_PACKED"))
+        .execute()
+        .errors()
+        .verify()
+        .path("advanceOrder.status")
+        .entity(String.class)
+        .isEqualTo("ORDER_STATUS_PACKED");
+
+    assertEquals(OrderStatus.ORDER_STATUS_PACKED, orders.get(order.id()).status());
+  }
+
   /** The read enforces only not_null, so the app's Validator reports {@code not_empty}. */
   @Test
   void placeOrderWithNoPetIdsFailsTheNotEmptyConstraint() {
