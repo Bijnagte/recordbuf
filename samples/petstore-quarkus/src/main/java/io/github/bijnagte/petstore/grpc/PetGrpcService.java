@@ -1,5 +1,6 @@
 package io.github.bijnagte.petstore.grpc;
 
+import io.github.bijnagte.petstore.config.ValidationConfig.GrpcValidator;
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.DeletePetRequest;
 import io.github.bijnagte.petstore.model.DeletePetResponse;
@@ -9,18 +10,20 @@ import io.github.bijnagte.petstore.model.ListPetsResponse;
 import io.github.bijnagte.petstore.model.Pet;
 import io.github.bijnagte.petstore.model.PetServiceGrpc;
 import io.grpc.stub.StreamObserver;
+import io.quarkus.grpc.GrpcService;
 import jakarta.validation.Validator;
 
 /**
  * The gRPC pet endpoints, on the server base class recordbuf generates from {@code service
  * PetService}. They call the same {@link PetService} as the REST controller.
  */
+@GrpcService
 public class PetGrpcService extends PetServiceGrpc.PetServiceImplBase {
 
   private final PetService pets;
   private final Validator validator;
 
-  PetGrpcService(PetService pets, Validator validator) {
+  PetGrpcService(PetService pets, @GrpcValidator Validator validator) {
     this.pets = pets;
     this.validator = validator;
   }

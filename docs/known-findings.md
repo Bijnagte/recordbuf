@@ -100,20 +100,6 @@ field and no `@key` in its SDL, and the federation scenario is disabled in the Q
 other samples get federation from the generated schema and `RecordbufGraphQl.federated`, which a
 code-first server does not use.)
 
-## Quarkus's gRPC server needs a PrototypeMarshaller
-
-Found with the Quarkus pet store sample. Quarkus 4 serves gRPC with Vert.x's gRPC server (the
-`io.vertx.grpcio` bridge) and offers no grpc-java server, and the bridge casts every method's marshaller
-to `io.grpc.MethodDescriptor.PrototypeMarshaller` to read a protobuf-java message prototype from it (for
-gRPC JSON). `RecordbufGrpc`'s marshallers are plain `Marshaller`s over records, so a recordbuf
-`BindableService` stops the server at startup with a `ClassCastException` in `BridgeMessageDecoder`. The
-prototype is read with a cast to `MessageLite` and used only for JSON, so a marshaller that implements
-`PrototypeMarshaller` and answers `null` is enough for the binary wire format. The sample works around it
-in `grpc/VertxMarshallers`, which rebuilds each service definition with wrapped marshallers (and
-`grpc/GrpcBindings`, because the generated `bindService()` is final and Quarkus rejects any other
-`BindableService` bean). Every Quarkus 4 adopter of recordbuf's gRPC stubs hits this; the fix belongs in
-`RecordbufGrpc`: make its marshallers `PrototypeMarshaller`s.
-
 ## Quarkus's gRPC server fails an undecodable request with INTERNAL
 
 Found with the Quarkus pet store sample. A request whose bytes decode to an invalid record (a `string`

@@ -11,12 +11,14 @@ import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import io.github.bijnagte.petstore.model.WatchOrderRequest;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
+import io.quarkus.grpc.GrpcService;
 import java.util.UUID;
 
 /**
  * The gRPC order endpoints, on the server base class recordbuf generates from {@code service
  * OrderService}, including the server-streaming {@code WatchOrder}.
  */
+@GrpcService
 public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
 
   private final OrderService orders;

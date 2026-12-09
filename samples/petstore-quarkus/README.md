@@ -13,7 +13,7 @@ flowchart TB
   proto["petstore.proto (shared)"] -->|"protoc + recordbuf<br/>(no graphql=on)"| rec["Records, Avro twins, converters, gRPC stubs"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST resources<br/>(Jackson 3 + RecordbufJsonModule, @Valid)"]
-  svc --> grpc["gRPC services, bound to Quarkus<br/>by GrpcBindings (Vert.x gRPC server)"]
+  svc --> grpc["gRPC services, bound to Quarkus<br/>as @GrpcService beans (Vert.x gRPC server)"]
   svc --> gql["@GraphQLApi classes<br/>(SmallRye, code-first)"]
   rec -.->|"read as plain types"| gql
   gql --> http["POST /graphql"]
@@ -31,7 +31,7 @@ flowchart TB
 | REST with the records as bodies, through Jackson (Jackson 3, as Quarkus 4 uses) | `rest/`, `config/JsonConfig` |
 | The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
 | Validation: `@Valid` on REST bodies (Quarkus's Hibernate Validator), a plain validator on gRPC | `rest/PetResource`, `config/ValidationConfig`, `grpc/GrpcCalls` |
-| gRPC stubs generated from the proto's `service`s, bound to Quarkus's gRPC server | `grpc/GrpcBindings`, `grpc/VertxMarshallers`, `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
+| gRPC stubs generated from the proto's `service`s, served by Quarkus's gRPC server | `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
 | gRPC server reflection, so grpcurl works | `quarkus.grpc.server.enable-reflection-service` in `application.properties`, `grpc/GrpcReflectionTest` |
 | Server streaming, with the current status first | `WatchOrder` in `grpc/OrderGrpcService`, `domain/OrderService.watch` |
 | Code-first GraphQL over the generated records: queries, `deletePet`, the `Order.pets` edge batched through `@Source List<Order>` | `graphql/PetGraphQlApi`, `graphql/OrderGraphQlApi` |
@@ -109,17 +109,12 @@ event-loop thread that has served a GraphQL subscription (the subscription's con
 thread, with no data-fetching environment in it), and gRPC calls run on those threads.
 `config/ValidationConfig` builds a plain Hibernate Validator for them.
 
-**gRPC: `quarkus-grpc`, with two adaptations.** Quarkus 4 serves gRPC with Vert.x's gRPC server, on
-the HTTP port, and serves the beans that carry `@GrpcService` and implement `BindableService`.
-`PetGrpcService` and `OrderGrpcService` extend the generated `ImplBase` classes as in the other samples,
-but:
-
-- Vert.x's bridge casts every marshaller to `PrototypeMarshaller`, and recordbuf's are plain
-  `Marshaller`s, so the server does not start. `grpc/VertxMarshallers` rebuilds each service definition
-  with wrapped marshallers. See [the known finding](../../docs/known-findings.md#quarkuss-grpc-server-needs-a-prototypemarshaller).
-- The generated `bindService()` is final, and Quarkus rejects a `BindableService` bean without
-  `@GrpcService`. So the two services are plain objects, and `grpc/GrpcBindings` has the `@GrpcService`
-  beans, which create them and hand Quarkus their adapted definitions.
+**gRPC: `quarkus-grpc`.** Quarkus 4 serves gRPC with Vert.x's gRPC server, on the HTTP port, and serves
+the beans that carry `@GrpcService` and implement `BindableService`. `PetGrpcService` and
+`OrderGrpcService` extend the generated `ImplBase` classes as in the other samples and carry
+`@GrpcService`: nothing else is needed. (Vert.x's bridge casts every marshaller to `PrototypeMarshaller`;
+`RecordbufGrpc`'s marshallers implement it, so the server starts. Before they did, this sample rebuilt
+each service definition with wrapped marshallers.)
 
 Both services run on the event loop (neither `@Blocking`): the services are in-memory and nothing blocks.
 A service that does needs `@Blocking`. Reflection is one property,
@@ -166,7 +161,6 @@ the records in types of its own). Each gap is an entry in
 | [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation (the app does not start if one is declared) | all of `GraphQlMutationScenarios` but the `@oneOf` one, `orderEdgeReturnsNullAndAnErrorForADeletedPet`, `GraphQlSubscriptionScenarios`, `EventScenarios.rejectedOrdersAreNotLogged` (they seed or drive data through those mutations) |
 | [SmallRye GraphQL cannot expose a oneof as a union](../../docs/known-findings.md#smallrye-graphql-cannot-expose-a-oneof-as-a-union) | `Pet` has no `kind` field and there is no `@oneOf` input | `GraphQlQueryScenarios.petsQueryReturnsTheGeneratedTypes...`, `GraphQlMutationScenarios.createPetWithTwoKindsSetIsRejectedByOneOf` |
 | [SmallRye GraphQL cannot serve federation for generated records](../../docs/known-findings.md#smallrye-graphql-cannot-serve-federation-for-generated-records) | no `_entities`, `_service` or `@key` | `GraphQlFederationScenarios` |
-| [Quarkus's gRPC server needs a PrototypeMarshaller](../../docs/known-findings.md#quarkuss-grpc-server-needs-a-prototypemarshaller) | worked around in `grpc/VertxMarshallers`; every Quarkus adopter of the stubs needs it | none |
 | [Quarkus's gRPC server fails an undecodable request with INTERNAL](../../docs/known-findings.md#quarkuss-grpc-server-fails-an-undecodable-request-with-internal) | the call fails with `INTERNAL`, not `UNKNOWN` | the two `GrpcScenarios` that send an unparseable id |
 
 What does pass: REST and the Avro events in full (but for the one scenario that sends a GraphQL
@@ -197,5 +191,4 @@ for the two differences (depend on the released `io.github.bijnagte.recordbuf` a
 including this repository, and point the protobuf Gradle plugin at the released
 `protoc-gen-recordbuf` launcher). Versions: Quarkus 4.0.1 (platform BOM and Gradle plugin), Gradle 9.9.1.
 Keep the proto outside `src/main/proto`, add the hyphenated-source-set configurations before applying
-the two plugins, and add `grpc/VertxMarshallers` and `grpc/GrpcBindings` until `RecordbufGrpc`'s
-marshallers implement `PrototypeMarshaller`.
+the two plugins, and annotate the services that extend the generated `ImplBase` classes with `@GrpcService`.
