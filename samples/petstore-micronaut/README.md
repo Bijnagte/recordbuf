@@ -66,7 +66,7 @@ websocat -E --protocol graphql-transport-ws ws://localhost:8080/graphql   # then
 #   {"id":"1","type":"subscribe","payload":{"query":"subscription { watchOrder(orderId: \"<an order id>\") { status } }"}}
 ```
 
-Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting). Most
+Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting). It runs on the JVM only; [Native](#native) covers the executable. Most
 tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): `build.gradle`
 compiles its four source directories into the test source set, and the
 `scenarios/Micronaut*ScenariosTest` classes start the app on random HTTP and gRPC ports
@@ -152,6 +152,43 @@ path from the default `/graphql-ws` to `/graphql`, so subscriptions use the same
   nothing blocks; a service that blocks needs `@ExecuteOn(TaskExecutors.BLOCKING)`.
 - `@MicronautTest` starts one application per test class, so the seven scenario bindings start it
   seven times.
+
+## Native
+
+The app also builds as a GraalVM native executable (GraalVM for JDK 25) and passes the same scenario
+suite as a launched process. Neither `check` nor `build` needs GraalVM. `GRAALVM_HOME` names the JDK
+that builds the image (`graalvmNative.toolchainDetection` is off), so Gradle can keep running on any JDK:
+
+```bash
+export GRAALVM_HOME=/path/to/graalvm-for-jdk-25
+./gradlew nativeCompile          # build/native/nativeCompile/petstore-micronaut
+./gradlew nativeScenarioTest     # builds it, launches it, runs the scenarios, stops it
+```
+
+`nativeScenarioTest` (group `verification`) starts the executable on free HTTP and gRPC ports, waits
+until it answers on `/pets`, and runs only the `scenarios/External*ScenariosIT` classes against it.
+Each one binds a scenario class through `ExternalTarget.fromSystemProperties`, with the addresses the
+task passes as `petstore.http.url`, `petstore.grpc.host`, `petstore.grpc.port` and
+`petstore.subscriptions=graphql-ws`. The executable is stopped afterwards, also when a test fails; its
+output is in `build/native-scenarios/app.log`. The JVM `test` task leaves the `External*` classes out.
+
+The native image needs reflection metadata for classes that are only reached by name. Where each
+piece lives follows who owns the class:
+
+| Metadata | Where | What it is for |
+|---|---|---|
+| The 20 Jackson serializer, deserializer and key classes that generated records name in `@JsonSerialize`/`@JsonDeserialize` (`FormatSerializer`, `JsonBytes.B64Serializer`, `JavaTimeTemporal.*`, ...): their no-argument constructors | `recordbuf-json` jar, `META-INF/native-image/io.github.bijnagte.recordbuf/recordbuf-json/reachability-metadata.json` | Jackson creates them by reflection. Without the entry, serializing a record fails with "has no default (no arg) constructor". |
+| The generated records (and the nested record of a map field): constructors, methods and fields | This sample, `src/main/resources/META-INF/native-image/io.github.bijnagte.petstore/petstore-micronaut/reachability-metadata.json` | Jackson reads the record components, annotations and creators of every record, and the sample's Hibernate Validator reads its fields. Every project that generates records and serves them as JSON needs this, so it belongs in the generator; until then it is written by hand here. |
+| The Avro twins that `AvroEventLog` decodes (`OrderEventAvro`, `OrderAvro`, `RecordbufUnknownField`): constructors | Same file | Avro's `SpecificData` finds the twin by name and instantiates it. Without the entry it decodes a `GenericData.Record` and the cast to the twin fails. |
+| The `io.micronaut.configuration.graphql.ws` message classes | Same file | `micronaut-graphql` 5.1.0 reads and writes graphql-ws messages with Jackson and ships metadata only for its HTTP bodies. Without them the `connection_init` message cannot be read and no `connection_ack` is sent. |
+| The graphql-java message bundles (`i18n.Execution`, `General`, `Parsing`, `Scalars`, `Validation`) | Same file | graphql-java looks them up when it reports an input error (the `@oneOf` scenario). |
+| `config/ValidationConfig` builds the validator with Hibernate Validator's reflection accessors and a direct access context when it runs as a native image | The sample's code | Hibernate Validator 9's default accessors define classes at runtime, which a native image cannot do, and its lookup-based access calls a caller-sensitive JDK method reflectively. The JVM run keeps the default accessors. |
+
+Nothing else was needed: the gRPC marshallers, the embedded descriptors, the Avro schemas and the
+GraphQL wiring run as they are. Entries were added one failure at a time and pruned afterwards (the
+enums, the map-entry records and the Avro twins nothing decodes are not registered). Removing one
+`recordbuf-json` entry makes the native scenarios fail, which is how the native run catches a
+runtime change that breaks reflection.
 
 ## Using recordbuf with Micronaut in your own project
 

@@ -20,4 +20,12 @@ final class MicronautTarget {
         new GraphQlWsSubscriptions(),
         new GraphQlFixtures(http.getURI()));
   }
+
+  /**
+   * The same app, already running: its address comes from the {@code petstore.*} system properties
+   * that {@code nativeScenarioTest} sets.
+   */
+  static PetStoreTarget external() {
+    return ExternalTarget.fromSystemProperties(GraphQlFixtures::new);
+  }
 }

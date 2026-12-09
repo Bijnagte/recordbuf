@@ -1,0 +1,201 @@
+{
+  "reflection": [
+    {
+      "type": "io.github.bijnagte.petstore.model.AdvanceOrderRequest",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.Bird",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.Cat",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.DeletePetRequest",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.DeletePetResponse",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.Dog",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.GetOrderRequest",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.GetPetRequest",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.ListPetsRequest",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.ListPetsResponse",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.Order",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.OrderEvent",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.OrderStatusUpdate",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.Pet",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.PlaceOrderRequest",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.github.bijnagte.petstore.model.WatchOrderRequest",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "petstore.v1.OrderAvro",
+      "allDeclaredConstructors": true
+    },
+    {
+      "type": "petstore.v1.OrderEventAvro",
+      "allDeclaredConstructors": true
+    },
+    {
+      "type": "petstore.v1.RecordbufUnknownField",
+      "allDeclaredConstructors": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.Message",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.PayloadMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.RequiredPayloadMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.ConnectionInitMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.ConnectionAckMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.PingMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.PongMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.SubscribeMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.SubscribeMessage$SubscribePayload",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.NextMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.ErrorMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "io.micronaut.configuration.graphql.ws.CompleteMessage",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    }
+  ],
+  "bundles": [
+    {
+      "name": "i18n.Execution"
+    },
+    {
+      "name": "i18n.General"
+    },
+    {
+      "name": "i18n.Parsing"
+    },
+    {
+      "name": "i18n.Scalars"
+    },
+    {
+      "name": "i18n.Validation"
+    }
+  ]
+}

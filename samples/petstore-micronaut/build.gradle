@@ -1,6 +1,8 @@
 // The sample's build is Groovy on purpose: the protobuf Gradle plugin's per-task DSL is only
 // comfortable to drive from Groovy (see fixtures/build.gradle in the repository root for the
 // details). Everything else is what an ordinary Micronaut project would have.
+import java.util.concurrent.TimeUnit
+
 buildscript {
     repositories {
         mavenCentral()
@@ -193,6 +195,95 @@ tasks.named('spotlessApply') {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+}
+
+// The External*ScenariosIT classes need a running app, so the JVM test task leaves them out. They run
+// in nativeScenarioTest, against the native executable. See README.md (Native).
+tasks.named('test') {
+    exclude '**/External*ScenariosIT.class'
+}
+
+// Native image: Micronaut's plugin applies the GraalVM native build tools. The JDK that builds the image is
+// the one GRAALVM_HOME names (GraalVM for JDK 25), not a toolchain search, and not the JDK that runs Gradle.
+graalvmNative {
+    toolchainDetection = false
+    binaries {
+        named('main') {
+            imageName = 'petstore-micronaut'
+        }
+    }
+}
+
+// Not part of check or build (no GraalVM is needed locally): builds the native executable, launches
+// it on free HTTP and gRPC ports, runs the External*ScenariosIT classes against it, and stops it.
+def nativeExecutable = layout.buildDirectory.file('native/nativeCompile/petstore-micronaut')
+def nativeAppLog = layout.buildDirectory.file('native-scenarios/app.log')
+def nativeApp = [process: null, httpPort: 0, grpcPort: 0]
+
+def freePort = {
+    new ServerSocket(0).withCloseable { it.localPort }
+}
+
+def stopNativeApp = tasks.register('stopNativeApp') {
+    doLast {
+        Process process = nativeApp.process
+        if (process != null) {
+            process.destroy()
+            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+                process.destroyForcibly().waitFor()
+            }
+            nativeApp.process = null
+        }
+    }
+}
+
+tasks.register('nativeScenarioTest', Test) {
+    group = 'verification'
+    description = 'Runs the External*ScenariosIT scenarios against the native executable (needs GraalVM, see README.md).'
+    dependsOn 'nativeCompile'
+    finalizedBy stopNativeApp
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    filter {
+        includeTestsMatching '*.External*ScenariosIT'
+        failOnNoMatchingTests = true
+    }
+    outputs.upToDateWhen { false }
+
+    doFirst {
+        nativeApp.httpPort = freePort()
+        nativeApp.grpcPort = freePort()
+        def log = nativeAppLog.get().asFile
+        log.parentFile.mkdirs()
+        def builder = new ProcessBuilder(
+                nativeExecutable.get().asFile.absolutePath,
+                "-Dmicronaut.server.port=${nativeApp.httpPort}".toString(),
+                "-Dgrpc.server.port=${nativeApp.grpcPort}".toString())
+        builder.redirectErrorStream(true)
+        builder.redirectOutput(log)
+        Process process = builder.start()
+        nativeApp.process = process
+        def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+        def ready = false
+        def client = java.net.http.HttpClient.newHttpClient()
+        def request = java.net.http.HttpRequest.newBuilder(
+                URI.create("http://localhost:${nativeApp.httpPort}/pets")).GET().build()
+        while (!ready && process.alive && System.nanoTime() < deadline) {
+            try {
+                client.send(request, java.net.http.HttpResponse.BodyHandlers.discarding())
+                ready = true
+            } catch (IOException e) {
+                Thread.sleep(100)
+            }
+        }
+        if (!ready) {
+            throw new GradleException("The native executable did not answer GET /pets; see ${log}")
+        }
+        systemProperty 'petstore.http.url', "http://localhost:${nativeApp.httpPort}".toString()
+        systemProperty 'petstore.grpc.host', 'localhost'
+        systemProperty 'petstore.grpc.port', nativeApp.grpcPort.toString()
+        systemProperty 'petstore.subscriptions', 'graphql-ws'
+    }
 }
 
 if (serdeMode) {
