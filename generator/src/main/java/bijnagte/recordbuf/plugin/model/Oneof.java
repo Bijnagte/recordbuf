@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
  * @param jsonOneof the {@code recordbuf.json_oneof} discriminator property name, or {@code null}
  *     when absent (the default is {@code <oneofName>}). The loader rejects it on a file without the
  *     Jackson surface
+ * @param javaAnnotations the {@code recordbuf.oneof_java_annotation} values parsed, in declaration
+ *     order (never {@code null}); the sealed interface carries them
  */
 @RecordBuilder
 public record Oneof(
@@ -45,7 +47,8 @@ public record Oneof(
     DescriptorProto parentDescriptor,
     List<Field> members,
     @Nullable String jsonOneof,
-    List<String> identityMembers) {
+    List<String> identityMembers,
+    List<JavaAnnotation> javaAnnotations) {
   /**
    * Returns a new {@code OneofBuilder} for {@code Oneof}; set each component on it, then call
    * {@code build()}.
@@ -61,6 +64,7 @@ public record Oneof(
   public Oneof {
     members = (members == null) ? List.of() : List.copyOf(members);
     identityMembers = (identityMembers == null) ? List.of() : List.copyOf(identityMembers);
+    javaAnnotations = (javaAnnotations == null) ? List.of() : List.copyOf(javaAnnotations);
   }
 
   /**

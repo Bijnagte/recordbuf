@@ -53,14 +53,17 @@ public record Arg(@Nullable String name, List<ArgValue> values) {
 
   /**
    * The type references this argument's values carry (each {@link ArgValue.Ref} contributes its
-   * {@link ArgValue.Ref#ref()}); empty for a string-literal argument. The renderer's collect phase
-   * accumulates these into the file's referral set so the type collector imports them.
+   * {@link ArgValue.Ref#ref()}, each {@link ArgValue.Expr} the references of its expression); empty
+   * for a string-literal argument. The renderer's collect phase accumulates these into the file's
+   * referral set so the type collector imports them.
    */
   public List<TypeRef> referencedTypes() {
     List<TypeRef> refs = new ArrayList<>();
     for (ArgValue v : values) {
       if (v instanceof ArgValue.Ref ref) {
         refs.add(ref.ref());
+      } else if (v instanceof ArgValue.Expr expr) {
+        refs.addAll(expr.expr().referencedTypes());
       }
     }
     return refs;

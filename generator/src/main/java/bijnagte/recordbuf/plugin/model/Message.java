@@ -31,6 +31,12 @@ import org.jspecify.annotations.Nullable;
  *     recordbuf.protobuf_java}
  * @param entity the resolved {@code recordbuf.entity} option — this message is an Apollo Federation
  *     entity with a single-field key — or {@code null} when absent
+ * @param javaAnnotations the {@code recordbuf.java_annotation} values parsed, in declaration order
+ *     (never {@code null}); empty when none are declared. The record carries them after the
+ *     annotations recordbuf emits itself
+ * @param carrierAnnotations the file's {@code recordbuf.carrier_java_annotation} values parsed, in
+ *     declaration order (never {@code null}); the same list on every message of the file. The
+ *     record's oneof holder components, {@code jsonExtras} and {@code unknownFields} carry them
  * @param graphqlUsage the declared {@code recordbuf.graphql_usage} option (never {@code null});
  *     {@link GraphQlUsage#DEFAULT} when the message does not declare one
  */
@@ -47,7 +53,9 @@ public record Message(
     List<TypeRef> interfaces,
     @Nullable String protobufJava,
     @Nullable EntityKey entity,
-    GraphQlUsage graphqlUsage) {
+    GraphQlUsage graphqlUsage,
+    List<JavaAnnotation> javaAnnotations,
+    List<JavaAnnotation> carrierAnnotations) {
   /**
    * Returns a new {@code MessageBuilder} for {@code Message}; set each component on it, then call
    * {@code build()}.
@@ -75,5 +83,7 @@ public record Message(
       protobufJava = null;
     }
     graphqlUsage = (graphqlUsage == null) ? GraphQlUsage.DEFAULT : graphqlUsage;
+    javaAnnotations = (javaAnnotations == null) ? List.of() : List.copyOf(javaAnnotations);
+    carrierAnnotations = (carrierAnnotations == null) ? List.of() : List.copyOf(carrierAnnotations);
   }
 }

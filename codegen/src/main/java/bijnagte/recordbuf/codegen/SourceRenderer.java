@@ -665,8 +665,8 @@ public final class SourceRenderer {
      * is null/blank/"value", else {@code name = value}. A single value renders bare; several as a
      * {@code {...}} array literal. A {@link ArgValue.Str} renders quoted; a {@link ArgValue.Ref}
      * renders as its collector-resolved type name plus the value's suffix (unquoted — a class
-     * literal is not a string literal, and the resolved name is import- and collision-aware). GJF
-     * owns the final layout.
+     * literal is not a string literal, and the resolved name is import- and collision-aware); an
+     * {@link ArgValue.Expr} renders through its own template. GJF owns the final layout.
      */
     private String renderArg(Arg arg) {
       StringBuilder sb = new StringBuilder();
@@ -688,6 +688,7 @@ public final class SourceRenderer {
           case ArgValue.Str s -> sb.append('"').append(StringLiteral.escape(s.text())).append('"');
           case ArgValue.Lit l -> sb.append(l.text());
           case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
+          case ArgValue.Expr e -> sb.append(e.expr().render(currentContext()));
         }
       }
       if (braced) {

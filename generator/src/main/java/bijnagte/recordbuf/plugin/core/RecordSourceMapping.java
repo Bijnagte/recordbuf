@@ -34,6 +34,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.JacksonTemporalFormat;
+import bijnagte.recordbuf.plugin.model.JavaAnnotation;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -95,6 +96,7 @@ public final class RecordSourceMapping {
     }
     // Re-parsed from the FQN, as before: a nested interface then resolves by its qualified name.
     m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
+    result.annotations(javaAnnotations(m.javaAnnotations()));
 
     // 1. The components, one per proto field in declaration order. Each is built from its type
     // and name; the other settings keep their defaults.
@@ -108,6 +110,7 @@ public final class RecordSourceMapping {
       if (isComponentNullable(f) && !CodecTraits.isRequired(f)) {
         comp.annotation(Annotation.NULLABLE);
       }
+      comp.annotations(javaAnnotations(f.javaAnnotations()));
       result.component(comp.build());
     }
     // Nested enums, each with its full core and BY_NUMBER reverse-lookup cluster.
@@ -117,7 +120,7 @@ public final class RecordSourceMapping {
     // Oneof groups: each contributes one @Nullable record component and one nested sealed
     // interface (the per-member value records live inside it).
     for (Oneof oneof : m.oneofs()) {
-      OneofEmission oe = emitOneof(oneof, recordRef, false);
+      OneofEmission oe = emitOneof(oneof, recordRef, false, m.carrierAnnotations());
       result.component(oe.component());
       result.nested(oe.iface());
     }
@@ -154,6 +157,7 @@ public final class RecordSourceMapping {
       // object rather than written as null; a missing property still reads back as null.
       result.annotation(jsonIncludeNonNull());
     }
+    result.annotations(javaAnnotations(m.javaAnnotations()));
     for (Field f : m.fields()) {
       var comp = J.component(scalarComponentType(f), f.javaName());
       jacksonAnnotation(comp, f, jackson);
@@ -164,6 +168,7 @@ public final class RecordSourceMapping {
       if (isComponentNullable(f) && !CodecTraits.isRequired(f)) {
         comp.annotation(Annotation.NULLABLE);
       }
+      comp.annotations(javaAnnotations(f.javaAnnotations()));
       Component c = comp.build();
       result.component(c);
     }
@@ -179,7 +184,7 @@ public final class RecordSourceMapping {
     }
 
     for (Oneof oneof : m.oneofs()) {
-      OneofEmission oe = emitOneof(oneof, recordRef, jackson);
+      OneofEmission oe = emitOneof(oneof, recordRef, jackson, m.carrierAnnotations());
       Component c = oe.component();
       result.component(c);
       result.nested(oe.iface());
@@ -207,7 +212,8 @@ public final class RecordSourceMapping {
                   J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnyGetter")))
               .annotation(
                   J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")))
-              .annotation(Annotation.NULLABLE);
+              .annotation(Annotation.NULLABLE)
+              .annotations(javaAnnotations(m.carrierAnnotations()));
       Component extrasComp = extras.build();
       result.component(extrasComp);
       // The record header's Javadoc (set above) carries the jsonExtras documentation as a @param
@@ -222,6 +228,7 @@ public final class RecordSourceMapping {
     if (jackson) {
       carrier.annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
     }
+    carrier.annotations(javaAnnotations(m.carrierAnnotations()));
     Component carrierComp = carrier.build();
     result.component(carrierComp);
 
@@ -683,7 +690,11 @@ public final class RecordSourceMapping {
    * <p>The {@code permits} entries are {@link TypeRef}s, resolved by the renderer like any other
    * type reference.
    */
-  private static OneofEmission emitOneof(Oneof oneof, TypeRef.Named recordRef, boolean jackson) {
+  private static OneofEmission emitOneof(
+      Oneof oneof,
+      TypeRef.Named recordRef,
+      boolean jackson,
+      List<JavaAnnotation> carrierAnnotations) {
     String ifaceName = oneof.ifaceName();
     String componentName = oneof.componentName();
     // The oneof interface — the loader-derived, fully-typed reference (nested in the record).
@@ -713,7 +724,11 @@ public final class RecordSourceMapping {
     if (oneof.members().stream().anyMatch(m -> !oneof.isIdentity(m) && hasConstraints(m))) {
       componentBuilder.annotation(J.annotation(TypeRefs.VALID));
     }
-    var component = componentBuilder.annotation(Annotation.NULLABLE).build();
+    var component =
+        componentBuilder
+            .annotation(Annotation.NULLABLE)
+            .annotations(javaAnnotations(carrierAnnotations))
+            .build();
 
     // 2. Build the sealed interface: a bare sealed marker — no supertypes, no methods. Any
     // method declared here (or inherited through a supertype) would be a distinct, unrelated
@@ -728,7 +743,8 @@ public final class RecordSourceMapping {
                 GeneratedDocs.generated(
                     "Auto-generated sealed interface for the @S0 oneof.", ifaceName))
             .public_()
-            .sealed_();
+            .sealed_()
+            .annotations(javaAnnotations(oneof.javaAnnotations()));
 
     // Build permits and nested per-member records simultaneously. For each oneof member
     // (scalar, enum, or message), emit a nested public record <Cap>Value(<Type> value)
@@ -774,6 +790,26 @@ public final class RecordSourceMapping {
    * and returns both rather than mutating the caller's record builder.
    */
   private record OneofEmission(Component component, InterfaceSpec iface) {}
+
+  /** The annotations a {@code .proto} adds through a {@code *java_annotation} option. */
+  private static List<Annotation> javaAnnotations(List<JavaAnnotation> declared) {
+    return declared.stream().map(RecordSourceMapping::javaAnnotation).toList();
+  }
+
+  private static Annotation javaAnnotation(JavaAnnotation declared) {
+    if (!declared.hasArguments()) {
+      return J.annotation(declared.type());
+    }
+    // J.unchecked: the argument text is the proto author's own Java (quotes, braces, array
+    // initializers), which a checked template rejects. The model parsed it, so its nested
+    // annotation types are the template's placeholders and are imported.
+    return J.annotation(
+        declared.type(),
+        J.arg(
+            null,
+            J.exprValue(
+                J.unchecked(declared.argumentTemplate(), declared.argumentTypes().toArray()))));
+  }
 
   /** {@code @JsonInclude(JsonInclude.Include.NON_NULL)}. */
   private static Annotation jsonIncludeNonNull() {

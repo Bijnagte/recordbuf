@@ -705,6 +705,19 @@ public final class J {
     return new ArgValue.Ref(type, "." + constant);
   }
 
+  /**
+   * An annotation value written by an expression, for text that mixes verbatim source with type
+   * references, such as a nested annotation. The expression's types are imported like any other.
+   *
+   * <pre>{@code J.arg("fields", J.exprValue(J.unchecked("@@@T0(@S1)", fieldSet, "id")))}</pre>
+   *
+   * @param expr the value's expression
+   * @return the value
+   */
+  public static ArgValue.Expr exprValue(Formattable expr) {
+    return new ArgValue.Expr(expr);
+  }
+
   // ---- docs ------------------------------------------------------------------------------------
 
   /**

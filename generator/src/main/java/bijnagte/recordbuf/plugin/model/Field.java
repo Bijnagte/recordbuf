@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.model;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import io.soabase.recordbuilder.core.RecordBuilder;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,6 +41,9 @@ import org.jspecify.annotations.Nullable;
  *     or empty
  * @param ref the resolved {@code recordbuf.ref} option — this field holds the id (or ids) of
  *     another message — or {@code null} when absent
+ * @param javaAnnotations the {@code recordbuf.field_java_annotation} values parsed, in declaration
+ *     order (never {@code null}); the record component carries them after the annotations recordbuf
+ *     emits itself
  */
 @RecordBuilder
 public record Field(
@@ -57,13 +61,15 @@ public record Field(
     String jsonName,
     boolean unpacked,
     @Nullable Constraints constraints,
-    @Nullable Ref ref) {
+    @Nullable Ref ref,
+    List<JavaAnnotation> javaAnnotations) {
   /**
    * @throws IllegalStateException for a shape and label the loader cannot produce: a repeated map,
    *     a format Java type on a scalar that is not {@code string}, or a map key that is not an
    *     integral, {@code bool} or {@code string} scalar
    */
   public Field {
+    javaAnnotations = (javaAnnotations == null) ? List.of() : List.copyOf(javaAnnotations);
     if (shape instanceof FieldShape.Map map) {
       if (label == FieldLabel.REPEATED) {
         throw new IllegalStateException("field " + name + " is a repeated map");
