@@ -226,8 +226,21 @@ class MicronautSerdeSurfaceTest {
     // the record components themselves stay non-null: the compact constructor normalizes null
     assertTrue(on.contains("@JsonProperty(\"tags\") List<String> tags,"), on);
     // the nullable parameter reaches a non-null component, as the builder's build() does
-    assertTrue(on.contains("@SuppressWarnings(\"NullAway\") static Event fromJson("), on);
-    assertFalse(off.contains("@SuppressWarnings(\"NullAway\") static Event fromJson("), off);
+    assertTrue(on.contains("@SuppressWarnings(\"NullAway\") public static Event fromJson("), on);
+    assertFalse(off.contains("@SuppressWarnings(\"NullAway\") public static Event fromJson("), off);
+  }
+
+  @Test
+  void micronautSerdeKeepsTheExtrasAsACreatorParameterBecauseSerdeReadsAnySettersThere() {
+    String off = event("avro=off");
+    String on = event("avro=off,micronaut_serde=on");
+    String extrasParameter = "@JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras) {";
+
+    assertFalse(off.contains(extrasParameter), off);
+    assertTrue(on.contains(extrasParameter), on);
+    assertTrue(on.contains("public static Event fromJson("), on);
+    assertFalse(on.contains("It takes no carrier"), on);
+    assertTrue(off.contains("It takes no carrier"), off);
   }
 
   @Test

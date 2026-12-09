@@ -1071,15 +1071,17 @@ public final class RecordSourceMapping {
    *   <li>per oneof, a discriminator method ({@code choiceType()}) rendered as the JSON property
    *       {@code "choice"} (or the {@code recordbuf.json_oneof} override): the set member's JSON
    *       name, omitted when the oneof is unset;
-   *   <li>a {@code @JsonCreator} factory taking every field, every oneof member, every
-   *       discriminator, and the retained unknown properties. A JSON null (or a missing property)
-   *       on a field with a {@code not_null} constraint is a violation; on a non-nullable {@code
-   *       string} / {@code bytes} field it becomes the proto3 default, so the canonical
-   *       constructor, which rejects null, never sees it. It selects each oneof's member with
-   *       {@code JsonOneof.select} (malformed combinations fail) and delegates to the canonical
-   *       constructor. Regular fields keep their component annotations (Jackson merges a property's
-   *       annotations across the component and the factory parameter); member parameters repeat
-   *       their wrapper's (de)serializer pair, since no component carries it.
+   *   <li>a public {@code @JsonCreator} factory taking every field, every oneof member and every
+   *       discriminator, and no carrier: the retained unknown properties reach {@code jsonExtras}
+   *       through the component's any-setter (under the Serde shape the factory also takes them as
+   *       a parameter, which Serde needs). A JSON null (or a missing property) on a field with a
+   *       {@code not_null} constraint is a violation; on a non-nullable {@code string} / {@code
+   *       bytes} field it becomes the proto3 default, so the canonical constructor, which rejects
+   *       null, never sees it. It selects each oneof's member with {@code JsonOneof.select}
+   *       (malformed combinations fail) and delegates to the canonical constructor. Regular fields
+   *       keep their component annotations (Jackson merges a property's annotations across the
+   *       component and the factory parameter); member parameters repeat their wrapper's
+   *       (de)serializer pair, since no component carries it.
    * </ul>
    *
    * <p>A discriminator whose method or JSON name would collide with a field or a member fails
@@ -1101,20 +1103,27 @@ public final class RecordSourceMapping {
     }
 
     List<Method> methods = new ArrayList<>();
+    String carrierNote =
+        micronautSerde
+            ? ""
+            : " It takes no carrier: unknown properties reach jsonExtras through its any-setter.";
     Method.Builder factory =
         J.method("fromJson")
+            .public_()
             .static_()
             .javadoc(
                 m.oneofs().isEmpty()
                     ? GeneratedDocs.generated(
                         "The JSON creator: turns a JSON null into the proto3 default, reports a"
                             + " null on a not_null field, then delegates to the canonical"
-                            + " constructor.")
+                            + " constructor."
+                            + carrierNote)
                     : GeneratedDocs.generated(
                         "The JSON creator: turns a JSON null into the proto3 default, reports a"
                             + " null on a not_null field, binds each oneof from its flat member"
                             + " property and discriminator, then delegates to the canonical"
-                            + " constructor."))
+                            + " constructor."
+                            + carrierNote))
             .annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonCreator")))
             .returns(recordRef);
     List<Formattable> ctorArgs = new ArrayList<>();
@@ -1256,13 +1265,23 @@ public final class RecordSourceMapping {
       body.add(J.local(oneof.iface(), oneof.componentName(), select.build()));
       ctorArgs.add(J.raw("@N0", oneof.componentName()));
     }
-    factory.param(
-        J.param(
-            TypeRefs.JSON_NODE_MAP,
-            "jsonExtras",
-            J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")),
-            Annotation.NULLABLE));
-    ctorArgs.add(J.raw("jsonExtras"));
+    // The retained unknown properties are not a creator parameter: Jackson absorbs them into the
+    // jsonExtras component through its any-setter, after the creator has run. That keeps the
+    // creator free of carriers, which is what a framework that reads a public creator's
+    // parameters as its input fields (SmallRye GraphQL) needs. Micronaut Serialization reads an
+    // any-setter only from a creator parameter, so under the Serde shape the creator keeps taking
+    // the extras.
+    if (micronautSerde) {
+      factory.param(
+          J.param(
+              TypeRefs.JSON_NODE_MAP,
+              "jsonExtras",
+              J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")),
+              Annotation.NULLABLE));
+      ctorArgs.add(J.raw("jsonExtras"));
+    } else {
+      ctorArgs.add(J.raw("null"));
+    }
     ctorArgs.add(J.raw("@T0.empty()", TypeRefs.UNKNOWN_FIELDS));
     body.add(J.ret("new @T0(@E1)", recordRef, J.commaList(ctorArgs)));
     methods.add(factory.body(body).build());

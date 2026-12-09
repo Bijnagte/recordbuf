@@ -17,6 +17,9 @@
   in a `jsonExtras` map (JSON only: never written to the wire), flattens oneofs with a `<oneofName>` discriminator, and
   (de)serializes temporal fields per `jackson_format`. Generated records need no module
   registration (each field carries its own (de)serializer annotations): use a plain `JsonMapper`.
+  Each record reads JSON through a public static `@JsonCreator`, `fromJson`, which takes the proto fields,
+  each oneof's discriminator and one parameter per oneof member, and no carrier: unknown properties reach
+  `jsonExtras` through its any-setter, after the creator has run.
   Your own classes holding `Bytes`, `FieldMask` or `Empty` need
   `JsonMapper.builder().findAndAddModules()` (Jackson 3 discovery is opt-in) or `addModule(new
   RecordbufJsonModule())`. A `FieldMask` is a JSON array of lowerCamel paths, and

@@ -2,6 +2,7 @@ package bijnagte.recordbuf.fixture.jackson;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
@@ -10,6 +11,11 @@ import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Full;
 import bijnagte.recordbuf.json.JsonFieldMaskFilter;
 import bijnagte.recordbuf.runtime.FieldMask;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
@@ -75,6 +81,32 @@ class JacksonRoundTripTest {
     Full decoded = Full.fromBytes(wire);
     assertTrue(decoded.unknownFields().isEmpty());
     assertTrue(decoded.jsonExtras().isEmpty());
+  }
+
+  /**
+   * The JSON creator is public (a framework that reads a creator's parameters as its input fields,
+   * SmallRye GraphQL, finds it) and takes no carrier: the retained properties reach {@code
+   * jsonExtras} through the component's any-setter, which the test above proves still captures
+   * them.
+   */
+  @Test
+  void jsonCreatorIsPublicAndTakesNoUnknownPropertiesParameter() throws Exception {
+    Method creator = Full.class.getMethod("fromJson", creatorParameterTypes());
+
+    assertTrue(Modifier.isStatic(creator.getModifiers()));
+    assertTrue(creator.isAnnotationPresent(JsonCreator.class));
+    assertFalse(
+        Arrays.stream(creator.getParameters())
+            .anyMatch(p -> p.isAnnotationPresent(JsonAnySetter.class)),
+        "no creator parameter absorbs unknown properties");
+  }
+
+  private static Class<?>[] creatorParameterTypes() {
+    return Arrays.stream(Full.class.getDeclaredMethods())
+        .filter(m -> m.getName().equals("fromJson"))
+        .findFirst()
+        .orElseThrow()
+        .getParameterTypes();
   }
 
   @Test

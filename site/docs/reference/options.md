@@ -82,7 +82,10 @@ message Pet {
 - **Carriers.** The oneof holder component (`kind`, named `kind$` in Jackson), `jsonExtras` and
   `unknownFields` are not proto fields. A framework that builds a schema from the canonical constructor
   has to be told to skip them, and `@JsonIgnore` cannot target a parameter, so
-  `carrier_java_annotation` puts one annotation list on all of them, in every record of the file.
+  `carrier_java_annotation` puts one annotation list on all of them, in every record of the file. A
+  framework that instead reads a public `@JsonCreator` (SmallRye GraphQL does, for an input type) finds
+  the record's `fromJson`, which has no carrier parameter: its parameters are the proto fields, each
+  oneof's discriminator and one parameter per oneof member.
 - **Order.** Your annotations come after the ones recordbuf writes itself, in the order you declare
   them. The Javadoc stays first.
 - **Imports.** The annotation type, and any annotation written as `@a.b.C` in the arguments outside a

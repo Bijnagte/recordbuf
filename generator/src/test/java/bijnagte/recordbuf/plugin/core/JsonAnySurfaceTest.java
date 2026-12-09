@@ -129,6 +129,34 @@ final class JsonAnySurfaceTest {
   }
 
   @Test
+  void jacksonOnJsonCreatorIsPublicAndTakesNoCarrier() {
+    String source = render(true).replace("\n", " ").replaceAll(" +", " ");
+    assertTrue(
+        source.contains(
+            "@JsonCreator public static Greeting fromJson( @JsonProperty(\"name\") @Nullable String"
+                + " name, @JsonProperty(\"renamedName\") @Nullable String displayName) {"),
+        "expected a public creator over the two fields and nothing else: " + source);
+    assertTrue(
+        source.contains("return new Greeting(name, displayName, null, UnknownFields.empty());"),
+        "expected the creator to leave the extras to the any-setter: " + source);
+    int creator = source.indexOf("fromJson(");
+    assertFalse(
+        source
+            .substring(creator)
+            .contains("@JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras)"),
+        "the creator must not take the extras as a parameter: " + source);
+  }
+
+  @Test
+  void jacksonOnKeepsTheAnySetterOnTheComponent() {
+    String source = render(true).replace("\n", " ").replaceAll(" +", " ");
+    assertTrue(
+        source.contains(
+            "@JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras"),
+        "the component is where unknown properties are absorbed: " + source);
+  }
+
+  @Test
   void fileWithoutTheToggleCarriesNoneOfTheAnySurface() {
     String source = render(false);
     assertFalse(
