@@ -1,21 +1,22 @@
 # Pet store sample: Quarkus
 
 The pet store on [Quarkus](https://quarkus.io/) 4, over REST, gRPC and GraphQL, with the Avro event
-log. It uses the same `.proto` as the [Spring sample](../petstore/README.md), and the records that
-recordbuf generates from it are the domain model, with no DTOs and no mappers. This sample shows what
-Quarkus's own pieces (REST with Jackson, `quarkus-grpc`, SmallRye GraphQL, Hibernate Validator) need
-to take the code recordbuf generates, and where they cannot: SmallRye GraphQL is code-first, so it
-reads the generated records instead of the generated schema, and that is where the
-[gaps](#gaps-smallrye-graphql-and-the-generated-records) are.
+log. Its `.proto` has the same message shapes as the one the [Spring sample](../petstore/README.md)
+uses (a copy that adds the recordbuf annotation options SmallRye needs, see [Annotating the
+proto](#annotating-the-proto-for-smallrye)), and the records that recordbuf generates from it are the
+domain model, with no DTOs and no mappers. This sample shows what Quarkus's own pieces (REST with Jackson,
+`quarkus-grpc`, SmallRye GraphQL, Hibernate Validator) need to take the code recordbuf generates, and
+where they cannot: SmallRye GraphQL is code-first, so it reads the generated records instead of the
+generated schema, and that is where the [gaps](#gaps-smallrye-graphql-and-the-generated-records) are.
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto (shared)"] -->|"protoc + recordbuf<br/>(no graphql=on)"| rec["Records, Avro twins, converters, gRPC stubs"]
+  proto["petstore.proto<br/>(this sample's copy, with SmallRye annotations)"] -->|"protoc + recordbuf<br/>(no graphql=on)"| rec["Records, Avro twins, converters, gRPC stubs"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST resources<br/>(Jackson 3 + RecordbufJsonModule, @Valid)"]
   svc --> grpc["gRPC services, bound to Quarkus<br/>as @GrpcService beans (Vert.x gRPC server)"]
   svc --> gql["@GraphQLApi classes<br/>(SmallRye, code-first)"]
-  rec -.->|"read as plain types"| gql
+  rec -.->|"read as annotated types"| gql
   gql --> http["POST /graphql"]
   gql --> ws["graphql-ws on /graphql<br/>(watchOrder subscription)"]
   svc -->|"order placed"| log["Avro event log"]
@@ -27,14 +28,17 @@ flowchart TB
 
 | Feature | Where to look |
 |---|---|
-| Records generated from one schema, with no GraphQL schema (the sample is code-first) | `samples/proto/petstore/v1/petstore.proto` (shared; this build adds `../proto` as a proto source directory), the `recordbuf` plugin without `graphql=on` in `build.gradle` |
+| Records generated from one schema, with no GraphQL schema (the sample is code-first) | `src/main/recordbuf-proto/petstore/v1/petstore.proto` (a copy of the shared `samples/proto/petstore/v1/petstore.proto`, with annotations), the `recordbuf` plugin without `graphql=on` in `build.gradle` |
+| recordbuf's annotation options (`java_annotation`, `oneof_java_annotation`) configuring SmallRye from the proto: the `PetKind` union and the federation `@Key` | the options in `src/main/recordbuf-proto/.../petstore.proto`, [Annotating the proto](#annotating-the-proto-for-smallrye) |
+| A guard that the annotated copy keeps the shared proto's shapes | `PetStoreProtoShapeTest`, the `sharedProto` source set in `build.gradle` |
 | REST with the records as bodies, through Jackson (Jackson 3, as Quarkus 4 uses) | `rest/`, `config/JsonConfig` |
 | The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
 | Validation: `@Valid` on REST bodies (Quarkus's Hibernate Validator), a plain validator on gRPC | `rest/PetResource`, `config/ValidationConfig`, `grpc/GrpcCalls` |
 | gRPC stubs generated from the proto's `service`s, served by Quarkus's gRPC server | `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
 | gRPC server reflection, so grpcurl works | `quarkus.grpc.server.enable-reflection-service` in `application.properties`, `grpc/GrpcReflectionTest` |
 | Server streaming, with the current status first | `WatchOrder` in `grpc/OrderGrpcService`, `domain/OrderService.watch` |
-| Code-first GraphQL over the generated records: queries, `deletePet`, the `Order.pets` edge through `@Source Order`, with a partial result and an error for a deleted pet | `graphql/PetGraphQlApi`, `graphql/OrderGraphQlApi` |
+| Code-first GraphQL over the generated records: queries, `deletePet`, `Pet.kind` as the `PetKind` union through `@Source Pet`, the `Order.pets` edge through `@Source Order`, with a partial result and an error for a deleted pet | `graphql/PetGraphQlApi`, `graphql/OrderGraphQlApi` |
+| Apollo Federation: `_entities` for `Pet` and `Order`, and `@key` in the subgraph SDL | `@Key` from the proto, the `@Resolver` methods in `graphql/PetGraphQlApi` and `graphql/OrderGraphQlApi`, `quarkus.smallrye-graphql.federation.enabled` |
 | Subscriptions over graphql-ws, and the watcher released on cancel | `OrderGraphQlApi.watchOrder`, `graphql/QuarkusGraphQlTest` (the cancel) |
 | Error classification (`NOT_FOUND`, `BAD_REQUEST`) | `graphql/ClassificationExtension` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
@@ -75,10 +79,11 @@ once per class. A scenario SmallRye or Quarkus cannot run is overridden and `@Di
 that names its entry in [`docs/known-findings.md`](../../docs/known-findings.md) (`scenarios/QuarkusGaps`),
 so the build reports it as skipped. The scenarios create their data through the target's
 `PetStoreFixtures`, and `QuarkusTarget` gives them the REST ones, so a scenario whose subject is a
-query or a subscription runs here even though SmallRye cannot serve the GraphQL mutations that
-create data in the other samples. The tests that stay in this sample cover what the suite does not:
-`grpc/GrpcReflectionTest` and `graphql/QuarkusGraphQlTest` (the queries without `kind`, the malformed
-id, the `Order.pets` edge over several orders, and the watcher count after a cancel).
+query, federation or a subscription runs here even though SmallRye cannot serve the GraphQL mutations
+that create data in the other samples. The tests that stay in this sample cover what the suite does not:
+`PetStoreProtoShapeTest` (the shape guard), `grpc/GrpcReflectionTest` and `graphql/QuarkusGraphQlTest`
+(every case of the `kind` union, the queries without `kind`, the malformed id, the `Order.pets` edge
+over several orders, and the watcher count after a cancel).
 
 ## How Quarkus wires recordbuf
 
@@ -129,9 +134,11 @@ the direct dependency.
 
 **GraphQL: SmallRye, code-first.** `quarkus-smallrye-graphql` builds the schema from `@GraphQLApi` classes
 and the types they use, so this sample has no `.graphqls` file, no `graphql=on`, no `recordbuf-graphql`
-module and none of the generated wiring: the records are plain GraphQL types, which is what a Quarkus
-adopter writes. `graphql/PetGraphQlApi` and `graphql/OrderGraphQlApi` return the generated records
-directly. The `Order.pets` edge is a method on `@Source Order`, called once per order. A pet that was deleted
+module and none of the generated wiring: the records are GraphQL types, annotated from the proto (see
+the next section), which is what a Quarkus adopter writes. `graphql/PetGraphQlApi` and
+`graphql/OrderGraphQlApi` return the generated records directly. `Pet.kind` is a method on `@Source Pet`
+that returns the oneof, which the `@Union` on its sealed interface turns into the `PetKind` union. The
+`Order.pets` edge is a method on `@Source Order`, called once per order. A pet that was deleted
 is `null` in the list with one error naming its id, as in the other samples: the method throws a
 `GraphQLException` that carries the pets it found as partial results, and SmallRye returns them next to the
 error. (The batched form, `@Source List<Order>`, cannot do that: an exception there fails every order's
@@ -146,41 +153,76 @@ an `ErrorExtensionProvider` (found by `ServiceLoader`, listed in `META-INF/servi
 `extensions.classification` to `NOT_FOUND` or `BAD_REQUEST`, and `application.properties` lists the
 exceptions whose messages SmallRye may show.
 
+## Annotating the proto for SmallRye
+
+SmallRye builds its schema from annotations on the Java types, and the types are generated, so the
+annotations have to come from the `.proto`. recordbuf's
+[annotation options](https://bijnagte.github.io/recordbuf/reference/options/#adding-your-own-annotations)
+write them. They are on this sample's own copy of the pet store proto,
+`src/main/recordbuf-proto/petstore/v1/petstore.proto`, because the other samples share
+`samples/proto/petstore/v1/petstore.proto` and get their GraphQL from the generated schema, where
+SmallRye annotations would be dead weight on their records.
+
+| Option, on | Annotation | What it does for SmallRye |
+|---|---|---|
+| `oneof_java_annotation`, `Pet.kind` | `io.smallrye.graphql.api.Union` | The sealed interface `Pet.Kind` becomes a GraphQL union over `Dog`, `Cat` and `Bird` |
+| `oneof_java_annotation`, `Pet.kind` | `org.eclipse.microprofile.graphql.Name("PetKind")` | SmallRye names the union after the interface (`Kind`; `@Union`'s value does not change that), and the shared queries use `PetKind` |
+| `java_annotation`, `Pet` and `Order` | `io.smallrye.graphql.api.federation.Key(fields = @FieldSet("id"))` | `@key(fields: "id")` in the subgraph SDL, and `_entities` and `_service` with `quarkus.smallrye-graphql.federation.enabled=true` and the `@Resolver` methods in the `@GraphQLApi` classes |
+
+The union needs one more thing in the app: recordbuf marks the oneof's holder component `@JsonIgnore`,
+which SmallRye honours, so `Pet` has no `kind` field until `PetGraphQlApi.kind(@Source Pet)` adds it back.
+
+Two options were tried and left out. `carrier_java_annotation` with `org.eclipse.microprofile.graphql.Ignore`
+is meant to drop the carriers (`jsonExtras`, `unknownFields`, the oneof holder) from SmallRye's types, but
+the output types already drop them through `@JsonIgnore` and the input types never consult it (`@Ignore`
+cannot target a constructor parameter, and SmallRye's constructor-parameter path does not check it
+anyway), so the build stayed exactly as broken with it: see the [input types
+gap](#gaps-smallrye-graphql-and-the-generated-records). And `@Key` on `Pet` is in the way of `Pet` as an
+input type, because SmallRye applies a type's directives to its input type too.
+
+**The shape guard.** The copy and the shared proto must have identical shapes: the black-box scenarios
+send the same wire and JSON bytes to every sample. Each proto's header says so, and
+`PetStoreProtoShapeTest` enforces it. `build.gradle` has protoc write a descriptor set for each proto (the
+main source set's, and a `sharedProto` source set that holds `../proto` and generates nothing else), and the
+test compares them with every option stripped: messages, fields (name, number, type, label, type name, JSON
+name, oneof index), enums, services and methods. Adding or renumbering a field in one file and not the other
+fails `./gradlew test` (so `check` and `build`). Options are free to differ, which is what lets the copy
+carry annotations.
+
 **The build.** The protobuf Gradle plugin (0.10.1) and the Quarkus plugin do not work together as they
 come: Quarkus adds source sets with hyphenated names (`native-test`, `quarkus-generated-sources`), the
 protobuf plugin looks up their configurations as `native-testCompileOnly`, but Gradle names them
 `nativeTestCompileOnly`, and applying the second plugin fails with "Configuration with name
 'native-testCompileOnly' not found". `build.gradle` declares the names the protobuf plugin looks for
-before applying either plugin. The shared proto sits outside `src/main/proto` (`../proto`), where
-Quarkus's own gRPC code generation does not scan, so only recordbuf generates stubs; recordbuf's output
+before applying either plugin. The proto sits in `src/main/recordbuf-proto`, not
+`src/main/proto`, where Quarkus's own gRPC code generation scans, so only recordbuf generates stubs; recordbuf's output
 is on the main source set like any protobuf plugin output.
 
 ## Gaps: SmallRye GraphQL and the generated records
 
 SmallRye builds its schema from Java types, and the types here are generated, so a limit of SmallRye
-that needs an annotation on the type cannot be worked around in the sample (and the sample does not wrap
-the records in types of its own). Each gap is an entry in
+that an annotation cannot work around cannot be worked around in the sample (and the sample does not
+wrap the records in types of its own). The annotation options closed two of the first gaps (the `kind`
+union and federation, above). Each remaining gap is an entry in
 [`docs/known-findings.md`](../../docs/known-findings.md), and each scenario it keeps from running is
 `@Disabled` in the binding with the entry's heading:
 
 | Gap | Effect | Scenarios disabled |
 |---|---|---|
-| [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation (the app does not start if one is declared) | the seven `GraphQlMutationScenarios` that send one of those mutations (not `deletePetRemovesThePet`, and not the `@oneOf` one, which the next gap covers), `EventScenarios.rejectedOrdersAreNotLogged` (its subject is a rejected `placeOrder` over GraphQL) |
-| [SmallRye GraphQL cannot expose a oneof as a union](../../docs/known-findings.md#smallrye-graphql-cannot-expose-a-oneof-as-a-union) | `Pet` has no `kind` field and there is no `@oneOf` input | `GraphQlQueryScenarios.petsQueryReturnsTheGeneratedTypes...`, `GraphQlMutationScenarios.createPetWithTwoKindsSetIsRejectedByOneOf` |
-| [SmallRye GraphQL cannot serve federation for generated records](../../docs/known-findings.md#smallrye-graphql-cannot-serve-federation-for-generated-records) | no `_entities`, `_service` or `@key` | `GraphQlFederationScenarios` |
+| [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation, and so no `PetInput` and no `@oneOf` `kind` input (the app does not start if one is declared) | the seven `GraphQlMutationScenarios` that send one of those mutations or the `kind` input (not `deletePetRemovesThePet`), `EventScenarios.rejectedOrdersAreNotLogged` (its subject is a rejected `placeOrder` over GraphQL) |
 | [Quarkus's gRPC server fails an undecodable request with INTERNAL](../../docs/known-findings.md#quarkuss-grpc-server-fails-an-undecodable-request-with-internal) | the call fails with `INTERNAL`, not `UNKNOWN` | the two `GrpcScenarios` that send an unparseable id |
 
 What does pass: REST and the Avro events in full (but for the one scenario that sends a GraphQL
-mutation), gRPC (but for the two decode-status scenarios), and from GraphQL the query scenarios that do
-not select `kind` (the deleted pet in `Order.pets` and the missing pet), `deletePet` and the
-`watchOrder` subscription, all with their data created over REST. `graphql/QuarkusGraphQlTest` covers
-the rest of what SmallRye serves: `pets` and `pet(id)` without `kind`, the bad-id error, the `Order.pets`
-edge over several orders and the watcher released on cancel.
+mutation), gRPC (but for the two decode-status scenarios), and from GraphQL the queries (with `kind`
+and its fragments), federation, `deletePet` and the `watchOrder` subscription, all with their data
+created over REST. `graphql/QuarkusGraphQlTest` covers the rest of what SmallRye serves: every case of
+the `kind` union, `pets` and `pet(id)` without `kind`, the bad-id error, the `Order.pets` edge over
+several orders and the watcher released on cancel.
 
 ## Things to know
 
 - **The schema is SmallRye's, not the generated one.** `curl localhost:8080/graphql/schema.graphql` shows
-  it. Differences a client may notice: ids are `String` (not `ID`) on output; `priceCents` is a
+  it. Differences a client may notice: there are no mutations that take a record; ids are `String` (not `ID`) on output; `priceCents` is a
   `BigInteger` scalar, not `Long` (it is still a JSON number); a `map<string, string>` is a list of
   `Entry_String_String { key value }` (the same selection the other samples use, with an optional `key`
   filter argument); list items are nullable. `id` arguments are `ID` in the schema but `String` in the
@@ -197,3 +239,5 @@ including this repository, and point the protobuf Gradle plugin at the released
 `protoc-gen-recordbuf` launcher). Versions: Quarkus 4.0.1 (platform BOM and Gradle plugin), Gradle 9.9.1.
 Keep the proto outside `src/main/proto`, add the hyphenated-source-set configurations before applying
 the two plugins, and annotate the services that extend the generated `ImplBase` classes with `@GrpcService`.
+The annotated copy of the proto and the shape guard are for a project that shares a proto between
+frameworks; a project with one proto just annotates it.

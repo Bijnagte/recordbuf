@@ -35,6 +35,17 @@ repositories {
     mavenCentral()
 }
 
+// Declared before the dependencies block, which adds to this source set's configurations.
+sourceSets {
+    // The shared pet store proto, compiled only to a descriptor set for PetStoreProtoShapeTest:
+    // nothing is generated from it and nothing depends on this source set's output.
+    sharedProto {
+        proto {
+            srcDir '../proto'
+        }
+    }
+}
+
 dependencies {
     implementation platform(libs.quarkus.bom)
     // Keeps every io.grpc artifact on the version recordbuf-grpc builds against (see the catalog).
@@ -63,6 +74,9 @@ dependencies {
     // Serves gRPC server reflection from the descriptors the generated stubs embed.
     implementation 'io.grpc:grpc-services'
 
+    // protoc needs the well-known types (timestamp.proto) to compile the shared proto.
+    sharedProtoImplementation libs.protobuf.java
+
     testImplementation 'io.quarkus:quarkus-junit'
     testImplementation 'io.grpc:grpc-inprocess'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -78,10 +92,11 @@ def optionsProtoDir = file('../../options/src/main/proto')
 sourceSets {
     main {
         proto {
-            // The pet store proto is shared by every sample under samples/. It lives outside
-            // src/main/proto on purpose: Quarkus's own gRPC code generation scans that directory,
-            // and recordbuf generates the gRPC stubs here instead.
-            srcDir '../proto'
+            // This sample's copy of the pet store proto (the shared one is samples/proto, with the
+            // same shapes and no SmallRye annotations; PetStoreProtoShapeTest compares them). It
+            // lives outside src/main/proto on purpose: Quarkus's own gRPC code generation scans
+            // that directory, and recordbuf generates the gRPC stubs here instead.
+            srcDirs = ['src/main/recordbuf-proto']
         }
     }
     test {
@@ -107,12 +122,23 @@ protobuf {
     }
     generateProtoTasks {
         all().configureEach { task ->
+            task.includeDirs.from(optionsProtoDir)
             // The sample uses only recordbuf records, so the protobuf-java classes are not generated.
             task.builtins.removeByName('java')
+            if (task.sourceSet.name == 'sharedProto') {
+                // Descriptor set only, for the shape guard: no generation from the shared proto.
+                task.generateDescriptorSet = true
+                task.descriptorSetOptions.path = "${buildDir}/shape/shared.desc"
+                return
+            }
+            if (task.sourceSet.name == 'main') {
+                // The same for this sample's own proto, in addition to the generated records.
+                task.generateDescriptorSet = true
+                task.descriptorSetOptions.path = "${buildDir}/shape/quarkus.desc"
+            }
             // No graphql=on: SmallRye GraphQL is code-first and reads the records, so the
             // generated schema and wiring are not used here.
             task.plugins.create('recordbuf')
-            task.includeDirs.from(optionsProtoDir)
             task.dependsOn installLauncher
             // The plugin executable is not a tracked input, so track its install dir to regenerate
             // whenever the generator changes.
@@ -152,5 +178,10 @@ tasks.named('spotlessApply') {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    // PetStoreProtoShapeTest compares these two descriptor sets, which protoc writes from this
+    // sample's proto and from the shared one.
+    dependsOn 'generateProto', 'generateSharedProtoProto'
+    systemProperty 'petstore.shape.shared', "${buildDir}/shape/shared.desc"
+    systemProperty 'petstore.shape.quarkus', "${buildDir}/shape/quarkus.desc"
     systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
 }

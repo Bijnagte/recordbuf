@@ -16,6 +16,7 @@ import jakarta.inject.Inject;
 import java.net.URL;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,9 +24,9 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * What the shared GraphQL scenarios do not cover on the code-first API, with its data created over
- * REST by the target's fixtures: the queries that need no {@code kind}, the malformed id, the
- * {@code Order.pets} edge over several orders, and the watcher released on cancel (which needs the
- * app's internals).
+ * REST by the target's fixtures: every case of the {@code kind} union, the queries that need no
+ * {@code kind}, the malformed id, the {@code Order.pets} edge over several orders, and the watcher
+ * released on cancel (which needs the app's internals).
  */
 @QuarkusTest
 class QuarkusGraphQlTest {
@@ -59,6 +60,38 @@ class QuarkusGraphQlTest {
     assertTrue(Instant.parse(rex.path("addedAt").asString()).isAfter(Instant.EPOCH));
     assertEquals("PET_STATUS_AVAILABLE", rex.path("status").asString());
     assertEquals("friendly", rex.path("tags").path(0).asString());
+  }
+
+  /** The seeded pets are a dog, a cat and a bird, so each member of the {@code PetKind} union. */
+  @Test
+  void kindResolvesEveryMemberOfThePetKindUnion() {
+    JsonNode pets =
+        new GraphQlClient(target())
+            .execute(
+                """
+                {
+                  pets {
+                    name
+                    kind {
+                      __typename
+                      ... on Dog { breed }
+                      ... on Cat { indoor }
+                      ... on Bird { species }
+                    }
+                  }
+                }
+                """)
+            .assertNoErrors()
+            .data()
+            .path("pets");
+
+    Map<String, JsonNode> kinds = new HashMap<>();
+    for (JsonNode pet : pets) {
+      kinds.put(pet.path("name").asString(), pet.path("kind"));
+    }
+    assertEquals("Dog", kinds.get("Rex").path("__typename").asString());
+    assertEquals("Cat", kinds.get("Tom").path("__typename").asString());
+    assertEquals("Bird", kinds.get("Tweety").path("__typename").asString());
   }
 
   @Test

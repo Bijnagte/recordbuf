@@ -10,18 +10,9 @@ final class QuarkusGaps {
   private QuarkusGaps() {}
 
   static final String INPUT_TYPES =
-      "Gap: SmallRye GraphQL cannot take a generated record as an input type. See"
-          + " docs/known-findings.md, 'SmallRye GraphQL cannot take a generated record as an input"
-          + " type'";
-
-  static final String ONEOF =
-      "Gap: SmallRye GraphQL cannot expose a oneof as a union. See docs/known-findings.md,"
-          + " 'SmallRye GraphQL cannot expose a oneof as a union'";
-
-  static final String FEDERATION =
-      "Gap: SmallRye GraphQL federation needs annotations on the Java type. See"
-          + " docs/known-findings.md, 'SmallRye GraphQL cannot serve federation for generated"
-          + " records'";
+      "Gap: SmallRye GraphQL cannot take a generated record as an input type, whatever the"
+          + " annotations. See docs/known-findings.md, 'SmallRye GraphQL cannot take a generated"
+          + " record as an input type'";
 
   static final String GRPC_DECODE_STATUS =
       "Gap: Quarkus's gRPC server fails an undecodable request with INTERNAL. See"

@@ -8,6 +8,7 @@ import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
 import io.github.bijnagte.petstore.model.Pet;
 import io.smallrye.graphql.api.Subscription;
+import io.smallrye.graphql.api.federation.Resolver;
 import io.smallrye.mutiny.Multi;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +44,17 @@ public class OrderGraphQlApi {
    */
   @Query
   public Order order(@Name("id") @NonNull @Id String id) {
+    return orders.get(UUID.fromString(id));
+  }
+
+  /**
+   * Resolves an {@code Order} for a federation {@code _entities} lookup.
+   *
+   * @param id the order id, as the router sends it in the representation
+   * @return the order
+   */
+  @Resolver
+  public Order resolveOrder(@Name("id") @NonNull @Id String id) {
     return orders.get(UUID.fromString(id));
   }
 

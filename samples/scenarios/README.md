@@ -3,7 +3,8 @@
 A black-box test suite for the pet store, shared by every sample under `samples/`. Each scenario
 talks to a running pet store over the network (HTTP, gRPC, and GraphQL subscriptions) and knows
 nothing about the framework that serves it, so one set of assertions checks that Spring, DGS,
-Micronaut and Quarkus all serve the same contract from the same `.proto`.
+Micronaut and Quarkus all serve the same contract from the same `.proto` (Quarkus from a copy with
+the same shapes, see the [matrix](#coverage-matrix)).
 
 It is **test source, not a Gradle project**: there is no build file and no jar. Each sample adds the
 directories it needs to its own test source set and compiles them there. That way the scenarios use
@@ -93,8 +94,8 @@ an order for it), separately from the behaviour under test, and the target says 
 - `GraphQlFixtures` sends the GraphQL mutations. Spring, DGS and Micronaut use it, so the mutations are
   exercised by every scenario that needs data, not only by `GraphQlMutationScenarios`.
 - `RestFixtures` posts to the REST endpoints. Quarkus uses it: SmallRye cannot take a generated record as
-  a GraphQL input type, so without it every scenario whose subject is a query or a subscription would be
-  disabled for want of data.
+  a GraphQL input type, so without it every scenario whose subject is a query, federation or a
+  subscription would be disabled for want of data.
 
 The GraphQL scenarios take their setup from `target().fixtures()` and send the subject themselves. A
 scenario whose subject *is* a mutation (`GraphQlMutationScenarios`) sends that mutation directly and uses
@@ -121,11 +122,14 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 | `RestScenarios` | yes | n/a (no REST) | yes | yes |
 | `EventScenarios` | yes | n/a (no REST) | yes | partial: 1 of 2 (the other sends a GraphQL mutation) |
 | `GrpcScenarios` | yes | n/a (no gRPC) | yes | partial: 9 of 11 (INTERNAL, not UNKNOWN, for an undecodable request) |
-| `GraphQlQueryScenarios` | yes | yes | yes | partial: 2 of 3 (no `kind`) |
-| `GraphQlMutationScenarios` | yes | yes | yes | partial: 1 of 8 (`deletePet`; SmallRye cannot take a record as input) |
-| `GraphQlFederationScenarios` | yes | yes | yes | no (SmallRye needs `@Key` on the Java type) |
+| `GraphQlQueryScenarios` | yes | yes | yes | yes (`kind` is the `PetKind` union through `@Union` and `@Name` on the sealed interface) |
+| `GraphQlMutationScenarios` | yes | yes | yes | partial: 1 of 8 (`deletePet`; SmallRye cannot take a record as input, with or without the annotations) |
+| `GraphQlFederationScenarios` | yes | yes | yes | yes (`@Key` on `Pet` and `Order`, from the proto's `java_annotation`) |
 | `GraphQlSubscriptionScenarios` | yes | yes | yes | yes (its data is created over REST) |
 
 Quarkus runs the scenario classes it can and disables the rest method by method, each with a reason that
 names its entry in [`docs/known-findings.md`](../../docs/known-findings.md); see
-[its README](../petstore-quarkus/README.md#gaps-smallrye-graphql-and-the-generated-records).
+[its README](../petstore-quarkus/README.md#gaps-smallrye-graphql-and-the-generated-records). It generates
+from its own copy of the pet store proto, with recordbuf annotation options for SmallRye. Every sample
+serves the same wire and JSON shapes, so a copy must keep the shared proto's message shapes (a Quarkus
+test compares the two with options stripped); only options may differ.

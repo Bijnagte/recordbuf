@@ -2,6 +2,7 @@ package io.github.bijnagte.petstore.graphql;
 
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Pet;
+import io.smallrye.graphql.api.federation.Resolver;
 import java.util.List;
 import java.util.UUID;
 import org.eclipse.microprofile.graphql.GraphQLApi;
@@ -10,12 +11,13 @@ import org.eclipse.microprofile.graphql.Mutation;
 import org.eclipse.microprofile.graphql.Name;
 import org.eclipse.microprofile.graphql.NonNull;
 import org.eclipse.microprofile.graphql.Query;
+import org.eclipse.microprofile.graphql.Source;
 
 /**
  * The pet part of the GraphQL API, written code-first: SmallRye reads the signatures below and the
- * generated {@code Pet} record, and builds the schema from them. There is no {@code .graphqls}
- * file. See the README for what SmallRye cannot build from the generated records ({@code kind}, and
- * every mutation that takes a record).
+ * generated {@code Pet} record (annotated from the sample's proto), and builds the schema from
+ * them. There is no {@code .graphqls} file. See the README for what SmallRye cannot build from the
+ * generated records (every mutation that takes a record).
  */
 @GraphQLApi
 public class PetGraphQlApi {
@@ -49,7 +51,31 @@ public class PetGraphQlApi {
   }
 
   /**
-   * Deletes a pet. The one pet mutation SmallRye can build: the others take a record as input.
+   * The {@code Pet.kind} field. The record's oneof holder is not a GraphQL field (recordbuf marks
+   * it {@code @JsonIgnore}, and SmallRye drops it), so this method adds the field back, typed as
+   * the {@code @Union} on the sealed interface.
+   *
+   * @param pet the pet
+   * @return the set case, or {@code null} when the oneof is unset
+   */
+  public Pet.Kind kind(@Source Pet pet) {
+    return pet.kind();
+  }
+
+  /**
+   * Resolves a {@code Pet} for a federation {@code _entities} lookup. The argument names the key
+   * fields of the record's {@code @Key}; {@code @Resolver} adds no field to {@code Query}.
+   *
+   * @param id the pet id, as the router sends it in the representation
+   * @return the pet
+   */
+  @Resolver
+  public Pet resolvePet(@Name("id") @NonNull @Id String id) {
+    return pets.get(UUID.fromString(id));
+  }
+
+  /**
+   * Deletes a pet.
    *
    * @param id the pet id
    * @return {@code true}
