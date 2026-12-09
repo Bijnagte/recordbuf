@@ -1,0 +1,77 @@
+# samples-native: builds each native sample (Micronaut, Quarkus) with GraalVM for JDK 25 and runs its
+# External*ScenariosIT suite against the launched native executable (`nativeScenarioTest`).
+#
+# It proves that both samples still compile to working native images and that the shared scenario
+# suite passes against them. `check` and `build` never need GraalVM: build.yml runs `./gradlew build`
+# on Temurin alone, and this workflow is the only place GraalVM is installed.
+#
+# GRAALVM_HOME names the JDK that builds the image, while Gradle itself runs on Temurin 25. So
+# setup-graalvm runs first (it exports GRAALVM_HOME and points JAVA_HOME at GraalVM), and setup-java
+# runs after it to put Temurin back as JAVA_HOME for Gradle.
+
+name: samples-native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "samples/**"
+      - "runtime/**"
+      - "json/**"
+      - "avro/**"
+      - "graphql/**"
+      - "grpc/**"
+      - "generator/**"
+      - "codegen/**"
+      - "options/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/workflows/samples-native.yml"
+  workflow_dispatch:
+
+jobs:
+  native:
+    name: native (${{ matrix.sample }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [petstore-micronaut, petstore-quarkus]
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-graalvm exports GRAALVM_HOME to the later steps; it has no step output for it.
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: "25"
+          distribution: graalvm-community
+
+      # Temurin 25 matches the project's Gradle toolchain; it overrides the JAVA_HOME set above.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      # gradle/gradle-build-action is archived; setup-gradle provides the same caching.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Show the GraalVM and Gradle JDKs
+        run: |
+          "$GRAALVM_HOME/bin/native-image" --version
+          java -version
+
+      - name: nativeScenarioTest
+        working-directory: samples/${{ matrix.sample }}
+        run: ./gradlew nativeScenarioTest --console=plain
+
+      - name: Upload native scenario log and test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.sample }}
+          path: |
+            samples/${{ matrix.sample }}/build/native-scenarios/app.log
+            samples/${{ matrix.sample }}/build/reports/tests
+          if-no-files-found: warn
