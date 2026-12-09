@@ -88,7 +88,7 @@ Jackson reads the generated records through the annotations recordbuf put on the
 introspection metadata on every record, which the generated sources do not carry. Micronaut puts
 every `JacksonModule` bean into the mapper it builds, so `config/JsonConfig` is one bean returning
 `new RecordbufJsonModule()`. The module is also in `META-INF/services`, which Micronaut's module
-scan would pick up; the bean makes the registration explicit.
+scan would pick up; the bean makes the registration explicit. An opt-in `-Pserde` variant of this build, and what it would take to make Serde a first-class option, is written up in [SERDE.md](SERDE.md).
 
 **Errors on REST.** A body Jackson cannot bind reaches the app as Jackson's own exception, not
 wrapped in a Micronaut one, and a syntax error as Micronaut's `JsonSyntaxException`.

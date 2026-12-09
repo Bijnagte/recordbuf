@@ -62,7 +62,7 @@ class RestExceptionHandler {
     return malformedBody(request);
   }
 
-  private static HttpResponse<Map<String, Object>> malformedBody(HttpRequest<?> request) {
+  static HttpResponse<Map<String, Object>> malformedBody(HttpRequest<?> request) {
     return problem(
         request,
         HttpStatus.BAD_REQUEST,

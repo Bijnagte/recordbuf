@@ -40,6 +40,10 @@ micronaut {
     }
 }
 
+// Opt-in: -Pserde swaps Jackson databind for Micronaut Serde and compiles src/serde/java (the
+// @SerdeImport glue). The default build is unchanged. See SERDE.md.
+def serdeMode = project.hasProperty('serde')
+
 application {
     mainClass = 'io.github.bijnagte.petstore.Application'
 }
@@ -65,7 +69,13 @@ dependencies {
 
     // JSON through Jackson databind, not Micronaut Serde, so recordbuf's RecordbufJsonModule
     // (Jackson annotations on the generated records) applies.
-    implementation 'io.micronaut:micronaut-jackson-databind'
+    if (serdeMode) {
+        implementation 'io.micronaut.serde:micronaut-serde-jackson'
+        annotationProcessor 'io.micronaut.serde:micronaut-serde-processor'
+        testAnnotationProcessor 'io.micronaut.serde:micronaut-serde-processor'
+    } else {
+        implementation 'io.micronaut:micronaut-jackson-databind'
+    }
     implementation 'io.micronaut.graphql:micronaut-graphql'
     implementation 'io.micronaut.grpc:micronaut-grpc-server-runtime'
     // Serves gRPC server reflection from the descriptors the generated stubs embed.
@@ -92,6 +102,11 @@ def optionsProtoDir = file('../../options/src/main/proto')
 
 sourceSets {
     main {
+        if (serdeMode) {
+            java {
+                srcDir 'src/serde/java'
+            }
+        }
         proto {
             // The pet store proto is shared by every sample under samples/.
             srcDir '../proto'
@@ -178,4 +193,61 @@ tasks.named('spotlessApply') {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+}
+
+if (serdeMode) {
+    // Micronaut Serde's annotation processor fails the compile on a Jackson annotation attribute it
+    // does not support: @JsonSerialize/@JsonDeserialize(using = ...) and @JsonSetter(nulls = ...),
+    // which recordbuf puts on the generated records. Until recordbuf can leave them out, this task
+    // compiles a copy of the generated records without those three annotations. It changes nothing
+    // under build/generated/sources/proto.
+    //
+    // On top of that, unless -PserdeAsIs is given, the copy gets two more edits that stand for
+    // changes recordbuf would have to make itself (SERDE.md): Serde ignores @JsonAnyGetter on a
+    // component that is also @JsonIgnore, and treats a creator parameter as non-null unless it is
+    // @Nullable (the generated JSON creator leaves its repeated and map parameters unmarked).
+    def simulateRecordbufChanges = !project.hasProperty('serdeAsIs')
+    def recordSources = layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')
+    def serdeRecordSources = layout.buildDirectory.dir('generated/serde/recordbuf')
+    def stripUnsupportedAnnotations = tasks.register('stripUnsupportedJacksonAnnotations') {
+        dependsOn 'generateProto'
+        inputs.dir(recordSources)
+        inputs.property('simulateRecordbufChanges', simulateRecordbufChanges)
+        outputs.dir(serdeRecordSources)
+        doLast {
+            def source = recordSources.get().asFile
+            def target = serdeRecordSources.get().asFile
+            delete(target)
+            fileTree(source) { include '**/*.java' }.visit { element ->
+                if (!element.directory) {
+                    def out = new File(target, element.relativePath.pathString)
+                    out.parentFile.mkdirs()
+                    def text = element.file.text
+                            .replaceAll(/@Json(Serialize|Deserialize)\([^)]*\)/, '')
+                            .replaceAll(/@JsonSetter\(nulls = Nulls\.AS_EMPTY\)/, '')
+                    if (simulateRecordbufChanges) {
+                        text = text
+                                .replaceAll(/@JsonIgnore @JsonAnyGetter @JsonAnySetter/, '@JsonAnyGetter @JsonAnySetter')
+                                .replaceAll(/(?m)^      (@JsonProperty\("\w+"\)) (List<[^>]*>|Map<[^>]*>) (\w+),/, '      $1 @Nullable $2 $3,')
+                    }
+                    out.text = text
+                }
+            }
+        }
+    }
+    tasks.named('compileJava') {
+        dependsOn stripUnsupportedAnnotations
+        exclude { it.file.path.contains('/build/generated/sources/proto/main/recordbuf/') }
+        source(serdeRecordSources)
+    }
+
+    // The serde environment switches off the beans that exist only for Jackson (JsonConfig).
+    tasks.withType(Test).configureEach {
+        systemProperty 'micronaut.environments', 'serde'
+        // The scenarios must run to completion so the report shows every failure.
+        ignoreFailures = true
+    }
+    tasks.named('run') {
+        systemProperty 'micronaut.environments', 'serde'
+    }
 }

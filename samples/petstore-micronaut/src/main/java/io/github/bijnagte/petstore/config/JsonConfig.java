@@ -2,6 +2,7 @@ package io.github.bijnagte.petstore.config;
 
 import bijnagte.recordbuf.json.RecordbufJsonModule;
 import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 
 /**
@@ -9,8 +10,11 @@ import jakarta.inject.Singleton;
  * every {@code JacksonModule} bean into the mapper it builds, so this bean is all the wiring the
  * JSON side needs. (The module also sits in {@code META-INF/services}, which Micronaut's default
  * module scan would find; the bean makes the registration explicit and independent of the scan.)
+ * The opt-in {@code -Pserde} build (see SERDE.md) runs in the {@code serde} environment, which
+ * leaves this bean out.
  */
 @Factory
+@Requires(notEnv = "serde")
 class JsonConfig {
 
   @Singleton
