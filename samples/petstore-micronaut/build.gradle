@@ -143,6 +143,9 @@ protobuf {
                 // GraphQL comes from this plugin parameter, not from a file option: the proto is
                 // shared with samples that do not serve GraphQL.
                 option 'graphql=on'
+                // GraalVM native-image metadata for the generated classes (see "Native" in the
+                // README); the processResources copy below packages it.
+                option 'native_image=on'
             }
             task.includeDirs.from(optionsProtoDir)
             task.dependsOn installLauncher
@@ -155,11 +158,14 @@ protobuf {
 
 // The generator writes the GraphQL schema (graphql/<java package path>/petstore.graphqls) next to the
 // generated Java sources. Package just the schema files from there as classpath resources, where
-// the GraphQL bean (GraphQlConfig) reads them.
+// the GraphQL bean (GraphQlConfig) reads them. The native-image metadata the generator writes for the
+// generated records and Avro twins (META-INF/native-image/recordbuf-generated/**) rides along: native-image
+// reads it from the class path.
 tasks.named('processResources') {
     def generatedRecordbuf = layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')
     from(generatedRecordbuf) {
         include '**/*.graphqls'
+        include 'META-INF/native-image/**'
     }
     dependsOn 'generateProto'
 }

@@ -140,13 +140,27 @@ protobuf {
             }
             // No graphql=on: SmallRye GraphQL is code-first and reads the records, so the
             // generated schema and wiring are not used here.
-            task.plugins.create('recordbuf')
+            task.plugins.create('recordbuf') {
+                // GraalVM native-image metadata for the generated classes (see "Native" in the
+                // README); the processResources copy below packages it.
+                option 'native_image=on'
+            }
             task.dependsOn installLauncher
             // The plugin executable is not a tracked input, so track its install dir to regenerate
             // whenever the generator changes.
             task.inputs.dir(file('../../generator/build/install/protoc-gen-recordbuf')).optional()
         }
     }
+}
+
+// The generator writes the native-image metadata for the generated records and Avro twins
+// (META-INF/native-image/recordbuf-generated/**) next to the generated Java sources. Package it as
+// classpath resources: native-image reads it from there.
+tasks.named('processResources') {
+    from(layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')) {
+        include 'META-INF/native-image/**'
+    }
+    dependsOn 'generateProto'
 }
 
 spotless {
