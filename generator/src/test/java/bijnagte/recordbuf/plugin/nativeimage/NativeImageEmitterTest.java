@@ -176,9 +176,19 @@ class NativeImageEmitterTest {
         json.contains(
             "{\n      \"type\": \"shop.OrderAvro\",\n      \"allDeclaredConstructors\": true\n    }"),
         json);
+    // Each twin is named; a package would also initialize its subpackages and every other class in
+    // it, such as the records the project keeps beside the twins.
+    String properties = content(files, SHOP_DIR + "native-image.properties");
     assertEquals(
-        "Args = --initialize-at-run-time=bijnagte.recordbuf.avro.wkt,shop\n",
-        content(files, SHOP_DIR + "native-image.properties"));
+        "Args = --initialize-at-run-time="
+            + String.join(
+                ",",
+                types.subList(types.indexOf("bijnagte.recordbuf.avro.wkt.Duration"), types.size()))
+            + "\n",
+        properties);
+    assertTrue(properties.contains("shop.OrderAvro,"), properties);
+    assertFalse(properties.contains("=shop,") || properties.contains(",shop,"), properties);
+    assertFalse(properties.contains("shop.Order,"), properties);
   }
 
   @Test
@@ -212,7 +222,7 @@ class NativeImageEmitterTest {
   }
 
   @Test
-  void aFileWithoutAPackageInitializesItsDefaultPackageTwinsByClassName() {
+  void aFileWithoutAPackageInitializesItsTwinsByClassName() {
     FileDescriptorProto file =
         GraphQlFixtures.file("bare.proto", "", null, null)
             .addMessageType(message("Bare", stringField("name", 1)))

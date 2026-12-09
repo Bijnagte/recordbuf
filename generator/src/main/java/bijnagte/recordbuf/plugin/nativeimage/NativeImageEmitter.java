@@ -34,7 +34,7 @@ import java.util.TreeSet;
  * non-identity oneof cases, and the record of each map field's entries. Jackson and Bean Validation
  * read all three by reflection. The classes in the {@link NativeImageHints} a bridge reports are
  * registered with their constructors only. {@code native-image.properties} carries {@code
- * --initialize-at-run-time} for the packages (or default-package classes) the hints name.
+ * --initialize-at-run-time} for the classes the hints name.
  */
 public final class NativeImageEmitter {
 
@@ -73,12 +73,12 @@ public final class NativeImageEmitter {
     files.add(
         GeneratedFiles.file(
             directory + "reachability-metadata.json", reachabilityMetadata(records, hints)));
-    if (!hints.runTimeInitTargets().isEmpty()) {
+    if (!hints.runTimeInitClasses().isEmpty()) {
       files.add(
           GeneratedFiles.file(
               directory + "native-image.properties",
               "Args = --initialize-at-run-time="
-                  + String.join(",", hints.runTimeInitTargets())
+                  + String.join(",", hints.runTimeInitClasses())
                   + "\n"));
     }
     return files;

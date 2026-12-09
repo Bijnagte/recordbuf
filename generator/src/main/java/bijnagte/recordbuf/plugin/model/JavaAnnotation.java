@@ -81,6 +81,7 @@ public record JavaAnnotation(TypeRef type, String argumentTemplate, List<TypeRef
       if (text.charAt(0) == '@') {
         throw new IllegalArgumentException("the value starts with '@'");
       }
+      rejectUnicodeEscapes();
       String name = readQualifiedName();
       if (name.indexOf('.') < 0) {
         throw new IllegalArgumentException("'" + name + "' is not a fully-qualified type name");
@@ -95,6 +96,26 @@ public record JavaAnnotation(TypeRef type, String argumentTemplate, List<TypeRef
       }
       Arguments arguments = readArguments();
       return new JavaAnnotation(TypeRef.of(name), arguments.template(), arguments.types());
+    }
+
+    /**
+     * javac translates a unicode escape before it lexes, so one could write a closing parenthesis,
+     * a semicolon, a comment opener or a quote that the checks below never see. A backslash starts
+     * an escape when an even number of backslashes precede it and one or more {@code u} follow it
+     * (JLS 3.3); none is allowed anywhere, string literals included.
+     */
+    private void rejectUnicodeEscapes() {
+      int backslashRun = 0;
+      for (int i = 0; i < text.length(); i++) {
+        char c = text.charAt(i);
+        if (c == 'u' && backslashRun % 2 == 1) {
+          throw new IllegalArgumentException(
+              "a unicode escape at position "
+                  + (i - 1)
+                  + ": unicode escapes are not supported in annotation values");
+        }
+        backslashRun = c == '\\' ? backslashRun + 1 : 0;
+      }
     }
 
     /** A dotted chain of Java identifiers, none a reserved word. */
@@ -143,7 +164,18 @@ public record JavaAnnotation(TypeRef type, String argumentTemplate, List<TypeRef
       while (pos < text.length()) {
         char c = text.charAt(pos);
         switch (c) {
-          case '"', '\'' -> copyLiteral(c, template);
+          case '"', '\'' -> {
+            if (c == '"' && text.startsWith("\"\"\"", pos)) {
+              throw new IllegalArgumentException(
+                  "text blocks are not supported in annotation values (one starts at position "
+                      + pos
+                      + ")");
+            }
+            copyLiteral(c, template);
+          }
+          case '\\' ->
+              throw new IllegalArgumentException(
+                  "a backslash outside a string or character literal at position " + pos);
           case '(' -> {
             open.push(')');
             template.append(c);

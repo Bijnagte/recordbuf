@@ -1,4 +1,12 @@
 {
+  "resources": [
+    {
+      "glob": "recordbuf/graphql/federation.graphqls"
+    },
+    {
+      "glob": "recordbuf/graphql/scalars.graphqls"
+    }
+  ],
   "bundles": [
     {
       "name": "i18n.Execution"

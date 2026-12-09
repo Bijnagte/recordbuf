@@ -202,18 +202,14 @@ public final class AvroBridge implements FormatBridge {
    * The native-image needs of the Avro output for {@code file}: Avro's {@code SpecificData} finds
    * each record twin by name and instantiates it, so its constructors are registered for
    * reflection, and a twin builds a {@code SpecificDatumReader} in its static initializer, which
-   * holds a build-time thread, so every package a twin lives in is initialized at run time (the
-   * twin itself, when it is in the default package, which has no name to give).
+   * holds a build-time thread, so each twin is initialized at run time. The twins are named one by
+   * one: native-image's package form would also initialize every subpackage and every other class
+   * in the package, which may be the project's own.
    */
   @Override
   public NativeImageHints nativeImageHints(ProtoFile file, BridgeContext ctx) {
     SortedSet<String> twins = twinsByFile.getOrDefault(file.fileName(), new TreeSet<>());
-    SortedSet<String> targets = new TreeSet<>();
-    for (String twin : twins) {
-      int lastDot = twin.lastIndexOf('.');
-      targets.add(lastDot > 0 ? twin.substring(0, lastDot) : twin);
-    }
-    return NativeImageHints.of(twins, targets);
+    return NativeImageHints.of(twins, twins);
   }
 
   /**

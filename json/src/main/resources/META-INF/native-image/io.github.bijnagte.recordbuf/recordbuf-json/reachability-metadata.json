@@ -73,6 +73,24 @@
       ]
     },
     {
+      "type": "bijnagte.recordbuf.json.JavaTimeTemporal$InstantCanonicalDeserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JavaTimeTemporal$InstantCanonicalSerializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "bijnagte.recordbuf.json.JavaTimeTemporal$InstantIsoDeserializer",
       "methods": [
         {
@@ -137,6 +155,78 @@
     },
     {
       "type": "bijnagte.recordbuf.json.JsonFieldMask$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$DurationCanonicalDeserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$DurationCanonicalSerializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$DurationIsoDeserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$DurationIsoSerializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$TimestampCanonicalDeserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$TimestampCanonicalSerializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$TimestampIsoDeserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "bijnagte.recordbuf.json.JsonTemporal$TimestampIsoSerializer",
       "methods": [
         {
           "name": "<init>",

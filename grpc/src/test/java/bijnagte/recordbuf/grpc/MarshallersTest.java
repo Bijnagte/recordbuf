@@ -78,6 +78,13 @@ class MarshallersTest {
   }
 
   @Test
+  void theClassOverloadReportsTheRecordClassAndRoundTrips() {
+    Marshaller<Note> marshaller = RecordbufGrpc.marshaller(Note.class, Note::fromBytes);
+    assertEquals(new Note("hello"), roundTrip(marshaller, new Note("hello")));
+    assertNoPrototype(marshaller, Note.class);
+  }
+
+  @Test
   void garbageIsInvalidArgument() {
     Marshaller<Note> marshaller = RecordbufGrpc.marshaller(Note::fromBytes);
     StatusRuntimeException e =

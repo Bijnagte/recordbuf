@@ -11,11 +11,12 @@ import java.util.TreeSet;
  *
  * @param constructorReflectionTypes binary names of generated classes that a library instantiates
  *     by name, so their constructors must be registered for reflection; sorted and distinct
- * @param runTimeInitTargets packages (or, for a class in the default package, the class) that must
- *     be initialized at run time rather than while the image is built; sorted and distinct
+ * @param runTimeInitClasses fully qualified names of the classes that must be initialized at run
+ *     time rather than while the image is built; sorted and distinct. Classes, not packages:
+ *     native-image's package form also covers every subpackage and every other class in the package
  */
 public record NativeImageHints(
-    SortedSet<String> constructorReflectionTypes, SortedSet<String> runTimeInitTargets) {
+    SortedSet<String> constructorReflectionTypes, SortedSet<String> runTimeInitClasses) {
 
   /** No needs. */
   public static final NativeImageHints NONE = of(Collections.emptySet(), Collections.emptySet());
@@ -24,27 +25,27 @@ public record NativeImageHints(
   public NativeImageHints {
     constructorReflectionTypes =
         Collections.unmodifiableSortedSet(new TreeSet<>(constructorReflectionTypes));
-    runTimeInitTargets = Collections.unmodifiableSortedSet(new TreeSet<>(runTimeInitTargets));
+    runTimeInitClasses = Collections.unmodifiableSortedSet(new TreeSet<>(runTimeInitClasses));
   }
 
-  /** Hints with the given types and packages. */
+  /** Hints with the given reflection types and run-time-initialized classes. */
   public static NativeImageHints of(
-      Collection<String> constructorReflectionTypes, Collection<String> runTimeInitTargets) {
+      Collection<String> constructorReflectionTypes, Collection<String> runTimeInitClasses) {
     return new NativeImageHints(
-        new TreeSet<>(constructorReflectionTypes), new TreeSet<>(runTimeInitTargets));
+        new TreeSet<>(constructorReflectionTypes), new TreeSet<>(runTimeInitClasses));
   }
 
   /** The union of these hints and {@code other}. */
   public NativeImageHints merge(NativeImageHints other) {
     SortedSet<String> types = new TreeSet<>(constructorReflectionTypes);
     types.addAll(other.constructorReflectionTypes);
-    SortedSet<String> packages = new TreeSet<>(runTimeInitTargets);
-    packages.addAll(other.runTimeInitTargets);
-    return new NativeImageHints(types, packages);
+    SortedSet<String> initClasses = new TreeSet<>(runTimeInitClasses);
+    initClasses.addAll(other.runTimeInitClasses);
+    return new NativeImageHints(types, initClasses);
   }
 
   /** Whether there is nothing to register or initialize. */
   public boolean isEmpty() {
-    return constructorReflectionTypes.isEmpty() && runTimeInitTargets.isEmpty();
+    return constructorReflectionTypes.isEmpty() && runTimeInitClasses.isEmpty();
   }
 }

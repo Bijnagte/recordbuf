@@ -63,7 +63,7 @@ class NativeImageMetadataTest {
   }
 
   @Test
-  void everyGeneratedAvroTwinIsRegisteredAndItsPackageInitializesAtRunTime() throws Exception {
+  void everyGeneratedAvroTwinIsRegisteredAndInitializesAtRunTimeByClassName() throws Exception {
     Registered registered = readMetadata();
     List<Class<?>> twins = new ArrayList<>();
     for (Class<?> type : generatedTopLevelClasses()) {
@@ -76,10 +76,12 @@ class NativeImageMetadataTest {
     for (Class<?> twin : twins) {
       assertTrue(registered.constructorOnly().contains(twin.getName()), twin.getName());
       assertTrue(
-          registered.args().contains(twin.getPackageName())
-              || registered.args().contains(twin.getName()),
+          registered.args().contains(twin.getName()),
           twin.getName() + " is not initialized at run time");
     }
+    // Classes, never packages: a package would also initialize its subpackages and every other
+    // class in it.
+    assertEquals(registered.constructorOnly(), registered.args());
   }
 
   private static ClassLoader loader() {

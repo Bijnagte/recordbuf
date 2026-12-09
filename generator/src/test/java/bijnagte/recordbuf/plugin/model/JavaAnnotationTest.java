@@ -146,4 +146,61 @@ class JavaAnnotationTest {
     assertTrue(errorOf("a.b.class").contains("reserved word"));
     assertTrue(errorOf("a.b.C(x = {1)").contains("unbalanced ')'"));
   }
+
+  @Test
+  void unicodeEscapesAreRejectedAnywhereInTheValue() {
+    // javac translates unicode escapes before it lexes, so each of these would otherwise be a ')',
+    // a ';',
+    // a comment opener or a quote the checks never saw.
+    for (String value :
+        List.of(
+            "a.b.C(x\\u0029; y(\"\")",
+            "a.b.C(x \\u003b y)",
+            "a.b.C(x \\u002f\\u002f y\n)",
+            "a.b.C(x \\u002f\\u002a y)",
+            "a.b.C(\"\\u0022 + y(\")",
+            "a.b.C(\"x\\u0022)",
+            "a.b.C('\\u0027')",
+            "a.b.C(\"\\\\\\u0022\")",
+            "a.b.C(\"\\uuuu0022\")",
+            "a.b.C(x\\uu0029)")) {
+      assertTrue(errorOf(value).contains("unicode escapes are not supported"), value);
+    }
+  }
+
+  @Test
+  void evenBackslashRunBeforeAUIsNotAUnicodeEscape() {
+    JavaAnnotation a = parse("a.b.C(\"\\\\u0022\")");
+
+    assertEquals("\"\\\\u0022\"", a.argumentTemplate());
+  }
+
+  @Test
+  void backslashOutsideALiteralIsRejected() {
+    assertTrue(errorOf("a.b.C(x\\n)").contains("backslash outside a string or character literal"));
+    assertTrue(errorOf("a.b.C(\\)").contains("backslash outside a string or character literal"));
+  }
+
+  @Test
+  void escapesInsideALiteralStayLiteral() {
+    JavaAnnotation a = parse("a.b.C(\"a\\\"b\\\\\", '\\'', \"\\n\")");
+
+    assertEquals("\"a\\\"b\\\\\", '\\'', \"\\n\"", a.argumentTemplate());
+  }
+
+  @Test
+  void textBlocksAreRejected() {
+    for (String value :
+        List.of("a.b.C(\"\"\"\nx\"\"\")", "a.b.C(\"\"\"\n\"\"\", y = \"\"\"\n) + (\"\"\")")) {
+      assertTrue(
+          errorOf(value).contains("text blocks are not supported in annotation values"), value);
+    }
+  }
+
+  @Test
+  void adjacentEmptyAndNonEmptyStringsAreNotATextBlock() {
+    JavaAnnotation a = parse("a.b.C(\"a\", \"\", \"\")");
+
+    assertEquals("\"a\", \"\", \"\"", a.argumentTemplate());
+  }
 }

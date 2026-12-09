@@ -42,7 +42,27 @@ public final class RecordbufGrpc {
   private RecordbufGrpc() {}
 
   /**
-   * A marshaller for a generated record, from its static {@code fromBytes}.
+   * A marshaller for a generated record, from its class and its static {@code fromBytes}. Prefer
+   * this to {@link #marshaller(ProtobufMarshaller.ByteDecoder)}: its {@link
+   * PrototypeMarshaller#getMessageClass()} reports the record class, which grpc-java tooling reads.
+   * The generated {@code <Service>Grpc} stubs call this one.
+   *
+   * @param type the record class
+   * @param decode the record type's byte-array decoder
+   * @return a marshaller that writes and reads the record on the protobuf wire
+   * @param <T> the record type
+   */
+  public static <T extends ProtobufMessage> Marshaller<T> marshaller(
+      Class<T> type, ProtobufMarshaller.ByteDecoder<T> decode) {
+    Objects.requireNonNull(type, "type");
+    Objects.requireNonNull(decode, "decode");
+    return new BytesMarshaller<>(type, RecordbufGrpc::encode, decode::decode);
+  }
+
+  /**
+   * A marshaller for a generated record, from its static {@code fromBytes}. The decoder does not
+   * name its record class, so {@link PrototypeMarshaller#getMessageClass()} reports {@link
+   * ProtobufMessage}; prefer {@link #marshaller(Class, ProtobufMarshaller.ByteDecoder)}.
    *
    * @param decode the record type's byte-array decoder
    * @return a marshaller that writes and reads the record on the protobuf wire

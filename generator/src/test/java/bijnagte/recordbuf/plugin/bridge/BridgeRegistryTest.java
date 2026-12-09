@@ -56,16 +56,16 @@ class BridgeRegistryTest {
     BridgeRegistry registry =
         new BridgeRegistry(
             List.of(
-                new Needy(true, NativeImageHints.of(Set.of("b.B", "a.A"), Set.of("b"))),
+                new Needy(true, NativeImageHints.of(Set.of("b.B", "a.A"), Set.of("b.B"))),
                 new Plain(),
-                new Needy(false, NativeImageHints.of(Set.of("skipped.S"), Set.of("skipped"))),
-                new Needy(true, NativeImageHints.of(Set.of("a.A", "c.C"), Set.of("a", "b")))));
+                new Needy(false, NativeImageHints.of(Set.of("skipped.S"), Set.of("skipped.S"))),
+                new Needy(true, NativeImageHints.of(Set.of("a.A", "c.C"), Set.of("a.A", "b.B")))));
 
     NativeImageHints hints =
         registry.nativeImageHints(ProtoFile.builder().build(), BridgeContext.empty());
 
     assertEquals(List.of("a.A", "b.B", "c.C"), List.copyOf(hints.constructorReflectionTypes()));
-    assertEquals(List.of("a", "b"), List.copyOf(hints.runTimeInitTargets()));
+    assertEquals(List.of("a.A", "b.B"), List.copyOf(hints.runTimeInitClasses()));
   }
 
   @Test

@@ -23,7 +23,7 @@ The path is the file's Java package (with any `package_suffix`) and its stem, so
 
 When the Avro bridge is on for the file, it also registers each generated Avro twin (and the shared unknown-field and dynamic well-known-type twins) with its constructors.
 
-`native-image.properties` is written only when the Avro bridge is on. Each twin builds an Avro `SpecificDatumReader` in its static initializer, and GraalVM would run that initializer while it builds the image, which fails on the reader's build-time thread. The file therefore carries `--initialize-at-run-time` for each package that holds a twin (or the twin itself, for a class in the default package).
+`native-image.properties` is written only when the Avro bridge is on. Each twin builds an Avro `SpecificDatumReader` in its static initializer, and GraalVM would run that initializer while it builds the image, which fails on the reader's build-time thread. The file therefore carries `--initialize-at-run-time` for each twin, by its class name (not its package, which would also reach every subpackage and every other class in it).
 
 ## Copy it into your resources
 
@@ -40,4 +40,4 @@ tasks.named('processResources') {
 
 ## What the libraries bring
 
-The runtime modules carry their own metadata, so an application needs nothing for them: `recordbuf-json` registers the Jackson serializers and deserializers that records name in their annotations, and `recordbuf-graphql` registers the message bundles graphql-java reads when it reports an error.
+The runtime modules carry their own metadata, so an application needs nothing for them: `recordbuf-json` registers the Jackson serializers and deserializers that records name in their annotations, and `recordbuf-graphql` registers the message bundles graphql-java reads when it reports an error and the `scalars.graphqls` and `federation.graphqls` schema resources it loads.

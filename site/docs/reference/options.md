@@ -90,8 +90,11 @@ message Pet {
   constant there stays fully qualified. If two types share a simple name, both are written fully
   qualified.
 - **Checks.** A value that is not a qualified type name, or whose parentheses, braces or quotes do not
-  balance, fails generation and names the option, the element and the value. recordbuf does not check
-  that the annotation exists or that its target allows the declaration: `javac` does.
+  balance, fails generation and names the option, the element and the value. So does a value with a
+  Java unicode escape (a backslash followed by `u`, such as `\u0029`, which `javac` translates before it
+  reads the text, string literals included), a backslash outside a string or character literal, or a
+  text block (`"""`). recordbuf does not check that the annotation exists or that its target allows the
+  declaration: `javac` does.
 
 ## Format fields
 

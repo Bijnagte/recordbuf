@@ -431,7 +431,7 @@ public final class GrpcServiceSourceMapping {
     TypeRef javaType = Objects.requireNonNull(type.javaType(), type.protoFqn());
     WellKnownType wkt = type.wkt();
     if (wkt == null) {
-      return J.raw("@T0.marshaller(@T1::fromBytes)", RECORDBUF_GRPC, javaType);
+      return J.raw("@T0.marshaller(@T1.class, @T1::fromBytes)", RECORDBUF_GRPC, javaType);
     }
     return switch (wkt) {
       case EMPTY -> J.raw("@T0.empty()", RECORDBUF_GRPC);
