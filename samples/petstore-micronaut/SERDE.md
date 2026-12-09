@@ -29,9 +29,10 @@ generator emit that shape itself, and the task, the `-PserdeAsIs` flag and the h
 ./gradlew -Pserde run
 ```
 
-`-Pserde` test runs set `ignoreFailures = true`, so the build is green and the report
-(`build/reports/tests/test/index.html`) lists every failure. Without `-Pserde` nothing changes:
-`./gradlew spotlessApply build` is the default Jackson build, 41 tests, green.
+The Serde variant is an experiment and is not part of `check` or the root build: only the default build
+runs there. A `-Pserde` test run fails like any other when a scenario fails, and the report
+(`build/reports/tests/test/index.html`) lists it. Without `-Pserde` nothing changes:
+`./gradlew spotlessApply build` is the default Jackson build, 47 tests, green.
 
 What `-Pserde` switches (all in `build.gradle`, plus `src/serde/java`):
 
@@ -52,24 +53,24 @@ Full test run with `-Pserde` (generated with `micronaut_serde=on`, nothing rewri
 
 | Variant | Passed | Failed |
 |---|---|---|
-| `-Pserde` | 41 of 41 | none |
+| `-Pserde` | 47 of 47 | none |
 
 The previous spike needed two simulated recordbuf edits for 41 of 41 and got 40 of 41 without them
 (`unknownJsonPropertiesAreAcceptedAndKept` failed). Both edits are now generator output.
 
 The 11 gRPC scenarios, 13 GraphQL scenarios (queries, mutations, federation, the graphql-ws
-subscription), the sample's own `GraphQlSubscriptionWatcherTest` (2) and `GrpcReflectionTest` do not
+subscription), the sample's own `GraphQlSubscriptionWatcherTest` (2), `GrpcWatcherTest`, `SessionClosuresTest` (4) and `GrpcReflectionTest` do not
 depend on the Serde shape of the records: gRPC never touches Micronaut's JSON, and GraphQL reads and
 writes only the request and response envelope (maps and lists) through Micronaut's `JsonMapper`; the
 records themselves reach graphql-java through the data fetchers. App startup is fine (about 0.4 s).
 
 ### REST and event scenarios
 
-Per scenario class: `MicronautRestScenariosTest` 12 of 12, `MicronautEventScenariosTest` 2 of 2,
+Per scenario class: `MicronautRestScenariosTest` 12 of 12, `MicronautEventScenariosTest` 3 of 3,
 `MicronautGrpcScenariosTest` 11 of 11, `MicronautGraphQlQueryScenariosTest` 3 of 3,
 `MicronautGraphQlMutationScenariosTest` 8 of 8, `MicronautGraphQlFederationScenariosTest` 1 of 1,
 `MicronautGraphQlSubscriptionScenariosTest` 1 of 1, `GraphQlSubscriptionWatcherTest` 2 of 2,
-`GrpcReflectionTest` 1 of 1.
+`GrpcWatcherTest` 1 of 1, `SessionClosuresTest` 4 of 4, `GrpcReflectionTest` 1 of 1.
 
 | Scenario | Result | Why |
 |---|---|---|
@@ -86,7 +87,8 @@ Per scenario class: `MicronautRestScenariosTest` 12 of 12, `MicronautEventScenar
 | `orderPetIdsAreStringsInJson` | pass | `List<UUID>` is written as strings. |
 | `unknownJsonPropertiesAreAcceptedAndKept` | pass | `jsonExtras` carries no `@JsonIgnore` under `micronaut_serde=on`, so Serde writes the any-getter; it reads the extras through the creator parameter (it needs a `Serde<JsonNode>`, see Glue). |
 | `EventScenarios.placedOrderShowsUpAsADecodedEvent` | pass | `OrderEvent` with a nested `Order`. |
-| `EventScenarios.rejectedOrdersAreNotLogged` | pass | |
+| `EventScenarios.orderRejectedOverRestIsNotLogged` | pass | |
+| `EventScenarios.orderRejectedOverGraphQlIsNotLogged` | pass | |
 
 ### Behaviour the scenarios do not cover
 

@@ -63,9 +63,9 @@ public abstract class EventScenarios {
     assertEquals(order, forOrder.get(0).order());
   }
 
-  /** A rejected order leaves no event, whichever transport it came in on. */
+  /** A rejected order leaves no event: this one comes in over REST. */
   @Test
-  void rejectedOrdersAreNotLogged() {
+  void orderRejectedOverRestIsNotLogged() {
     int before = events().size();
 
     HttpCalls.Reply overRest =
@@ -73,14 +73,23 @@ public abstract class EventScenarios {
             .post(
                 "/orders",
                 ScenarioJson.write(PlaceOrderRequest.builder().petIds(List.of()).build()));
+
+    assertEquals(400, overRest.status(), overRest.body());
+    assertEquals(before, events().size());
+  }
+
+  /** A rejected order leaves no event: this one comes in over GraphQL. */
+  @Test
+  void orderRejectedOverGraphQlIsNotLogged() {
+    int before = events().size();
+
     GraphQlClient.Response overGraphQl =
         new GraphQlClient(target())
             .execute(
                 "mutation($input: PlaceOrderRequestInput!) { placeOrder(input: $input) { id } }",
                 Map.of("input", Map.of("petIds", List.of())));
 
-    assertEquals(400, overRest.status(), overRest.body());
-    assertTrue(overGraphQl.errors().size() == 1, overGraphQl.body().toString());
+    assertEquals(1, overGraphQl.errors().size(), overGraphQl.body().toString());
     assertEquals(before, events().size());
   }
 }

@@ -97,7 +97,7 @@ object, and it could not be tried behind the first failure.
 The sample therefore serves no mutation that takes a record: `createPet`, `updatePet`, `placeOrder` and
 `advanceOrder` are missing from its schema, and the shared scenarios whose subject is one of those
 mutations (`GraphQlMutationScenarios` but for `deletePet`, including the `@oneOf` one, and
-`EventScenarios.rejectedOrdersAreNotLogged`, which sends a rejected `placeOrder` over GraphQL) are
+`EventScenarios.orderRejectedOverGraphQlIsNotLogged`, which sends a rejected `placeOrder` over GraphQL) are
 disabled in the Quarkus bindings. The scenarios that only need data (the queries, `deletePet`, the
 subscription, federation) are not affected: the Quarkus target creates their data over REST through
 `PetStoreFixtures`. The REST-seeded `QuarkusGraphQlTest` keeps the checks the suite lacks. What would

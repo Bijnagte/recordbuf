@@ -39,7 +39,7 @@ public abstract class RestScenarios {
             .kind(Cat.builder().breed("Siamese").indoor(true).build())
             .build();
     HttpCalls.Reply reply = http().post("/pets", ScenarioJson.write(cat));
-    assertTrue(reply.isSuccess(), reply.status() + " " + reply.body());
+    assertEquals(201, reply.status(), reply.body());
     return reply.as(Pet.class);
   }
 
@@ -49,7 +49,7 @@ public abstract class RestScenarios {
             .post(
                 "/orders",
                 ScenarioJson.write(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build()));
-    assertTrue(reply.isSuccess(), reply.status() + " " + reply.body());
+    assertEquals(201, reply.status(), reply.body());
     return reply.as(Order.class);
   }
 
@@ -59,7 +59,7 @@ public abstract class RestScenarios {
 
     assertNotNull(created.id());
     HttpCalls.Reply reply = http().get("/pets/" + created.id());
-    assertTrue(reply.isSuccess(), reply.body());
+    assertEquals(200, reply.status(), reply.body());
     assertTrue(reply.body().contains("\"cat\""), reply.body());
     assertTrue(reply.body().contains("\"addedAt\":\"20"), reply.body());
     assertEquals(created, reply.as(Pet.class));
@@ -77,10 +77,12 @@ public abstract class RestScenarios {
             .put(
                 "/pets/" + created.id(),
                 ScenarioJson.write(created.toBuilder().name("Garfield").build()));
-    assertTrue(updated.isSuccess(), updated.body());
+    assertEquals(200, updated.status(), updated.body());
     assertEquals("Garfield", updated.as(Pet.class).name());
 
-    assertTrue(http().delete("/pets/" + created.id()).isSuccess());
+    HttpCalls.Reply deleted = http().delete("/pets/" + created.id());
+    assertEquals(204, deleted.status(), deleted.body());
+    assertEquals("", deleted.body());
     assertEquals(404, http().get("/pets/" + created.id()).status());
   }
 
@@ -132,7 +134,7 @@ public abstract class RestScenarios {
 
     HttpCalls.Reply reply =
         http().post("/orders/" + order.id() + "/status", "{\"status\":\"ORDER_STATUS_SHIPPED\"}");
-    assertTrue(reply.isSuccess(), reply.body());
+    assertEquals(200, reply.status(), reply.body());
     Order advanced = reply.as(Order.class);
 
     assertEquals(OrderStatus.ORDER_STATUS_SHIPPED, advanced.status());
@@ -157,7 +159,7 @@ public abstract class RestScenarios {
 
     HttpCalls.Reply reply = http().post("/orders", "{\"petIds\":[\"" + pet.id() + "\"]}");
 
-    assertTrue(reply.isSuccess(), reply.body());
+    assertEquals(201, reply.status(), reply.body());
     assertTrue(reply.body().contains("\"petIds\":[\"" + pet.id() + "\"]"), reply.body());
   }
 
@@ -168,16 +170,23 @@ public abstract class RestScenarios {
     assertEquals(42, pet.jsonExtras().get("mystery").asInt());
 
     HttpCalls.Reply created = http().post("/pets", "{\"name\":\"Odd\",\"mystery\":42}");
-    assertTrue(created.isSuccess(), created.status() + " " + created.body());
+    assertEquals(201, created.status(), created.body());
     Pet stored = http().get("/pets/" + created.as(Pet.class).id()).as(Pet.class);
     assertEquals("Odd", stored.name());
     assertEquals(42, stored.jsonExtras().get("mystery").asInt());
   }
 
-  /** Asserts the one error shape: a 400 "Invalid request" whose violations name the field. */
+  /**
+   * Asserts the one error shape: a 400 {@code application/problem+json} "Invalid request" whose
+   * violations name the field.
+   */
   private static void assertViolationOn(HttpCalls.Reply bad, String field) {
     assertEquals(400, bad.status(), bad.body());
+    String contentType = bad.header("Content-Type");
+    assertNotNull(contentType, "Content-Type of " + bad.body());
+    assertTrue(contentType.startsWith("application/problem+json"), contentType);
     JsonNode problem = bad.json();
+    assertEquals(400, problem.get("status").asInt(), problem.toString());
     assertEquals("Invalid request", problem.get("title").asString());
     List<String> fields = new ArrayList<>();
     problem.get("violations").forEach(v -> fields.add(v.get("field").asString()));

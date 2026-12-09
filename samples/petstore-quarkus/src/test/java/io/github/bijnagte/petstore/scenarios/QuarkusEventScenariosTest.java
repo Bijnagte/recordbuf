@@ -16,9 +16,9 @@ class QuarkusEventScenariosTest extends EventScenarios {
     return QuarkusTarget.of(http);
   }
 
-  /** The scenario also sends the rejected order as a GraphQL {@code placeOrder} mutation. */
+  /** The scenario sends the rejected order as a GraphQL {@code placeOrder} mutation. */
   @Disabled(QuarkusGaps.INPUT_TYPES)
   @Test
   @Override
-  void rejectedOrdersAreNotLogged() {}
+  void orderRejectedOverGraphQlIsNotLogged() {}
 }

@@ -8,6 +8,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import tools.jackson.databind.JsonNode;
 
 /** Plain HTTP calls against the target, on the JDK's {@link HttpClient}. */
@@ -40,9 +42,21 @@ public final class HttpCalls {
    * An HTTP response.
    *
    * @param status the status code
+   * @param headers the response headers, looked up by name in any case
    * @param body the body text, empty when there is none
    */
-  public record Reply(int status, String body) {
+  public record Reply(int status, Map<String, List<String>> headers, String body) {
+
+    /**
+     * Reads a response header.
+     *
+     * @param name the header name, in any case
+     * @return the first value, or null when the response has none
+     */
+    public String header(String name) {
+      List<String> values = headers.get(name);
+      return values == null || values.isEmpty() ? null : values.get(0);
+    }
 
     /**
      * Reads the body as a record.
@@ -144,7 +158,9 @@ public final class HttpCalls {
   private static Reply send(HttpRequest request) {
     try {
       HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-      return new Reply(response.statusCode(), response.body());
+      Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+      headers.putAll(response.headers().map());
+      return new Reply(response.statusCode(), headers, response.body());
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     } catch (InterruptedException e) {

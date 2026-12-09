@@ -1,8 +1,11 @@
 package io.github.bijnagte.petstore.scenarios;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import graphql.language.Document;
+import graphql.language.ObjectTypeDefinition;
+import graphql.language.StringValue;
+import graphql.parser.Parser;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -57,7 +60,23 @@ public abstract class GraphQlFederationScenarios {
             .data()
             .at("/_service/sdl")
             .asString();
-    assertTrue(sdl.contains("type Pet @key(fields : \"id\""), sdl);
-    assertTrue(sdl.contains("type Order @key(fields : \"id\""), sdl);
+    Document schema = Parser.parse(sdl);
+    assertKeyedById(schema, "Pet");
+    assertKeyedById(schema, "Order");
+  }
+
+  /** Reads the SDL as a document, so printer spacing and directive order do not matter. */
+  private static void assertKeyedById(Document schema, String typeName) {
+    ObjectTypeDefinition type =
+        schema.getDefinitionsOfType(ObjectTypeDefinition.class).stream()
+            .filter(definition -> definition.getName().equals(typeName))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("no type " + typeName + " in " + schema));
+    List<String> keys =
+        type.getDirectives("key").stream()
+            .map(key -> key.getArgument("fields").getValue())
+            .map(value -> ((StringValue) value).getValue())
+            .toList();
+    assertEquals(List.of("id"), keys, typeName);
   }
 }

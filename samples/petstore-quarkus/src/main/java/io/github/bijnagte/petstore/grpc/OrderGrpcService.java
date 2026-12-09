@@ -13,6 +13,8 @@ import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import io.quarkus.grpc.GrpcService;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The gRPC order endpoints, on the server base class recordbuf generates from {@code service
@@ -43,27 +45,40 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
   }
 
   /**
-   * Streams the order's current status, then each change, and completes once it is delivered. An
-   * order that is already delivered gets that one update and completes.
+   * Streams the order's current status, then each change, and completes once it is delivered, and
+   * stops watching then. An order that is already delivered gets that one update and completes.
    */
   @Override
   public void watchOrder(
       WatchOrderRequest request, StreamObserver<OrderStatusUpdate> responseObserver) {
-    Runnable stop;
+    AtomicReference<Runnable> stop = new AtomicReference<>();
+    AtomicBoolean completed = new AtomicBoolean();
+    Runnable handle;
     try {
-      stop =
+      handle =
           orders.watch(
               UUID.fromString(request.orderId()),
               update -> {
                 responseObserver.onNext(update);
                 if (update.status() == OrderStatus.ORDER_STATUS_DELIVERED) {
                   responseObserver.onCompleted();
+                  completed.set(true);
+                  Runnable unregister = stop.get();
+                  if (unregister != null) {
+                    unregister.run();
+                  }
                 }
               });
     } catch (RuntimeException e) {
       responseObserver.onError(GrpcCalls.statusOf(e).asRuntimeException());
       return;
     }
-    ((ServerCallStreamObserver<?>) responseObserver).setOnCancelHandler(stop::run);
+    stop.set(handle);
+    if (completed.get()) {
+      // The stream completed before the handle existed (the first update, or an advance racing
+      // this return): nothing may call onNext on it again.
+      handle.run();
+    }
+    ((ServerCallStreamObserver<?>) responseObserver).setOnCancelHandler(handle::run);
   }
 }

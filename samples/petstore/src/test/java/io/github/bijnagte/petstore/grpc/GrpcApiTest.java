@@ -20,6 +20,7 @@ import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import java.io.IOException;
+import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -97,6 +98,31 @@ class GrpcApiTest {
     call.cancel("done", null);
 
     awaitWatchers(order.id(), 0);
+  }
+
+  /**
+   * The stream completes at DELIVERED, and the watcher goes with it: a later advance must neither
+   * find a watcher that is gone from the wire nor fail because of it.
+   */
+  @Test
+  void watchingToDeliveredReleasesTheWatcherAndALaterAdvanceSucceeds() throws Exception {
+    Pet pet = newPet("Finisher");
+    Order order =
+        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+
+    Iterator<OrderStatusUpdate> updates =
+        orders().watchOrder(WatchOrderRequest.builder().orderId(order.id().toString()).build());
+    assertEquals(OrderStatus.ORDER_STATUS_PLACED, updates.next().status());
+    assertEquals(1, orders.watcherCount(order.id()));
+
+    orders.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+
+    assertEquals(OrderStatus.ORDER_STATUS_DELIVERED, updates.next().status());
+    assertFalse(updates.hasNext());
+    awaitWatchers(order.id(), 0);
+    assertEquals(
+        OrderStatus.ORDER_STATUS_SHIPPED,
+        orders.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED).status());
   }
 
   private void awaitWatchers(UUID orderId, int expected) throws InterruptedException {

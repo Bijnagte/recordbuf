@@ -281,8 +281,11 @@ tasks.register('nativeScenarioTest', Test) {
         def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
         def ready = false
         def client = java.net.http.HttpClient.newHttpClient()
+        // A probe that gets no answer within 2 s counts as "not ready yet" (HttpTimeoutException is an
+        // IOException), so one hung connection cannot outlast the overall deadline.
         def request = java.net.http.HttpRequest.newBuilder(
-                URI.create("http://localhost:${nativeApp.httpPort}/pets")).GET().build()
+                URI.create("http://localhost:${nativeApp.httpPort}/pets"))
+                .timeout(java.time.Duration.ofSeconds(2)).GET().build()
         while (!ready && process.alive && System.nanoTime() < deadline) {
             try {
                 client.send(request, java.net.http.HttpResponse.BodyHandlers.discarding())
@@ -293,6 +296,21 @@ tasks.register('nativeScenarioTest', Test) {
         }
         if (!ready) {
             throw new GradleException("The native executable did not answer GET /pets; see ${log}")
+        }
+        // gRPC listens on its own port and may open after HTTP: wait for it with the same deadline.
+        def grpcReady = false
+        while (!grpcReady && process.alive && System.nanoTime() < deadline) {
+            try {
+                new Socket().withCloseable { socket ->
+                    socket.connect(new InetSocketAddress('localhost', nativeApp.grpcPort), 2000)
+                }
+                grpcReady = true
+            } catch (IOException e) {
+                Thread.sleep(100)
+            }
+        }
+        if (!grpcReady) {
+            throw new GradleException("The native executable did not open its gRPC port ${nativeApp.grpcPort}; see ${log}")
         }
         systemProperty 'petstore.http.url', "http://localhost:${nativeApp.httpPort}".toString()
         systemProperty 'petstore.grpc.host', 'localhost'
@@ -305,8 +323,6 @@ if (serdeMode) {
     // The serde environment switches off the beans that exist only for Jackson (JsonConfig).
     tasks.withType(Test).configureEach {
         systemProperty 'micronaut.environments', 'serde'
-        // The scenarios must run to completion so the report shows every failure.
-        ignoreFailures = true
     }
     tasks.named('run') {
         systemProperty 'micronaut.environments', 'serde'

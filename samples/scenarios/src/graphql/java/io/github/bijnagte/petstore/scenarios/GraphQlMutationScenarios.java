@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -232,8 +233,11 @@ public abstract class GraphQlMutationScenarios {
         graphQl.execute(GraphQlData.CREATE_PET, Map.of("input", input));
 
     assertEquals(1, response.errors().size(), response.body().toString());
+    // graphql-java rejects the variable before any fetcher runs, so it is a validation error, not
+    // one of the app's classifications. The wording is graphql-java's; pin only what it means.
+    assertEquals("ValidationError", response.classification(0));
     assertTrue(
-        response.message(0).contains("Exactly one key must be specified"), response.message(0));
+        response.message(0).toLowerCase(Locale.ROOT).contains("exactly one"), response.message(0));
     assertEquals(petsBefore, GraphQlData.petCount(graphQl));
   }
 }

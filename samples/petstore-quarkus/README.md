@@ -248,7 +248,7 @@ union and federation, above). Each remaining gap is an entry in
 
 | Gap | Effect | Scenarios disabled |
 |---|---|---|
-| [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation, and so no `PetInput` and no `@oneOf` `kind` input (the app does not start if one is declared) | the seven `GraphQlMutationScenarios` that send one of those mutations or the `kind` input (not `deletePetRemovesThePet`), `EventScenarios.rejectedOrdersAreNotLogged` (its subject is a rejected `placeOrder` over GraphQL) |
+| [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation, and so no `PetInput` and no `@oneOf` `kind` input (the app does not start if one is declared) | the seven `GraphQlMutationScenarios` that send one of those mutations or the `kind` input (not `deletePetRemovesThePet`), `EventScenarios.orderRejectedOverGraphQlIsNotLogged` (its subject is a rejected `placeOrder` over GraphQL) |
 | [Quarkus's gRPC server fails an undecodable request with INTERNAL](../../docs/known-findings.md#quarkuss-grpc-server-fails-an-undecodable-request-with-internal) | the call fails with `INTERNAL`, not `UNKNOWN` | the two `GrpcScenarios` that send an unparseable id |
 
 What does pass: REST and the Avro events in full (but for the one scenario that sends a GraphQL

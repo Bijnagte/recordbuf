@@ -295,9 +295,11 @@ sampleDirs.forEachIndexed { index, dir ->
         // The nested build keeps its own task history, so it re-runs those jars and the launcher install
         // and rewrites them. Run it after every other module finished, so it cannot do that while a
         // module's protoc is executing the launcher.
+        // `build` only exists in the task graph when `build` is the entry point; under `check` the
+        // modules' `check` and `test` tasks are what run the launcher, so order after those too.
         mustRunAfter(
             listOf("generator", "runtime", "json", "avro", "graphql", "grpc", "codegen", "options", "fixtures", "benchmarks")
-                .map { ":recordbuf-$it:build" }
+                .flatMap { listOf(":recordbuf-$it:build", ":recordbuf-$it:check", ":recordbuf-$it:test") }
         )
         if (index > 0) mustRunAfter(sampleTaskName(sampleDirs[index - 1]))
         workingDir = layout.projectDirectory.dir("samples/$dir").asFile

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.bijnagte.petstore.domain.OrderService;
+import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.scenarios.GraphQlClient;
 import io.github.bijnagte.petstore.scenarios.PetStoreFixtures;
 import io.github.bijnagte.petstore.scenarios.PetStoreTarget;
@@ -146,6 +147,33 @@ class QuarkusGraphQlTest {
     assertEquals("Second", data.at("/both/pets/1/name").asString());
     assertEquals(1, data.at("/one/pets").size());
     assertEquals("Second", data.at("/one/pets/0/name").asString());
+  }
+
+  /** The stream completes at DELIVERED, and the watcher goes with it. */
+  @Test
+  void completingASubscriptionUnregistersTheWatcher() throws InterruptedException {
+    PetStoreTarget target = target();
+    UUID order = UUID.fromString(target.fixtures().newOrder("Finished"));
+
+    try (SubscriptionTransport.Subscription subscription =
+        target
+            .subscriptions()
+            .open(
+                target.httpBase(),
+                "subscription { watchOrder(orderId: \"" + order + "\") { status } }")) {
+      subscription.awaitFirst(Duration.ofSeconds(30));
+      assertEquals(1, orderService.watcherCount(order));
+
+      orderService.advance(order, OrderStatus.ORDER_STATUS_DELIVERED);
+
+      assertEquals(2, subscription.awaitCompletion(Duration.ofSeconds(30)).size());
+    }
+
+    long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+    while (orderService.watcherCount(order) > 0 && System.nanoTime() < deadline) {
+      Thread.sleep(50);
+    }
+    assertEquals(0, orderService.watcherCount(order));
   }
 
   /** Closing the WebSocket cancels the subscription, which releases the order's watcher. */

@@ -269,8 +269,11 @@ tasks.register('nativeScenarioTest', Test) {
         def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
         def ready = false
         def client = java.net.http.HttpClient.newHttpClient()
+        // A probe that gets no answer within 2 s counts as "not ready yet" (HttpTimeoutException is an
+        // IOException), so one hung connection cannot outlast the overall deadline.
         def request = java.net.http.HttpRequest.newBuilder(
-                URI.create("http://localhost:${nativeApp.port}/pets")).GET().build()
+                URI.create("http://localhost:${nativeApp.port}/pets"))
+                .timeout(java.time.Duration.ofSeconds(2)).GET().build()
         while (!ready && process.alive && System.nanoTime() < deadline) {
             try {
                 client.send(request, java.net.http.HttpResponse.BodyHandlers.discarding())

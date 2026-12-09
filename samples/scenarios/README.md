@@ -20,7 +20,7 @@ second copy of the generated classes on the classpath.
 | `src/grpc/java` | `GrpcScenarios` | gRPC |
 | `src/graphql/java` | `GraphQlQueryScenarios`, `GraphQlMutationScenarios`, `GraphQlFederationScenarios`, `GraphQlSubscriptionScenarios`, `GraphQlFixtures` | GraphQL |
 
-`GrpcScenarios.petCreatedOverRestIsReturnedByGrpc` and `EventScenarios.rejectedOrdersAreNotLogged` also
+`GrpcScenarios.petCreatedOverRestIsReturnedByGrpc` and `EventScenarios.orderRejectedOverGraphQlIsNotLogged` also
 call the other transports (REST, and GraphQL), because they check that the transports share one store.
 
 A sample that adds only `common` and `graphql` compiles and runs only GraphQL scenarios. The GraphQL
@@ -46,19 +46,21 @@ scenario class twice.
 
 **In its framework test harness**, for the JVM run in `check`. The binding extends the scenario
 class, starts the app on random ports and builds the target from them. The Spring sample's
-`SpringRestScenariosTest` is the model:
+`SpringRestScenariosTest` is the model. It is annotated with the composed `@PetStoreSpringTest`, which
+carries the one `@SpringBootTest(webEnvironment = RANDOM_PORT, properties = "spring.grpc.server.port=0")`
+configuration, not with its own `@SpringBootTest(...)`: Spring caches a test context by its
+configuration, so every binding that shares the annotation shares one running app instead of starting a
+new one per class.
 
 ```java
-@SpringBootTest(webEnvironment = RANDOM_PORT, properties = "spring.grpc.server.port=0")
+@PetStoreSpringTest
 class SpringRestScenariosTest extends RestScenarios {
   @LocalServerPort int port;
   @Autowired GrpcServerLifecycle grpc;
 
   @Override
   protected PetStoreTarget target() {
-    URI http = URI.create("http://localhost:" + port);
-    return new PetStoreTarget(
-        http, "localhost", grpc.getPort(), new SseSubscriptions(), new GraphQlFixtures(http));
+    return SpringTarget.of(port, grpc);
   }
 }
 ```
@@ -109,8 +111,9 @@ the fixtures only for the rest of its data. A fixture call that fails fails the 
 - A watch stream sends the order's current status first, once its watcher is registered. A scenario
   that watches an order opens the stream, waits for that first update, and only then advances the
   order; it never sleeps.
-- Error contracts are part of the shared surface: REST's 400 `Invalid request` body with a
-  `violations` list, and GraphQL's `extensions.classification` (`NOT_FOUND`, `BAD_REQUEST`).
+- Error contracts are part of the shared surface: REST's 400 `application/problem+json` `Invalid request`
+  body (its `status` is 400) with a `violations` list, and the exact success statuses (201 for a created
+  pet or order, 200 for an update or an advance, 204 for a delete), and GraphQL's `extensions.classification` (`NOT_FOUND`, `BAD_REQUEST`).
 
 What needs the app's internals (watcher counts after a cancel, gRPC reflection, the generated schema
 resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a framework test.
@@ -120,7 +123,7 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 | Scenario class | Spring | DGS | Micronaut | Quarkus |
 |---|---|---|---|---|
 | `RestScenarios` | yes | n/a (no REST) | yes | yes |
-| `EventScenarios` | yes | n/a (no REST) | yes | partial: 1 of 2 (the other sends a GraphQL mutation) |
+| `EventScenarios` | yes | n/a (no REST) | yes | partial: 2 of 3 (the other sends a GraphQL mutation) |
 | `GrpcScenarios` | yes | n/a (no gRPC) | yes | partial: 9 of 11 (INTERNAL, not UNKNOWN, for an undecodable request) |
 | `GraphQlQueryScenarios` | yes | yes | yes | yes (`kind` is the `PetKind` union through `@Union` and `@Name` on the sealed interface) |
 | `GraphQlMutationScenarios` | yes | yes | yes | partial: 1 of 8 (`deletePet`; SmallRye cannot take a record as input, with or without the annotations) |
