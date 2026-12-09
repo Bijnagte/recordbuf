@@ -1474,16 +1474,22 @@ public final class RecordSourceMapping {
     };
   }
 
+  /** The simple name of the record nested in a message for its map field {@code f}. */
+  public static String mapEntryName(Field f) {
+    String javaName = f.javaName();
+    return (javaName.isEmpty()
+            ? ""
+            : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1))
+        + "Entry";
+  }
+
   /**
    * Emit a map entry record for a MAP field. The entry has two components: {@code key} and {@code
    * value} (the key and value types of the field's {@code Map<K, V>}). The entry's body contains a
    * nested {@code <Entry>Codec} class via {@link MapEntryCodecSourceMapping#emitEntryCodec}.
    */
   private static RecordSpec mapEntryRecord(TypeRef.Named recordRef, Field f) {
-    String javaName = f.javaName();
-    String entryName =
-        javaName.isEmpty() ? "" : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1);
-    entryName += "Entry";
+    String entryName = mapEntryName(f);
 
     TypeRef keyTypeRef = f.mapKeyType();
     TypeRef valueTypeRef = f.mapValueType();

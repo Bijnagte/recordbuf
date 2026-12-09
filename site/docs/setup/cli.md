@@ -38,6 +38,7 @@ Both commands take the same options. The bridge flags are three-valued: leave on
 | `--grpc[=false]` | `grpc` |
 | `--jsonschema[=false]` | `jsonschema` |
 | `--jsonschema-version <version>` | `jsonschema_version` |
+| `--native-image[=false]` | `native_image` |
 | `--package-suffix <suffix>` | `package_suffix` |
 | `--opt <key=value>` | any plugin parameter, passed through. It wins over a named flag for the same key. |
 

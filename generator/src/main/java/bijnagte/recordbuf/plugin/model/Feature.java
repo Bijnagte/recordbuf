@@ -26,7 +26,12 @@ public enum Feature {
   /** The JSON Schema bridge. */
   JSON_SCHEMA("jsonschema", false),
   /** The gRPC bridge. */
-  GRPC("grpc", true);
+  GRPC("grpc", true),
+  /**
+   * GraalVM native-image metadata for the generated classes. It has no file option: a native image
+   * is a build decision, so only the plugin parameter turns it on.
+   */
+  NATIVE_IMAGE("native_image", false);
 
   private final String parameterKey;
   private final boolean defaultEnabled;
@@ -48,7 +53,8 @@ public enum Feature {
 
   /**
    * The file's explicit setting of this feature, or {@code null} when the file does not set it. For
-   * {@link #AVRO}, {@code RECORDBUF_AVRO_NONE} counts as not set.
+   * {@link #AVRO}, {@code RECORDBUF_AVRO_NONE} counts as not set; {@link #NATIVE_IMAGE} has no file
+   * option, so it is always {@code null}.
    */
   public @Nullable Boolean fileOption(FileOptions options) {
     return switch (this) {
@@ -57,6 +63,7 @@ public enum Feature {
       case GRAPHQL -> boolOption(options, RecordbufOptions.graphql);
       case JSON_SCHEMA -> boolOption(options, RecordbufOptions.jsonSchema);
       case GRPC -> boolOption(options, RecordbufOptions.grpc);
+      case NATIVE_IMAGE -> null;
     };
   }
 

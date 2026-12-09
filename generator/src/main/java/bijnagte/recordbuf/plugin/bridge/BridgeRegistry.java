@@ -32,4 +32,18 @@ public final class BridgeRegistry {
     }
     return out;
   }
+
+  /**
+   * The native-image needs of every bridge enabled for {@code file}, merged. Call it after {@link
+   * #emitAll} for the same file.
+   */
+  public NativeImageHints nativeImageHints(ProtoFile file, BridgeContext ctx) {
+    NativeImageHints hints = NativeImageHints.NONE;
+    for (FormatBridge bridge : bridges) {
+      if (bridge.enabledFor(file, ctx)) {
+        hints = hints.merge(bridge.nativeImageHints(file, ctx));
+      }
+    }
+    return hints;
+  }
 }

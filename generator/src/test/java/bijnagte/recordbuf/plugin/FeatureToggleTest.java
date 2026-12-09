@@ -53,6 +53,7 @@ class FeatureToggleTest {
         case GRAPHQL -> options.setExtension(RecordbufOptions.graphql, value);
         case JSON_SCHEMA -> options.setExtension(RecordbufOptions.jsonSchema, value);
         case GRPC -> options.setExtension(RecordbufOptions.grpc, value);
+        case NATIVE_IMAGE -> throw new IllegalArgumentException("native_image has no file option");
       }
     }
     FileDescriptorProto descriptor =
@@ -67,6 +68,7 @@ class FeatureToggleTest {
     assertEquals("graphql", Feature.GRAPHQL.parameterKey());
     assertEquals("jsonschema", Feature.JSON_SCHEMA.parameterKey());
     assertEquals("grpc", Feature.GRPC.parameterKey());
+    assertEquals("native_image", Feature.NATIVE_IMAGE.parameterKey());
     EnumSet<Feature> onByDefault = EnumSet.noneOf(Feature.class);
     for (Feature feature : Feature.values()) {
       if (feature.defaultEnabled()) {
@@ -143,7 +145,7 @@ class FeatureToggleTest {
   }
 
   @ParameterizedTest
-  @EnumSource(Feature.class)
+  @EnumSource(value = Feature.class, mode = EnumSource.Mode.EXCLUDE, names = "NATIVE_IMAGE")
   void theLoaderReadsTheFileOption(Feature feature) {
     assertEquals(true, loadedWith(feature, true).featureOption(feature));
     assertEquals(false, loadedWith(feature, false).featureOption(feature));
@@ -153,6 +155,14 @@ class FeatureToggleTest {
         assertNull(loadedWith(feature, true).featureOption(other));
       }
     }
+  }
+
+  @Test
+  void nativeImageHasNoFileOption() {
+    assertNull(Feature.NATIVE_IMAGE.fileOption(FileOptions.getDefaultInstance()));
+    assertFalse(BridgeContext.empty().enabled(Feature.NATIVE_IMAGE, fileWithoutOptions()));
+    assertTrue(
+        BridgeContext.parse("native_image=on").enabled(Feature.NATIVE_IMAGE, fileWithoutOptions()));
   }
 
   @Test
