@@ -39,7 +39,7 @@ Sub back = Sub.fromBytes(wire);  // unknown fields kept in back.unknownFields()
 | See it work end to end | [Tutorial](tutorial.md) |
 | Know which artifact I need | [Modules](modules/index.md) |
 | Look up an option or a plugin parameter | [Reference](reference/generated-output.md) |
-| See a realistic app | [Pet store sample](guides/petstore.md) |
+| See a realistic app | [Pet store samples](guides/petstore.md) |
 | Move from protobuf-java | [Coming from protobuf-java](guides/protobuf-java.md) |
 | Read the Javadoc | [API (Javadoc)](api.md) |
 

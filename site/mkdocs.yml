@@ -73,6 +73,6 @@ nav:
       - Native image: reference/native-image.md
       - Decode limits: reference/decode-limits.md
   - Guides:
-      - Pet store sample: guides/petstore.md
+      - Pet store samples: guides/petstore.md
       - Coming from protobuf-java: guides/protobuf-java.md
   - API (Javadoc): api.md
