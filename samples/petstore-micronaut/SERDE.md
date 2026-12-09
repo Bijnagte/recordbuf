@@ -148,6 +148,32 @@ the mapper's bytecode), and the mixin merges on top of the original, so the prop
 ignored. The only ways out are recordbuf
 not emitting the `@JsonIgnore`, or a hand-written `Serializer` per record.
 
+## The generated annotations against Serde's supported-annotation table
+
+Micronaut Serde documents which Jackson annotations it accepts
+([Jackson annotations](https://docs.micronaut.io/4.10.x/serde/#serde-jacksonAnnotations); that page
+is for Micronaut 4.10.x, but the two blockers below reproduce on the Serde version this sample
+uses). Counted over the fixtures' generated output:
+
+| Annotation in the generated output | Count | Serde |
+|---|---|---|
+| `@JsonProperty`, `@JsonCreator`, `@JsonAlias` | 1466 / 109 / 4 | Supported |
+| `@JsonInclude(NON_NULL)` | 112 | Supported (only `contentFilter`/`valueFilter` are not) |
+| `@JsonAnyGetter` / `@JsonAnySetter`, `@JsonUnwrapped` | 112 / 221, 10 | Supported except the `enabled` member, which recordbuf does not use |
+| `@JsonIgnore` | 240 | `value` is not read, so `@JsonIgnore(false)` in a mixin cannot un-ignore `jsonExtras` (the any-getter problem above) |
+| `@JsonSerialize` / `@JsonDeserialize` with `using=`, `contentUsing=`, `keyUsing=` | 57 / 51 / 36 / 36 / 6 / 5 | **Compile error**: only `as` is supported |
+| `@JsonSetter(nulls = …)` | 106 | **Compile error**: `nulls`/`contentNulls` are not supported |
+
+So the `using=` serializers and `@JsonSetter(nulls)` are the only compile blockers: recordbuf emits
+none of the annotations Serde rejects outright (`@JsonFormat(shape)`, `@JsonRawValue`,
+`@JsonIdentityInfo`, `@JsonKey`, `@JsonEnumDefaultValue`).
+
+The same page offers a third route for item 2 below: a type-level `@JsonClassDescription`,
+`@JsonRootName` or `@JsonTypeName` makes a type serializable without `@Serdeable`. Emitting
+`@JsonClassDescription` (from the proto comment) would keep the records free of Micronaut types and
+replace the hand-written `@SerdeImport` list, provided the generated sources go through
+`micronaut-serde-processor`.
+
 ## What recordbuf would need for Serde to be a first-class option
 
 In order of how much each blocks:
