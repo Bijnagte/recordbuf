@@ -20,4 +20,12 @@ public final class QuarkusTarget {
     return new PetStoreTarget(
         base, "localhost", http.getPort(), new GraphQlWsSubscriptions(), new RestFixtures(base));
   }
+
+  /**
+   * The same app, already running: its address comes from the {@code petstore.*} system properties
+   * that {@code nativeScenarioTest} sets (the gRPC port is the HTTP one).
+   */
+  static PetStoreTarget external() {
+    return ExternalTarget.fromSystemProperties(RestFixtures::new);
+  }
 }

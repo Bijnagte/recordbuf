@@ -33,7 +33,7 @@ flowchart TB
 | A guard that the annotated copy keeps the shared proto's shapes | `PetStoreProtoShapeTest`, the `sharedProto` source set in `build.gradle` |
 | REST with the records as bodies, through Jackson (Jackson 3, as Quarkus 4 uses) | `rest/`, `config/JsonConfig` |
 | The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
-| Validation: `@Valid` on REST bodies (Quarkus's Hibernate Validator), a plain validator on gRPC | `rest/PetResource`, `config/ValidationConfig`, `grpc/GrpcCalls` |
+| Validation: `@Valid` on REST bodies, a validator with its own message interpolator on gRPC | `rest/PetResource`, `config/ValidationConfig`, `grpc/GrpcCalls` |
 | gRPC stubs generated from the proto's `service`s, served by Quarkus's gRPC server | `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
 | gRPC server reflection, so grpcurl works | `quarkus.grpc.server.enable-reflection-service` in `application.properties`, `grpc/GrpcReflectionTest` |
 | Server streaming, with the current status first | `WatchOrder` in `grpc/OrderGrpcService`, `domain/OrderService.watch` |
@@ -115,7 +115,10 @@ Validation does not allow an override to add parameter constraints, so the gRPC 
 through a resolver that SmallRye GraphQL registers, which throws a `NullPointerException` on an
 event-loop thread that has served a GraphQL subscription (the subscription's context is still on the
 thread, with no data-fetching environment in it), and gRPC calls run on those threads.
-`config/ValidationConfig` builds a plain Hibernate Validator for them.
+`config/ValidationConfig` takes Quarkus's `ValidatorFactory` and opens a validator from it with a
+message interpolator of its own (`ParameterMessageInterpolator`, which resolves no language). It has to
+be Quarkus's factory: a native executable has no standard Hibernate Validator provider to build one
+with (see [Native](#native)).
 
 **gRPC: `quarkus-grpc`.** Quarkus 4 serves gRPC with Vert.x's gRPC server, on the HTTP port, and serves
 the beans that carry `@GrpcService` and implement `BindableService`. `PetGrpcService` and
@@ -152,6 +155,42 @@ DataFetchingException` and hides the message of a runtime exception. `graphql/Cl
 an `ErrorExtensionProvider` (found by `ServiceLoader`, listed in `META-INF/services`) that sets
 `extensions.classification` to `NOT_FOUND` or `BAD_REQUEST`, and `application.properties` lists the
 exceptions whose messages SmallRye may show.
+
+## Native
+
+The app also builds as a GraalVM native executable (GraalVM for JDK 25) and passes the same scenario
+suite as a launched process, with the same scenarios disabled as in the JVM run. Neither `check` nor
+`build` needs GraalVM. `GRAALVM_HOME` names the JDK that builds the image (a local build, not a container
+build), so Gradle can keep running on any JDK:
+
+```bash
+export GRAALVM_HOME=/path/to/graalvm-for-jdk-25
+./gradlew nativeScenarioTest     # builds build/petstore-quarkus-<version>-runner, launches it, runs the scenarios, stops it
+```
+
+`nativeScenarioTest` (group `verification`) turns `quarkus.native.enabled` on for the build it is part of
+(a plain `build` still packages the JVM app), starts the executable on a free port (HTTP, GraphQL and gRPC
+share it), waits until it answers on `/pets`, and runs only the `scenarios/External*ScenariosIT` classes
+against it. Each one binds a scenario class through `ExternalTarget.fromSystemProperties`, with the
+addresses the task passes as `petstore.http.url`, `petstore.grpc.host`, `petstore.grpc.port` (the same
+port) and `petstore.subscriptions=graphql-ws`. The executable is stopped afterwards, also when a test
+fails; its output is in `build/native-scenarios/app.log`. The JVM `test` task leaves the `External*`
+classes out. (The task is a launcher of its own rather than `@QuarkusIntegrationTest`, so this sample and the
+Micronaut one keep one contract: the shared scenario classes, bound through `ExternalTarget`.)
+
+Quarkus registers most of what a native image needs for reflection itself: the record types that REST and
+GraphQL serve, their Jackson serializers and the validation metadata. What the sample adds:
+
+| Metadata | Where | What it is for |
+|---|---|---|
+| `--initialize-at-run-time=petstore.v1`: the generated Avro twins (`OrderEventAvro`, `OrderAvro`, ...) | `src/main/resources/META-INF/native-image/io.github.bijnagte.petstore/petstore-quarkus/native-image.properties` | Each twin builds an Avro `SpecificDatumReader` in its static initializer. GraalVM runs that initializer while it builds the image, and the reader holds a build-time thread, so the build fails with "Type is not available in this platform: NativeImageForkJoinWorkerThread". Every project that generates Avro twins and builds with Quarkus needs it, for its own Avro package; it belongs in the generator, and is written by hand here until then. |
+| The Avro twins that `AvroEventLog` decodes (`OrderEventAvro`, `OrderAvro`, `RecordbufUnknownField`): constructors | `.../petstore-quarkus/reachability-metadata.json` | Avro's `SpecificData` finds the twin by name and instantiates it. Without the entry it decodes a `GenericData.Record` and the cast to the twin fails. Same need as the Micronaut sample. |
+| `config/ValidationConfig` opens the gRPC validator from Quarkus's `ValidatorFactory` | The sample's code | `Validation.byProvider(HibernateValidator.class)` fails at startup in a native executable: the provider has no reachable constructor, and registering it pulls in the standard provider's constraint set, which does not link. |
+
+Nothing else was needed: not the generated records, not `recordbuf-json`'s serializer entries (Quarkus
+finds the serializers the records name in their annotations; the entries matter to Micronaut), not the
+graphql-java message bundles, and not the gRPC marshallers, the embedded descriptors or the Avro schemas.
+The native image is about 69 MiB, takes about 35 seconds to build and starts in about 0.03 s.
 
 ## Annotating the proto for SmallRye
 

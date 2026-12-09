@@ -1,0 +1,16 @@
+{
+  "reflection": [
+    {
+      "type": "petstore.v1.OrderAvro",
+      "allDeclaredConstructors": true
+    },
+    {
+      "type": "petstore.v1.OrderEventAvro",
+      "allDeclaredConstructors": true
+    },
+    {
+      "type": "petstore.v1.RecordbufUnknownField",
+      "allDeclaredConstructors": true
+    }
+  ]
+}

@@ -1,25 +1,26 @@
 package io.github.bijnagte.petstore.config;
 
-import jakarta.enterprise.inject.Disposes;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Qualifier;
 import jakarta.inject.Singleton;
-import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
-import org.hibernate.validator.HibernateValidator;
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 
 /**
  * The {@link Validator} the gRPC services use. REST validates with Quarkus's own validator
- * ({@code @Valid} on the resource methods); this one is a plain Hibernate Validator, built here
- * because Quarkus's resolves the message language through a resolver that SmallRye GraphQL
- * registers, and that resolver throws a {@code NullPointerException} on an event-loop thread that
- * has served a GraphQL subscription (it finds the subscription's context left on the thread, with
- * no data-fetching environment in it). gRPC calls run on those threads. Interpolating with {@link
- * ParameterMessageInterpolator} also needs no Jakarta EL.
+ * ({@code @Valid} on the resource methods); this one comes from the same factory, with a message
+ * interpolator of its own, because Quarkus's resolves the message language through a resolver that
+ * SmallRye GraphQL registers, and that resolver throws a {@code NullPointerException} on an
+ * event-loop thread that has served a GraphQL subscription (it finds the subscription's context
+ * left on the thread, with no data-fetching environment in it). gRPC calls run on those threads.
+ * {@link ParameterMessageInterpolator} resolves no language and needs no Jakarta EL.
+ *
+ * <p>The validator is not built with {@code Validation.byProvider(HibernateValidator.class)}: a
+ * native executable has no standard Hibernate Validator provider, Quarkus bootstraps its own with
+ * the constraints it found at build time, so the factory has to be Quarkus's.
  */
 public class ValidationConfig {
 
@@ -31,21 +32,10 @@ public class ValidationConfig {
   @Produces
   @Singleton
   @GrpcValidator
-  ValidatorFactory grpcValidatorFactory() {
-    return Validation.byProvider(HibernateValidator.class)
-        .configure()
+  Validator grpcValidator(ValidatorFactory factory) {
+    return factory
+        .usingContext()
         .messageInterpolator(new ParameterMessageInterpolator())
-        .buildValidatorFactory();
-  }
-
-  @Produces
-  @Singleton
-  @GrpcValidator
-  Validator grpcValidator(@GrpcValidator ValidatorFactory factory) {
-    return factory.getValidator();
-  }
-
-  void close(@Disposes @GrpcValidator ValidatorFactory factory) {
-    factory.close();
+        .getValidator();
   }
 }
