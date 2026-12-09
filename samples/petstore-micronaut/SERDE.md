@@ -4,7 +4,7 @@ Can the Micronaut sample serve the generated records through
 [Micronaut Serialization](https://micronaut-projects.github.io/micronaut-serde/latest/guide/) (compile-time
 bean introspection, no reflection) instead of `micronaut-jackson-databind` plus recordbuf's
 `RecordbufJsonModule`? **Yes, for the REST and GraphQL surface the pet store uses**, with one
-generator switch, `serde=on` (experimental), and no source rewriting in the sample. It is not yet a
+generator switch, `micronaut_serde=on` (experimental), and no source rewriting in the sample. It is not yet a
 replacement for the Jackson module: the pet store proto happens to avoid every type the module has
 special serializers for, and recordbuf has no Serde counterpart of those yet (see "What remains").
 
@@ -12,7 +12,7 @@ The default build is unchanged. Serde is an opt-in variant, `-Pserde`. Findings 
 platform 5.2.9 (Micronaut Serde 3.2.6) against the recordbuf in this repository, 2026-12.
 
 An earlier spike of this page could only run Serde by compiling a rewritten copy of the generated
-records, with three annotations stripped and two more edits made by a Gradle task. `serde=on` makes the
+records, with three annotations stripped and two more edits made by a Gradle task. `micronaut_serde=on` makes the
 generator emit that shape itself, and the task, the `-PserdeAsIs` flag and the hand-written
 `@SerdeImport` list are gone.
 
@@ -39,7 +39,7 @@ What `-Pserde` switches (all in `build.gradle`, plus `src/serde/java`):
 |---|---|---|
 | JSON codec | `micronaut-jackson-databind` (Jackson 3) | `micronaut-serde-jackson` + `micronaut-serde-processor` |
 | `RecordbufJsonModule` bean (`config/JsonConfig`) | registered | left out (`@Requires(notEnv = "serde")`; tests and `run` get `micronaut.environments=serde`) |
-| generated records | as generated | generated with the plugin parameter `serde=on` (see "The `serde=on` switch") |
+| generated records | as generated | generated with the plugin parameter `micronaut_serde=on` (see "The `micronaut_serde=on` switch") |
 | extra sources | none | `src/serde/java` (enum and `JsonNode` Serdes, the exception handler) |
 
 The scenario *client* is unaffected: `ScenarioJson` in the test JVM is its own Jackson mapper with
@@ -48,7 +48,7 @@ Jackson module and the reverse.
 
 ## Result
 
-Full test run with `-Pserde` (generated with `serde=on`, nothing rewritten):
+Full test run with `-Pserde` (generated with `micronaut_serde=on`, nothing rewritten):
 
 | Variant | Passed | Failed |
 |---|---|---|
@@ -84,13 +84,13 @@ Per scenario class: `MicronautRestScenariosTest` 12 of 12, `MicronautEventScenar
 | `advancingAnOrderReturnsItWithTheNewStatus` | pass | The enum is read by name. |
 | `advancingAnUnknownOrderIsNotFound` | pass | |
 | `orderPetIdsAreStringsInJson` | pass | `List<UUID>` is written as strings. |
-| `unknownJsonPropertiesAreAcceptedAndKept` | pass | `jsonExtras` carries no `@JsonIgnore` under `serde=on`, so Serde writes the any-getter; it reads the extras through the creator parameter (it needs a `Serde<JsonNode>`, see Glue). |
+| `unknownJsonPropertiesAreAcceptedAndKept` | pass | `jsonExtras` carries no `@JsonIgnore` under `micronaut_serde=on`, so Serde writes the any-getter; it reads the extras through the creator parameter (it needs a `Serde<JsonNode>`, see Glue). |
 | `EventScenarios.placedOrderShowsUpAsADecodedEvent` | pass | `OrderEvent` with a nested `Order`. |
 | `EventScenarios.rejectedOrdersAreNotLogged` | pass | |
 
 ### Behaviour the scenarios do not cover
 
-Found by probing the running app in both modes with the same requests (`curl`, diffed), when the shape was still hand-patched; the `serde=on` output is the same shape. Only the
+Found by probing the running app in both modes with the same requests (`curl`, diffed), when the shape was still hand-patched; the `micronaut_serde=on` output is the same shape. Only the
 rows marked "differs" matter; the rest were identical.
 
 | Input | Jackson + `RecordbufJsonModule` | Serde |
@@ -101,7 +101,7 @@ rows marked "differs" matter; the rest were identical.
 | oneof member without a discriminator | accepted | same |
 | enum given by number (`"status": 1`) | accepted | **differs**: rejected. Fixed with a `Serde` bean per enum (`ProtoEnumSerdes`). |
 | unknown enum name | 400, violation on `status` | 400, violation on `status`; message text differs |
-| `"tags": null` | accepted (empty list) | accepted: `serde=on` marks the creator's repeated and map parameters `@Nullable`. |
+| `"tags": null` | accepted (empty list) | accepted: `micronaut_serde=on` marks the creator's repeated and map parameters `@Nullable`. |
 | `"tags": "x"` (single value for an array) | accepted | **differs**: 400. Micronaut's Jackson mapper turns on `ACCEPT_SINGLE_VALUE_AS_ARRAY`; Serde has no such switch. Not fixed. |
 | unparseable `Instant`/`UUID` | 400, `invalid value:` / `type mismatch:` | 400, always `type mismatch:`; message text differs |
 | a JSON property named `unknownFields` | ignored (the carrier is `@JsonIgnore`) | **differs**: it lands in `jsonExtras` |
@@ -110,7 +110,7 @@ rows marked "differs" matter; the rest were identical.
 
 ## Glue
 
-All of it is sample code: `build.gradle` (it passes `serde=on` to protoc) and `src/serde/java`.
+All of it is sample code: `build.gradle` (it passes `micronaut_serde=on` to protoc) and `src/serde/java`.
 
 1. **Introspection metadata: nothing to write.** The earlier spike listed a `@SerdeImport` per
    generated type. The generated `@JsonClassDescription` makes Serde's annotation processor
@@ -136,9 +136,9 @@ All of it is sample code: `build.gradle` (it passes `serde=on` to protoc) and `s
 Micronaut Serde documents which Jackson annotations it accepts
 ([Jackson annotations](https://docs.micronaut.io/4.10.x/serde/#serde-jacksonAnnotations); that page
 is for Micronaut 4.10.x, but the blockers below reproduce on the Serde version this sample
-uses). Counted over the fixtures' generated output with the switch **off**, and what `serde=on` does about it:
+uses). Counted over the fixtures' generated output with the switch **off**, and what `micronaut_serde=on` does about it:
 
-| Annotation in the default output | Count | Serde | `serde=on` |
+| Annotation in the default output | Count | Serde | `micronaut_serde=on` |
 |---|---|---|---|
 | `@JsonProperty`, `@JsonCreator`, `@JsonAlias` | 1466 / 109 / 4 | Supported | kept |
 | `@JsonInclude(NON_NULL)` | 112 | Supported (only `contentFilter`/`valueFilter` are not) | kept |
@@ -151,9 +151,9 @@ recordbuf emits none of the annotations Serde rejects outright (`@JsonFormat(sha
 `@JsonRawValue`, `@JsonIdentityInfo`, `@JsonKey`, `@JsonEnumDefaultValue`). A `@SerdeImport` mixin
 cannot replace the omission: a mixin adds annotations, the originals still go through the processor.
 
-## The `serde=on` switch
+## The `micronaut_serde=on` switch
 
-Plugin parameter `serde=on` (CLI `--serde`; default off; no file option, since the codec is a build
+Plugin parameter `micronaut_serde=on` (CLI `--micronaut-serde`; default off; no file option, since the codec is a build
 decision; it changes nothing for a file with `recordbuf.jackson = false`). With it off the generated
 sources are byte-identical to before (checked by diffing the fixtures' generated trees). With it on,
 the Jackson surface changes in six places, all in `RecordSourceMapping`:
@@ -179,7 +179,7 @@ the Jackson surface changes in six places, all in `RecordSourceMapping`:
    `@SuppressWarnings("NullAway")`, as it already does for `not_null` fields.
 5. **Oneofs are written through member getters.** Not on the original list, found while probing a
    oneof of scalars: an unwrapped oneof component has a sealed interface for its type, which Serde cannot
-   introspect (`No serializable introspection present for type LabelValue`). Under `serde=on` every oneof
+   introspect (`No serializable introspection present for type LabelValue`). Under `micronaut_serde=on` every oneof
    is handled the way identity oneofs already are: the component is `@JsonIgnore`, and each member
    gets its own `@JsonProperty` getter, with the discriminator and creator unchanged. The probe then
    round-tripped `{"name":"n","choice":"label","label":"L"}`. The pet store's oneof already was an identity
@@ -218,7 +218,7 @@ contract today (`bytes`, 64-bit and unsigned integers, `Duration`, `FieldMask`, 
 needs none of the glue above.
 
 Serde is worth the feature only if a user wants Micronaut without reflection (native
-image, or Micronaut's `micronaut-serde` stack). The spike shows the shape is viable, and `serde=on`
+image, or Micronaut's `micronaut-serde` stack). The spike shows the shape is viable, and `micronaut_serde=on`
 now covers the generator half of it (the old items 1 to 4, plus oneofs). What is left is item 1 under
 "What remains": a second implementation of every proto3 JSON rule plus a second set of goldens, and
 recordbuf's `json` module would not be reused. Build it per type as users need it, starting with the

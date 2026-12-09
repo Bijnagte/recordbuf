@@ -76,9 +76,10 @@ class GeneratorOptionsTest {
   }
 
   @Test
-  void serdeIsTriState() {
-    assertEquals("serde=on", parse("--serde").probe().options.toParameter());
-    assertEquals("serde=off", parse("--serde=false").probe().options.toParameter());
+  void micronautSerdeIsTriState() {
+    assertEquals("micronaut_serde=on", parse("--micronaut-serde").probe().options.toParameter());
+    assertEquals(
+        "micronaut_serde=off", parse("--micronaut-serde=false").probe().options.toParameter());
     assertEquals("", parse().probe().options.toParameter());
   }
 

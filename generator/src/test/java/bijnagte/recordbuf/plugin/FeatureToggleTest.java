@@ -53,7 +53,7 @@ class FeatureToggleTest {
         case GRAPHQL -> options.setExtension(RecordbufOptions.graphql, value);
         case JSON_SCHEMA -> options.setExtension(RecordbufOptions.jsonSchema, value);
         case GRPC -> options.setExtension(RecordbufOptions.grpc, value);
-        case NATIVE_IMAGE, SERDE ->
+        case NATIVE_IMAGE, MICRONAUT_SERDE ->
             throw new IllegalArgumentException(feature.parameterKey() + " has no file option");
       }
     }
@@ -70,7 +70,7 @@ class FeatureToggleTest {
     assertEquals("jsonschema", Feature.JSON_SCHEMA.parameterKey());
     assertEquals("grpc", Feature.GRPC.parameterKey());
     assertEquals("native_image", Feature.NATIVE_IMAGE.parameterKey());
-    assertEquals("serde", Feature.SERDE.parameterKey());
+    assertEquals("micronaut_serde", Feature.MICRONAUT_SERDE.parameterKey());
     EnumSet<Feature> onByDefault = EnumSet.noneOf(Feature.class);
     for (Feature feature : Feature.values()) {
       if (feature.defaultEnabled()) {
@@ -150,7 +150,7 @@ class FeatureToggleTest {
   @EnumSource(
       value = Feature.class,
       mode = EnumSource.Mode.EXCLUDE,
-      names = {"NATIVE_IMAGE", "SERDE"})
+      names = {"NATIVE_IMAGE", "MICRONAUT_SERDE"})
   void theLoaderReadsTheFileOption(Feature feature) {
     assertEquals(true, loadedWith(feature, true).featureOption(feature));
     assertEquals(false, loadedWith(feature, false).featureOption(feature));
@@ -171,10 +171,12 @@ class FeatureToggleTest {
   }
 
   @Test
-  void serdeHasNoFileOption() {
-    assertNull(Feature.SERDE.fileOption(FileOptions.getDefaultInstance()));
-    assertFalse(BridgeContext.empty().enabled(Feature.SERDE, fileWithoutOptions()));
-    assertTrue(BridgeContext.parse("serde=on").enabled(Feature.SERDE, fileWithoutOptions()));
+  void micronautSerdeHasNoFileOption() {
+    assertNull(Feature.MICRONAUT_SERDE.fileOption(FileOptions.getDefaultInstance()));
+    assertFalse(BridgeContext.empty().enabled(Feature.MICRONAUT_SERDE, fileWithoutOptions()));
+    assertTrue(
+        BridgeContext.parse("micronaut_serde=on")
+            .enabled(Feature.MICRONAUT_SERDE, fileWithoutOptions()));
   }
 
   @Test

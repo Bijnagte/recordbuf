@@ -20,13 +20,13 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * The {@code serde=on} shape of the Jackson surface (Micronaut Serialization instead of Jackson
- * databind): no annotation attribute Serde's processor rejects, a {@code @JsonClassDescription} on
- * every message record, a {@code jsonExtras} component Serde can write, and a {@code @Nullable}
- * repeated or map parameter on the JSON creator. Each case compares {@code serde=on} against the
- * default output of the same message.
+ * The {@code micronaut_serde=on} shape of the Jackson surface (Micronaut Serialization instead of
+ * Jackson databind): no annotation attribute Serde's processor rejects, a
+ * {@code @JsonClassDescription} on every message record, a {@code jsonExtras} component Serde can
+ * write, and a {@code @Nullable} repeated or map parameter on the JSON creator. Each case compares
+ * {@code micronaut_serde=on} against the default output of the same message.
  */
-class SerdeSurfaceTest {
+class MicronautSerdeSurfaceTest {
 
   private static final String FILE = "event.proto";
 
@@ -145,8 +145,8 @@ class SerdeSurfaceTest {
   }
 
   @Test
-  void serdeOmitsEverySerializerAndNullHandlingAttribute() {
-    String src = event("avro=off,serde=on");
+  void micronautSerdeOmitsEverySerializerAndNullHandlingAttribute() {
+    String src = event("avro=off,micronaut_serde=on");
 
     assertFalse(src.contains("JsonSerialize"), src);
     assertFalse(src.contains("JsonDeserialize"), src);
@@ -160,9 +160,9 @@ class SerdeSurfaceTest {
   }
 
   @Test
-  void serdeDropsTheOneofWrapperSerializersToo() {
+  void micronautSerdeDropsTheOneofWrapperSerializersToo() {
     String off = event("avro=off");
-    String on = event("avro=off,serde=on");
+    String on = event("avro=off,micronaut_serde=on");
 
     // the wrapper value components, the creator's member parameters and nothing else
     assertTrue(off.contains("@JsonProperty(\"at\") @JsonSerialize("), off);
@@ -173,9 +173,9 @@ class SerdeSurfaceTest {
   }
 
   @Test
-  void serdeWritesAnUnwrappedOneofThroughMemberGettersLikeAnIdentityOneof() {
+  void micronautSerdeWritesAnUnwrappedOneofThroughMemberGettersLikeAnIdentityOneof() {
     String off = event("avro=off");
-    String on = event("avro=off,serde=on");
+    String on = event("avro=off,micronaut_serde=on");
 
     assertTrue(off.contains("@JsonUnwrapped @JsonProperty(\"when$\") @Nullable When when"), off);
     assertFalse(off.contains("@JsonProperty(\"at\") @Nullable Instant at()"), off);
@@ -186,22 +186,22 @@ class SerdeSurfaceTest {
   }
 
   @Test
-  void serdeAnnotatesEveryMessageRecordWithTheFirstSentenceOfItsComment() {
-    String src = event("avro=off,serde=on");
+  void micronautSerdeAnnotatesEveryMessageRecordWithTheFirstSentenceOfItsComment() {
+    String src = event("avro=off,micronaut_serde=on");
 
     assertEquals(1, count(src, "@JsonClassDescription(\"An event that happened.\")"), src);
     // a message without a comment gets the default, nested messages included
     assertEquals(1, count(src, "@JsonClassDescription(\"The Inner message.\")"), src);
     assertEquals(2, count(src, "@JsonClassDescription"), src);
     assertTrue(
-        render(event(true), "avro=off,serde=on", "Bare.java")
+        render(event(true), "avro=off,micronaut_serde=on", "Bare.java")
             .contains("@JsonClassDescription(\"The Bare message.\")"));
   }
 
   @Test
-  void serdeKeepsTheAnyGetterVisibleByNotIgnoringJsonExtras() {
+  void micronautSerdeKeepsTheAnyGetterVisibleByNotIgnoringJsonExtras() {
     String off = event("avro=off");
-    String on = event("avro=off,serde=on");
+    String on = event("avro=off,micronaut_serde=on");
 
     assertTrue(
         off.contains("@JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode>"),
@@ -215,9 +215,9 @@ class SerdeSurfaceTest {
   }
 
   @Test
-  void serdeMarksTheCreatorsRepeatedAndMapParametersNullable() {
+  void micronautSerdeMarksTheCreatorsRepeatedAndMapParametersNullable() {
     String off = event("avro=off");
-    String on = event("avro=off,serde=on");
+    String on = event("avro=off,micronaut_serde=on");
 
     assertTrue(off.contains("@JsonProperty(\"tags\") List<String> tags,"), off);
     assertTrue(off.contains("@JsonProperty(\"attrs\") Map<String, String> attrs,"), off);
@@ -231,15 +231,15 @@ class SerdeSurfaceTest {
   }
 
   @Test
-  void serdeOffIsTheDefaultOutput() {
-    assertEquals(event("avro=off"), event("avro=off,serde=off"));
+  void micronautSerdeOffIsTheDefaultOutput() {
+    assertEquals(event("avro=off"), event("avro=off,micronaut_serde=off"));
   }
 
   @Test
-  void serdeDoesNothingForAFileWithoutTheJacksonSurface() {
+  void micronautSerdeDoesNothingForAFileWithoutTheJacksonSurface() {
     String plain = render(event(false), "avro=off", "Event.java");
 
-    assertEquals(plain, render(event(false), "avro=off,serde=on", "Event.java"));
+    assertEquals(plain, render(event(false), "avro=off,micronaut_serde=on", "Event.java"));
     assertFalse(plain.contains("@JsonClassDescription"), plain);
   }
 }

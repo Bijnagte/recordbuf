@@ -155,7 +155,7 @@ final class GenerationRun {
               m,
               fileName,
               pf.jackson(),
-              bridgeContext.enabled(Feature.SERDE, pf)));
+              bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
     if (bridgeContext.enabled(Feature.NATIVE_IMAGE, pf)) {
@@ -185,8 +185,8 @@ final class GenerationRun {
       Message m,
       String sourceName,
       boolean jackson,
-      boolean serde) {
-    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson, serde);
+      boolean micronautSerde) {
+    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson, micronautSerde);
     // A message with protobuf-java interop registers its own type as external, so the protobuf-java
     // class of the same short name is written fully qualified.
     Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();

@@ -146,21 +146,21 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * {@link #toSourceWithCodec(Message, String, boolean)} with the Serde switch. With {@code serde}
-   * (and {@code jackson}) the Jackson surface is shaped for Micronaut Serialization: no annotation
-   * attribute Serde's annotation processor rejects (no {@code using} / {@code contentUsing} /
-   * {@code keyUsing} serializer and no {@code JsonSetter} null handling), a {@code
-   * JsonClassDescription} on every message record so Serde introspects it, a {@code jsonExtras}
-   * component without {@code JsonIgnore} so Serde writes the any-getter, and {@code @Nullable} on
-   * the JSON creator's repeated and map parameters. A oneof is ignored as a component and written
-   * through one getter per member (as an identity oneof is), because Serde cannot introspect the
-   * sealed interface an unwrapped component has. {@code serde} without {@code jackson} changes
-   * nothing.
+   * {@link #toSourceWithCodec(Message, String, boolean)} with the Micronaut Serialization
+   * (micronaut-serde) switch. With {@code micronautSerde} (and {@code jackson}) the Jackson surface
+   * is shaped for Micronaut Serialization: no annotation attribute Serde's annotation processor
+   * rejects (no {@code using} / {@code contentUsing} / {@code keyUsing} serializer and no {@code
+   * JsonSetter} null handling), a {@code JsonClassDescription} on every message record so Serde
+   * introspects it, a {@code jsonExtras} component without {@code JsonIgnore} so Serde writes the
+   * any-getter, and {@code @Nullable} on the JSON creator's repeated and map parameters. A oneof is
+   * ignored as a component and written through one getter per member (as an identity oneof is),
+   * because Serde cannot introspect the sealed interface an unwrapped component has. {@code
+   * micronautSerde} without {@code jackson} changes nothing.
    */
   public static RecordSpec toSourceWithCodec(
-      Message m, String sourceName, boolean jackson, boolean serde) {
+      Message m, String sourceName, boolean jackson, boolean micronautSerde) {
     // The Serde shape replaces the (de)serializer pairs: under it they are omitted.
-    boolean serializers = jackson && !serde;
+    boolean serializers = jackson && !micronautSerde;
     TypeRef.Named recordRef = m.type();
     // The same components as toSource, plus the nested types and the constructor.
     RecordSpec.Builder result =
@@ -176,14 +176,14 @@ public final class RecordSourceMapping {
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
       // object rather than written as null; a missing property still reads back as null.
       result.annotation(jsonIncludeNonNull());
-      if (serde) {
+      if (micronautSerde) {
         result.annotation(jsonClassDescription(m));
       }
     }
     result.annotations(javaAnnotations(m.javaAnnotations()));
     for (Field f : m.fields()) {
       var comp = J.component(scalarComponentType(f), f.javaName());
-      jacksonAnnotation(comp, f, jackson, serde);
+      jacksonAnnotation(comp, f, jackson, micronautSerde);
       temporalAnnotation(comp, f, serializers);
       runtimeValueAnnotation(comp, f, serializers);
       constraintAnnotations(f).forEach(comp::annotation);
@@ -200,14 +200,15 @@ public final class RecordSourceMapping {
     }
     // Nested messages: each is emitted as an inner record, by recursion.
     for (Message nested : m.nestedMessages()) {
-      var nestedRec = toSourceWithCodec(nested, sourceName, jackson, serde);
+      var nestedRec = toSourceWithCodec(nested, sourceName, jackson, micronautSerde);
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
       // built via the parent's type.sub(...) in the loader — so no package is threaded here.
       result.nested(nestedRec);
     }
 
     for (Oneof oneof : m.oneofs()) {
-      OneofEmission oe = emitOneof(oneof, recordRef, jackson, serde, m.carrierAnnotations());
+      OneofEmission oe =
+          emitOneof(oneof, recordRef, jackson, micronautSerde, m.carrierAnnotations());
       Component c = oe.component();
       result.component(c);
       result.nested(oe.iface());
@@ -233,7 +234,7 @@ public final class RecordSourceMapping {
     // the component as a regular property.
     if (jackson) {
       var extras = J.component(TypeRefs.JSON_NODE_MAP, "jsonExtras");
-      if (!serde) {
+      if (!micronautSerde) {
         extras.annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
       }
       extras
@@ -377,7 +378,7 @@ public final class RecordSourceMapping {
     // flat oneofs back (the discriminator methods render them). A record with no field and
     // no oneof has nothing to bind and keeps the canonical constructor.
     if (jackson && (!m.fields().isEmpty() || !m.oneofs().isEmpty())) {
-      jsonCreatorSurface(m, serde).forEach(result::method);
+      jsonCreatorSurface(m, micronautSerde).forEach(result::method);
     }
     return result.build();
   }
@@ -627,7 +628,7 @@ public final class RecordSourceMapping {
    * component's {@code @Nullable}, ahead of the type.
    */
   private static void jacksonAnnotation(
-      Component.RecordComponentBuilder comp, Field f, boolean jackson, boolean serde) {
+      Component.RecordComponentBuilder comp, Field f, boolean jackson, boolean micronautSerde) {
     if (!jackson) {
       return;
     }
@@ -636,7 +637,7 @@ public final class RecordSourceMapping {
             TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
             J.arg(null, f.jsonName())));
     comp.annotations(jsonAliases(f));
-    if (f.type() instanceof TypeRef.Primitive && !serde) {
+    if (f.type() instanceof TypeRef.Primitive && !micronautSerde) {
       // A missing or null primitive is its proto3 default (0 / false): Jackson 3 otherwise fails
       // it (FAIL_ON_NULL_FOR_PRIMITIVES is on by default), so partial JSON could not be read. The
       // Serde shape omits it: Micronaut Serialization's processor rejects the nulls attribute.
@@ -722,7 +723,7 @@ public final class RecordSourceMapping {
       Oneof oneof,
       TypeRef.Named recordRef,
       boolean jackson,
-      boolean serde,
+      boolean micronautSerde,
       List<JavaAnnotation> carrierAnnotations) {
     String ifaceName = oneof.ifaceName();
     String componentName = oneof.componentName();
@@ -745,7 +746,7 @@ public final class RecordSourceMapping {
           // does the same for every oneof: Micronaut Serialization cannot introspect the sealed
           // interface an unwrapped component has, so the members are written through getters.
           .annotation(
-              oneof.identityMembers().isEmpty() && !serde
+              oneof.identityMembers().isEmpty() && !micronautSerde
                   ? J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped"))
                   : J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")))
           .annotation(jsonProperty(componentName + "$"));
@@ -806,7 +807,7 @@ public final class RecordSourceMapping {
               .public_()
               .implement(TypeRef.of(ifaceName)) // in-package member: renders short
               .implement(TypeRefs.unwrapableOf(valType))
-              .component(oneofValueComponent(member, valType, jackson, serde))
+              .component(oneofValueComponent(member, valType, jackson, micronautSerde))
               .build();
       iface.nested(wr);
     }
@@ -885,13 +886,13 @@ public final class RecordSourceMapping {
    * regular field of that type carries.
    */
   private static Component oneofValueComponent(
-      Field member, TypeRef valType, boolean jackson, boolean serde) {
+      Field member, TypeRef valType, boolean jackson, boolean micronautSerde) {
     var comp = J.component(valType, "value");
     if (jackson) {
       comp.annotation(jsonProperty(member.jsonName()));
       comp.annotations(jsonAliases(member));
-      temporalAnnotation(comp, member, !serde);
-      runtimeValueAnnotation(comp, member, !serde);
+      temporalAnnotation(comp, member, !micronautSerde);
+      runtimeValueAnnotation(comp, member, !micronautSerde);
     }
     constraintAnnotations(member).forEach(comp::annotation);
     return comp.build();
@@ -1023,7 +1024,7 @@ public final class RecordSourceMapping {
    * would flatten an identity case's own fields into the parent object.
    */
   private static Method memberGetter(
-      TypeRef.Named recordRef, Oneof oneof, Field member, boolean serde) {
+      TypeRef.Named recordRef, Oneof oneof, Field member, boolean micronautSerde) {
     boolean identity = oneof.isIdentity(member);
     TypeRef type = identity ? member.type() : TypeRefs.boxed(member.type());
     Element body =
@@ -1047,10 +1048,10 @@ public final class RecordSourceMapping {
             .annotation(jsonProperty(member.jsonName()))
             .annotation(Annotation.NULLABLE)
             .returns(type);
-    for (Annotation a : temporalAnnotations(member, !serde)) {
+    for (Annotation a : temporalAnnotations(member, !micronautSerde)) {
       getter.annotation(a);
     }
-    for (Annotation a : runtimeValueAnnotations(member, !serde)) {
+    for (Annotation a : runtimeValueAnnotations(member, !micronautSerde)) {
       getter.annotation(a);
     }
     return getter.body(body).build();
@@ -1084,7 +1085,7 @@ public final class RecordSourceMapping {
    * <p>A discriminator whose method or JSON name would collide with a field or a member fails
    * generation.
    */
-  private static List<Method> jsonCreatorSurface(Message m, boolean serde) {
+  private static List<Method> jsonCreatorSurface(Message m, boolean micronautSerde) {
     TypeRef.Named recordRef = m.type();
     Set<String> javaNames = new HashSet<>();
     Set<String> jsonNames = new HashSet<>();
@@ -1127,10 +1128,10 @@ public final class RecordSourceMapping {
       // Micronaut Serialization treats an unmarked creator parameter as non-null, so under the
       // Serde shape a JSON null for a repeated or map field must reach the constructor, which
       // turns it into an empty collection.
-      boolean serdeNullableCollection = serde && CodecTraits.isLazyCollection(f);
-      nullableCollections |= serdeNullableCollection;
+      boolean micronautSerdeNullableCollection = micronautSerde && CodecTraits.isLazyCollection(f);
+      nullableCollections |= micronautSerdeNullableCollection;
       Param p =
-          isComponentNullable(f) || strict || serdeNullableCollection
+          isComponentNullable(f) || strict || micronautSerdeNullableCollection
               ? J.param(f.type(), n, jsonProperty(f.jsonName()), Annotation.NULLABLE)
               : J.param(f.type(), n, jsonProperty(f.jsonName()));
       factory.param(p);
@@ -1201,9 +1202,9 @@ public final class RecordSourceMapping {
       methods.add(disc.body(J.ret("null")).build());
       // An identity oneof's members each get their own getter, after the discriminator; its
       // component is not unwrapped. So does every oneof under the Serde shape.
-      if (serde || !oneof.identityMembers().isEmpty()) {
+      if (micronautSerde || !oneof.identityMembers().isEmpty()) {
         for (Field member : oneof.members()) {
-          methods.add(memberGetter(recordRef, oneof, member, serde));
+          methods.add(memberGetter(recordRef, oneof, member, micronautSerde));
         }
       }
 
@@ -1216,8 +1217,8 @@ public final class RecordSourceMapping {
         List<Annotation> anns = new ArrayList<>();
         anns.add(jsonProperty(member.jsonName()));
         anns.addAll(jsonAliases(member));
-        anns.addAll(temporalAnnotations(member, !serde));
-        anns.addAll(runtimeValueAnnotations(member, !serde));
+        anns.addAll(temporalAnnotations(member, !micronautSerde));
+        anns.addAll(runtimeValueAnnotations(member, !micronautSerde));
         anns.add(Annotation.NULLABLE);
         factory.param(
             J.param(
