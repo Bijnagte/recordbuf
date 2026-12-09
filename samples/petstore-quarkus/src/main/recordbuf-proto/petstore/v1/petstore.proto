@@ -1,7 +1,7 @@
 // The Quarkus sample's copy of the pet store schema.
 //
 // Why a copy: SmallRye GraphQL is code-first, so it builds its schema from the generated records and
-// needs annotations on them (@Union on the oneof, @Key on the entities, @Ignore on the carriers).
+// needs annotations on them (@Union on the oneof, @Key on the entities).
 // recordbuf writes those from the options marked "SmallRye" below. The other samples share
 // samples/proto/petstore/v1/petstore.proto and get their GraphQL from the generated schema, so they
 // must not carry them.

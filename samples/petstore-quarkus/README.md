@@ -38,6 +38,7 @@ flowchart TB
 | gRPC server reflection, so grpcurl works | `quarkus.grpc.server.enable-reflection-service` in `application.properties`, `grpc/GrpcReflectionTest` |
 | Server streaming, with the current status first | `WatchOrder` in `grpc/OrderGrpcService`, `domain/OrderService.watch` |
 | Code-first GraphQL over the generated records: queries, `deletePet`, `Pet.kind` as the `PetKind` union through `@Source Pet`, the `Order.pets` edge through `@Source Order`, with a partial result and an error for a deleted pet | `graphql/PetGraphQlApi`, `graphql/OrderGraphQlApi` |
+| GraphQL mutations over the generated request records: `placeOrder` and `advanceOrder` take `PlaceOrderRequest` and `AdvanceOrderRequest` as input types, with no DTOs, through the records' public `fromJson` creator | `graphql/OrderGraphQlApi`, [Input types](#input-types-the-public-creator) |
 | Apollo Federation: `_entities` for `Pet` and `Order`, and `@key` in the subgraph SDL | `@Key` from the proto, the `@Resolver` methods in `graphql/PetGraphQlApi` and `graphql/OrderGraphQlApi`, `quarkus.smallrye-graphql.federation.enabled` |
 | Subscriptions over graphql-ws, and the watcher released on cancel | `OrderGraphQlApi.watchOrder`, `graphql/QuarkusGraphQlTest` (the cancel) |
 | Error classification (`NOT_FOUND`, `BAD_REQUEST`) | `graphql/ClassificationExtension` |
@@ -56,7 +57,7 @@ so it always builds against the current generator and runtime. Run it from this 
 REST, GraphQL and gRPC are all on port 8080: Quarkus 4 serves gRPC on the HTTP server's port. The app
 starts with three pets. The requests are the ones in the [Spring sample's
 README](../petstore/README.md#run-it), except for subscriptions, which are graphql-ws on a
-WebSocket, not server-sent events, and for the GraphQL mutations that create data (see the gaps):
+WebSocket, not server-sent events, and for the GraphQL mutations that take a `Pet` or order `attributes` (see the gaps):
 
 ```bash
 curl localhost:8080/pets
@@ -79,8 +80,8 @@ once per class. A scenario SmallRye or Quarkus cannot run is overridden and `@Di
 that names its entry in [`docs/known-findings.md`](../../docs/known-findings.md) (`scenarios/QuarkusGaps`),
 so the build reports it as skipped. The scenarios create their data through the target's
 `PetStoreFixtures`, and `QuarkusTarget` gives them the REST ones, so a scenario whose subject is a
-query, federation or a subscription runs here even though SmallRye cannot serve the GraphQL mutations
-that create data in the other samples. The tests that stay in this sample cover what the suite does not:
+query, federation or a subscription runs here even though SmallRye cannot serve the GraphQL mutation
+that creates a pet in the other samples. The tests that stay in this sample cover what the suite does not:
 `PetStoreProtoShapeTest` (the shape guard), `grpc/GrpcReflectionTest` and `graphql/QuarkusGraphQlTest`
 (every case of the `kind` union, the queries without `kind`, the malformed id, the `Order.pets` edge
 over several orders, and the watcher count after a cancel).
@@ -212,12 +213,31 @@ The union needs one more thing in the app: recordbuf marks the oneof's holder co
 which SmallRye honours, so `Pet` has no `kind` field until `PetGraphQlApi.kind(@Source Pet)` adds it back.
 
 Two options were tried and left out. `carrier_java_annotation` with `org.eclipse.microprofile.graphql.Ignore`
-is meant to drop the carriers (`jsonExtras`, `unknownFields`, the oneof holder) from SmallRye's types, but
-the output types already drop them through `@JsonIgnore` and the input types never consult it (`@Ignore`
-cannot target a constructor parameter, and SmallRye's constructor-parameter path does not check it
-anyway), so the build stayed exactly as broken with it: see the [input types
-gap](#gaps-smallrye-graphql-and-the-generated-records). And `@Key` on `Pet` is in the way of `Pet` as an
-input type, because SmallRye applies a type's directives to its input type too.
+would drop the carriers (`jsonExtras`, `unknownFields`, the oneof holder) from SmallRye's types, but the
+output types already drop them through `@JsonIgnore`, and the input types never consult it (`@Ignore` cannot
+target a constructor parameter, and SmallRye's creator-parameter path does not check it): the input types need
+no option, see [Input types](#input-types-the-public-creator). And `@Key` on `Pet` is in the way of `Pet` as an
+input type, because SmallRye applies a type's directives to its input type too (see the
+[gaps](#gaps-smallrye-graphql-and-the-generated-records)).
+
+## Input types: the public creator
+
+SmallRye builds an input type from a creator: a public constructor or public static factory annotated
+`@JsonCreator`, or a record's public canonical constructor, and every parameter of the creator becomes one
+input field. It binds a request into the Java object with a plain Jackson mapper, so the creator must also
+be what Jackson uses. Every generated record has such a creator, `fromJson`: public, static, annotated
+`@JsonCreator`, and taking the proto fields, each oneof's discriminator and one parameter per oneof member,
+and no carrier. (The unknown JSON properties are not a parameter: the `jsonExtras` component's
+`@JsonAnySetter` collects them after the creator has run.) So `PlaceOrderRequest` and `AdvanceOrderRequest`
+become `PlaceOrderRequestInput` and `AdvanceOrderRequestInput` with nothing added to the proto, and
+`OrderGraphQlApi.placeOrder` and `advanceOrder` take the records directly. Two things stay on the app:
+
+- `placeOrder` validates the record itself and throws an `IllegalArgumentException`: the JSON read enforces only
+  `not_null`, and a `ConstraintViolationException` from a data fetcher is rendered by SmallRye as its own
+  `ValidationError`, where the other samples answer `BAD_REQUEST` (`ClassificationExtension` classifies the
+  `IllegalArgumentException`).
+- A `placeOrder` that sends `attributes` fails with `System error`: SmallRye binds a `Map` input field by
+  reflection and a record's field is final. It is the [Map gap](#gaps-smallrye-graphql-and-the-generated-records).
 
 **The shape guard.** The copy and the shared proto must have identical shapes: the black-box scenarios
 send the same wire and JSON bytes to every sample. Each proto's header says so, and
@@ -242,26 +262,28 @@ is on the main source set like any protobuf plugin output.
 SmallRye builds its schema from Java types, and the types here are generated, so a limit of SmallRye
 that an annotation cannot work around cannot be worked around in the sample (and the sample does not
 wrap the records in types of its own). The annotation options closed two of the first gaps (the `kind`
-union and federation, above). Each remaining gap is an entry in
+union and federation, above), and the public creator closed a third (the request records as input types).
+Each remaining gap is an entry in
 [`docs/known-findings.md`](../../docs/known-findings.md), and each scenario it keeps from running is
 `@Disabled` in the binding with the entry's heading:
 
 | Gap | Effect | Scenarios disabled |
 |---|---|---|
-| [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation, and so no `PetInput` and no `@oneOf` `kind` input (the app does not start if one is declared) | the seven `GraphQlMutationScenarios` that send one of those mutations or the `kind` input (not `deletePetRemovesThePet`), `EventScenarios.orderRejectedOverGraphQlIsNotLogged` (its subject is a rejected `placeOrder` over GraphQL) |
+| [SmallRye GraphQL cannot take `Pet` as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-pet-as-an-input-type) | no `createPet` or `updatePet` mutation, so no `PetInput` and no `@oneOf` `kind` input: `@Key` sits on the same class as the input type (the Quarkus build fails if one is declared), and SmallRye derives a flat oneof (`kind: String`, `dog`, `cat`, `bird`) with no `@oneOf` | the four `GraphQlMutationScenarios` that send a `Pet` (`createPet…`, `updatePet…`, the malformed id and the two kinds) |
+| [SmallRye GraphQL cannot bind a `Map` field of a record input type](../../docs/known-findings.md#smallrye-graphql-cannot-bind-a-map-field-of-a-record-input-type) | a `placeOrder` that sends `attributes` fails (SmallRye 3.0.0.Beta9 and 3.0.0 set the field by reflection; fixed on SmallRye `main`) | `GraphQlMutationScenarios.placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge` |
 | [Quarkus's gRPC server fails an undecodable request with INTERNAL](../../docs/known-findings.md#quarkuss-grpc-server-fails-an-undecodable-request-with-internal) | the call fails with `INTERNAL`, not `UNKNOWN` | the two `GrpcScenarios` that send an unparseable id |
 
-What does pass: REST and the Avro events in full (but for the one scenario that sends a GraphQL
-mutation), gRPC (but for the two decode-status scenarios), and from GraphQL the queries (with `kind`
-and its fragments), federation, `deletePet` and the `watchOrder` subscription, all with their data
-created over REST. `graphql/QuarkusGraphQlTest` covers the rest of what SmallRye serves: every case of
+What does pass: REST and the Avro events in full (including the rejected `placeOrder` over GraphQL),
+gRPC (but for the two decode-status scenarios), and from GraphQL the queries (with `kind` and its
+fragments), federation, `deletePet`, `advanceOrder`, the `not_empty` violation of `placeOrder` and the
+`watchOrder` subscription, all with their data created over REST. `graphql/QuarkusGraphQlTest` covers the rest of what SmallRye serves: every case of
 the `kind` union, `pets` and `pet(id)` without `kind`, the bad-id error, the `Order.pets` edge over
 several orders and the watcher released on cancel.
 
 ## Things to know
 
 - **The schema is SmallRye's, not the generated one.** `curl localhost:8080/graphql/schema.graphql` shows
-  it. Differences a client may notice: there are no mutations that take a record; ids are `String` (not `ID`) on output; `priceCents` is a
+  it. Differences a client may notice: there is no mutation that takes a `Pet`, and `placeOrder` cannot take `attributes`; ids are `String` (not `ID`) on output; `priceCents` is a
   `BigInteger` scalar, not `Long` (it is still a JSON number); a `map<string, string>` is a list of
   `Entry_String_String { key value }` (the same selection the other samples use, with an optional `key`
   filter argument); list items are nullable. `id` arguments are `ID` in the schema but `String` in the

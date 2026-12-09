@@ -95,9 +95,9 @@ an order for it), separately from the behaviour under test, and the target says 
 
 - `GraphQlFixtures` sends the GraphQL mutations. Spring, DGS and Micronaut use it, so the mutations are
   exercised by every scenario that needs data, not only by `GraphQlMutationScenarios`.
-- `RestFixtures` posts to the REST endpoints. Quarkus uses it: SmallRye cannot take a generated record as
-  a GraphQL input type, so without it every scenario whose subject is a query, federation or a
-  subscription would be disabled for want of data.
+- `RestFixtures` posts to the REST endpoints. Quarkus uses it: SmallRye cannot take `Pet` as a GraphQL
+  input type, so there is no `createPet` mutation, and without it every scenario whose subject is a
+  query, federation or a subscription would be disabled for want of data.
 
 The GraphQL scenarios take their setup from `target().fixtures()` and send the subject themselves. A
 scenario whose subject *is* a mutation (`GraphQlMutationScenarios`) sends that mutation directly and uses
@@ -123,10 +123,10 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 | Scenario class | Spring | DGS | Micronaut | Quarkus |
 |---|---|---|---|---|
 | `RestScenarios` | yes | n/a (no REST) | yes | yes |
-| `EventScenarios` | yes | n/a (no REST) | yes | partial: 2 of 3 (the other sends a GraphQL mutation) |
+| `EventScenarios` | yes | n/a (no REST) | yes | yes |
 | `GrpcScenarios` | yes | n/a (no gRPC) | yes | partial: 9 of 11 (INTERNAL, not UNKNOWN, for an undecodable request) |
 | `GraphQlQueryScenarios` | yes | yes | yes | yes (`kind` is the `PetKind` union through `@Union` and `@Name` on the sealed interface) |
-| `GraphQlMutationScenarios` | yes | yes | yes | partial: 1 of 8 (`deletePet`; SmallRye cannot take a record as input, with or without the annotations) |
+| `GraphQlMutationScenarios` | yes | yes | yes | partial: 3 of 8 (`deletePet`, `advanceOrder` and the `not_empty` `placeOrder`; SmallRye cannot take `Pet` as input, and cannot bind `placeOrder`'s `attributes` map) |
 | `GraphQlFederationScenarios` | yes | yes | yes | yes (`@Key` on `Pet` and `Order`, from the proto's `java_annotation`) |
 | `GraphQlSubscriptionScenarios` | yes | yes | yes | yes (its data is created over REST) |
 

@@ -7,10 +7,12 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every mutation scenario but {@code deletePet} sends a generated record as its input type, which
- * SmallRye cannot build even with the recordbuf annotations (the sample's proto carries them), so
- * each one is disabled. {@code deletePet} takes only an id; its pet is created over REST by the
- * target's fixtures.
+ * The mutations that take a generated request record ({@code placeOrder}, {@code advanceOrder}) run
+ * here: SmallRye reads each record's public {@code fromJson} creator. The scenarios that send a
+ * {@code Pet} as the input (SmallRye cannot take it, because {@code @Key} sits on the same class
+ * and the oneof is flat) or a {@code placeOrder} with {@code attributes} (SmallRye cannot bind a
+ * {@code Map} field of a record) are disabled by name. {@code deletePet} takes only an id; its pet
+ * is created over REST by the target's fixtures.
  */
 @QuarkusTest
 class QuarkusGraphQlMutationScenariosTest extends GraphQlMutationScenarios {
@@ -22,37 +24,27 @@ class QuarkusGraphQlMutationScenariosTest extends GraphQlMutationScenarios {
     return QuarkusTarget.of(http);
   }
 
-  @Disabled(QuarkusGaps.INPUT_TYPES)
+  @Disabled(QuarkusGaps.PET_INPUT)
   @Test
   @Override
   void createPetReadsTheInputIntoTheRecordTheServiceStores() {}
 
-  @Disabled(QuarkusGaps.INPUT_TYPES)
+  @Disabled(QuarkusGaps.PET_INPUT)
   @Test
   @Override
   void updatePetChangesASeededPetAndALaterQuerySeesIt() {}
 
-  @Disabled(QuarkusGaps.INPUT_TYPES)
+  @Disabled(QuarkusGaps.MAP_INPUT)
   @Test
   @Override
   void placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge() {}
 
-  @Disabled(QuarkusGaps.INPUT_TYPES)
-  @Test
-  @Override
-  void advanceOrderMutationReturnsTheNewStatus() {}
-
-  @Disabled(QuarkusGaps.INPUT_TYPES)
-  @Test
-  @Override
-  void placeOrderWithNoPetIdsFailsTheNotEmptyConstraint() {}
-
-  @Disabled(QuarkusGaps.INPUT_TYPES)
+  @Disabled(QuarkusGaps.PET_INPUT)
   @Test
   @Override
   void createPetWithAMalformedIdNamesTheInputPath() {}
 
-  @Disabled(QuarkusGaps.INPUT_TYPES)
+  @Disabled(QuarkusGaps.PET_INPUT)
   @Test
   @Override
   void createPetWithTwoKindsSetIsRejectedByOneOf() {}
