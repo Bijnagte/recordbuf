@@ -109,6 +109,19 @@ Quarkus bindings. What would close it is a distinct input class for `Pet` (a gen
 oneof as a nested `@OneOf` record, which recordbuf does not generate) or SmallRye keeping class-level directives
 off input types.
 
+Dedicated request messages were spiked and not adopted (2026-12). A flattened `CreatePetRequest` /
+`UpdatePetRequest` (Pet's fields, no `id` on create) avoids `@Key` but gains nothing on Quarkus: SmallRye still
+derives the oneof flat, with no `@oneOf`, and each request's `Kind` interface clashes on the GraphQL name `Kind`.
+Moving the oneof into its own message (`PetKindChoice { oneof kind { ... } }`, not `PetKind`, which clashes with
+the union generated for `Pet.kind`) with SmallRye `@OneOf` added through `java_annotation` lets Quarkus pass
+create, update and the two-kinds scenario. The malformed id still fails, because SmallRye's UUID binding error
+carries no input path. But the schema-first samples then generate a doubly nested `kind: { kind: { dog } }`
+input, so the shared query shape needs a generator change first: emit a message that holds only a oneof
+directly as an `@oneOf` input, with a marker so the runtime `Inputs` reader flattens it. The full change
+(about 80-150 generator and runtime lines, 300-400 sample lines with the request-to-`Pet` mapping copied into
+every sample, a drift guard between `Pet` and the requests, and a reworked unknown-fields demo) was judged not
+worth three scenarios.
+
 ## SmallRye GraphQL cannot bind a `Map` field of a record input type
 
 Found with the Quarkus pet store sample (SmallRye GraphQL 3.0.0.Beta9, still true in 3.0.0 final). A GraphQL
