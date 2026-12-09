@@ -49,7 +49,9 @@ that turns `.proto` files into Java records + protobuf codecs.
   enum sources; the codec picks one `FieldCodec` strategy per shape through `FieldCodecs`, with the
   shared predicates in `CodecTraits`, the map-entry codec in `MapEntryCodecSourceMapping` and the
   well-known-type codec in `WktCodec`), and one package per format: `plugin.avro`,
-  `plugin.graphql`, `plugin.jsonschema`, `plugin.grpc`. A format package may depend on `core`, `bridge`,
+  `plugin.graphql`, `plugin.jsonschema`, `plugin.grpc`. `plugin.nativeimage` is not a format: it emits GraalVM
+  native-image metadata (`native_image=on`, no file option) as resource files under `META-INF/native-image/recordbuf-generated/`,
+  with what a bridge needs from it passed through `FormatBridge.nativeImageHints` (so it never depends on a format package). A format package may depend on `core`, `bridge`,
   `model` and `types`, never on another format package). A `com.google.protobuf.compiler`
   shim in `generator/src/main/java/com/google/protobuf/compiler` holds the protoc
   plugin-protocol classes — treat it as generated/protocol glue; don't
