@@ -25,8 +25,8 @@ public abstract class GraphQlFederationScenarios {
   @Test
   void entityLookupsAndSubgraphSchemaAreServed() {
     GraphQlClient graphQl = new GraphQlClient(target());
-    String pet = GraphQlData.createPet(graphQl, "Federated");
-    String order = GraphQlData.placeOrder(graphQl, pet);
+    String pet = target().fixtures().createPet("Federated");
+    String order = target().fixtures().placeOrder(pet);
 
     GraphQlClient.Response entities =
         graphQl

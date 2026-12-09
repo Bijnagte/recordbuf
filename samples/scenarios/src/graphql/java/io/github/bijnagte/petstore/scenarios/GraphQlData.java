@@ -3,7 +3,7 @@ package io.github.bijnagte.petstore.scenarios;
 import java.util.List;
 import java.util.Map;
 
-/** Creates pets and orders through the GraphQL mutations, so each scenario owns its data. */
+/** The mutation documents and inputs the GraphQL scenarios share. */
 final class GraphQlData {
 
   private GraphQlData() {}
@@ -35,38 +35,7 @@ final class GraphQlData {
         List.of("friendly", "small"));
   }
 
-  /** Creates a parrot and returns its id. */
-  static String createPet(GraphQlClient graphQl, String name) {
-    Map<String, Object> input =
-        Map.of("name", name, "kind", Map.of("bird", Map.of("species", "Parrot", "canTalk", true)));
-    return graphQl
-        .execute(
-            "mutation($input: PetInput!) { createPet(input: $input) { id } }",
-            Map.of("input", input))
-        .assertNoErrors()
-        .data()
-        .at("/createPet/id")
-        .asString();
-  }
-
-  /** Places an order for the pets and returns its id. */
-  static String placeOrder(GraphQlClient graphQl, String... petIds) {
-    return graphQl
-        .execute(
-            "mutation($input: PlaceOrderRequestInput!) { placeOrder(input: $input) { id } }",
-            Map.of("input", Map.of("petIds", List.of(petIds))))
-        .assertNoErrors()
-        .data()
-        .at("/placeOrder/id")
-        .asString();
-  }
-
-  /** Creates a pet and an order for it, and returns the order id. */
-  static String newOrder(GraphQlClient graphQl, String petName) {
-    return placeOrder(graphQl, createPet(graphQl, petName));
-  }
-
-  /** Moves an order to a status through {@code advanceOrder}. */
+  /** Moves an order to a status through the {@code advanceOrder} mutation. */
   static GraphQlClient.Response advanceOrder(GraphQlClient graphQl, String orderId, String status) {
     return graphQl.execute(
         """

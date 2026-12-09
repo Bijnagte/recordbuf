@@ -72,12 +72,11 @@ public abstract class GraphQlQueryScenarios {
   @Test
   void orderEdgeReturnsNullAndAnErrorForADeletedPet() {
     GraphQlClient graphQl = graphQl();
-    String kept = GraphQlData.createPet(graphQl, "Kept");
-    String gone = GraphQlData.createPet(graphQl, "Gone");
-    String order = GraphQlData.placeOrder(graphQl, kept, gone);
-    graphQl
-        .execute("mutation($id: ID!) { deletePet(id: $id) }", Map.of("id", gone))
-        .assertNoErrors();
+    PetStoreFixtures fixtures = target().fixtures();
+    String kept = fixtures.createPet("Kept");
+    String gone = fixtures.createPet("Gone");
+    String order = fixtures.placeOrder(kept, gone);
+    fixtures.deletePet(gone);
 
     GraphQlClient.Response response =
         graphQl.execute(

@@ -14,7 +14,8 @@ final class DgsTarget {
    * the GraphQL scenarios never read.
    */
   static PetStoreTarget of(int httpPort) {
+    URI http = URI.create("http://localhost:" + httpPort);
     return new PetStoreTarget(
-        URI.create("http://localhost:" + httpPort), "localhost", 0, new SseSubscriptions());
+        http, "localhost", 0, new SseSubscriptions(), new GraphQlFixtures(http));
   }
 }

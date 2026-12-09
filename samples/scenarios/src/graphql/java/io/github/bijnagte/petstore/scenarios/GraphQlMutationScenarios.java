@@ -13,7 +13,8 @@ import tools.jackson.databind.JsonNode;
  * GraphQL mutations that read the generated input types into the records: {@code createPet}, {@code
  * updatePet}, {@code deletePet}, {@code placeOrder} and {@code advanceOrder}, the {@code not_empty}
  * violation, a malformed id and the {@code @oneOf} {@code kind} input. A framework that does not
- * bind these inputs can leave this class out.
+ * bind these inputs can leave this class out. Each scenario sends its subject mutation itself; the
+ * data it needs first comes from {@link PetStoreFixtures}.
  */
 public abstract class GraphQlMutationScenarios {
 
@@ -69,7 +70,7 @@ public abstract class GraphQlMutationScenarios {
   @Test
   void updatePetChangesASeededPetAndALaterQuerySeesIt() {
     GraphQlClient graphQl = graphQl();
-    String id = GraphQlData.createPet(graphQl, "Before");
+    String id = target().fixtures().createPet("Before");
     Map<String, Object> input = new HashMap<>(GraphQlData.dogInput("After"));
     input.put("id", id);
 
@@ -100,7 +101,7 @@ public abstract class GraphQlMutationScenarios {
   @Test
   void deletePetRemovesThePet() {
     GraphQlClient graphQl = graphQl();
-    String id = GraphQlData.createPet(graphQl, "Doomed");
+    String id = target().fixtures().createPet("Doomed");
 
     GraphQlClient.Response deleted =
         graphQl
@@ -117,8 +118,8 @@ public abstract class GraphQlMutationScenarios {
   @Test
   void placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge() {
     GraphQlClient graphQl = graphQl();
-    String first = GraphQlData.createPet(graphQl, "First");
-    String second = GraphQlData.createPet(graphQl, "Second");
+    String first = target().fixtures().createPet("First");
+    String second = target().fixtures().createPet("Second");
 
     GraphQlClient.Response placed =
         graphQl
@@ -164,7 +165,7 @@ public abstract class GraphQlMutationScenarios {
   @Test
   void advanceOrderMutationReturnsTheNewStatus() {
     GraphQlClient graphQl = graphQl();
-    String order = GraphQlData.newOrder(graphQl, "Shipped");
+    String order = target().fixtures().newOrder("Shipped");
 
     GraphQlClient.Response advanced =
         GraphQlData.advanceOrder(graphQl, order, "ORDER_STATUS_PACKED").assertNoErrors();

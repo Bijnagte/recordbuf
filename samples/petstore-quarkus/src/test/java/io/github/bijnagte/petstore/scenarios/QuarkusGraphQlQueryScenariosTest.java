@@ -20,9 +20,4 @@ class QuarkusGraphQlQueryScenariosTest extends GraphQlQueryScenarios {
   @Test
   @Override
   void petsQueryReturnsTheGeneratedTypesWithFragmentsLongAndDateTime() {}
-
-  @Disabled(QuarkusGaps.INPUT_TYPES)
-  @Test
-  @Override
-  void orderEdgeReturnsNullAndAnErrorForADeletedPet() {}
 }

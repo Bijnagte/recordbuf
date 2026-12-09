@@ -14,10 +14,10 @@ second copy of the generated classes on the classpath.
 
 | Directory | Contents | A sample adds it when it serves |
 |---|---|---|
-| `src/common/java` | `PetStoreTarget`, `ExternalTarget`, the subscription clients, and the HTTP, JSON and GraphQL helpers | always |
-| `src/rest/java` | `RestScenarios`, `EventScenarios` | REST |
+| `src/common/java` | `PetStoreTarget`, `PetStoreFixtures`, `ExternalTarget`, the subscription clients, and the HTTP, JSON and GraphQL helpers | always |
+| `src/rest/java` | `RestScenarios`, `EventScenarios`, `RestFixtures` | REST |
 | `src/grpc/java` | `GrpcScenarios` | gRPC |
-| `src/graphql/java` | `GraphQlQueryScenarios`, `GraphQlMutationScenarios`, `GraphQlFederationScenarios`, `GraphQlSubscriptionScenarios` | GraphQL |
+| `src/graphql/java` | `GraphQlQueryScenarios`, `GraphQlMutationScenarios`, `GraphQlFederationScenarios`, `GraphQlSubscriptionScenarios`, `GraphQlFixtures` | GraphQL |
 
 `GrpcScenarios.petCreatedOverRestIsReturnedByGrpc` and `EventScenarios.rejectedOrdersAreNotLogged` also
 call the other transports (REST, and GraphQL), because they check that the transports share one store.
@@ -39,8 +39,9 @@ Every scenario class is abstract and asks for the app through one method:
 protected abstract PetStoreTarget target();
 ```
 
-A `PetStoreTarget` holds the HTTP base URI, the gRPC host and port, and the `SubscriptionTransport`
-the app serves GraphQL subscriptions on. A sample binds each scenario class twice.
+A `PetStoreTarget` holds the HTTP base URI, the gRPC host and port, the `SubscriptionTransport`
+the app serves GraphQL subscriptions on, and the `PetStoreFixtures` (see below). A sample binds each
+scenario class twice.
 
 **In its framework test harness**, for the JVM run in `check`. The binding extends the scenario
 class, starts the app on random ports and builds the target from them. The Spring sample's
@@ -54,14 +55,16 @@ class SpringRestScenariosTest extends RestScenarios {
 
   @Override
   protected PetStoreTarget target() {
+    URI http = URI.create("http://localhost:" + port);
     return new PetStoreTarget(
-        URI.create("http://localhost:" + port), "localhost", grpc.getPort(), new SseSubscriptions());
+        http, "localhost", grpc.getPort(), new SseSubscriptions(), new GraphQlFixtures(http));
   }
 }
 ```
 
 **Through `ExternalTarget`**, for an app that is already running, such as a native executable. The
-binding returns `ExternalTarget.fromSystemProperties()`, and the test run is given the address:
+binding returns `ExternalTarget.fromSystemProperties(RestFixtures::new)` (or `GraphQlFixtures::new`; the
+fixtures are not an address, so the binding picks them), and the test run is given the address:
 
 | System property | Meaning |
 |---|---|
@@ -81,9 +84,25 @@ WebSocket, so the target names the transport and the suite ships both clients:
 - `GraphQlWsSubscriptions`: the `graphql-transport-ws` protocol (`connection_init`/`connection_ack`,
   `subscribe`, `next`, `complete`) on the JDK `WebSocket`, at `/graphql`.
 
+## Fixtures
+
+A scenario needs data before its subject runs: pets to order, an order to watch. `PetStoreFixtures`
+creates it (`createPet`, `deletePet`, `placeOrder`, `advanceOrder`, and `newOrder`, which is a pet and
+an order for it), separately from the behaviour under test, and the target says how:
+
+- `GraphQlFixtures` sends the GraphQL mutations. Spring, DGS and Micronaut use it, so the mutations are
+  exercised by every scenario that needs data, not only by `GraphQlMutationScenarios`.
+- `RestFixtures` posts to the REST endpoints. Quarkus uses it: SmallRye cannot take a generated record as
+  a GraphQL input type, so without it every scenario whose subject is a query or a subscription would be
+  disabled for want of data.
+
+The GraphQL scenarios take their setup from `target().fixtures()` and send the subject themselves. A
+scenario whose subject *is* a mutation (`GraphQlMutationScenarios`) sends that mutation directly and uses
+the fixtures only for the rest of its data. A fixture call that fails fails the scenario.
+
 ## Writing a scenario
 
-- Create your own data. Never assume an empty store, or counts beyond "the seeded pets exist".
+- Create your own data, through `target().fixtures()` unless creating it is the subject. Never assume an empty store, or counts beyond "the seeded pets exist".
 - Never reach into the app. An order changes status only through `AdvanceOrder`, over whichever
   transport the scenario tests.
 - A watch stream sends the order's current status first, once its watcher is registered. A scenario
@@ -102,10 +121,10 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 | `RestScenarios` | yes | n/a (no REST) | yes | yes |
 | `EventScenarios` | yes | n/a (no REST) | yes | partial: 1 of 2 (the other sends a GraphQL mutation) |
 | `GrpcScenarios` | yes | n/a (no gRPC) | yes | partial: 9 of 11 (INTERNAL, not UNKNOWN, for an undecodable request) |
-| `GraphQlQueryScenarios` | yes | yes | yes | partial: 1 of 3 (no `kind`, no input types) |
-| `GraphQlMutationScenarios` | yes | yes | yes | no: 0 of 8 (SmallRye cannot take a record as input) |
+| `GraphQlQueryScenarios` | yes | yes | yes | partial: 2 of 3 (no `kind`) |
+| `GraphQlMutationScenarios` | yes | yes | yes | partial: 1 of 8 (`deletePet`; SmallRye cannot take a record as input) |
 | `GraphQlFederationScenarios` | yes | yes | yes | no (SmallRye needs `@Key` on the Java type) |
-| `GraphQlSubscriptionScenarios` | yes | yes | yes | no (its data needs the mutations); covered by a sample test |
+| `GraphQlSubscriptionScenarios` | yes | yes | yes | yes (its data is created over REST) |
 
 Quarkus runs the scenario classes it can and disables the rest method by method, each with a reason that
 names its entry in [`docs/known-findings.md`](../../docs/known-findings.md); see

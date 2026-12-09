@@ -2,6 +2,7 @@ package io.github.bijnagte.petstore.scenarios;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -14,7 +15,7 @@ public final class HttpCalls {
 
   private static final HttpClient CLIENT = HttpClient.newHttpClient();
 
-  private final PetStoreTarget target;
+  private final URI base;
 
   /**
    * Creates the helper.
@@ -22,7 +23,17 @@ public final class HttpCalls {
    * @param target the app to call
    */
   public HttpCalls(PetStoreTarget target) {
-    this.target = target;
+    this(target.httpBase());
+  }
+
+  /**
+   * Creates the helper from the HTTP base address alone, for code that is built before the target
+   * (the fixtures).
+   *
+   * @param base the base URI of the HTTP server
+   */
+  public HttpCalls(URI base) {
+    this.base = base;
   }
 
   /**
@@ -125,7 +136,7 @@ public final class HttpCalls {
   }
 
   private HttpRequest.Builder request(String path) {
-    return HttpRequest.newBuilder(target.http(path))
+    return HttpRequest.newBuilder(PetStoreTarget.resolve(base, path))
         .header("Accept", "application/json")
         .timeout(Duration.ofSeconds(30));
   }

@@ -5,15 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.bijnagte.petstore.domain.OrderService;
-import io.github.bijnagte.petstore.model.Bird;
-import io.github.bijnagte.petstore.model.Order;
-import io.github.bijnagte.petstore.model.Pet;
-import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import io.github.bijnagte.petstore.scenarios.GraphQlClient;
-import io.github.bijnagte.petstore.scenarios.HttpCalls;
+import io.github.bijnagte.petstore.scenarios.PetStoreFixtures;
 import io.github.bijnagte.petstore.scenarios.PetStoreTarget;
 import io.github.bijnagte.petstore.scenarios.QuarkusTarget;
-import io.github.bijnagte.petstore.scenarios.ScenarioJson;
 import io.github.bijnagte.petstore.scenarios.SubscriptionTransport;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -21,17 +16,16 @@ import jakarta.inject.Inject;
 import java.net.URL;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * What the code-first GraphQL API serves, with its data created over REST. The shared GraphQL
- * scenarios create theirs through mutations that SmallRye cannot build (see the Quarkus bindings in
- * {@code scenarios/}); these tests cover the parts it can: the queries, the {@code Order.pets}
- * edge, {@code deletePet}, the {@code watchOrder} subscription and the watcher released on cancel.
+ * What the shared GraphQL scenarios do not cover on the code-first API, with its data created over
+ * REST by the target's fixtures: the queries that need no {@code kind}, the malformed id, the
+ * {@code Order.pets} edge over several orders, and the watcher released on cancel (which needs the
+ * app's internals).
  */
 @QuarkusTest
 class QuarkusGraphQlTest {
@@ -42,40 +36,6 @@ class QuarkusGraphQlTest {
 
   private PetStoreTarget target() {
     return QuarkusTarget.of(http);
-  }
-
-  private Pet createPet(String name) {
-    HttpCalls.Reply reply =
-        new HttpCalls(target())
-            .post(
-                "/pets",
-                ScenarioJson.write(
-                    Pet.builder()
-                        .name(name)
-                        .kind(Bird.builder().species("Parrot").canTalk(true).build())
-                        .build()));
-    assertTrue(reply.isSuccess(), reply.status() + " " + reply.body());
-    return reply.as(Pet.class);
-  }
-
-  private Order placeOrder(Pet... pets) {
-    HttpCalls.Reply reply =
-        new HttpCalls(target())
-            .post(
-                "/orders",
-                ScenarioJson.write(
-                    PlaceOrderRequest.builder()
-                        .petIds(List.of(pets).stream().map(Pet::id).toList())
-                        .build()));
-    assertTrue(reply.isSuccess(), reply.status() + " " + reply.body());
-    return reply.as(Order.class);
-  }
-
-  private void advance(Order order, String status) {
-    HttpCalls.Reply reply =
-        new HttpCalls(target())
-            .post("/orders/" + order.id() + "/status", "{\"status\":\"" + status + "\"}");
-    assertTrue(reply.isSuccess(), reply.status() + " " + reply.body());
   }
 
   @Test
@@ -103,44 +63,37 @@ class QuarkusGraphQlTest {
 
   @Test
   void petQueryFindsAPetByItsId() {
-    Pet created = createPet("Findable");
+    String created = target().fixtures().createPet("Findable");
 
     JsonNode pet =
         new GraphQlClient(target())
-            .execute(
-                "query($id: ID!) { pet(id: $id) { id name } }",
-                Map.of("id", created.id().toString()))
+            .execute("query($id: ID!) { pet(id: $id) { id name } }", Map.of("id", created))
             .assertNoErrors()
             .data()
             .path("pet");
 
     assertEquals("Findable", pet.path("name").asString());
-    assertEquals(created.id().toString(), pet.path("id").asString());
+    assertEquals(created, pet.path("id").asString());
   }
 
+  /** The shared scenarios cover the not-found error; this is the malformed id. */
   @Test
-  void aMissingPetIsANotFoundErrorAndAMalformedIdIsABadRequest() {
-    GraphQlClient graphQl = new GraphQlClient(target());
-
-    GraphQlClient.Response missing =
-        graphQl.execute(
-            "query($id: ID!) { pet(id: $id) { name } }",
-            Map.of("id", UUID.randomUUID().toString()));
+  void aMalformedPetIdIsABadRequest() {
     GraphQlClient.Response malformed =
-        graphQl.execute("query($id: ID!) { pet(id: $id) { name } }", Map.of("id", "not-a-uuid"));
+        new GraphQlClient(target())
+            .execute("query($id: ID!) { pet(id: $id) { name } }", Map.of("id", "not-a-uuid"));
 
-    assertEquals("NOT_FOUND", missing.classification(0));
-    assertTrue(missing.data().path("pet").isNull(), missing.body().toString());
     assertEquals("BAD_REQUEST", malformed.classification(0));
   }
 
-  /** One query asks for two orders' pets; SmallRye batches the edge into one call. */
+  /** One query asks for two orders' pets. */
   @Test
   void orderPetsEdgeResolvesEachOrdersPets() {
-    Pet first = createPet("First");
-    Pet second = createPet("Second");
-    Order both = placeOrder(first, second);
-    Order justSecond = placeOrder(second);
+    PetStoreFixtures fixtures = target().fixtures();
+    String first = fixtures.createPet("First");
+    String second = fixtures.createPet("Second");
+    String both = fixtures.placeOrder(first, second);
+    String justSecond = fixtures.placeOrder(second);
 
     JsonNode data =
         new GraphQlClient(target())
@@ -151,7 +104,7 @@ class QuarkusGraphQlTest {
                   one: order(id: $b) { pets { name } }
                 }
                 """,
-                Map.of("a", both.id().toString(), "b", justSecond.id().toString()))
+                Map.of("a", both, "b", justSecond))
             .assertNoErrors()
             .data();
 
@@ -162,78 +115,26 @@ class QuarkusGraphQlTest {
     assertEquals("Second", data.at("/one/pets/0/name").asString());
   }
 
-  @Test
-  void deletePetMutationRemovesThePet() {
-    Pet doomed = createPet("Doomed");
-
-    JsonNode deleted =
-        new GraphQlClient(target())
-            .execute(
-                "mutation($id: ID!) { deletePet(id: $id) }", Map.of("id", doomed.id().toString()))
-            .assertNoErrors()
-            .data();
-
-    assertTrue(deleted.path("deletePet").asBoolean());
-    assertEquals(404, new HttpCalls(target()).get("/pets/" + doomed.id()).status());
-  }
-
-  /**
-   * The first update is the order's current status; three status changes (over REST, which shares
-   * the store) reach the watcher as three more, and the stream ends on {@code DELIVERED}.
-   */
-  @Test
-  void watchOrderEmitsTheCurrentStatusThenEachChangeAndCompletesWhenDelivered() {
-    PetStoreTarget target = target();
-    Order order = placeOrder(createPet("Watched"));
-
-    try (SubscriptionTransport.Subscription subscription =
-        target
-            .subscriptions()
-            .open(
-                target.httpBase(),
-                "subscription { watchOrder(orderId: \""
-                    + order.id()
-                    + "\") { orderId status } }")) {
-      JsonNode first = subscription.awaitFirst(Duration.ofSeconds(30));
-      assertEquals("ORDER_STATUS_PLACED", first.at("/data/watchOrder/status").asString());
-      for (String status :
-          List.of("ORDER_STATUS_PACKED", "ORDER_STATUS_SHIPPED", "ORDER_STATUS_DELIVERED")) {
-        advance(order, status);
-      }
-
-      List<JsonNode> updates = subscription.awaitCompletion(Duration.ofSeconds(30));
-
-      assertEquals(
-          List.of(
-              "ORDER_STATUS_PLACED",
-              "ORDER_STATUS_PACKED",
-              "ORDER_STATUS_SHIPPED",
-              "ORDER_STATUS_DELIVERED"),
-          updates.stream().map(u -> u.at("/data/watchOrder/status").asString()).toList());
-      assertEquals(order.id().toString(), updates.get(0).at("/data/watchOrder/orderId").asString());
-    }
-  }
-
   /** Closing the WebSocket cancels the subscription, which releases the order's watcher. */
   @Test
   void cancellingASubscriptionUnregistersTheWatcher() throws InterruptedException {
     PetStoreTarget target = target();
-    Order order = placeOrder(createPet("Dropped"));
+    UUID order = UUID.fromString(target.fixtures().newOrder("Dropped"));
 
     try (SubscriptionTransport.Subscription subscription =
         target
             .subscriptions()
             .open(
                 target.httpBase(),
-                "subscription { watchOrder(orderId: \"" + order.id() + "\") { status } }")) {
+                "subscription { watchOrder(orderId: \"" + order + "\") { status } }")) {
       subscription.awaitFirst(Duration.ofSeconds(30));
-      assertEquals(1, orderService.watcherCount(order.id()));
+      assertEquals(1, orderService.watcherCount(order));
     }
 
     long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-    while (orderService.watcherCount(order.id()) > 0 && System.nanoTime() < deadline) {
+    while (orderService.watcherCount(order) > 0 && System.nanoTime() < deadline) {
       Thread.sleep(50);
     }
-    assertEquals(0, orderService.watcherCount(order.id()));
+    assertEquals(0, orderService.watcherCount(order));
   }
 }

@@ -34,8 +34,8 @@ flowchart TB
 | gRPC stubs generated from the proto's `service`s, served by Quarkus's gRPC server | `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
 | gRPC server reflection, so grpcurl works | `quarkus.grpc.server.enable-reflection-service` in `application.properties`, `grpc/GrpcReflectionTest` |
 | Server streaming, with the current status first | `WatchOrder` in `grpc/OrderGrpcService`, `domain/OrderService.watch` |
-| Code-first GraphQL over the generated records: queries, `deletePet`, the `Order.pets` edge batched through `@Source List<Order>` | `graphql/PetGraphQlApi`, `graphql/OrderGraphQlApi` |
-| Subscriptions over graphql-ws, and the watcher released on cancel | `OrderGraphQlApi.watchOrder`, `graphql/QuarkusGraphQlTest` |
+| Code-first GraphQL over the generated records: queries, `deletePet`, the `Order.pets` edge through `@Source Order`, with a partial result and an error for a deleted pet | `graphql/PetGraphQlApi`, `graphql/OrderGraphQlApi` |
+| Subscriptions over graphql-ws, and the watcher released on cancel | `OrderGraphQlApi.watchOrder`, `graphql/QuarkusGraphQlTest` (the cancel) |
 | Error classification (`NOT_FOUND`, `BAD_REQUEST`) | `graphql/ClassificationExtension` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
 | The shared black-box scenario suite, every transport, with the gaps disabled by name | `../scenarios`, bound by `scenarios/Quarkus*ScenariosTest` |
@@ -73,9 +73,12 @@ classes are `@QuarkusTest`s that bind each scenario class to the app (`quarkus.h
 random port; gRPC is on the same one). `@QuarkusTest` starts the application once for the whole run, not
 once per class. A scenario SmallRye or Quarkus cannot run is overridden and `@Disabled` with a reason
 that names its entry in [`docs/known-findings.md`](../../docs/known-findings.md) (`scenarios/QuarkusGaps`),
-so the build reports it as skipped. The tests that stay in this sample need the app's internals:
-`grpc/GrpcReflectionTest` and `graphql/QuarkusGraphQlTest` (the GraphQL API the scenarios cannot run,
-with its data created over REST, and the watcher count after a cancel).
+so the build reports it as skipped. The scenarios create their data through the target's
+`PetStoreFixtures`, and `QuarkusTarget` gives them the REST ones, so a scenario whose subject is a
+query or a subscription runs here even though SmallRye cannot serve the GraphQL mutations that
+create data in the other samples. The tests that stay in this sample cover what the suite does not:
+`grpc/GrpcReflectionTest` and `graphql/QuarkusGraphQlTest` (the queries without `kind`, the malformed
+id, the `Order.pets` edge over several orders, and the watcher count after a cancel).
 
 ## How Quarkus wires recordbuf
 
@@ -128,8 +131,12 @@ the direct dependency.
 and the types they use, so this sample has no `.graphqls` file, no `graphql=on`, no `recordbuf-graphql`
 module and none of the generated wiring: the records are plain GraphQL types, which is what a Quarkus
 adopter writes. `graphql/PetGraphQlApi` and `graphql/OrderGraphQlApi` return the generated records
-directly. The `Order.pets` edge is a method on `@Source List<Order>`, which SmallRye batches into one call
-(it returns one list of pets per order). `watchOrder` returns a Mutiny `Multi` over `OrderService.watch`
+directly. The `Order.pets` edge is a method on `@Source Order`, called once per order. A pet that was deleted
+is `null` in the list with one error naming its id, as in the other samples: the method throws a
+`GraphQLException` that carries the pets it found as partial results, and SmallRye returns them next to the
+error. (The batched form, `@Source List<Order>`, cannot do that: an exception there fails every order's
+list, and a `null` element has no error, so this sample gives up the batching, which costs nothing on an
+in-memory store.) `watchOrder` returns a Mutiny `Multi` over `OrderService.watch`
 and completes on `ORDER_STATUS_DELIVERED`; SmallRye serves it over graphql-ws on `/graphql` (the same path
 as queries) and cancels the `Multi` when the socket closes, which releases the watcher.
 
@@ -158,16 +165,17 @@ the records in types of its own). Each gap is an entry in
 
 | Gap | Effect | Scenarios disabled |
 |---|---|---|
-| [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation (the app does not start if one is declared) | all of `GraphQlMutationScenarios` but the `@oneOf` one, `orderEdgeReturnsNullAndAnErrorForADeletedPet`, `GraphQlSubscriptionScenarios`, `EventScenarios.rejectedOrdersAreNotLogged` (they seed or drive data through those mutations) |
+| [SmallRye GraphQL cannot take a generated record as an input type](../../docs/known-findings.md#smallrye-graphql-cannot-take-a-generated-record-as-an-input-type) | no `createPet`, `updatePet`, `placeOrder` or `advanceOrder` mutation (the app does not start if one is declared) | the seven `GraphQlMutationScenarios` that send one of those mutations (not `deletePetRemovesThePet`, and not the `@oneOf` one, which the next gap covers), `EventScenarios.rejectedOrdersAreNotLogged` (its subject is a rejected `placeOrder` over GraphQL) |
 | [SmallRye GraphQL cannot expose a oneof as a union](../../docs/known-findings.md#smallrye-graphql-cannot-expose-a-oneof-as-a-union) | `Pet` has no `kind` field and there is no `@oneOf` input | `GraphQlQueryScenarios.petsQueryReturnsTheGeneratedTypes...`, `GraphQlMutationScenarios.createPetWithTwoKindsSetIsRejectedByOneOf` |
 | [SmallRye GraphQL cannot serve federation for generated records](../../docs/known-findings.md#smallrye-graphql-cannot-serve-federation-for-generated-records) | no `_entities`, `_service` or `@key` | `GraphQlFederationScenarios` |
 | [Quarkus's gRPC server fails an undecodable request with INTERNAL](../../docs/known-findings.md#quarkuss-grpc-server-fails-an-undecodable-request-with-internal) | the call fails with `INTERNAL`, not `UNKNOWN` | the two `GrpcScenarios` that send an unparseable id |
 
 What does pass: REST and the Avro events in full (but for the one scenario that sends a GraphQL
-mutation), gRPC (but for the two decode-status scenarios), and from GraphQL the `aMissingPetIsANotFoundError`
-query scenario. `graphql/QuarkusGraphQlTest` covers the rest of what SmallRye serves, with its data
-created over REST: `pets`, `pet(id)`, the not-found and bad-id errors, the batched `Order.pets` edge,
-`deletePet`, the subscription to `DELIVERED` and the watcher released on cancel.
+mutation), gRPC (but for the two decode-status scenarios), and from GraphQL the query scenarios that do
+not select `kind` (the deleted pet in `Order.pets` and the missing pet), `deletePet` and the
+`watchOrder` subscription, all with their data created over REST. `graphql/QuarkusGraphQlTest` covers
+the rest of what SmallRye serves: `pets` and `pet(id)` without `kind`, the bad-id error, the `Order.pets`
+edge over several orders and the watcher released on cancel.
 
 ## Things to know
 
@@ -177,9 +185,6 @@ created over REST: `pets`, `pet(id)`, the not-found and bad-id errors, the batch
   `Entry_String_String { key value }` (the same selection the other samples use, with an optional `key`
   filter argument); list items are nullable. `id` arguments are `ID` in the schema but `String` in the
   Java methods, because SmallRye 3.0.0.Beta9 rejects an `ID` it must coerce into a `UUID`.
-- A pet that was deleted is `null` in `Order.pets`, with no error. The batched edge has no way to report
-  one error for one element, so it does not match the other samples (which return the error naming the
-  id); its scenario is disabled anyway, by the input-type gap.
 - The GraphQL UI and the schema endpoint are SmallRye's defaults; the UI is only in dev mode.
 - REST resource methods run on worker threads (Quarkus's default for methods that return plain values),
   gRPC services on the event loop.

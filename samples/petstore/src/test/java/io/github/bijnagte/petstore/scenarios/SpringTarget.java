@@ -8,12 +8,13 @@ final class SpringTarget {
 
   private SpringTarget() {}
 
-  /** REST and GraphQL on {@code httpPort}, gRPC on the bound port, subscriptions as SSE. */
+  /**
+   * REST and GraphQL on {@code httpPort}, gRPC on the bound port, subscriptions as SSE, data
+   * created through the GraphQL mutations.
+   */
   static PetStoreTarget of(int httpPort, GrpcServerLifecycle grpc) {
+    URI http = URI.create("http://localhost:" + httpPort);
     return new PetStoreTarget(
-        URI.create("http://localhost:" + httpPort),
-        "localhost",
-        grpc.getPort(),
-        new SseSubscriptions());
+        http, "localhost", grpc.getPort(), new SseSubscriptions(), new GraphQlFixtures(http));
   }
 }

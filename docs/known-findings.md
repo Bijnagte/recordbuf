@@ -77,9 +77,11 @@ constructor, so SmallRye turns each carrier into an input field. The same record
 SmallRye honours `@JsonIgnore` there and leaves the carriers out. Nothing short of annotating the
 generated records fixes it (they are generated, so the sample cannot), so the sample serves no mutation
 that takes a record: `createPet`, `updatePet`, `placeOrder` and `advanceOrder` are missing from its
-schema, and every shared GraphQL scenario that creates its data through one is disabled in the Quarkus
-bindings (the REST-seeded `QuarkusGraphQlTest` covers the queries, the `Order.pets` edge, `deletePet`
-and the subscription instead).
+schema, and the shared scenarios whose subject is one of those mutations (and
+`EventScenarios.rejectedOrdersAreNotLogged`, which sends a rejected `placeOrder` over GraphQL) are
+disabled in the Quarkus bindings. The scenarios that only need data (the queries, `deletePet`, the
+subscription) are not affected: the Quarkus target creates their data over REST through
+`PetStoreFixtures`. The REST-seeded `QuarkusGraphQlTest` keeps the checks the suite lacks.
 
 ## SmallRye GraphQL cannot expose a oneof as a union
 

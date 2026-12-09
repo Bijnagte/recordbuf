@@ -10,12 +10,14 @@ public final class QuarkusTarget {
 
   /**
    * Everything is on the HTTP server's port: Quarkus 4 serves gRPC on it too, and subscriptions go
-   * over graphql-ws.
+   * over graphql-ws. SmallRye cannot serve the mutations that take a generated record, so the
+   * scenarios create their data over REST.
    *
    * @param http the test server's root URL, as {@code @TestHTTPResource} injects it
    */
   public static PetStoreTarget of(URL http) {
+    URI base = URI.create(http.toString());
     return new PetStoreTarget(
-        URI.create(http.toString()), "localhost", http.getPort(), new GraphQlWsSubscriptions());
+        base, "localhost", http.getPort(), new GraphQlWsSubscriptions(), new RestFixtures(base));
   }
 }

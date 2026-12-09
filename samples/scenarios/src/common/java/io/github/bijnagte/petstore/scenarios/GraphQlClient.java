@@ -2,6 +2,7 @@ package io.github.bijnagte.petstore.scenarios;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import tools.jackson.databind.JsonNode;
@@ -17,7 +18,17 @@ public final class GraphQlClient {
    * @param target the app to call
    */
   public GraphQlClient(PetStoreTarget target) {
-    this.http = new HttpCalls(target);
+    this(target.httpBase());
+  }
+
+  /**
+   * Creates the client from the HTTP base address alone, for code that is built before the target
+   * (the fixtures).
+   *
+   * @param base the base URI of the HTTP server
+   */
+  public GraphQlClient(URI base) {
+    this.http = new HttpCalls(base);
   }
 
   /**

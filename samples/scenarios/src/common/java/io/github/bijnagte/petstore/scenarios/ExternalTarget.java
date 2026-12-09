@@ -1,6 +1,7 @@
 package io.github.bijnagte.petstore.scenarios;
 
 import java.net.URI;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 /**
@@ -13,7 +14,9 @@ import java.util.function.UnaryOperator;
  *   <li>{@code petstore.subscriptions}: {@code sse} or {@code graphql-ws}
  * </ul>
  *
- * A missing property fails with a message that names it.
+ * A missing property fails with a message that names it. The fixtures are not an address, so the
+ * binding chooses them: {@code RestFixtures::new} or {@code GraphQlFixtures::new}, each built from
+ * the HTTP base URI.
  */
 public final class ExternalTarget {
 
@@ -34,26 +37,31 @@ public final class ExternalTarget {
   /**
    * Reads the target from the JVM's system properties.
    *
+   * @param fixtures builds the fixtures from the HTTP base URI
    * @return the target
    * @throws IllegalStateException when a property is missing or a value is not valid
    */
-  public static PetStoreTarget fromSystemProperties() {
-    return from(System::getProperty);
+  public static PetStoreTarget fromSystemProperties(Function<URI, PetStoreFixtures> fixtures) {
+    return from(System::getProperty, fixtures);
   }
 
   /**
    * Reads the target from any property source.
    *
    * @param properties returns the value of a property, or {@code null} when it is not set
+   * @param fixtures builds the fixtures from the HTTP base URI
    * @return the target
    * @throws IllegalStateException when a property is missing or a value is not valid
    */
-  public static PetStoreTarget from(UnaryOperator<String> properties) {
+  public static PetStoreTarget from(
+      UnaryOperator<String> properties, Function<URI, PetStoreFixtures> fixtures) {
+    URI httpBase = URI.create(required(properties, HTTP_URL));
     return new PetStoreTarget(
-        URI.create(required(properties, HTTP_URL)),
+        httpBase,
         required(properties, GRPC_HOST),
         port(required(properties, GRPC_PORT)),
-        SubscriptionTransport.named(required(properties, SUBSCRIPTIONS)));
+        SubscriptionTransport.named(required(properties, SUBSCRIPTIONS)),
+        fixtures.apply(httpBase));
   }
 
   private static String required(UnaryOperator<String> properties, String name) {

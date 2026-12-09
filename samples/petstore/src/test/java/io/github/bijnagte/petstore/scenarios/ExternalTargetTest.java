@@ -21,12 +21,13 @@ class ExternalTargetTest {
 
   @Test
   void readsTheAddressFromTheProperties() {
-    PetStoreTarget target = ExternalTarget.from(ALL::get);
+    PetStoreTarget target = ExternalTarget.from(ALL::get, GraphQlFixtures::new);
 
     assertEquals(URI.create("http://localhost:8080"), target.httpBase());
     assertEquals("localhost", target.grpcHost());
     assertEquals(9090, target.grpcPort());
     assertInstanceOf(GraphQlWsSubscriptions.class, target.subscriptions());
+    assertInstanceOf(GraphQlFixtures.class, target.fixtures());
     assertEquals(URI.create("http://localhost:8080/pets"), target.http("/pets"));
   }
 
@@ -37,7 +38,9 @@ class ExternalTargetTest {
       properties.remove(missing);
 
       IllegalStateException e =
-          assertThrows(IllegalStateException.class, () -> ExternalTarget.from(properties::get));
+          assertThrows(
+              IllegalStateException.class,
+              () -> ExternalTarget.from(properties::get, GraphQlFixtures::new));
 
       assertTrue(e.getMessage().contains(missing), e.getMessage());
     }
@@ -49,7 +52,9 @@ class ExternalTargetTest {
     properties.put("petstore.subscriptions", "polling");
 
     IllegalStateException e =
-        assertThrows(IllegalStateException.class, () -> ExternalTarget.from(properties::get));
+        assertThrows(
+            IllegalStateException.class,
+            () -> ExternalTarget.from(properties::get, GraphQlFixtures::new));
 
     assertTrue(e.getMessage().contains("petstore.subscriptions"), e.getMessage());
   }

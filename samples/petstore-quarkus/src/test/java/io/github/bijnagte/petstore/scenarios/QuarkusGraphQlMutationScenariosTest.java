@@ -7,8 +7,9 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every mutation scenario takes a generated record as its input type (or seeds its data through
- * one), which SmallRye cannot build, so each one is disabled.
+ * Every mutation scenario but {@code deletePet} sends a generated record as its input type, which
+ * SmallRye cannot build, so each one is disabled. {@code deletePet} takes only an id; its pet is
+ * created over REST by the target's fixtures.
  */
 @QuarkusTest
 class QuarkusGraphQlMutationScenariosTest extends GraphQlMutationScenarios {
@@ -29,11 +30,6 @@ class QuarkusGraphQlMutationScenariosTest extends GraphQlMutationScenarios {
   @Test
   @Override
   void updatePetChangesASeededPetAndALaterQuerySeesIt() {}
-
-  @Disabled(QuarkusGaps.INPUT_TYPES)
-  @Test
-  @Override
-  void deletePetRemovesThePet() {}
 
   @Disabled(QuarkusGaps.INPUT_TYPES)
   @Test

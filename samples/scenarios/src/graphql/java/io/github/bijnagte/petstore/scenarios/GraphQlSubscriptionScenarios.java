@@ -27,8 +27,8 @@ public abstract class GraphQlSubscriptionScenarios {
   @Test
   void watchOrderEmitsTheCurrentStatusThenEachChangeAndCompletesWhenDelivered() {
     PetStoreTarget target = target();
-    GraphQlClient graphQl = new GraphQlClient(target);
-    String order = GraphQlData.newOrder(graphQl, "Watched");
+    PetStoreFixtures fixtures = target.fixtures();
+    String order = fixtures.newOrder("Watched");
 
     try (SubscriptionTransport.Subscription subscription =
         target
@@ -40,7 +40,7 @@ public abstract class GraphQlSubscriptionScenarios {
       assertEquals("ORDER_STATUS_PLACED", first.at("/data/watchOrder/status").asString());
       for (String status :
           List.of("ORDER_STATUS_PACKED", "ORDER_STATUS_SHIPPED", "ORDER_STATUS_DELIVERED")) {
-        GraphQlData.advanceOrder(graphQl, order, status).assertNoErrors();
+        fixtures.advanceOrder(order, status);
       }
 
       List<JsonNode> updates = subscription.awaitCompletion(Duration.ofSeconds(30));

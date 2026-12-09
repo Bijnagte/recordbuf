@@ -8,9 +8,16 @@ final class MicronautTarget {
 
   private MicronautTarget() {}
 
-  /** REST and GraphQL on the HTTP server's port, gRPC on its own, subscriptions over graphql-ws. */
+  /**
+   * REST and GraphQL on the HTTP server's port, gRPC on its own, subscriptions over graphql-ws,
+   * data created through the GraphQL mutations.
+   */
   static PetStoreTarget of(EmbeddedServer http, GrpcEmbeddedServer grpc) {
     return new PetStoreTarget(
-        http.getURI(), "localhost", grpc.getPort(), new GraphQlWsSubscriptions());
+        http.getURI(),
+        "localhost",
+        grpc.getPort(),
+        new GraphQlWsSubscriptions(),
+        new GraphQlFixtures(http.getURI()));
   }
 }
