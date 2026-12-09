@@ -2,6 +2,8 @@ package bijnagte.recordbuf.grpc;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,6 +20,7 @@ import com.google.protobuf.Int64Value;
 import com.google.protobuf.StringValue;
 import com.google.protobuf.Timestamp;
 import io.grpc.MethodDescriptor.Marshaller;
+import io.grpc.MethodDescriptor.PrototypeMarshaller;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.io.ByteArrayInputStream;
@@ -133,5 +136,21 @@ class MarshallersTest {
     Marshaller<Bytes> raw = RecordbufGrpc.wrapper(Wkt.Wrap.BYTES, Bytes.class);
     byte[] expected = BytesValue.of(ByteString.copyFrom(new byte[] {1, 2})).toByteArray();
     assertArrayEquals(expected, bytes(raw.stream(Bytes.of(new byte[] {1, 2}))));
+  }
+
+  @Test
+  void everyMarshallerIsAPrototypeMarshallerWithNoPrototype() {
+    assertNoPrototype(RecordbufGrpc.marshaller(Note::fromBytes), ProtobufMessage.class);
+    assertNoPrototype(RecordbufGrpc.empty(), Empty.class);
+    assertNoPrototype(RecordbufGrpc.timestamp(), Instant.class);
+    assertNoPrototype(RecordbufGrpc.duration(), Duration.class);
+    assertNoPrototype(RecordbufGrpc.fieldMask(), FieldMask.class);
+    assertNoPrototype(RecordbufGrpc.wrapper(Wkt.Wrap.INT64, Long.class), Long.class);
+  }
+
+  private static void assertNoPrototype(Marshaller<?> marshaller, Class<?> messageClass) {
+    PrototypeMarshaller<?> prototyped = assertInstanceOf(PrototypeMarshaller.class, marshaller);
+    assertEquals(messageClass, prototyped.getMessageClass());
+    assertNull(prototyped.getMessagePrototype());
   }
 }

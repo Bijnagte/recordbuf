@@ -8,6 +8,7 @@ import bijnagte.recordbuf.runtime.wkt.Wkt;
 import io.grpc.MethodDescriptor;
 import io.grpc.MethodDescriptor.Marshaller;
 import io.grpc.MethodDescriptor.MethodType;
+import io.grpc.MethodDescriptor.PrototypeMarshaller;
 import io.grpc.ServiceDescriptor;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -17,6 +18,7 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The runtime the generated {@code <Service>Grpc} classes call into: one marshaller per message on
@@ -26,6 +28,11 @@ import java.util.Objects;
  * same way protoc-gen-grpc-java's protobuf marshallers do, so server and client interceptors see
  * the typed record. Bytes that do not decode fail with {@code INVALID_ARGUMENT}; grpc-java decides
  * what status the peer finally receives.
+ *
+ * <p>Every marshaller is a {@link PrototypeMarshaller} that answers {@code null} for its prototype
+ * (there is no protobuf-java default instance to give), which servers that cast every marshaller to
+ * that type, such as Vert.x's gRPC server in Quarkus, need to start. The prototype is only read to
+ * decode gRPC JSON, which these marshallers do not speak.
  *
  * <p>Every method and service descriptor carries a schema descriptor backed by the embedded {@link
  * FileDescriptors.Source} of its {@code .proto} file, which is what gRPC server reflection reads.
@@ -41,10 +48,13 @@ public final class RecordbufGrpc {
    * @return a marshaller that writes and reads the record on the protobuf wire
    * @param <T> the record type
    */
+  @SuppressWarnings("unchecked")
   public static <T extends ProtobufMessage> Marshaller<T> marshaller(
       ProtobufMarshaller.ByteDecoder<T> decode) {
     Objects.requireNonNull(decode, "decode");
-    return new BytesMarshaller<>(RecordbufGrpc::encode, decode::decode);
+    // The decoder does not name its record class, so the base class of every record stands in.
+    return new BytesMarshaller<>(
+        (Class<T>) ProtobufMessage.class, RecordbufGrpc::encode, decode::decode);
   }
 
   /**
@@ -53,7 +63,7 @@ public final class RecordbufGrpc {
    * @return the marshaller
    */
   public static Marshaller<Empty> empty() {
-    return new BytesMarshaller<>(Wkt::empty, Wkt::parseEmpty);
+    return new BytesMarshaller<>(Empty.class, Wkt::empty, Wkt::parseEmpty);
   }
 
   /**
@@ -62,7 +72,7 @@ public final class RecordbufGrpc {
    * @return the marshaller
    */
   public static Marshaller<Instant> timestamp() {
-    return new BytesMarshaller<>(Wkt::timestamp, Wkt::parseTimestamp);
+    return new BytesMarshaller<>(Instant.class, Wkt::timestamp, Wkt::parseTimestamp);
   }
 
   /**
@@ -71,7 +81,7 @@ public final class RecordbufGrpc {
    * @return the marshaller
    */
   public static Marshaller<Duration> duration() {
-    return new BytesMarshaller<>(Wkt::duration, Wkt::parseDuration);
+    return new BytesMarshaller<>(Duration.class, Wkt::duration, Wkt::parseDuration);
   }
 
   /**
@@ -80,7 +90,7 @@ public final class RecordbufGrpc {
    * @return the marshaller
    */
   public static Marshaller<FieldMask> fieldMask() {
-    return new BytesMarshaller<>(Wkt::fieldMask, Wkt::parseFieldMask);
+    return new BytesMarshaller<>(FieldMask.class, Wkt::fieldMask, Wkt::parseFieldMask);
   }
 
   /**
@@ -96,7 +106,7 @@ public final class RecordbufGrpc {
     Objects.requireNonNull(wire, "wire");
     Objects.requireNonNull(type, "type");
     return new BytesMarshaller<T>(
-        value -> Wkt.wrap(wire, value), bytes -> type.cast(Wkt.parse(wire, bytes)));
+        type, value -> Wkt.wrap(wire, value), bytes -> type.cast(Wkt.parse(wire, bytes)));
   }
 
   /**
@@ -169,14 +179,26 @@ public final class RecordbufGrpc {
   }
 
   /** A marshaller over a byte-array encoder and decoder. */
-  private static final class BytesMarshaller<T> implements Marshaller<T> {
+  private static final class BytesMarshaller<T> implements PrototypeMarshaller<T> {
 
+    private final Class<T> messageClass;
     private final Encoder<T> encoder;
     private final Decoder<T> decoder;
 
-    private BytesMarshaller(Encoder<T> encoder, Decoder<T> decoder) {
+    private BytesMarshaller(Class<T> messageClass, Encoder<T> encoder, Decoder<T> decoder) {
+      this.messageClass = messageClass;
       this.encoder = encoder;
       this.decoder = decoder;
+    }
+
+    @Override
+    public Class<T> getMessageClass() {
+      return messageClass;
+    }
+
+    @Override
+    public @Nullable T getMessagePrototype() {
+      return null;
     }
 
     @Override
