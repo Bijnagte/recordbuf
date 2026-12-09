@@ -42,8 +42,9 @@ micronaut {
     }
 }
 
-// Opt-in: -Pserde swaps Jackson databind for Micronaut Serde and compiles src/serde/java (the
-// @SerdeImport glue). The default build is unchanged. See SERDE.md.
+// Opt-in: -Pserde swaps Jackson databind for Micronaut Serde, generates the records with the
+// serde=on plugin parameter and compiles src/serde/java (the Serde beans and the exception
+// handler). The default build is unchanged. See SERDE.md.
 def serdeMode = project.hasProperty('serde')
 
 application {
@@ -146,6 +147,13 @@ protobuf {
                 // GraalVM native-image metadata for the generated classes (see "Native" in the
                 // README); the processResources copy below packages it.
                 option 'native_image=on'
+                // Experimental: shapes the generated Jackson surface for Micronaut Serde (no
+                // serializer or null-handling attributes its processor rejects, a
+                // @JsonClassDescription on each record, a visible jsonExtras, a nullable creator
+                // collection). See SERDE.md.
+                if (serdeMode) {
+                    option 'serde=on'
+                }
             }
             task.includeDirs.from(optionsProtoDir)
             task.dependsOn installLauncher
@@ -293,51 +301,6 @@ tasks.register('nativeScenarioTest', Test) {
 }
 
 if (serdeMode) {
-    // Micronaut Serde's annotation processor fails the compile on a Jackson annotation attribute it
-    // does not support: @JsonSerialize/@JsonDeserialize(using = ...) and @JsonSetter(nulls = ...),
-    // which recordbuf puts on the generated records. Until recordbuf can leave them out, this task
-    // compiles a copy of the generated records without those three annotations. It changes nothing
-    // under build/generated/sources/proto.
-    //
-    // On top of that, unless -PserdeAsIs is given, the copy gets two more edits that stand for
-    // changes recordbuf would have to make itself (SERDE.md): Serde ignores @JsonAnyGetter on a
-    // component that is also @JsonIgnore, and treats a creator parameter as non-null unless it is
-    // @Nullable (the generated JSON creator leaves its repeated and map parameters unmarked).
-    def simulateRecordbufChanges = !project.hasProperty('serdeAsIs')
-    def recordSources = layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')
-    def serdeRecordSources = layout.buildDirectory.dir('generated/serde/recordbuf')
-    def stripUnsupportedAnnotations = tasks.register('stripUnsupportedJacksonAnnotations') {
-        dependsOn 'generateProto'
-        inputs.dir(recordSources)
-        inputs.property('simulateRecordbufChanges', simulateRecordbufChanges)
-        outputs.dir(serdeRecordSources)
-        doLast {
-            def source = recordSources.get().asFile
-            def target = serdeRecordSources.get().asFile
-            delete(target)
-            fileTree(source) { include '**/*.java' }.visit { element ->
-                if (!element.directory) {
-                    def out = new File(target, element.relativePath.pathString)
-                    out.parentFile.mkdirs()
-                    def text = element.file.text
-                            .replaceAll(/@Json(Serialize|Deserialize)\([^)]*\)/, '')
-                            .replaceAll(/@JsonSetter\(nulls = Nulls\.AS_EMPTY\)/, '')
-                    if (simulateRecordbufChanges) {
-                        text = text
-                                .replaceAll(/@JsonIgnore @JsonAnyGetter @JsonAnySetter/, '@JsonAnyGetter @JsonAnySetter')
-                                .replaceAll(/(?m)^      (@JsonProperty\("\w+"\)) (List<[^>]*>|Map<[^>]*>) (\w+),/, '      $1 @Nullable $2 $3,')
-                    }
-                    out.text = text
-                }
-            }
-        }
-    }
-    tasks.named('compileJava') {
-        dependsOn stripUnsupportedAnnotations
-        exclude { it.file.path.contains('/build/generated/sources/proto/main/recordbuf/') }
-        source(serdeRecordSources)
-    }
-
     // The serde environment switches off the beans that exist only for Jackson (JsonConfig).
     tasks.withType(Test).configureEach {
         systemProperty 'micronaut.environments', 'serde'

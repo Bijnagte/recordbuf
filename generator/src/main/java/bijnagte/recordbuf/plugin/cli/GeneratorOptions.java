@@ -71,6 +71,15 @@ final class GeneratorOptions {
   Boolean nativeImage;
 
   @Option(
+      names = "--serde",
+      arity = "0..1",
+      fallbackValue = "true",
+      description =
+          "Experimental: shape the Jackson surface for Micronaut Serialization instead of Jackson"
+              + " databind.")
+  Boolean serde;
+
+  @Option(
       names = "--package-suffix",
       paramLabel = "<suffix>",
       description = "Suffix appended to every generated Java package.")
@@ -106,6 +115,7 @@ final class GeneratorOptions {
     value(parts, "jsonschema_version", jsonschemaVersion);
     flag(parts, "native_image", nativeImage);
     value(parts, "package_suffix", packageSuffix);
+    flag(parts, "serde", serde);
     // An --opt key replaces the named flag for that key rather than repeating it.
     List<String> optKeys = opts.stream().map(o -> o.substring(0, o.indexOf('='))).toList();
     parts.removeIf(part -> optKeys.contains(part.substring(0, part.indexOf('='))));

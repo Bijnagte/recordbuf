@@ -154,7 +154,8 @@ final class GenerationRun {
               GeneratedFiles.javaPath(javaPkg, JavaNames.cap(m.name())),
               m,
               fileName,
-              pf.jackson()));
+              pf.jackson(),
+              bridgeContext.enabled(Feature.SERDE, pf)));
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
     if (bridgeContext.enabled(Feature.NATIVE_IMAGE, pf)) {
@@ -179,8 +180,13 @@ final class GenerationRun {
    * {@link RecordSpec} with a nested {@code Codec} and renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateRecord(
-      String javaPkg, String outName, Message m, String sourceName, boolean jackson) {
-    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson);
+      String javaPkg,
+      String outName,
+      Message m,
+      String sourceName,
+      boolean jackson,
+      boolean serde) {
+    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson, serde);
     // A message with protobuf-java interop registers its own type as external, so the protobuf-java
     // class of the same short name is written fully qualified.
     Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();

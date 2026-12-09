@@ -76,6 +76,13 @@ class GeneratorOptionsTest {
   }
 
   @Test
+  void serdeIsTriState() {
+    assertEquals("serde=on", parse("--serde").probe().options.toParameter());
+    assertEquals("serde=off", parse("--serde=false").probe().options.toParameter());
+    assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
   void valueOptionsAreCarriedThrough() {
     Parsed p =
         parse(
