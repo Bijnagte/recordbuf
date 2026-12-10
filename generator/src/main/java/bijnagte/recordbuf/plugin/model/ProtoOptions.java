@@ -61,7 +61,17 @@ public final class ProtoOptions {
         : null;
   }
 
+  /** The declared {@code carrier_java_annotation} values, in declaration order. */
+  static List<String> carrierJavaAnnotations(FileOptions o) {
+    return o.getExtension(RecordbufOptions.carrierJavaAnnotation);
+  }
+
   // --- message and enum options ---
+
+  /** The declared {@code java_annotation} values, in declaration order. */
+  static List<String> javaAnnotations(MessageOptions o) {
+    return o.getExtension(RecordbufOptions.javaAnnotation);
+  }
 
   /** The declared {@code java_interface} types, de-duplicated in declaration order. */
   static List<TypeRef> interfaces(MessageOptions o) {
@@ -102,6 +112,11 @@ public final class ProtoOptions {
 
   // --- oneof options ---
 
+  /** The declared {@code oneof_java_annotation} values, in declaration order. */
+  static List<String> javaAnnotations(OneofOptions o) {
+    return o.getExtension(RecordbufOptions.oneofJavaAnnotation);
+  }
+
   static @Nullable String jsonOneof(OneofOptions o) {
     return o.hasExtension(RecordbufOptions.jsonOneof)
         ? o.getExtension(RecordbufOptions.jsonOneof)
@@ -109,6 +124,11 @@ public final class ProtoOptions {
   }
 
   // --- field options ---
+
+  /** The declared {@code field_java_annotation} values, in declaration order. */
+  static List<String> javaAnnotations(FieldOptions o) {
+    return o.getExtension(RecordbufOptions.fieldJavaAnnotation);
+  }
 
   /** The {@code jackson_format}, or {@code null} when absent; an unknown value fails. */
   static @Nullable JacksonTemporalFormat jacksonFormat(FieldOptions o) {

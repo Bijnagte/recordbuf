@@ -55,7 +55,11 @@ The stubs are built on grpc-java's own types, so the tooling around them works u
 
 - **Interceptors.** Client and server interceptors, call options and deadlines work as they do with protoc-gen-grpc-java's stubs. The request is decoded in the method's marshaller, so a server interceptor sees the typed record.
 - **Server reflection.** Each `<Service>Grpc` embeds the descriptor of its `.proto` file and of every file it imports, and puts it on the method and service descriptors. `ProtoReflectionServiceV1` (from `io.grpc:grpc-services`) lists the service and resolves its types, so `grpcurl` and Postman work. Spring's gRPC server turns reflection on when `grpc-services` is on the classpath.
+- **Servers that need a `PrototypeMarshaller`.** The marshallers implement `MethodDescriptor.PrototypeMarshaller` (with no prototype message, since the messages are records), so servers that require it, such as the Vert.x gRPC server in Quarkus, serve the stubs as they are.
 - **Health, in-process channels, Spring.** These see only grpc-java's service and channel types.
+
+!!! note "Keep grpc-java on one version"
+    `recordbuf-grpc` brings grpc-java as a dependency. A framework platform that also manages grpc-java (Micronaut's, for example) can pin an older version, and Gradle then resolves a mix: `grpc-api` from one release, `grpc-core` and `grpc-services` from another. Import `io.grpc:grpc-bom` at the version `recordbuf-bom` lists, after the framework's platform, so every grpc-java artifact resolves to that one version.
 
 The stubs are not source-compatible with protoc-gen-grpc-java's: the same names, but the message types are the records. On the wire they are identical, so a recordbuf server and a protoc-gen-grpc-java client (or the other way round) interoperate.
 

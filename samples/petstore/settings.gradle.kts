@@ -6,3 +6,8 @@ rootProject.name = "petstore"
 includeBuild("../..") {
     name = "recordbuf-root"
 }
+
+// The scenario suite shared by every sample is test source, not a build. It is a project here only
+// so Spotless can format it (see build.gradle); the sample compiles its directories itself.
+include("scenarios")
+project(":scenarios").projectDir = file("../scenarios")

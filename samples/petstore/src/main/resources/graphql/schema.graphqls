@@ -15,6 +15,7 @@ type Mutation {
   updatePet(input: PetInput!): Pet!
   deletePet(id: ID!): Boolean!
   placeOrder(input: PlaceOrderRequestInput!): Order!
+  advanceOrder(input: AdvanceOrderRequestInput!): Order!
 }
 
 type Subscription {

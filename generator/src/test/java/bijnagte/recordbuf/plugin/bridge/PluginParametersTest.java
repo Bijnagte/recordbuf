@@ -108,7 +108,7 @@ class PluginParametersTest {
     PluginParameters params =
         PluginParameters.parse(
             "avro=on,avro_logical_types=on,graphql=on,graphql_plain_types=UUID,grpc=on,"
-                + "jsonschema=on,jsonschema_version=latest,package_suffix=rec");
+                + "jsonschema=on,jsonschema_version=latest,micronaut_serde=on,native_image=on,package_suffix=rec");
     assertEquals(Set.of(), params.unknownKeys());
     assertEquals(
         Set.of(
@@ -119,6 +119,8 @@ class PluginParametersTest {
             "grpc",
             "jsonschema",
             "jsonschema_version",
+            "micronaut_serde",
+            "native_image",
             "package_suffix"),
         PluginParameters.KNOWN_KEYS);
   }

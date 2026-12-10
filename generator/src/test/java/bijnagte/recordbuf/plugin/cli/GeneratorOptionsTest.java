@@ -69,6 +69,21 @@ class GeneratorOptionsTest {
   }
 
   @Test
+  void nativeImageIsTriState() {
+    assertEquals("native_image=on", parse("--native-image").probe().options.toParameter());
+    assertEquals("native_image=off", parse("--native-image=false").probe().options.toParameter());
+    assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
+  void micronautSerdeIsTriState() {
+    assertEquals("micronaut_serde=on", parse("--micronaut-serde").probe().options.toParameter());
+    assertEquals(
+        "micronaut_serde=off", parse("--micronaut-serde=false").probe().options.toParameter());
+    assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
   void valueOptionsAreCarriedThrough() {
     Parsed p =
         parse(

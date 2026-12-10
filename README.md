@@ -82,7 +82,7 @@ SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (defaul
 | [Build setup](https://bijnagte.github.io/recordbuf/setup/) | Gradle, Maven and `protoc` recipes using the released artifacts |
 | [Modules](https://bijnagte.github.io/recordbuf/modules/) | Which artifact you need, with coordinates and Javadoc |
 | [Reference](https://bijnagte.github.io/recordbuf/reference/generated-output/) | Generated output, plugin parameters, options, bindings, GraphQL, decode limits |
-| [Pet store sample](https://bijnagte.github.io/recordbuf/guides/petstore/) | One set of records over REST, gRPC, GraphQL and Avro |
+| [Pet store samples](https://bijnagte.github.io/recordbuf/guides/petstore/) | One set of records over REST, gRPC, GraphQL and Avro, in Spring Boot, Netflix DGS, Micronaut and Quarkus |
 | [Coming from protobuf-java](https://bijnagte.github.io/recordbuf/guides/protobuf-java/) | What changes, what stays, and the interop converter |
 
 Why recordbuf exists and for whom is in [STRATEGY.md](./STRATEGY.md). The project vocabulary (codec, unknown-field carrier, structural twin, ...) is in [CONCEPTS.md](./CONCEPTS.md). The docs site source is in [`site/`](./site/README.md).
@@ -114,7 +114,7 @@ Use the launcher under `generator/build/install/protoc-gen-recordbuf/bin/`. `ins
 
 [`fixtures/build.gradle`](./fixtures/build.gradle) shows the in-repo wiring with `com.google.protobuf` (protobuf-gradle-plugin). For a project outside this repository use the released artifacts, as the [build setup](https://bijnagte.github.io/recordbuf/setup/) pages show.
 
-The [pet store sample](./samples/petstore/README.md) is a standalone build that includes this repository, and `./gradlew build` runs it (the `petstoreSample` task).
+There are four pet store samples under [`samples/`](./samples): [Spring Boot](./samples/petstore/README.md), [Netflix DGS](./samples/petstore-dgs/README.md), [Micronaut](./samples/petstore-micronaut/README.md) and [Quarkus](./samples/petstore-quarkus/README.md). Each is a standalone build that includes this repository, and `./gradlew build` runs them all (one `<name>Sample` task each, such as `petstoreSample`). They share one proto and one black-box [scenario suite](./samples/scenarios/README.md); the [site guide](https://bijnagte.github.io/recordbuf/guides/petstore/) compares them.
 
 ## Docs site
 
@@ -298,7 +298,7 @@ repo root. The root `build.gradle.kts` is an aggregator that also applies the sh
 
 | Dir | Project | Role |
 |---|---|---|
-| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `bridge/` (the format-bridge seam), `core/` (protobuf record, codec and enum sources), and `avro/`, `graphql/`, `jsonschema/`, `grpc/` (one package per format bridge). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
+| `generator/` | `:recordbuf-generator` | The plugin (`bijnagte.recordbuf.plugin.Main`). `model/` (proto model records), `types/` (type and WKT mapping), `bridge/` (the format-bridge seam), `core/` (protobuf record, codec and enum sources), and `avro/`, `graphql/`, `jsonschema/`, `grpc/` (one package per format bridge), and `nativeimage/` (the GraalVM native-image metadata, switched by `native_image=on`; not a bridge, it reads what the bridges report through `bridge/NativeImageHints`). `com/google/protobuf/compiler/` holds the protoc plugin-protocol shim, which is protocol glue and should not be refactored. |
 | `codegen/` | `:recordbuf-codegen` | Generator-only, dependency-free Java source AST + `SourceRenderer` (import collection, Javadoc, formatting SPI). |
 | `runtime/` | `:recordbuf-runtime` | What generated code calls: `Decoder`/`Wire` framing, `UnknownFields`, `ProtobufMessage`, `ProtobufMarshaller`, `Bytes`, `FieldMask`, `Empty`, `wkt.Wkt`, `validation.ViolationCollector`. |
 | `json/` | `:recordbuf-json` | Jackson support: temporal / bytes / `FieldMask` / `Empty` (de)serializers, oneof reading, dynamic WKT bridging, the JSON envelope, `JsonViolations`. |
@@ -309,7 +309,7 @@ repo root. The root `build.gradle.kts` is an aggregator that also applies the sh
 | `benchmarks/` | `:recordbuf-benchmarks` | JMH throughput and allocation benchmarks comparing recordbuf codecs and interop against protobuf-java (`./gradlew :recordbuf-benchmarks:jmh`), plus a one-command profiler (`./gradlew :recordbuf-benchmarks:profile -Pbench=<regex>`, see [Profiling](#profiling)). Not published; baselines are kept in `benchmarks/results/`. |
 | `fixtures/` | `:recordbuf-fixtures` | Per-feature `.proto` fixtures generated through the real launcher, and the [compatibility suite](#compatibility-suite): a golden matrix over five formats, checked against protobuf-java 4.36.2 and Avro, plus a protobuf conformance mirror. Its Gradle script is Groovy because of the protobuf-gradle-plugin's DSL. |
 
-`samples/petstore/` is the pet store sample, a standalone build outside this table's subprojects. `site/` is the MkDocs source of the [docs site](#docs-site), also outside the Gradle build.
+`samples/` holds the four pet store samples, standalone builds outside this table's subprojects. `site/` is the MkDocs source of the [docs site](#docs-site), also outside the Gradle build.
 
 Other files: `gradle/libs.versions.toml` (the version catalog, where versions are bumped),
 `config/checkstyle/checkstyle.xml` (shared Checkstyle config), `docs/plans/` (implementation plans),

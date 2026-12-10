@@ -29,4 +29,13 @@ public interface FormatBridge {
    * resolve through {@link BridgeContext#table()}.
    */
   List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx);
+
+  /**
+   * What this bridge's output for {@code file} needs from a GraalVM native image. Called after
+   * {@link #emit} for a file the bridge emitted, so it may reuse what {@code emit} worked out; the
+   * default needs nothing.
+   */
+  default NativeImageHints nativeImageHints(ProtoFile file, BridgeContext ctx) {
+    return NativeImageHints.NONE;
+  }
 }

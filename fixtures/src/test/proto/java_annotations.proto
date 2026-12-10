@@ -1,0 +1,48 @@
+// Record-only fixture for the java_annotation, oneof_java_annotation, field_java_annotation and
+// carrier_java_annotation options. It is generated from the `test` proto source set by
+// generateTestProto, and JavaAnnotationsTest reads where each annotation landed by reflection.
+// The annotation types live in bijnagte.recordbuf.fixture.javaannotations.api, a different package
+// from the generated records, so the generator has to import them.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.javaannotations;
+
+option java_package = "bijnagte.recordbuf.fixture.javaannotations";
+option java_multiple_files = true;
+// The Avro bridge is off: the fixture is about the Java surface, and the nested Pet.Tag would need
+// an Avro twin the test source set does not compile.
+option (.recordbuf.avro) = RECORDBUF_AVRO_OFF;
+
+import "recordbuf_options.proto";
+
+// On every synthetic carrier component of every record in this file: the oneof holder component,
+// jsonExtras and unknownFields.
+option (.recordbuf.carrier_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Skipped";
+
+// A message with every placement. The record gets a label and a keyed annotation whose argument
+// holds a nested annotation; one field and the oneof get annotations of their own.
+message Pet {
+  option (.recordbuf.java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Label(\"pet\")";
+  option (.recordbuf.java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Keyed(key = @bijnagte.recordbuf.fixture.javaannotations.api.Inner(\"id@pets\"))";
+
+  // The mail address holds an at sign, which must survive the argument text.
+  string id = 1 [(.recordbuf.field_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Label(\"owner@example.com\")"];
+  string name = 2;
+  map<string, string> labels = 3 [(.recordbuf.field_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Label(\"map\")"];
+
+  oneof kind {
+    option (.recordbuf.oneof_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Marker";
+    string dog = 4;
+    int32 cat = 5;
+  }
+
+  // A nested message with no options of its own: it still carries the file's carrier annotations.
+  message Tag {
+    string text = 1;
+  }
+}
+
+// A message with no annotation options at all: only the file-level carrier annotation reaches it.
+message Plain {
+  string text = 1;
+}

@@ -26,7 +26,23 @@ public enum Feature {
   /** The JSON Schema bridge. */
   JSON_SCHEMA("jsonschema", false),
   /** The gRPC bridge. */
-  GRPC("grpc", true);
+  GRPC("grpc", true),
+  /**
+   * GraalVM native-image metadata for the generated classes. It has no file option: a native image
+   * is a build decision, so only the plugin parameter turns it on.
+   */
+  NATIVE_IMAGE("native_image", false),
+  /**
+   * Experimental: shapes the generated Jackson surface for Micronaut Serialization
+   * (micronaut-serde) instead of Jackson databind. The records drop every annotation Serde's
+   * annotation processor rejects (the {@code using}/{@code contentUsing}/{@code keyUsing}
+   * serializers and {@code @JsonSetter} null handling), carry a {@code @JsonClassDescription} so
+   * Serde introspects them without a Serde-specific annotation, keep {@code jsonExtras} visible to
+   * Serde, and mark the JSON creator's repeated and map parameters {@code @Nullable}. It has no
+   * file option (the codec is a build decision) and does nothing for a file without the Jackson
+   * surface.
+   */
+  MICRONAUT_SERDE("micronaut_serde", false);
 
   private final String parameterKey;
   private final boolean defaultEnabled;
@@ -48,7 +64,8 @@ public enum Feature {
 
   /**
    * The file's explicit setting of this feature, or {@code null} when the file does not set it. For
-   * {@link #AVRO}, {@code RECORDBUF_AVRO_NONE} counts as not set.
+   * {@link #AVRO}, {@code RECORDBUF_AVRO_NONE} counts as not set; {@link #NATIVE_IMAGE} and {@link
+   * #MICRONAUT_SERDE} have no file option, so they are always {@code null}.
    */
   public @Nullable Boolean fileOption(FileOptions options) {
     return switch (this) {
@@ -57,6 +74,7 @@ public enum Feature {
       case GRAPHQL -> boolOption(options, RecordbufOptions.graphql);
       case JSON_SCHEMA -> boolOption(options, RecordbufOptions.jsonSchema);
       case GRPC -> boolOption(options, RecordbufOptions.grpc);
+      case NATIVE_IMAGE, MICRONAUT_SERDE -> null;
     };
   }
 

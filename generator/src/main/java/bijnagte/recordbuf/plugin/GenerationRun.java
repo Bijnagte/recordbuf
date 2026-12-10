@@ -23,6 +23,7 @@ import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.nativeimage.NativeImageEmitter;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
@@ -50,6 +51,7 @@ final class GenerationRun {
   private final Map<String, ProtoFile> models;
   private final BridgeContext bridgeContext;
   private final BridgeRegistry bridgeRegistry;
+  private final NativeImageEmitter nativeImageEmitter = new NativeImageEmitter();
   private final List<String> filesToGenerate;
 
   /** Java packages whose {@code package-info.java} is already in the output. */
@@ -152,9 +154,13 @@ final class GenerationRun {
               GeneratedFiles.javaPath(javaPkg, JavaNames.cap(m.name())),
               m,
               fileName,
-              pf.jackson()));
+              pf.jackson(),
+              bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
+    if (bridgeContext.enabled(Feature.NATIVE_IMAGE, pf)) {
+      files.addAll(nativeImageEmitter.emit(pf, bridgeRegistry.nativeImageHints(pf, bridgeContext)));
+    }
     return files;
   }
 
@@ -174,8 +180,13 @@ final class GenerationRun {
    * {@link RecordSpec} with a nested {@code Codec} and renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateRecord(
-      String javaPkg, String outName, Message m, String sourceName, boolean jackson) {
-    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson);
+      String javaPkg,
+      String outName,
+      Message m,
+      String sourceName,
+      boolean jackson,
+      boolean micronautSerde) {
+    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson, micronautSerde);
     // A message with protobuf-java interop registers its own type as external, so the protobuf-java
     // class of the same short name is written fully qualified.
     Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();

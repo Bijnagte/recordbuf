@@ -1,15 +1,19 @@
 package bijnagte.recordbuf.fixture.grpcstubs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.grpc.rec.EchoGrpc;
 import bijnagte.recordbuf.fixture.grpc.rec.Note;
 import bijnagte.recordbuf.runtime.Empty;
+import io.grpc.MethodDescriptor;
+import io.grpc.MethodDescriptor.PrototypeMarshaller;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -66,6 +70,27 @@ class GrpcStubsTest {
       assertTrue(
           spies.seen.contains("server " + rpc + " " + Note.class.getName()), spies.seen.toString());
     }
+  }
+
+  @Test
+  void everyMarshallerReportsTheRecordClassItCarries() {
+    for (MethodDescriptor<Note, Note> method :
+        List.of(
+            EchoGrpc.getSayMethod(),
+            EchoGrpc.getListenMethod(),
+            EchoGrpc.getCollectMethod(),
+            EchoGrpc.getTalkMethod())) {
+      assertEquals(Note.class, messageClass(method.getRequestMarshaller()));
+      assertEquals(Note.class, messageClass(method.getResponseMarshaller()));
+    }
+    assertEquals(Empty.class, messageClass(EchoGrpc.getPingMethod().getRequestMarshaller()));
+    assertEquals(Instant.class, messageClass(EchoGrpc.getPingMethod().getResponseMarshaller()));
+    assertEquals(String.class, messageClass(EchoGrpc.getCountMethod().getRequestMarshaller()));
+    assertEquals(Long.class, messageClass(EchoGrpc.getCountMethod().getResponseMarshaller()));
+  }
+
+  private static Class<?> messageClass(MethodDescriptor.Marshaller<?> marshaller) {
+    return assertInstanceOf(PrototypeMarshaller.class, marshaller).getMessageClass();
   }
 
   @Test

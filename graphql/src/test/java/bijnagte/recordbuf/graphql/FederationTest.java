@@ -2,11 +2,18 @@ package bijnagte.recordbuf.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import graphql.ExecutionResult;
+import graphql.execution.TypeResolutionParameters;
+import graphql.schema.GraphQLObjectType;
+import graphql.schema.GraphQLScalarType;
 import graphql.schema.GraphQLSchema;
+import graphql.schema.TypeResolver;
 import graphql.schema.idl.RuntimeWiring;
+import graphql.schema.idl.SchemaGenerator;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import java.io.IOException;
@@ -22,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoaderRegistry;
 import org.dataloader.MappedBatchLoader;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
@@ -189,5 +197,89 @@ class FederationTest {
 
     assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
     assertEquals(TestGraphQl.json("{\"id\":\"c-1\"}"), TestGraphQl.data(result).at("/_entities/0"));
+  }
+
+  /**
+   * The two factories wired by hand, the way a framework that owns the federation transform does.
+   */
+  private static GraphQLSchema schemaFromFactories() {
+    TypeDefinitionRegistry registry =
+        TestGraphQl.registry(
+            """
+            scalar _Any
+            union _Entity = Pet | Customer
+            type Query { pet(id: String!): Pet _entities(representations: [_Any!]!): [_Entity]! }
+            type Pet { id: String name: String }
+            type Customer { id: String }
+            """);
+    GraphQlFileWiring fileWiring = new TestWiring();
+    RuntimeWiring wiring =
+        RecordbufGraphQl.configure(RuntimeWiring.newRuntimeWiring(), fileWiring)
+            .scalar(GraphQLScalarType.newScalar(Scalars.JSON).name("_Any").build())
+            .type(
+                "Query",
+                type -> type.dataFetcher("_entities", RecordbufGraphQl.entitiesFetcher(fileWiring)))
+            .type(
+                "_Entity",
+                type -> type.typeResolver(RecordbufGraphQl.entityTypeResolver(fileWiring)))
+            .build();
+    return new SchemaGenerator().makeExecutableSchema(registry, wiring);
+  }
+
+  @Test
+  void entitiesFetcherResolvesTwoEntityTypesLikeTheFederatedSchema() throws IOException {
+    String query =
+        "{ _entities(representations: [{__typename: \"Pet\", id: \"%s\"}, {__typename: \"Customer\", id: \"c-1\"}, {__typename: \"Pet\", id: \"%s\"}]) { __typename ... on Pet { id name } ... on Customer { id } } }"
+            .formatted(KNOWN_A, KNOWN_B);
+    PetLoader federatedLoader = new PetLoader();
+    PetLoader factoryLoader = new PetLoader();
+
+    ExecutionResult federated =
+        TestGraphQl.execute(
+            schema(),
+            DataLoaders.register(new DataLoaderRegistry(), Pet.class, federatedLoader),
+            query);
+    ExecutionResult viaFactories =
+        TestGraphQl.execute(
+            schemaFromFactories(),
+            DataLoaders.register(new DataLoaderRegistry(), Pet.class, factoryLoader),
+            query);
+
+    assertTrue(viaFactories.getErrors().isEmpty(), viaFactories.getErrors().toString());
+    assertEquals(TestGraphQl.data(federated), TestGraphQl.data(viaFactories));
+    assertEquals(
+        TestGraphQl.json("{\"__typename\":\"Customer\",\"id\":\"c-1\"}"),
+        TestGraphQl.data(viaFactories).at("/_entities/1"));
+    assertEquals(1, factoryLoader.batches.size());
+    assertEquals(Set.of(KNOWN_A, KNOWN_B), factoryLoader.batches.get(0));
+  }
+
+  @Test
+  void entityTypeResolverMapsARecordToItsTypeName() {
+    GraphQLSchema schema = schemaFromFactories();
+    TypeResolver resolver = RecordbufGraphQl.entityTypeResolver(new TestWiring());
+
+    assertEquals("Pet", resolver(resolver, schema, new Pet(KNOWN_A, "a")));
+    assertEquals("Customer", resolver(resolver, schema, new Customer("c-1")));
+    assertNull(resolver(resolver, schema, "not an entity"));
+  }
+
+  private static @Nullable String resolver(
+      TypeResolver resolver, GraphQLSchema schema, Object entity) {
+    GraphQLObjectType type =
+        resolver.getType(
+            TypeResolutionParameters.newParameters().value(entity).schema(schema).build());
+    return type == null ? null : type.getName();
+  }
+
+  @Test
+  void bothFactoriesRejectATypeWiredTwice() {
+    GraphQlFileWiring first = new TestWiring();
+    GraphQlFileWiring second = new TestWiring();
+
+    assertThrows(
+        IllegalArgumentException.class, () -> RecordbufGraphQl.entitiesFetcher(first, second));
+    assertThrows(
+        IllegalArgumentException.class, () -> RecordbufGraphQl.entityTypeResolver(first, second));
   }
 }

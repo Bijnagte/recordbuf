@@ -1,0 +1,59 @@
+package io.github.bijnagte.petstore.rest;
+
+import io.github.bijnagte.petstore.domain.PetService;
+import io.github.bijnagte.petstore.model.Pet;
+import jakarta.validation.Valid;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import java.util.List;
+import java.util.UUID;
+import org.jboss.resteasy.reactive.ResponseStatus;
+import org.jboss.resteasy.reactive.RestPath;
+
+/**
+ * REST endpoints for pets. The request and response bodies are the generated recordbuf records;
+ * Jackson reads and writes them through the annotations recordbuf generated on them, and
+ * {@code @Valid} runs Hibernate Validator over the constraints recordbuf mirrored onto them.
+ */
+@Path("/pets")
+class PetResource {
+
+  private final PetService pets;
+
+  PetResource(PetService pets) {
+    this.pets = pets;
+  }
+
+  @GET
+  public List<Pet> list() {
+    return pets.list();
+  }
+
+  @GET
+  @Path("/{id}")
+  public Pet get(@RestPath UUID id) {
+    return pets.get(id);
+  }
+
+  @POST
+  @ResponseStatus(201)
+  public Pet create(@Valid Pet pet) {
+    return pets.create(pet);
+  }
+
+  @PUT
+  @Path("/{id}")
+  public Pet update(@RestPath UUID id, @Valid Pet pet) {
+    return pets.update(id, pet);
+  }
+
+  @DELETE
+  @Path("/{id}")
+  @ResponseStatus(204)
+  public void delete(@RestPath UUID id) {
+    pets.delete(id);
+  }
+}

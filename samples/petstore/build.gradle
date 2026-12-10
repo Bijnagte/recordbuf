@@ -72,6 +72,25 @@ def recordbufLauncher = file('../../generator/build/install/protoc-gen-recordbuf
 def installLauncher = gradle.includedBuild('recordbuf-root').task(':recordbuf-generator:installDist')
 def optionsProtoDir = file('../../options/src/main/proto')
 
+sourceSets {
+    main {
+        proto {
+            // The pet store proto is shared by every sample under samples/.
+            srcDir '../proto'
+        }
+    }
+    test {
+        java {
+            // The black-box scenario suite shared by every sample: this sample serves every
+            // transport, so it compiles all four directories. See ../scenarios/README.md.
+            srcDir '../scenarios/src/common/java'
+            srcDir '../scenarios/src/rest/java'
+            srcDir '../scenarios/src/grpc/java'
+            srcDir '../scenarios/src/graphql/java'
+        }
+    }
+}
+
 protobuf {
     protoc {
         artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
@@ -85,7 +104,14 @@ protobuf {
         all().configureEach { task ->
             // The sample uses only recordbuf records, so the protobuf-java classes are not generated.
             task.builtins.removeByName('java')
-            task.plugins.create('recordbuf')
+            task.plugins.create('recordbuf') {
+                // GraphQL comes from this plugin parameter, not from a file option: the proto is
+                // shared with samples that do not serve GraphQL. The test-only legacy proto stays
+                // without it.
+                if (task.name == 'generateProto') {
+                    option 'graphql=on'
+                }
+            }
             task.includeDirs.from(optionsProtoDir)
             task.dependsOn installLauncher
             // The plugin executable is not a tracked input, so track its install dir to regenerate
@@ -111,6 +137,28 @@ spotless {
         target 'src/**/*.java'
         googleJavaFormat(libs.versions.google.java.format.get())
     }
+}
+
+// Spotless only formats files inside its own project directory, so the shared scenario sources get a
+// Gradle project of their own that carries nothing but the formatter. check and spotlessApply here
+// run it too, so this build formats and checks the suite along with the sample.
+project(':scenarios') {
+    apply plugin: 'com.diffplug.spotless'
+    repositories {
+        mavenCentral()
+    }
+    spotless {
+        java {
+            target 'src/**/*.java'
+            googleJavaFormat(libs.versions.google.java.format.get())
+        }
+    }
+}
+tasks.named('check') {
+    dependsOn ':scenarios:spotlessCheck'
+}
+tasks.named('spotlessApply') {
+    dependsOn ':scenarios:spotlessApply'
 }
 
 tasks.withType(Test).configureEach {

@@ -60,12 +60,18 @@ public final class ModelLoader {
   private boolean jacksonEnabled = true;
   // The name of the file being loaded, for error messages. Set by load().
   private String fileName = "";
+  // The file's carrier_java_annotation values, parsed once by load() and shared by every message.
+  private List<JavaAnnotation> carrierAnnotations = List.of();
   private final Relations relations;
 
   // Option names used in error messages.
   private static final String KEY_JAVA_TYPE = "recordbuf.key_java_type";
   private static final String VALUE_JAVA_TYPE = "recordbuf.value_java_type";
   private static final String CONSTRAINTS = "recordbuf.constraints";
+  private static final String JAVA_ANNOTATION = "recordbuf.java_annotation";
+  private static final String ONEOF_JAVA_ANNOTATION = "recordbuf.oneof_java_annotation";
+  private static final String FIELD_JAVA_ANNOTATION = "recordbuf.field_java_annotation";
+  private static final String CARRIER_JAVA_ANNOTATION = "recordbuf.carrier_java_annotation";
 
   public ModelLoader(FileTable table, String javaPackageForThisFile) {
     this.table = table;
@@ -82,6 +88,11 @@ public final class ModelLoader {
     this.fileName = fdp.getName();
     Boolean jackson = ProtoOptions.jackson(options);
     this.jacksonEnabled = jackson == null || jackson;
+    this.carrierAnnotations =
+        javaAnnotations(
+            CARRIER_JAVA_ANNOTATION,
+            "file \"" + fileName + "\"",
+            ProtoOptions.carrierJavaAnnotations(options));
     List<Message> topMsgs = new ArrayList<>();
     for (int i = 0; i < fdp.getMessageTypeCount(); i++) {
       DescriptorProto m = fdp.getMessageType(i);
@@ -250,6 +261,16 @@ public final class ModelLoader {
       FieldDescriptorProto raw = m.getField(i);
       Field f = loadField(m, raw, protoScope, child(basePath, 2, i));
       if (raw.hasOneofIndex() && !raw.getProto3Optional()) {
+        if (!f.javaAnnotations().isEmpty()) {
+          throw new IllegalStateException(
+              FIELD_JAVA_ANNOTATION
+                  + " is set on oneof member \""
+                  + m.getName()
+                  + "."
+                  + raw.getName()
+                  + "\" but the option does not apply to a oneof member; annotate the oneof with "
+                  + ONEOF_JAVA_ANNOTATION);
+        }
         // Group by oneofIndex. Top-level fields stay in declaration order in the flat list.
         oneofMembersByIndex.computeIfAbsent(raw.getOneofIndex(), k -> new ArrayList<>()).add(f);
       } else {
@@ -314,6 +335,11 @@ public final class ModelLoader {
               .parentDescriptor(m)
               .members(members)
               .jsonOneof(jsonOneof)
+              .javaAnnotations(
+                  javaAnnotations(
+                      ONEOF_JAVA_ANNOTATION,
+                      "oneof \"" + m.getName() + "." + od.getName() + "\"",
+                      ProtoOptions.javaAnnotations(od.getOptions())))
               .build());
     }
 
@@ -355,7 +381,19 @@ public final class ModelLoader {
         .protobufJava(refPkg)
         .entity(entity)
         .graphqlUsage(ProtoOptions.graphqlUsage(m.getOptions()))
+        .javaAnnotations(
+            javaAnnotations(
+                JAVA_ANNOTATION,
+                "message \"" + m.getName() + "\"",
+                ProtoOptions.javaAnnotations(m.getOptions())))
+        .carrierAnnotations(carrierAnnotations)
         .build();
+  }
+
+  /** Parses the values of one annotation option, failing on the first invalid one. */
+  private static List<JavaAnnotation> javaAnnotations(
+      String option, String element, List<String> values) {
+    return values.stream().map(v -> JavaAnnotation.parse(option, element, v)).toList();
   }
 
   /**
@@ -538,6 +576,7 @@ public final class ModelLoader {
         .jacksonFormat(synthetic.jacksonFormat())
         .jsonName(synthetic.jsonName())
         .constraints(synthetic.constraints())
+        .javaAnnotations(synthetic.javaAnnotations())
         .build();
   }
 
@@ -771,6 +810,11 @@ public final class ModelLoader {
                 && !f.getOptions().getPacked())
         .constraints(ProtoOptions.constraints(f.getOptions()))
         .ref(ref)
+        .javaAnnotations(
+            javaAnnotations(
+                FIELD_JAVA_ANNOTATION,
+                "field \"" + owner.getName() + "." + f.getName() + "\"",
+                ProtoOptions.javaAnnotations(f.getOptions())))
         .build();
   }
 

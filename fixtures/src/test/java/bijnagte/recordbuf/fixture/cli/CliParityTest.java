@@ -48,7 +48,8 @@ class CliParityTest {
                 "--out",
                 out.toString(),
                 "--graphql",
-                "--jsonschema")
+                "--jsonschema",
+                "--native-image")
             .redirectErrorStream(true)
             .start();
     String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

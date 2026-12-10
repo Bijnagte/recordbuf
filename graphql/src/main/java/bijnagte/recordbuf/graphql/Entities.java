@@ -53,8 +53,7 @@ final class Entities {
   }
 
   /** The {@code _entities} fetcher: resolves each representation through its type's handler. */
-  static DataFetcher<CompletableFuture<DataFetcherResult<List<@Nullable Object>>>> fetcher(
-      Map<String, EntityHandler<?>> handlers) {
+  static DataFetcher<Object> fetcher(Map<String, EntityHandler<?>> handlers) {
     return env -> {
       List<Map<String, Object>> representations =
           Objects.requireNonNull(env.getArgument("representations"), "representations");

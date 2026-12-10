@@ -1,0 +1,192 @@
+// The Quarkus sample's copy of the pet store schema.
+//
+// Why a copy: SmallRye GraphQL is code-first, so it builds its schema from the generated records and
+// needs annotations on them (@Union on the oneof, @Key on the entities).
+// recordbuf writes those from the options marked "SmallRye" below. The other samples share
+// samples/proto/petstore/v1/petstore.proto and get their GraphQL from the generated schema, so they
+// must not carry them.
+//
+// What must not change: the shapes. Every message, field (name, number, type, label, oneof), enum,
+// service and method must be identical to the shared proto, because the black-box scenarios in
+// samples/scenarios send the same wire and JSON bytes to every sample. Add a field to one file and
+// you must add it to the other. PetStoreProtoShapeTest compares the two descriptors with every
+// option stripped and fails the build on any difference.
+//
+// This file lives in src/main/recordbuf-proto, not src/main/proto, because Quarkus's own gRPC code
+// generation scans src/main/proto and recordbuf generates the stubs here instead.
+syntax = "proto3";
+
+package petstore.v1;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+
+option java_package = "io.github.bijnagte.petstore.model";
+option java_multiple_files = true;
+
+// ---- Domain ---------------------------------------------------------------
+
+enum PetStatus {
+  PET_STATUS_UNSPECIFIED = 0;
+  PET_STATUS_AVAILABLE = 1;
+  PET_STATUS_RESERVED = 2;
+  PET_STATUS_SOLD = 3;
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_PLACED = 1;
+  ORDER_STATUS_PACKED = 2;
+  ORDER_STATUS_SHIPPED = 3;
+  ORDER_STATUS_DELIVERED = 4;
+}
+
+message Dog {
+  string breed = 1;
+  bool good_boy = 2;
+}
+
+message Cat {
+  string breed = 1;
+  bool indoor = 2;
+}
+
+message Bird {
+  string species = 1;
+  bool can_talk = 2;
+}
+
+message Pet {
+  // A federation entity: the schema marks the type with @key(fields: "id").
+  option (recordbuf.entity) = {key: "id"};
+  // The record implements this interface; recordbuf only writes the implements clause.
+  option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced";
+  // SmallRye: the federation key (a repeatable annotation, so SmallRye emits @key(fields: "id")).
+  option (recordbuf.java_annotation) =
+      "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
+
+  // Identifier-shaped: the wire stays a plain string, but the record holds a UUID (R11).
+  // Deliberately unconstrained: the id is null on create (the server assigns it).
+  string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+  string name = 2 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
+  // Becomes a sealed interface with one record per case.
+  oneof kind {
+    // SmallRye: the sealed interface is a GraphQL union. It names the union after the interface
+    // (Kind), which @Union's value does not change, so @Name gives it the other samples' PetKind.
+    option (recordbuf.oneof_java_annotation) = "io.smallrye.graphql.api.Union";
+    option (recordbuf.oneof_java_annotation) = "org.eclipse.microprofile.graphql.Name(\"PetKind\")";
+    Dog dog = 3;
+    Cat cat = 4;
+    Bird bird = 5;
+  }
+  PetStatus status = 6;
+  // A Timestamp becomes a java.time.Instant.
+  google.protobuf.Timestamp added_at = 7;
+  repeated string tags = 8 [(recordbuf.constraints) = {size: {max: 10}}];
+  int64 price_cents = 9 [(recordbuf.constraints) = {min: 0}];
+}
+
+message Order {
+  option (recordbuf.entity) = {key: "id"};
+  // SmallRye: the federation key.
+  option (recordbuf.java_annotation) =
+      "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
+
+  string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+  // The raw ids stay on the wire as strings; the ref adds the GraphQL edge Order.pets, which
+  // resolves through the app's Pet batch loader. A ref needs the id's Java type to match the
+  // target's key (UUID).
+  repeated string pet_ids = 2 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.ref) = {type: "Pet", edge: "pets"}
+  ];
+  OrderStatus status = 3;
+  google.protobuf.Timestamp placed_at = 4;
+  map<string, string> attributes = 5;
+}
+
+// ---- Requests and responses -----------------------------------------------
+
+// The request messages below are only ever sent in, so they are declared RECORDBUF_GRAPHQL_INPUT: the
+// GraphQL schema gets an input type for each (for example PlaceOrderRequestInput) and no output type.
+// Pet is not declared: CreatePet and UpdatePet take it, so it is both a Pet and a PetInput.
+
+message GetPetRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+}
+
+message ListPetsRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+}
+
+message ListPetsResponse {
+  repeated Pet pets = 1;
+}
+
+message DeletePetRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+}
+
+message DeletePetResponse {}
+
+message PlaceOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  repeated string pet_ids = 1 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.constraints) = {not_empty: true}
+  ];
+  map<string, string> attributes = 2;
+}
+
+message GetOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+}
+
+message WatchOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  string order_id = 1;
+}
+
+message AdvanceOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  string order_id = 1 [(recordbuf.java_type) = "java.util.UUID"];
+  OrderStatus status = 2;
+}
+
+message OrderStatusUpdate {
+  string order_id = 1;
+  OrderStatus status = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+// Appended to the event log when an order is placed; stored as Avro.
+message OrderEvent {
+  string order_id = 1;
+  OrderStatus status = 2;
+  google.protobuf.Timestamp occurred_at = 3;
+  Order order = 4;
+}
+
+// ---- Services -------------------------------------------------------------
+
+// recordbuf generates PetServiceGrpc and OrderServiceGrpc from these: the server base classes the
+// grpc/ services extend and the stubs the clients call, with the records as the messages. They also
+// make every rpc request type a GraphQL input type.
+
+service PetService {
+  rpc CreatePet(Pet) returns (Pet);
+  rpc GetPet(GetPetRequest) returns (Pet);
+  rpc ListPets(ListPetsRequest) returns (ListPetsResponse);
+  rpc UpdatePet(Pet) returns (Pet);
+  rpc DeletePet(DeletePetRequest) returns (DeletePetResponse);
+}
+
+service OrderService {
+  rpc PlaceOrder(PlaceOrderRequest) returns (Order);
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc AdvanceOrder(AdvanceOrderRequest) returns (Order);
+  rpc WatchOrder(WatchOrderRequest) returns (stream OrderStatusUpdate);
+}

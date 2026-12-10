@@ -1,0 +1,293 @@
+// The sample's build is Groovy on purpose: the protobuf Gradle plugin's per-task DSL is only
+// comfortable to drive from Groovy (see fixtures/build.gradle in the repository root for the
+// details). Everything else is what an ordinary Quarkus project would have.
+import java.util.concurrent.TimeUnit
+
+plugins {
+    id 'java'
+    alias(libs.plugins.quarkus) apply false
+    alias(libs.plugins.protobuf) apply false
+    alias(libs.plugins.spotless)
+}
+
+// The Quarkus plugin adds source sets with hyphenated names (native-test, quarkus-generated-sources,
+// quarkus-test-generated-sources). The protobuf plugin (0.10.1) looks up each source set's
+// configurations by "<name>CompileOnly" and "<name>Implementation", but Gradle camel-cases them
+// (nativeTestCompileOnly), so applying the two plugins together fails with "Configuration with name
+// 'native-testCompileOnly' not found". Declaring the names the protobuf plugin looks for, before
+// either plugin is applied, is enough: Quarkus never uses them, and neither does this build.
+['native-test', 'quarkus-generated-sources', 'quarkus-test-generated-sources'].each { name ->
+    ['CompileOnly', 'Implementation'].each { suffix ->
+        configurations.create(name + suffix)
+    }
+}
+apply plugin: 'io.quarkus'
+apply plugin: 'com.google.protobuf'
+
+group = 'io.github.bijnagte.petstore'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Declared before the dependencies block, which adds to this source set's configurations.
+sourceSets {
+    // The shared pet store proto, compiled only to a descriptor set for PetStoreProtoShapeTest:
+    // nothing is generated from it and nothing depends on this source set's output.
+    sharedProto {
+        proto {
+            srcDir '../proto'
+        }
+    }
+}
+
+dependencies {
+    implementation platform(libs.quarkus.bom)
+    // Keeps every io.grpc artifact on the version recordbuf-grpc builds against (see the catalog).
+    implementation platform(libs.grpc.bom)
+
+    // recordbuf: the generated records call into the runtime; JSON and Avro are default-on
+    // bindings, so their support libraries must be on the compile classpath too. There is no
+    // recordbuf-graphql: this sample does not use the generated schema (SmallRye is code-first).
+    implementation libs.recordbuf.runtime
+    implementation libs.recordbuf.json
+    implementation libs.recordbuf.avro
+    // The gRPC stubs recordbuf generates for the proto's services run on this module (it brings
+    // grpc-java). Generation is on by default for any file that declares a service.
+    implementation libs.recordbuf.grpc
+    implementation libs.jspecify
+    // The recordbuf options proto extends descriptor.proto, so protoc needs the well-known types
+    // that this jar provides.
+    implementation libs.protobuf.java
+
+    implementation 'io.quarkus:quarkus-arc'
+    // REST with Jackson. Quarkus 4's Jackson is Jackson 3, the line recordbuf-json targets.
+    implementation 'io.quarkus:quarkus-rest-jackson'
+    implementation 'io.quarkus:quarkus-grpc'
+    implementation 'io.quarkus:quarkus-smallrye-graphql'
+    implementation 'io.quarkus:quarkus-hibernate-validator'
+    // Serves gRPC server reflection from the descriptors the generated stubs embed.
+    implementation 'io.grpc:grpc-services'
+
+    // protoc needs the well-known types (timestamp.proto) to compile the shared proto.
+    sharedProtoImplementation libs.protobuf.java
+
+    testImplementation 'io.quarkus:quarkus-junit'
+    testImplementation 'io.grpc:grpc-inprocess'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The protoc plugin only exists as an executable. This sample points protoc at the launcher built
+// from the repository, which keeps it in step with the generator. A project outside this
+// repository would download the released launcher (or the fat-jar wrapper) instead; see README.md.
+def recordbufLauncher = file('../../generator/build/install/protoc-gen-recordbuf/bin/protoc-gen-recordbuf')
+def installLauncher = gradle.includedBuild('recordbuf-root').task(':recordbuf-generator:installDist')
+def optionsProtoDir = file('../../options/src/main/proto')
+
+sourceSets {
+    main {
+        proto {
+            // This sample's copy of the pet store proto (the shared one is samples/proto, with the
+            // same shapes and no SmallRye annotations; PetStoreProtoShapeTest compares them). It
+            // lives outside src/main/proto on purpose: Quarkus's own gRPC code generation scans
+            // that directory, and recordbuf generates the gRPC stubs here instead.
+            srcDirs = ['src/main/recordbuf-proto']
+        }
+    }
+    test {
+        java {
+            // The black-box scenario suite shared by every sample: this sample serves every
+            // transport, so it compiles all four directories. See ../scenarios/README.md.
+            srcDir '../scenarios/src/common/java'
+            srcDir '../scenarios/src/rest/java'
+            srcDir '../scenarios/src/grpc/java'
+            srcDir '../scenarios/src/graphql/java'
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+    }
+    plugins {
+        create('recordbuf') {
+            path = recordbufLauncher.absolutePath
+        }
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            task.includeDirs.from(optionsProtoDir)
+            // The sample uses only recordbuf records, so the protobuf-java classes are not generated.
+            task.builtins.removeByName('java')
+            if (task.sourceSet.name == 'sharedProto') {
+                // Descriptor set only, for the shape guard: no generation from the shared proto.
+                task.generateDescriptorSet = true
+                task.descriptorSetOptions.path = "${buildDir}/shape/shared.desc"
+                return
+            }
+            if (task.sourceSet.name == 'main') {
+                // The same for this sample's own proto, in addition to the generated records.
+                task.generateDescriptorSet = true
+                task.descriptorSetOptions.path = "${buildDir}/shape/quarkus.desc"
+            }
+            // No graphql=on: SmallRye GraphQL is code-first and reads the records, so the
+            // generated schema and wiring are not used here.
+            task.plugins.create('recordbuf') {
+                // GraalVM native-image metadata for the generated classes (see "Native" in the
+                // README); the processResources copy below packages it.
+                option 'native_image=on'
+            }
+            task.dependsOn installLauncher
+            // The plugin executable is not a tracked input, so track its install dir to regenerate
+            // whenever the generator changes.
+            task.inputs.dir(file('../../generator/build/install/protoc-gen-recordbuf')).optional()
+        }
+    }
+}
+
+// The generator writes the native-image metadata for the generated records and Avro twins
+// (META-INF/native-image/recordbuf-generated/**) next to the generated Java sources. Package it as
+// classpath resources: native-image reads it from there.
+tasks.named('processResources') {
+    from(layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')) {
+        include 'META-INF/native-image/**'
+    }
+    dependsOn 'generateProto'
+}
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        googleJavaFormat(libs.versions.google.java.format.get())
+    }
+}
+
+// Spotless only formats files inside its own project directory, so the shared scenario sources get a
+// Gradle project of their own that carries nothing but the formatter. check and spotlessApply here
+// run it too, so this build formats and checks the suite along with the sample.
+project(':scenarios') {
+    apply plugin: 'com.diffplug.spotless'
+    repositories {
+        mavenCentral()
+    }
+    spotless {
+        java {
+            target 'src/**/*.java'
+            googleJavaFormat(libs.versions.google.java.format.get())
+        }
+    }
+}
+tasks.named('check') {
+    dependsOn ':scenarios:spotlessCheck'
+}
+tasks.named('spotlessApply') {
+    dependsOn ':scenarios:spotlessApply'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    // PetStoreProtoShapeTest compares these two descriptor sets, which protoc writes from this
+    // sample's proto and from the shared one.
+    dependsOn 'generateProto', 'generateSharedProtoProto'
+    systemProperty 'petstore.shape.shared', "${buildDir}/shape/shared.desc"
+    systemProperty 'petstore.shape.quarkus', "${buildDir}/shape/quarkus.desc"
+    systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
+}
+
+// The External*ScenariosIT classes need a running app, so the JVM test task leaves them out. They run
+// in nativeScenarioTest, against the native executable. See README.md (Native).
+tasks.named('test') {
+    exclude '**/External*ScenariosIT.class'
+}
+
+// Native image. quarkusBuild builds the native executable when quarkus.native.enabled is true, and
+// the JDK that builds it is the one GRAALVM_HOME names (GraalVM for JDK 25), not the JDK that runs
+// Gradle. Only a build that asks for nativeScenarioTest turns that on, so check and build never
+// need GraalVM; an ordinary build still packages the JVM app.
+gradle.taskGraph.whenReady { graph ->
+    if (graph.hasTask(':nativeScenarioTest')) {
+        quarkus.quarkusBuildProperties.put('quarkus.native.enabled', 'true')
+    }
+}
+
+// Not part of check or build: builds the native executable, launches it on a free port (Quarkus 4
+// serves HTTP, GraphQL and gRPC on the same one), runs the External*ScenariosIT classes against it,
+// and stops it.
+def nativeExecutable = layout.buildDirectory.file("${project.name}-${project.version}-runner")
+def nativeAppLog = layout.buildDirectory.file('native-scenarios/app.log')
+def nativeApp = [process: null, port: 0]
+
+def freePort = {
+    new ServerSocket(0).withCloseable { it.localPort }
+}
+
+def stopNativeApp = tasks.register('stopNativeApp') {
+    doLast {
+        Process process = nativeApp.process
+        if (process != null) {
+            process.destroy()
+            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+                process.destroyForcibly().waitFor()
+            }
+            nativeApp.process = null
+        }
+    }
+}
+
+tasks.register('nativeScenarioTest', Test) {
+    group = 'verification'
+    description = 'Runs the External*ScenariosIT scenarios against the native executable (needs GraalVM, see README.md).'
+    dependsOn 'quarkusBuild'
+    finalizedBy stopNativeApp
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    filter {
+        includeTestsMatching '*.External*ScenariosIT'
+        failOnNoMatchingTests = true
+    }
+    outputs.upToDateWhen { false }
+
+    doFirst {
+        nativeApp.port = freePort()
+        def log = nativeAppLog.get().asFile
+        log.parentFile.mkdirs()
+        def builder = new ProcessBuilder(
+                nativeExecutable.get().asFile.absolutePath,
+                "-Dquarkus.http.port=${nativeApp.port}".toString())
+        builder.redirectErrorStream(true)
+        builder.redirectOutput(log)
+        Process process = builder.start()
+        nativeApp.process = process
+        def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+        def ready = false
+        def client = java.net.http.HttpClient.newHttpClient()
+        // A probe that gets no answer within 2 s counts as "not ready yet" (HttpTimeoutException is an
+        // IOException), so one hung connection cannot outlast the overall deadline.
+        def request = java.net.http.HttpRequest.newBuilder(
+                URI.create("http://localhost:${nativeApp.port}/pets"))
+                .timeout(java.time.Duration.ofSeconds(2)).GET().build()
+        while (!ready && process.alive && System.nanoTime() < deadline) {
+            try {
+                client.send(request, java.net.http.HttpResponse.BodyHandlers.discarding())
+                ready = true
+            } catch (IOException e) {
+                Thread.sleep(100)
+            }
+        }
+        if (!ready) {
+            throw new GradleException("The native executable did not answer GET /pets; see ${log}")
+        }
+        systemProperty 'petstore.http.url', "http://localhost:${nativeApp.port}".toString()
+        systemProperty 'petstore.grpc.host', 'localhost'
+        systemProperty 'petstore.grpc.port', nativeApp.port.toString()
+        systemProperty 'petstore.subscriptions', 'graphql-ws'
+    }
+}

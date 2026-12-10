@@ -1,6 +1,7 @@
 package io.github.bijnagte.petstore.rest;
 
 import io.github.bijnagte.petstore.domain.OrderService;
+import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import jakarta.validation.Valid;
@@ -34,5 +35,14 @@ public class OrderController {
   @GetMapping("/{id}")
   Order get(@PathVariable String id) {
     return orders.get(UUID.fromString(id));
+  }
+
+  /**
+   * Moves an order to the status in the body. The body is the generated {@code
+   * AdvanceOrderRequest}; the id in the path wins over any {@code orderId} in the body.
+   */
+  @PostMapping("/{id}/status")
+  Order advance(@PathVariable String id, @RequestBody AdvanceOrderRequest request) {
+    return orders.advance(UUID.fromString(id), request.status());
   }
 }

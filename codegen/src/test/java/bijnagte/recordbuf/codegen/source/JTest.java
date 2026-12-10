@@ -219,6 +219,9 @@ class JTest {
                 new ArgValue.Str("s"), new ArgValue.Lit("1"), new ArgValue.Ref(type, ".class"))),
         J.arg(null, J.str("s"), J.lit("1"), J.classLit(type)));
     assertEquals(new ArgValue.Ref(type, ".NON_NULL"), J.constRef(type, "NON_NULL"));
+    RawExpr nested = J.unchecked("@@@T0(1)", type);
+    assertEquals(new ArgValue.Expr(nested), J.exprValue(nested));
+    assertEquals(List.of(type), J.arg(null, J.exprValue(nested)).referencedTypes());
     assertEquals(
         List.of(new Javadoc.Text("Decodes a "), new Javadoc.Link(type), new Javadoc.Text(".")),
         J.doc("Decodes a @T0.", type).segments());

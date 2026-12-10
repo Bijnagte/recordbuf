@@ -38,7 +38,9 @@ Both commands take the same options. The bridge flags are three-valued: leave on
 | `--grpc[=false]` | `grpc` |
 | `--jsonschema[=false]` | `jsonschema` |
 | `--jsonschema-version <version>` | `jsonschema_version` |
+| `--native-image[=false]` | `native_image` |
 | `--package-suffix <suffix>` | `package_suffix` |
+| `--micronaut-serde[=false]` | `micronaut_serde` (experimental) |
 | `--opt <key=value>` | any plugin parameter, passed through. It wins over a named flag for the same key. |
 
 See [Plugin parameters](../reference/plugin-parameters.md) for what each one does. Other flags: `-I`/`--include <dir>`, `--protoc <path>`, `-v`/`--verbose`, `--help` and `--version`.

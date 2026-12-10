@@ -62,6 +62,13 @@ extend google.protobuf.FileOptions {
     // file out, and an explicit true or false here overrides the `grpc` plugin flag. A file with
     // no `service` generates no gRPC code either way.
     optional bool grpc = 50020;
+    // (recordbuf.carrier_java_annotation) -- extra Java annotations on every synthetic carrier
+    // component of every record in the file, after the ones recordbuf emits itself, in the order
+    // given: the oneof holder component of each oneof (`kind`, whose Jackson name is `kind$`),
+    // `jsonExtras` (a jackson-enabled file) and `unknownFields`. These components are not proto
+    // fields, so a framework that builds a schema from the canonical constructor needs to be told
+    // to skip them. The value syntax and the import rules are those of (recordbuf.java_annotation).
+    repeated string carrier_java_annotation = 50024;
 };
 // (recordbuf.jackson_format) -- per-field rendering for a temporal WKT field
 // (google.protobuf.Timestamp / Duration) on a jackson-enabled file: "json" (ISO-8601 text,
@@ -108,6 +115,12 @@ extend google.protobuf.FieldOptions {
     // The relationship is model metadata, validated at load whether or not a bridge reads it; the
     // GraphQL bridge turns it into an edge field next to the raw id field. See the Ref message below.
     optional recordbuf.Ref ref = 50016;
+    // (recordbuf.field_java_annotation) -- extra Java annotations on the field's record component,
+    // after the ones recordbuf emits itself, in the order given. The value syntax and the import
+    // rules are those of (recordbuf.java_annotation). Java copies a component annotation to the
+    // accessor, field and canonical-constructor parameter as the annotation's @Target allows. A
+    // oneof member is a generation error: annotate the oneof with (recordbuf.oneof_java_annotation).
+    repeated string field_java_annotation = 50023;
 };
 // (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity with a single-field key.
 extend google.protobuf.MessageOptions {
@@ -115,6 +128,18 @@ extend google.protobuf.MessageOptions {
     // (recordbuf.graphql_usage) -- how the GraphQL bridge uses the message: as an output type, an
     // input type, or both. It affects only the GraphQL bridge. See the GraphQlUsage enum below.
     optional recordbuf.GraphQlUsage graphql_usage = 50019;
+    // (recordbuf.java_annotation) -- extra Java annotations on the generated record, after the ones
+    // recordbuf emits itself, in the order given. Each value is an annotation without the leading
+    // `@`: a fully-qualified type name, optionally followed by an argument list, for example
+    //   option (recordbuf.java_annotation) = "org.eclipse.microprofile.graphql.Type";
+    //   option (recordbuf.java_annotation) = "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
+    // The annotation type, and any annotation type written as `@a.b.C` in the arguments outside a
+    // string literal, is imported; the rest of the argument text is copied as written (a class
+    // literal or constant there stays fully qualified, so keep it to what you need). The plugin
+    // does not check that the annotation exists or that its target allows the declaration. A value
+    // that is not a qualified name, or has unbalanced parentheses, braces or quotes, fails
+    // generation. Only the message's own record is annotated, not its map-entry or oneof value records.
+    repeated string java_annotation = 50021;
 };
 // The members of (recordbuf.entity).
 message EntityKey {
@@ -182,6 +207,11 @@ enum PatternFlag {
 extend google.protobuf.OneofOptions {
     optional string json_oneof = 50008;
     optional string json_oneof_values = 50009;
+    // (recordbuf.oneof_java_annotation) -- extra Java annotations on the oneof's generated sealed
+    // interface (for example `Pet.Kind`), after the ones recordbuf emits itself, in the order given.
+    // The value syntax and the import rules are those of (recordbuf.java_annotation). The oneof's
+    // holder component in the record is annotated through (recordbuf.carrier_java_annotation).
+    repeated string oneof_java_annotation = 50022;
 };
 // The tri-state for the recordbuf.avro file option. RECORDBUF_AVRO_NONE is the declared-but-neutral
 // state (equivalent to "no per-file option": fall through to the global flag / default).

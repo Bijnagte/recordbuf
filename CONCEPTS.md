@@ -22,7 +22,9 @@ schema does not model: the field number, its on-wire shape, and the raw value
 bytes, captured so they survive an encode without silent loss. The carrier is
 always present on a record and free in the common case (no un-modeled fields),
 and on encode it is re-emitted so a record read through an older schema survives
-a round-trip byte-for-byte. *Avoid:* unknown field set (the carrier is the
+a round-trip byte-for-byte. A file's `carrier_java_annotation` option annotates
+this component together with the record's other synthetic components (the oneof
+holders and `jsonExtras`). *Avoid:* unknown field set (the carrier is the
 recordbuf-side equivalent of a runtime's unknown-field set).
 
 ### Wire-honest capture

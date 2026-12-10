@@ -23,6 +23,10 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. See [GraphQL bridge](graphql.md) |
 | `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
 | `graphql_usage = RECORDBUF_GRAPHQL_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
+| `java_annotation = "<annotation>"` (repeated) | message | Adds a Java annotation to the message's record. See [Adding your own annotations](#adding-your-own-annotations) |
+| `oneof_java_annotation = "<annotation>"` (repeated) | oneof | Adds a Java annotation to the oneof's sealed interface |
+| `field_java_annotation = "<annotation>"` (repeated) | field | Adds a Java annotation to the field's record component (not on a oneof member) |
+| `carrier_java_annotation = "<annotation>"` (repeated) | file | Adds a Java annotation to every synthetic carrier component of every record in the file: the oneof holders, `jsonExtras` and `unknownFields` |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
 
@@ -44,6 +48,56 @@ declaration order. It never loads or checks your interface, so `javac` decides w
 satisfies it, just as if you had written the clause by hand. Marker interfaces need nothing else.
 Types without the option generate unchanged. [docs/protobuf.dev-index.md](https://github.com/Bijnagte/recordbuf/blob/main/docs/protobuf.dev-index.md)
 explains why these options live outside protobuf's namespace.
+
+## Adding your own annotations
+
+A framework that reads annotations off the generated records, such as a GraphQL library that builds
+its schema from the record, can be configured from the `.proto` without changing a message's shape.
+Each value is an annotation without the leading `@`: a fully-qualified type name, optionally followed
+by an argument list.
+
+```proto
+option (recordbuf.carrier_java_annotation) = "org.eclipse.microprofile.graphql.Ignore";
+
+message Pet {
+  option (recordbuf.java_annotation) = "org.eclipse.microprofile.graphql.Type";
+  option (recordbuf.java_annotation) =
+      "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
+
+  string id = 1 [(recordbuf.field_java_annotation) = "org.eclipse.microprofile.graphql.Id"];
+
+  oneof kind {
+    option (recordbuf.oneof_java_annotation) = "io.smallrye.graphql.api.Union";
+    string dog = 2;
+    int32 cat = 3;
+  }
+}
+```
+
+- **Placement.** `java_annotation` goes on the message's own record, not on its map-entry or oneof value
+  records. `oneof_java_annotation` goes on the oneof's sealed interface (`Pet.Kind`).
+  `field_java_annotation` goes on the field's record component, which Java also copies to the accessor,
+  field and canonical-constructor parameter where the annotation's `@Target` allows. A oneof member
+  cannot take it: annotate the oneof instead.
+- **Carriers.** The oneof holder component (`kind`, named `kind$` in Jackson), `jsonExtras` and
+  `unknownFields` are not proto fields. A framework that builds a schema from the canonical constructor
+  has to be told to skip them, and `@JsonIgnore` cannot target a parameter, so
+  `carrier_java_annotation` puts one annotation list on all of them, in every record of the file. A
+  framework that instead reads a public `@JsonCreator` (SmallRye GraphQL does, for an input type) finds
+  the record's `fromJson`, which has no carrier parameter: its parameters are the proto fields, each
+  oneof's discriminator and one parameter per oneof member.
+- **Order.** Your annotations come after the ones recordbuf writes itself, in the order you declare
+  them. The Javadoc stays first.
+- **Imports.** The annotation type, and any annotation written as `@a.b.C` in the arguments outside a
+  string literal, is imported. The rest of the argument text is copied as written, so a class literal or
+  constant there stays fully qualified. If two types share a simple name, both are written fully
+  qualified.
+- **Checks.** A value that is not a qualified type name, or whose parentheses, braces or quotes do not
+  balance, fails generation and names the option, the element and the value. So does a value with a
+  Java unicode escape (a backslash followed by `u`, such as `\u0029`, which `javac` translates before it
+  reads the text, string literals included), a backslash outside a string or character literal, or a
+  text block (`"""`). recordbuf does not check that the annotation exists or that its target allows the
+  declaration: `javac` does.
 
 ## Format fields
 

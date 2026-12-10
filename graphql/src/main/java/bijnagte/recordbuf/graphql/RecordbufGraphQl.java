@@ -1,6 +1,8 @@
 package bijnagte.recordbuf.graphql;
 
+import graphql.schema.DataFetcher;
 import graphql.schema.GraphQLSchema;
+import graphql.schema.TypeResolver;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import java.io.IOException;
@@ -103,6 +105,36 @@ public final class RecordbufGraphQl {
       TypeDefinitionRegistry registry, RuntimeWiring wiring, GraphQlFileWiring... fileWirings) {
     requireFederationLibrary();
     return FederatedSchemas.build(registry, wiring, Entities.merge(fileWirings));
+  }
+
+  /**
+   * Returns the {@code _entities} fetcher {@link #federated} installs, for a framework that runs
+   * {@code Federation.transform} itself (for example a Netflix DGS {@code DgsFederationResolver}).
+   * It resolves each representation through the entity handler of its {@code __typename}, batched
+   * through the DataLoaders the app registers. Merging follows the same rules as {@link
+   * #federated}. It does not touch the federation library, which the framework brings.
+   *
+   * @param fileWirings the generated wirings whose entities the schema serves
+   * @return the merged {@code _entities} fetcher
+   * @throws IllegalArgumentException when two file wirings claim the same entity type
+   */
+  public static DataFetcher<Object> entitiesFetcher(GraphQlFileWiring... fileWirings) {
+    return Entities.fetcher(Entities.merge(fileWirings));
+  }
+
+  /**
+   * Returns the {@code _Entity} type resolver {@link #federated} installs, for a framework that
+   * runs {@code Federation.transform} itself (for example a Netflix DGS {@code
+   * DgsFederationResolver}). It maps a resolved record to its GraphQL type by class. Merging
+   * follows the same rules as {@link #federated}. It does not touch the federation library, which
+   * the framework brings.
+   *
+   * @param fileWirings the generated wirings whose entities the schema serves
+   * @return the merged {@code _Entity} type resolver
+   * @throws IllegalArgumentException when two file wirings claim the same entity type
+   */
+  public static TypeResolver entityTypeResolver(GraphQlFileWiring... fileWirings) {
+    return Entities.resolver(Entities.merge(fileWirings));
   }
 
   private static void requireFederationLibrary() {

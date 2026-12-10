@@ -160,12 +160,12 @@ class OneofJsonSurfaceTest {
   }
 
   @Test
-  void factoryTakesFieldsMembersDiscriminatorAndExtras() {
+  void factoryTakesFieldsMembersAndDiscriminatorButNoExtras() {
     String src = render(event(true, null, ""));
 
     assertTrue(
         src.contains(
-            "@JsonCreator static Event fromJson(@JsonProperty(\"id\") int id, @JsonProperty(\"when\") @Nullable String whenType, @JsonProperty(\"at\")"
+            "@JsonCreator public static Event fromJson(@JsonProperty(\"id\") int id, @JsonProperty(\"when\") @Nullable String whenType, @JsonProperty(\"at\")"
                 + " @JsonSerialize(using = JavaTimeTemporal.InstantIsoSerializer.class"),
         src);
     assertTrue(
@@ -175,17 +175,14 @@ class OneofJsonSurfaceTest {
                 + " JsonBytes.B64Deserializer.class, contentUsing ="
                 + " JsonBytes.B64Deserializer.class) @Nullable Bytes blob,"),
         src);
-    assertTrue(
-        src.contains(
-            "@JsonProperty(\"label\") @Nullable String label, @JsonAnySetter @Nullable"
-                + " Map<String, JsonNode> jsonExtras)"),
-        src);
+    assertTrue(src.contains("@JsonProperty(\"label\") @Nullable String label) {"), src);
+    assertFalse(src.contains("@JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras)"), src);
     assertTrue(
         src.contains(
             "JsonOneof.select(\"when\", whenType, List.of(\"at\", \"blob\", \"label\"), at, blob,"
                 + " label)"),
         src);
-    assertTrue(src.contains("return new Event(id, when, jsonExtras, UnknownFields.empty());"), src);
+    assertTrue(src.contains("return new Event(id, when, null, UnknownFields.empty());"), src);
   }
 
   @Test

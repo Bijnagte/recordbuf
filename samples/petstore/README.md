@@ -11,7 +11,7 @@ flowchart TB
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
   svc --> gql["GraphQL controllers (/graphql)"]
-  proto -->|"graphql option"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
+  proto -->|"graphql=on parameter"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
   sdl --> gql
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
@@ -23,24 +23,25 @@ flowchart TB
 
 | Feature | Where to look |
 |---|---|
-| Records generated from one schema | `src/main/proto/petstore/v1/petstore.proto` |
+| Records generated from one schema | `samples/proto/petstore/v1/petstore.proto` (shared by every pet store sample; this build adds `../proto` as a proto source directory) |
 | Sealed oneof (`Pet.Kind`: dog, cat or bird) | `Pet` in the proto, `SeedData` and `SchemaShapeTest` |
 | `Timestamp` as `java.time.Instant`, repeated and map fields | `Pet.addedAt`, `Pet.tags`, `Order.attributes` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | Builders instead of constructors | every `*.builder()` and `toBuilder()` call in `domain/` |
 | REST with the records as bodies, via Jackson | `rest/` |
 | gRPC stubs generated from the proto's `service`s, with the records as the messages | `PetServiceGrpc` and `OrderServiceGrpc` (generated), extended in `grpc/` |
-| gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` |
+| gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` (the other gRPC scenarios are `GrpcScenarios`) |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
-| GraphQL schema and wiring generated from the same proto | `(recordbuf.graphql)` in the proto, `graphql/` |
+| GraphQL schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids`, `graphql/GraphQlConfig` |
-| GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `graphql/GraphQlApiTest` |
+| GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `GraphQlMutationScenarios` |
 | `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
-| Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `graphql/GraphQlApiTest` |
-| GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController` |
+| Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `GraphQlFederationScenarios` |
+| GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController`, `GraphQlSubscriptionScenarios` |
 | Validation constraints, enforced by Spring on REST and by the app on gRPC and GraphQL mutations | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService`, `graphql/GraphQlValidation` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
-| Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest` |
+| Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest`, `grpc/GrpcApiTest` |
+| One black-box test suite, shared with the other pet store samples | `../scenarios`, bound to this app by the `scenarios/Spring*ScenariosTest` classes |
 
 ## Run it
 
@@ -94,9 +95,18 @@ curl -N localhost:8080/graphql -H 'content-type: application/json' -H 'accept: t
   -d '{"query":"subscription { watchOrder(orderId: \"<an order id>\") { status at } }"}'
 ```
 
-Nothing in the sample moves an order past `PLACED` over a transport, so this stream stays quiet
-until `OrderService.advance` is called; `GraphQlApiTest` and `GrpcApiTest` call it. Like gRPC's
-`WatchOrder`, it reports changes from the moment you subscribe.
+`AdvanceOrder` moves an order to a new status over every transport, and each move reaches the
+watchers. Over REST, `POST /orders/{id}/status` takes the generated `AdvanceOrderRequest` as its
+body (the id in the path wins):
+
+```bash
+curl -X POST localhost:8080/orders/<an order id>/status -H 'content-type: application/json' \
+  -d '{"status":"ORDER_STATUS_SHIPPED"}'
+```
+
+GraphQL has the `advanceOrder(input: AdvanceOrderRequestInput!)` mutation and gRPC the
+`OrderService/AdvanceOrder` rpc. Like gRPC's `WatchOrder`, the stream's first message is the order's
+current status, and then comes each change until the order is delivered.
 
 For gRPC, `./gradlew runGrpcClient` lists the pets with the generated blocking stub. The server
 serves gRPC reflection, so `grpcurl` works too:
@@ -116,6 +126,16 @@ Iterator<OrderStatusUpdate> updates = OrderServiceGrpc.newBlockingStub(channel)
 
 Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting).
 
+Most tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): black-box REST,
+gRPC and GraphQL scenarios that call the app over the network. `build.gradle` compiles the suite's
+four source directories into the test source set, and `src/test/.../scenarios/Spring*ScenariosTest`
+start the app on random ports and bind each scenario class to it. The tests that stay in this sample
+need the app's internals: `grpc/GrpcApiTest` and `graphql/GraphQlApiTest` (watcher counts after a
+cancel, the generated schema resource, unknown fields through a stored record),
+`grpc/GrpcReflectionTest`, `domain/SchemaShapeTest`, `domain/ServiceTest`,
+`evolution/UnknownFieldsTest` and `GenerationSmokeTest`. Spotless formats the suite too: the scenario
+directory is a project of this build (`settings.gradle.kts`) that carries only the formatter.
+
 ## How the gRPC side works
 
 recordbuf generates a `<Service>Grpc` class for each `service` in the proto, the same shape
@@ -129,8 +149,10 @@ The application decides its own error policy. `grpc/GrpcCalls` maps a `NotFoundE
 
 ## How the GraphQL side works
 
-GraphQL is opt-in. `option (recordbuf.graphql) = true;` at the top of `petstore.proto` turns it on
-for that file (the plugin parameter `graphql=on` turns it on for every file). It needs the Jackson
+GraphQL is opt-in. Here `build.gradle` turns it on with the plugin parameter `graphql=on` for every
+file; the proto itself carries no GraphQL option, because it is shared with samples that do not
+serve GraphQL (the file option `option (recordbuf.graphql) = true;` would turn it on for one file
+and wins over the parameter). It needs the Jackson
 surface, which is on by default, because GraphQL renders values the way Jackson does.
 
 **Generated from the proto:**
@@ -151,8 +173,8 @@ surface, which is on by default, because GraphQL renders values the way Jackson 
 
 **Written by hand:**
 
-- `src/main/resources/graphql/schema.graphqls`: only the `Query` and `Subscription` roots.
-- `PetGraphQlController` and `OrderGraphQlController`: `pets`, `pet(id)`, `order(id)` and
+- `src/main/resources/graphql/schema.graphqls`: only the `Query`, `Mutation` and `Subscription` roots.
+- `PetGraphQlController` and `OrderGraphQlController`: `pets`, `pet(id)`, `order(id)`, `advanceOrder(input)` and
   `watchOrder(orderId)`, calling the same `PetService` and `OrderService` as REST and gRPC.
   `watchOrder` adapts `OrderService.watch` to a `Flux` the same way `OrderGrpcService` adapts it to
   a gRPC stream: it completes on `ORDER_STATUS_DELIVERED` and unregisters the watcher on cancel.
@@ -234,7 +256,7 @@ This build is the template, with two differences:
 - **The protoc plugin.** `protoc-gen-recordbuf` is an executable, not a Gradle plugin, so the
   protobuf Gradle plugin is pointed at it by path. Here the path is the launcher built from the
   repository. Yours would be the unzipped release launcher; see the
-  root [README](../../README.md#quick-start).
+  root [README](../../README.md#install).
 
 The `build.gradle` here is Groovy because the protobuf Gradle plugin's per-task settings are easier
 to drive from Groovy. Two things to know when you read it:

@@ -1,0 +1,158 @@
+// The sample's build is Groovy on purpose: the protobuf Gradle plugin's per-task DSL is only
+// comfortable to drive from Groovy (see fixtures/build.gradle in the repository root for the
+// details). Everything else is what an ordinary Spring Boot + Netflix DGS project would have.
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.google.protobuf:protobuf-gradle-plugin:${libs.versions.gradle.protobuf.get()}"
+    }
+}
+
+plugins {
+    id 'java'
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spotless)
+}
+apply plugin: 'com.google.protobuf'
+
+group = 'io.github.bijnagte.petstore'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    // The DGS BOM manages every DGS artifact (and imports the Spring Boot BOM too).
+    implementation platform(libs.dgs.platform.dependencies)
+
+    // recordbuf: the generated records call into the runtime and the JSON support (default-on),
+    // and the generated wiring calls into the GraphQL runtime, which brings graphql-java. The
+    // generator is run with grpc=off and avro=off, so neither runtime is needed.
+    implementation libs.recordbuf.runtime
+    implementation libs.recordbuf.json
+    implementation libs.recordbuf.graphql
+    implementation libs.jspecify
+    // The recordbuf options proto extends descriptor.proto, so protoc needs the well-known types
+    // that this jar provides.
+    implementation libs.protobuf.java
+
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation libs.dgs.starter
+    // Only apps that serve federation entities need this: it adds _entities and _service.
+    implementation libs.federation.graphql.java.support
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The protoc plugin only exists as an executable. This sample points protoc at the launcher built
+// from the repository, which keeps it in step with the generator. A project outside this
+// repository would download the released launcher (or the fat-jar wrapper) instead; see README.md.
+def recordbufLauncher = file('../../generator/build/install/protoc-gen-recordbuf/bin/protoc-gen-recordbuf')
+def installLauncher = gradle.includedBuild('recordbuf-root').task(':recordbuf-generator:installDist')
+def optionsProtoDir = file('../../options/src/main/proto')
+
+sourceSets {
+    main {
+        proto {
+            // The pet store proto is shared by every sample under samples/.
+            srcDir '../proto'
+        }
+    }
+    test {
+        java {
+            // The black-box scenario suite shared by every sample: this sample serves GraphQL
+            // only, so it compiles the common and graphql directories and no REST or gRPC
+            // scenario. See ../scenarios/README.md.
+            srcDir '../scenarios/src/common/java'
+            srcDir '../scenarios/src/graphql/java'
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+    }
+    plugins {
+        create('recordbuf') {
+            path = recordbufLauncher.absolutePath
+        }
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            // The sample uses only recordbuf records, so the protobuf-java classes are not generated.
+            task.builtins.removeByName('java')
+            task.plugins.create('recordbuf') {
+                // GraphQL comes from this plugin parameter, not from a file option: the proto is
+                // shared with samples that do not serve GraphQL. This sample serves no gRPC and
+                // keeps no Avro event log, so those two generators are off and only the records,
+                // their codecs, the JSON support, the schema and the wiring are generated.
+                option 'graphql=on'
+                option 'grpc=off'
+                option 'avro=off'
+            }
+            task.includeDirs.from(optionsProtoDir)
+            task.dependsOn installLauncher
+            // The plugin executable is not a tracked input, so track its install dir to regenerate
+            // whenever the generator changes.
+            task.inputs.dir(file('../../generator/build/install/protoc-gen-recordbuf')).optional()
+        }
+    }
+}
+
+// The generator writes the GraphQL schema (graphql/<java package path>/petstore.graphqls) next to the
+// generated Java sources. Package just the schema files from there as classpath resources, where
+// the DGS schema locations (application.properties) find them.
+tasks.named('processResources') {
+    def generatedRecordbuf = layout.buildDirectory.dir('generated/sources/proto/main/recordbuf')
+    from(generatedRecordbuf) {
+        include '**/*.graphqls'
+    }
+    dependsOn 'generateProto'
+}
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        googleJavaFormat(libs.versions.google.java.format.get())
+    }
+}
+
+// Spotless only formats files inside its own project directory, so the shared scenario sources get a
+// Gradle project of their own that carries nothing but the formatter. check and spotlessApply here
+// run it too, so this build formats and checks the suite along with the sample.
+project(':scenarios') {
+    apply plugin: 'com.diffplug.spotless'
+    repositories {
+        mavenCentral()
+    }
+    spotless {
+        java {
+            target 'src/**/*.java'
+            googleJavaFormat(libs.versions.google.java.format.get())
+        }
+    }
+}
+tasks.named('check') {
+    dependsOn ':scenarios:spotlessCheck'
+}
+tasks.named('spotlessApply') {
+    dependsOn ':scenarios:spotlessApply'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}

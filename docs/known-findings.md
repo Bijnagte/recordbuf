@@ -63,3 +63,93 @@ reproducibility. `AvroBridge.stableConversionOrder` now sorts each run of those 
 bridge reads the source back (registration order is semantically irrelevant), pinning the
 generated source byte-for-byte by the generator's own guarantee. Regression tests:
 `AvroBridgeTest` in `:recordbuf-generator`.
+
+## SmallRye GraphQL cannot take `Pet` as an input type
+
+Found while building the Quarkus pet store sample (Quarkus 4.0.1, SmallRye GraphQL 3.0.0.Beta9; the
+schema-building code is the same in 3.0.0 final and on `main`). The request records (`PlaceOrderRequest`,
+`AdvanceOrderRequest`) are input types of the sample's `placeOrder` and `advanceOrder` mutations, but `Pet`,
+the input of `createPet` and `updatePet`, is not, for two independent reasons.
+
+How SmallRye reads an input type: `InputTypeCreator.findCreator` takes a public constructor or a public static
+factory annotated `@JsonCreator` (or `@JsonbCreator`), or a record's public canonical constructor, and
+`addFields` makes one input field for every parameter of that creator.
+`FieldCreator.createFieldForParameter` never asks whether the field is ignored (`@Ignore` and `@JsonIgnore`
+are not read, as the output path reads them). At runtime SmallRye binds the value with its own plain Jackson
+mapper, which has to accept the shape.
+
+- **The creator used to carry the carriers.** The generated `fromJson` was package-private, so SmallRye fell back
+  to the canonical constructor and made `jsonExtras`, `unknownFields` and the oneof holder `kind$` into input
+  fields (`type UnknownFields not found in schema`; `Name must be non-null, non-empty and match
+  [_A-Za-z][_0-9A-Za-z]* - was 'kind$'`). `carrier_java_annotation = "...Ignore"` could not help: `@Ignore` cannot
+  target a constructor parameter. Closed by the generator: `fromJson` is now a public static `@JsonCreator` with
+  no `jsonExtras` parameter (Jackson still captures unknown properties through the component's
+  `@JsonAnySetter`), so a record with no `@Key` becomes an input type without any annotation. The JSON, in both
+  directions, did not change.
+- **`@Key` is on the same class.** SmallRye derives `type Pet` and `input PetInput` from the one Java class and
+  copies the class's directive annotations onto both: `InputTypeCreator.create` reads `Annotations.getAnnotationsForClass`,
+  and `Directives.buildDirectiveInstances` throws when the directive's locations do not include `INPUT_OBJECT`.
+  `@Key` is `@Directive(on = {OBJECT, INTERFACE})`, so declaring `createPet(Pet input)` stops the Quarkus build with
+  `Directive instance: 'io.smallrye.graphql.api.federation.Key' assigned to '...Pet' cannot be applied. The
+  directive is allowed on locations '[INTERFACE, OBJECT]' but on 'INPUT_OBJECT'`. SmallRye has no per-direction
+  filter, no `@Input`-specific mechanism and no config or programmatic way to register a federation key: only the
+  annotation. The schema-first samples do not have this problem, because recordbuf writes a distinct `input
+  PetInput` into the SDL.
+- **The oneof is flat.** A creator's parameters are the input fields, and the JSON creator takes the oneof as the
+  flat JSON shape: the discriminator `kind: String` and one field per member (`dog`, `cat`, `bird`). Without
+  `@Key` (tried by removing it from the sample's proto), `PetInput` is `{ kind: String dog: DogInput cat: CatInput
+  bird: BirdInput ... }`, not the shared scenarios' `kind: { dog: { ... } }`, and it is no `@oneOf`: two members
+  set pass GraphQL validation and fail later in Jackson. A sealed interface cannot be a SmallRye input type, so
+  there is no creator parameter that produces `PetKindInput @oneOf`.
+
+So `createPet` and `updatePet` are missing from the Quarkus schema, and the shared scenarios whose subject is one
+of them (`createPetReadsTheInputIntoTheRecordTheServiceStores`, `updatePetChangesASeededPetAndALaterQuerySeesIt`,
+`createPetWithAMalformedIdNamesTheInputPath`, `createPetWithTwoKindsSetIsRejectedByOneOf`) are disabled in the
+Quarkus bindings. What would close it is a distinct input class for `Pet` (a generated input record with the
+oneof as a nested `@OneOf` record, which recordbuf does not generate) or SmallRye keeping class-level directives
+off input types.
+
+Dedicated request messages were spiked and not adopted (2026-12). A flattened `CreatePetRequest` /
+`UpdatePetRequest` (Pet's fields, no `id` on create) avoids `@Key` but gains nothing on Quarkus: SmallRye still
+derives the oneof flat, with no `@oneOf`, and each request's `Kind` interface clashes on the GraphQL name `Kind`.
+Moving the oneof into its own message (`PetKindChoice { oneof kind { ... } }`, not `PetKind`, which clashes with
+the union generated for `Pet.kind`) with SmallRye `@OneOf` added through `java_annotation` lets Quarkus pass
+create, update and the two-kinds scenario. The malformed id still fails, because SmallRye's UUID binding error
+carries no input path. But the schema-first samples then generate a doubly nested `kind: { kind: { dog } }`
+input, so the shared query shape needs a generator change first: emit a message that holds only a oneof
+directly as an `@oneOf` input, with a marker so the runtime `Inputs` reader flattens it. The full change
+(about 80-150 generator and runtime lines, 300-400 sample lines with the request-to-`Pet` mapping copied into
+every sample, a drift guard between `Pet` and the requests, and a reworked unknown-fields demo) was judged not
+worth three scenarios.
+
+## SmallRye GraphQL cannot bind a `Map` field of a record input type
+
+Found with the Quarkus pet store sample (SmallRye GraphQL 3.0.0.Beta9, still true in 3.0.0 final). A GraphQL
+`Map` input field is a list of `{key value}` entries that SmallRye's default map adapter turns into a `Map`; it
+sets the adapted value on the bound object by reflection after the JSON round trip
+(`ArgumentHelper.correctComplexObjectFromMap`). A record's fields are final, so `Field.set` throws and SmallRye
+fails the request with `Failed to set deferred map field: attributes` (the client sees `System error`). It
+affects `PlaceOrderRequest.attributes`: a `placeOrder` mutation that sends `attributes` fails, while one without
+`attributes` binds. Fixed on SmallRye `main`, which rebuilds a record through its canonical constructor
+(`ArgumentHelper.applyDeferredMapFieldsToRecord`); no release has it yet. The sample offers `placeOrder` and the
+shared scenario that sends `attributes` (`placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge`) is disabled
+in the Quarkus bindings. It closes when Quarkus takes a SmallRye release with that fix.
+
+## Quarkus's gRPC server fails an undecodable request with INTERNAL
+
+Found with the Quarkus pet store sample. A request whose bytes decode to an invalid record (a `string`
+field with a UUID `java_type` holding `not-a-uuid`) makes `RecordbufGrpc`'s marshaller throw a
+`StatusRuntimeException` with `INVALID_ARGUMENT`. grpc-java's server turns an exception from `parse` into
+`UNKNOWN` (which the shared `GrpcScenarios.unparseableIdOnTheWireFailsTheCall` and
+`unparseablePetIdInAnOrderFailsTheCall` assert), but Vert.x's gRPC server does not catch it at all: it logs
+"Uncaught exception received by Vert.x" and resets the stream, so the client sees `INTERNAL`. The call
+still fails and nothing is stored; only the status code differs, and the marshaller cannot choose it, so
+the two scenarios are disabled in the Quarkus binding.
+
+## A nested message in a test-source-set proto gets a dangling Avro converter
+
+Found while adding the `java_annotations.proto` fixture. With the Avro bridge on, a nested message in a
+proto generated by `generateTestProto` produced a `<Nested>AvroConverter` that referenced a
+`<Nested>Avro` class the test source set did not contain, so the fixture turns Avro off for that
+file. Not yet investigated: it may be specific to how the Avro twin is generated for the test source
+set rather than to nesting.

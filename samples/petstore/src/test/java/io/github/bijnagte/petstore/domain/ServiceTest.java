@@ -17,9 +17,12 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ServiceTest {
@@ -84,7 +87,7 @@ class ServiceTest {
   }
 
   @Test
-  void watchersSeeStatusChangesUntilTheyStop() {
+  void watchersSeeTheCurrentStatusThenChangesUntilTheyStop() {
     Pet pet = petService.create(Pet.builder().name("Rex").build());
     Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
     List<OrderStatusUpdate> seen = new ArrayList<>();
@@ -94,8 +97,129 @@ class ServiceTest {
     stop.run();
     orderService.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED);
 
+    assertEquals(
+        List.of(OrderStatus.ORDER_STATUS_PLACED, OrderStatus.ORDER_STATUS_PACKED),
+        seen.stream().map(OrderStatusUpdate::status).toList());
+  }
+
+  @Test
+  void aWatcherOfADeliveredOrderStillGetsItsCurrentStatus() {
+    Pet pet = petService.create(Pet.builder().name("Rex").build());
+    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    orderService.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+    List<OrderStatusUpdate> seen = new ArrayList<>();
+
+    orderService.watch(order.id(), seen::add);
+
     assertEquals(1, seen.size());
-    assertEquals(OrderStatus.ORDER_STATUS_PACKED, seen.get(0).status());
+    assertEquals(order.id().toString(), seen.get(0).orderId());
+    assertEquals(OrderStatus.ORDER_STATUS_DELIVERED, seen.get(0).status());
+  }
+
+  @Test
+  void aWatcherThatThrowsIsDroppedAndNeverFailsTheAdvance() {
+    Pet pet = petService.create(Pet.builder().name("Rex").build());
+    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    List<OrderStatusUpdate> healthy = new ArrayList<>();
+    AtomicInteger broken = new AtomicInteger();
+    orderService.watch(
+        order.id(),
+        update -> {
+          if (broken.incrementAndGet() > 1) {
+            throw new IllegalStateException("call already closed");
+          }
+        });
+    orderService.watch(order.id(), healthy::add);
+
+    Order packed = orderService.advance(order.id(), OrderStatus.ORDER_STATUS_PACKED);
+    Order shipped = orderService.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED);
+
+    assertEquals(OrderStatus.ORDER_STATUS_PACKED, packed.status());
+    assertEquals(OrderStatus.ORDER_STATUS_SHIPPED, shipped.status());
+    assertEquals(2, broken.get(), "the throwing watcher is not called again once dropped");
+    assertEquals(1, orderService.watcherCount(order.id()));
+    assertEquals(
+        List.of(
+            OrderStatus.ORDER_STATUS_PLACED,
+            OrderStatus.ORDER_STATUS_PACKED,
+            OrderStatus.ORDER_STATUS_SHIPPED),
+        healthy.stream().map(OrderStatusUpdate::status).toList());
+  }
+
+  @Test
+  void stoppingTheLastWatcherLeavesNoWatchersAndAStopIsRepeatable() {
+    Pet pet = petService.create(Pet.builder().name("Rex").build());
+    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+
+    Runnable stop = orderService.watch(order.id(), update -> {});
+    assertEquals(1, orderService.watcherCount(order.id()));
+    stop.run();
+    stop.run();
+
+    assertEquals(0, orderService.watcherCount(order.id()));
+  }
+
+  /**
+   * Advances and watches race. Whatever the interleaving, a watcher is never called from two
+   * threads at once, and the last update it sees is the status the order ended with (an update
+   * delivered out of order would leave it behind).
+   */
+  @Test
+  void concurrentAdvancesAndWatchesDeliverInOrderFromOneThreadAtATime() throws Exception {
+    Pet pet = petService.create(Pet.builder().name("Rex").build());
+    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    OrderStatus[] statuses = {
+      OrderStatus.ORDER_STATUS_PACKED,
+      OrderStatus.ORDER_STATUS_SHIPPED,
+      OrderStatus.ORDER_STATUS_DELIVERED
+    };
+    int watchers = 40;
+    int advances = 300;
+    AtomicInteger inFlight = new AtomicInteger();
+    AtomicInteger overlaps = new AtomicInteger();
+    List<List<OrderStatus>> seen = new ArrayList<>();
+    CountDownLatch go = new CountDownLatch(1);
+
+    try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+      List<Future<?>> work = new ArrayList<>();
+      for (int w = 0; w < watchers; w++) {
+        List<OrderStatus> forWatcher = new ArrayList<>();
+        seen.add(forWatcher);
+        work.add(
+            pool.submit(() -> {
+              go.await();
+              orderService.watch(
+                  order.id(),
+                  update -> {
+                    if (inFlight.incrementAndGet() > 1) {
+                      overlaps.incrementAndGet();
+                    }
+                    forWatcher.add(update.status());
+                    inFlight.decrementAndGet();
+                  });
+              return null;
+            }));
+      }
+      for (int a = 0; a < advances; a++) {
+        OrderStatus status = statuses[a % statuses.length];
+        work.add(
+            pool.submit(() -> {
+              go.await();
+              return orderService.advance(order.id(), status);
+            }));
+      }
+      go.countDown();
+      for (Future<?> future : work) {
+        future.get(30, TimeUnit.SECONDS);
+      }
+    }
+
+    // The listeners of one order share the lock, so none is called while another is.
+    assertEquals(0, overlaps.get());
+    OrderStatus last = orderService.get(order.id()).status();
+    for (List<OrderStatus> forWatcher : seen) {
+      assertEquals(last, forWatcher.get(forWatcher.size() - 1));
+    }
   }
 
   @Test
