@@ -29,6 +29,12 @@ public final class PluginParameters {
   /** The JSON Schema specification version. */
   public static final String JSON_SCHEMA_VERSION = "jsonschema_version";
 
+  /** The global prefix of every view interface name, below a file's {@code view_naming} rule. */
+  public static final String VIEW_PREFIX = "view_prefix";
+
+  /** The global suffix of every view interface name, below a file's {@code view_naming} rule. */
+  public static final String VIEW_SUFFIX = "view_suffix";
+
   /**
    * Every key the plugin reads: the {@link Feature} switches and the keys above, sorted so a
    * message naming them is stable.
@@ -37,7 +43,13 @@ public final class PluginParameters {
 
   private static SortedSet<String> knownKeys() {
     SortedSet<String> keys =
-        new TreeSet<>(List.of(PACKAGE_SUFFIX, GRAPHQL_PLAIN_TYPES, JSON_SCHEMA_VERSION));
+        new TreeSet<>(
+            List.of(
+                PACKAGE_SUFFIX,
+                GRAPHQL_PLAIN_TYPES,
+                JSON_SCHEMA_VERSION,
+                VIEW_PREFIX,
+                VIEW_SUFFIX));
     for (Feature feature : Feature.values()) {
       keys.add(feature.parameterKey());
     }
@@ -101,6 +113,22 @@ public final class PluginParameters {
       e--;
     }
     return value.substring(s, e);
+  }
+
+  /**
+   * The {@code view_prefix} as given, or {@code null} when absent. An empty value (no prefix) is
+   * kept, so it still overrides the default.
+   */
+  public @Nullable String viewPrefix() {
+    return values.get(VIEW_PREFIX);
+  }
+
+  /**
+   * The {@code view_suffix} as given, or {@code null} when absent. An empty value (no suffix) is
+   * kept, so it still overrides the default {@code View}.
+   */
+  public @Nullable String viewSuffix() {
+    return values.get(VIEW_SUFFIX);
   }
 
   /**

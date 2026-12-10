@@ -44,6 +44,8 @@ import org.jspecify.annotations.Nullable;
  * @param javaAnnotations the {@code recordbuf.field_java_annotation} values converted, in
  *     declaration order (never {@code null}); the record component carries them after the
  *     annotations recordbuf emits itself
+ * @param flatten the {@code recordbuf.flatten} option: the field's view is flattened into its
+ *     message. The loader allows it only on a singular message field that is not a oneof member
  */
 @RecordBuilder
 public record Field(
@@ -62,7 +64,8 @@ public record Field(
     boolean unpacked,
     @Nullable Constraints constraints,
     @Nullable Ref ref,
-    List<JavaAnnotation> javaAnnotations) {
+    List<JavaAnnotation> javaAnnotations,
+    boolean flatten) {
   /**
    * @throws IllegalStateException for a shape and label the loader cannot produce: a repeated map,
    *     a format Java type on a scalar that is not {@code string}, or a map key that is not an

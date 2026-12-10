@@ -18,6 +18,7 @@ import recordbuf.PatternConstraint;
 import recordbuf.PatternFlag;
 import recordbuf.RecordbufOptions;
 import recordbuf.SizeConstraint;
+import recordbuf.ViewOptions;
 
 /**
  * Reads the recordbuf options ({@code recordbuf_options.proto}) off descriptor options as typed
@@ -66,6 +67,16 @@ public final class ProtoOptions {
     return o.getExtension(RecordbufOptions.carrierJavaAnnotation);
   }
 
+  /** The {@code view_naming} rule, or {@code null} when absent. An explicit empty part is kept. */
+  static @Nullable ViewNaming viewNaming(FileOptions o) {
+    if (!o.hasExtension(RecordbufOptions.viewNaming)) {
+      return null;
+    }
+    recordbuf.ViewNaming n = o.getExtension(RecordbufOptions.viewNaming);
+    return new ViewNaming(
+        n.hasPrefix() ? n.getPrefix() : null, n.hasSuffix() ? n.getSuffix() : null);
+  }
+
   // --- message and enum options ---
 
   /** The declared {@code java_annotation} values, in declaration order. */
@@ -101,6 +112,15 @@ public final class ProtoOptions {
     return new EntityKey(e.getKey(), e.getResolvable());
   }
 
+  /** The {@code view} declaration, or {@code null} when absent. */
+  static @Nullable ViewDeclaration view(MessageOptions o) {
+    if (!o.hasExtension(RecordbufOptions.view)) {
+      return null;
+    }
+    ViewOptions v = o.getExtension(RecordbufOptions.view);
+    return new ViewDeclaration(v.hasName() ? v.getName() : null);
+  }
+
   static GraphQlUsage graphqlUsage(MessageOptions o) {
     return switch (o.getExtension(RecordbufOptions.graphqlUsage)) {
       case RECORDBUF_GRAPHQL_DEFAULT -> GraphQlUsage.DEFAULT;
@@ -128,6 +148,11 @@ public final class ProtoOptions {
   /** The declared {@code field_java_annotation} values, in declaration order. */
   static List<recordbuf.JavaAnnotation> javaAnnotations(FieldOptions o) {
     return o.getExtension(RecordbufOptions.fieldJavaAnnotation);
+  }
+
+  /** Whether the field sets {@code flatten}; {@code false} when absent. */
+  static boolean flatten(FieldOptions o) {
+    return o.getExtension(RecordbufOptions.flatten);
   }
 
   /** The {@code jackson_format}, or {@code null} when absent; an unknown value fails. */

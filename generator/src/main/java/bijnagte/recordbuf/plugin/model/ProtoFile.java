@@ -25,6 +25,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@code services} holds the file's service declarations, in declaration order, for the gRPC
  * bridge.
+ *
+ * <p>{@code viewNaming} is the file's {@code recordbuf.view_naming} rule for naming view
+ * interfaces, or {@code null} when the file does not set one.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -38,7 +41,8 @@ public record ProtoFile(
     boolean jackson,
     Map<Feature, Boolean> featureOptions,
     List<String> serviceRequestTypes,
-    List<Service> services) {
+    List<Service> services,
+    @Nullable ViewNaming viewNaming) {
 
   /**
    * Take defensive copies of {@link #messages}, {@link #enums}, {@link #serviceRequestTypes},
