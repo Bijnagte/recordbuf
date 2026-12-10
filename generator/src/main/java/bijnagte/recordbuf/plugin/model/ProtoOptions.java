@@ -62,14 +62,14 @@ public final class ProtoOptions {
   }
 
   /** The declared {@code carrier_java_annotation} values, in declaration order. */
-  static List<String> carrierJavaAnnotations(FileOptions o) {
+  static List<recordbuf.JavaAnnotation> carrierJavaAnnotations(FileOptions o) {
     return o.getExtension(RecordbufOptions.carrierJavaAnnotation);
   }
 
   // --- message and enum options ---
 
   /** The declared {@code java_annotation} values, in declaration order. */
-  static List<String> javaAnnotations(MessageOptions o) {
+  static List<recordbuf.JavaAnnotation> javaAnnotations(MessageOptions o) {
     return o.getExtension(RecordbufOptions.javaAnnotation);
   }
 
@@ -113,7 +113,7 @@ public final class ProtoOptions {
   // --- oneof options ---
 
   /** The declared {@code oneof_java_annotation} values, in declaration order. */
-  static List<String> javaAnnotations(OneofOptions o) {
+  static List<recordbuf.JavaAnnotation> javaAnnotations(OneofOptions o) {
     return o.getExtension(RecordbufOptions.oneofJavaAnnotation);
   }
 
@@ -126,7 +126,7 @@ public final class ProtoOptions {
   // --- field options ---
 
   /** The declared {@code field_java_annotation} values, in declaration order. */
-  static List<String> javaAnnotations(FieldOptions o) {
+  static List<recordbuf.JavaAnnotation> javaAnnotations(FieldOptions o) {
     return o.getExtension(RecordbufOptions.fieldJavaAnnotation);
   }
 

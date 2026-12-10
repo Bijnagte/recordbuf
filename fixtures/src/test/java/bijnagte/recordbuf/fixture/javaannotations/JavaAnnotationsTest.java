@@ -1,15 +1,22 @@
 package bijnagte.recordbuf.fixture.javaannotations;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.javaannotations.api.Builder;
+import bijnagte.recordbuf.fixture.javaannotations.api.Inner;
 import bijnagte.recordbuf.fixture.javaannotations.api.Keyed;
+import bijnagte.recordbuf.fixture.javaannotations.api.Kind;
+import bijnagte.recordbuf.fixture.javaannotations.api.Kinds;
 import bijnagte.recordbuf.fixture.javaannotations.api.Label;
 import bijnagte.recordbuf.fixture.javaannotations.api.Marker;
+import bijnagte.recordbuf.fixture.javaannotations.api.Shape;
 import bijnagte.recordbuf.fixture.javaannotations.api.Skipped;
+import bijnagte.recordbuf.fixture.javaannotations.api.Tag;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
@@ -17,6 +24,7 @@ import java.lang.reflect.Parameter;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -25,7 +33,8 @@ import org.junit.jupiter.api.Test;
  * oneof's sealed interface, {@code field_java_annotation} on the field's component, and the file's
  * {@code carrier_java_annotation} on every oneof holder, {@code jsonExtras} and {@code
  * unknownFields} component. A component annotation is also on the canonical constructor parameter
- * when its target allows a parameter.
+ * when its target allows a parameter. {@code AllKinds} carries a {@link Kinds} with every value
+ * kind set, which the test reads back.
  */
 class JavaAnnotationsTest {
 
@@ -63,7 +72,7 @@ class JavaAnnotationsTest {
   }
 
   @Test
-  void nestedAnnotationInAnArgumentIsKeptWithItsAtSignedText() {
+  void nestedAnnotationInAnElementIsKeptWithItsAtSignedText() {
     assertEquals("id@pets", Pet.class.getAnnotation(Keyed.class).key().value());
   }
 
@@ -87,6 +96,15 @@ class JavaAnnotationsTest {
     assertEquals(
         "owner@example.com", component(Pet.class, "id").getAnnotation(Label.class).value());
     assertEquals("map", component(Pet.class, "labels").getAnnotation(Label.class).value());
+  }
+
+  @Test
+  void typesNamedLikeTheRecordsMemberTypesAreTheApiTypes() {
+    Tag tag = component(Pet.class, "alias").getAnnotation(Tag.class);
+
+    assertNotNull(tag);
+    assertArrayEquals(new Class<?>[] {Kind.class, Builder.class}, tag.value());
+    assertEquals(Shape.ROUND, tag.shape());
   }
 
   @Test
@@ -133,5 +151,28 @@ class JavaAnnotationsTest {
     for (RecordComponent c : Pet.LabelsEntry.class.getRecordComponents()) {
       assertFalse(c.isAnnotationPresent(Skipped.class), c.getName());
     }
+  }
+
+  @Test
+  void everyValueKindReadsBackAsWritten() {
+    Kinds kinds = AllKinds.class.getAnnotation(Kinds.class);
+
+    assertNotNull(kinds);
+    assertEquals("say \"hi\" (to @all)", kinds.text());
+    assertTrue(kinds.flag());
+    assertEquals((byte) -128, kinds.smallByte());
+    assertEquals((short) 32767, kinds.smallShort());
+    assertEquals(42, kinds.count());
+    assertEquals(9_000_000_000L, kinds.big());
+    assertEquals(0.5f, kinds.ratio());
+    assertEquals(0.00001, kinds.precise());
+    assertEquals('\'', kinds.separator());
+    assertEquals(UUID.class, kinds.type());
+    assertEquals(Kinds.Mode.SAFE, kinds.mode());
+    assertEquals("nested", kinds.inner().value());
+    assertArrayEquals(new String[] {"a", "b@c"}, kinds.names());
+    assertArrayEquals(new int[0], kinds.none());
+    assertEquals(
+        List.of("first", "second"), Arrays.stream(kinds.inners()).map(Inner::value).toList());
   }
 }

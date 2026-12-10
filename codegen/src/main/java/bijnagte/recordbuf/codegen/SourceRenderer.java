@@ -78,6 +78,7 @@ public final class SourceRenderer {
     Pass p = Pass.forFile(file.ci());
     p.collect(file.top());
     p.accumulated.addAll(file.externalRefs());
+    declareAll(file.top(), file.ci());
     file.ci().accumulate(p.accumulated);
     file.ci().finalizeResolution();
 
@@ -94,6 +95,12 @@ public final class SourceRenderer {
     }
     p.render(file.top(), out);
     return formatter.format(out.toString());
+  }
+
+  /** Declares {@code type} and every type nested in it, at any depth, to {@code ci}. */
+  private static void declareAll(Type type, TypeCollector ci) {
+    ci.declare(type.name());
+    type.nested().forEach(n -> declareAll(n, ci));
   }
 
   /**
@@ -654,7 +661,7 @@ public final class SourceRenderer {
           if (i > 0) {
             out.append(", ");
           }
-          out.append(renderArg(a.args().get(i)));
+          out.append(renderArg(a.args().get(i), a.args().size() == 1));
         }
         out.append(')');
       }
@@ -662,16 +669,14 @@ public final class SourceRenderer {
 
     /**
      * Render one annotation argument: the value(s), positionally (no {@code name =}) when the name
-     * is null/blank/"value", else {@code name = value}. A single value renders bare; several as a
-     * {@code {...}} array literal. A {@link ArgValue.Str} renders quoted; a {@link ArgValue.Ref}
-     * renders as its collector-resolved type name plus the value's suffix (unquoted — a class
-     * literal is not a string literal, and the resolved name is import- and collision-aware); an
-     * {@link ArgValue.Expr} renders through its own template. GJF owns the final layout.
+     * is null/blank, or "value" on the annotation's only argument ({@code @A("x", b = 1)} is not
+     * Java), else {@code name = value}. A single value renders bare; several as a {@code {...}}
+     * array literal; each value through {@link #renderArgValue}. GJF owns the final layout.
      */
-    private String renderArg(Arg arg) {
+    private String renderArg(Arg arg, boolean onlyArg) {
       StringBuilder sb = new StringBuilder();
       String name = arg.name();
-      boolean positional = name == null || name.isBlank() || "value".equals(name);
+      boolean positional = name == null || name.isBlank() || (onlyArg && "value".equals(name));
       if (!positional && !arg.values().isEmpty()) {
         sb.append(name).append('=');
       }
@@ -684,17 +689,40 @@ public final class SourceRenderer {
         if (i > 0) {
           sb.append(", ");
         }
-        switch (vals.get(i)) {
-          case ArgValue.Str s -> sb.append('"').append(StringLiteral.escape(s.text())).append('"');
-          case ArgValue.Lit l -> sb.append(l.text());
-          case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
-          case ArgValue.Expr e -> sb.append(e.expr().render(currentContext()));
-        }
+        renderArgValue(vals.get(i), sb);
       }
       if (braced) {
         sb.append('}');
       }
       return sb.toString();
+    }
+
+    /**
+     * Render one annotation value. A {@link ArgValue.Str} renders quoted; a {@link ArgValue.Ref}
+     * renders as its collector-resolved type name plus the value's suffix (unquoted: a class
+     * literal is not a string literal, and the resolved name is import- and collision-aware); an
+     * {@link ArgValue.Expr} renders through its own template; an {@link ArgValue.Array} renders
+     * braced whatever its length; a {@link ArgValue.Nested} annotation renders like a top-level
+     * one.
+     */
+    private void renderArgValue(ArgValue value, StringBuilder sb) {
+      switch (value) {
+        case ArgValue.Str s -> sb.append('"').append(StringLiteral.escape(s.text())).append('"');
+        case ArgValue.Lit l -> sb.append(l.text());
+        case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
+        case ArgValue.Expr e -> sb.append(e.expr().render(currentContext()));
+        case ArgValue.Array a -> {
+          sb.append('{');
+          for (int i = 0; i < a.values().size(); i++) {
+            if (i > 0) {
+              sb.append(", ");
+            }
+            renderArgValue(a.values().get(i), sb);
+          }
+          sb.append('}');
+        }
+        case ArgValue.Nested n -> renderAnnotation(n.annotation(), sb);
+      }
     }
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {

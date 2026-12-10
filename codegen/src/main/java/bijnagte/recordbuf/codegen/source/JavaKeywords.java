@@ -9,6 +9,7 @@ import java.util.Set;
  *
  * <p>Contextual keywords ({@code var}, {@code yield}, {@code record}, {@code sealed}, {@code
  * permits}, ...) are not reserved: they are legal method and variable names, so they pass through.
+ * Five of them cannot name a type, which {@link #isRestrictedTypeName(String)} answers.
  */
 public final class JavaKeywords {
 
@@ -69,7 +70,22 @@ public final class JavaKeywords {
           "volatile",
           "while");
 
+  /** The contextual keywords a type cannot be named (JLS 3.8, TypeIdentifier). */
+  private static final Set<String> RESTRICTED_TYPE_NAMES =
+      Set.of("permits", "record", "sealed", "var", "yield");
+
   private JavaKeywords() {}
+
+  /**
+   * Whether {@code word} is a contextual keyword that may name a package, a method or a variable
+   * but not a type: {@code permits}, {@code record}, {@code sealed}, {@code var} or {@code yield}.
+   *
+   * @param word the candidate type name
+   * @return {@code true} when a type cannot have this name
+   */
+  public static boolean isRestrictedTypeName(String word) {
+    return RESTRICTED_TYPE_NAMES.contains(word);
+  }
 
   /**
    * Whether {@code word} is a reserved keyword, a literal or {@code _}.

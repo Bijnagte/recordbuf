@@ -23,10 +23,10 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. See [GraphQL bridge](graphql.md) |
 | `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
 | `graphql_usage = RECORDBUF_GRAPHQL_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
-| `java_annotation = "<annotation>"` (repeated) | message | Adds a Java annotation to the message's record. See [Adding your own annotations](#adding-your-own-annotations) |
-| `oneof_java_annotation = "<annotation>"` (repeated) | oneof | Adds a Java annotation to the oneof's sealed interface |
-| `field_java_annotation = "<annotation>"` (repeated) | field | Adds a Java annotation to the field's record component (not on a oneof member) |
-| `carrier_java_annotation = "<annotation>"` (repeated) | file | Adds a Java annotation to every synthetic carrier component of every record in the file: the oneof holders, `jsonExtras` and `unknownFields` |
+| `java_annotation = {type: "<FQCN>", element {...}}` (repeated) | message | Adds a Java annotation to the message's record. See [Adding your own annotations](#adding-your-own-annotations) |
+| `oneof_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | oneof | Adds a Java annotation to the oneof's sealed interface |
+| `field_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | field | Adds a Java annotation to the field's record component (not on a oneof member) |
+| `carrier_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | file | Adds a Java annotation to every synthetic carrier component of every record in the file: the oneof holders, `jsonExtras` and `unknownFields` |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
 
@@ -53,27 +53,64 @@ explains why these options live outside protobuf's namespace.
 
 A framework that reads annotations off the generated records, such as a GraphQL library that builds
 its schema from the record, can be configured from the `.proto` without changing a message's shape.
-Each value is an annotation without the leading `@`: a fully-qualified type name, optionally followed
-by an argument list.
+Each value is a `recordbuf.JavaAnnotation`, written in proto text format like `(recordbuf.constraints)`:
+the annotation's fully-qualified `type` and its elements, each with a typed value. A type name is the
+canonical name, so a nested type is written `Outer.Inner`, never `Outer$Inner`.
 
 ```proto
-option (recordbuf.carrier_java_annotation) = "org.eclipse.microprofile.graphql.Ignore";
+option (recordbuf.carrier_java_annotation) = {type: "org.eclipse.microprofile.graphql.Ignore"};
 
 message Pet {
-  option (recordbuf.java_annotation) = "org.eclipse.microprofile.graphql.Type";
-  option (recordbuf.java_annotation) =
-      "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
+  option (recordbuf.java_annotation) = {type: "org.eclipse.microprofile.graphql.Type"};
+  option (recordbuf.java_annotation) = {
+    type: "io.smallrye.graphql.api.federation.Key"
+    element {
+      name: "fields"
+      annotation {type: "io.smallrye.graphql.api.federation.FieldSet" element {string: "id"}}
+    }
+  };
 
-  string id = 1 [(recordbuf.field_java_annotation) = "org.eclipse.microprofile.graphql.Id"];
+  string id = 1 [(recordbuf.field_java_annotation) = {type: "org.eclipse.microprofile.graphql.Id"}];
 
   oneof kind {
-    option (recordbuf.oneof_java_annotation) = "io.smallrye.graphql.api.Union";
+    option (recordbuf.oneof_java_annotation) = {type: "io.smallrye.graphql.api.Union"};
     string dog = 2;
     int32 cat = 3;
   }
 }
 ```
 
+The record `Pet` gets `@Type` and `@Key(fields = @FieldSet("id"))`, its `id` component gets `@Id`, the
+sealed interface `Pet.Kind` gets `@Union`, and every carrier component gets `@Ignore`.
+
+An `element` without a `name` is the `value` element, and it is written without its name when it is
+the only element (`@FieldSet("id")`). Each element sets exactly one value, and the value names its
+Java kind. Only validated names (type names, element names and enum constants) are copied from the
+`.proto`; every literal is written by recordbuf:
+
+| Value | Example | Generated Java |
+|---|---|---|
+| `string` | `string: "say \"hi\""` | `"say \"hi\""`, escaped by recordbuf; an invisible format character such as a bidirectional control is written as a unicode escape |
+| `bool` | `bool: true` | `true` |
+| `int` | `int: 42` | `42`; also for a `byte` or `short` element |
+| `long` | `long: 9000000000` | `9000000000L` |
+| `float` | `float: 0.5` | `0.5f` |
+| `double` | `double: 0.00001` | `1.0E-5` |
+| `char` | `char: ";"` | `';'`; exactly one UTF-16 code unit |
+| `class` | `class: "java.util.UUID"` | `UUID.class` |
+| `enum` | `enum {type: "com.fasterxml.jackson.annotation.JsonFormat.Shape" constant: "STRING"}` | `Shape.STRING` |
+| `annotation` | `annotation {type: "com.example.Inner" element {string: "x"}}` | `@Inner("x")` |
+| `array` | `array {value {string: "a"} value {string: "b"}}`, `array {}` | `{"a", "b"}`, `{}` |
+
+- **The kind must match the element's type.** recordbuf cannot see the annotation's declaration, so it
+  cannot convert a value: a `float` element needs `float: 0.5`, not `double: 0.5`, and a `long` element
+  holding a value beyond the `int` range needs `long`. A `byte` or `short` element takes `int`, which
+  Java narrows when the value fits.
+- **Literals only.** A reference to a constant (`Integer.MAX_VALUE`, a `static final` of your own) and a
+  constant expression (`60 * 60`) cannot be written. A class literal names a class, interface, enum or
+  annotation type: primitive and array class literals (`int.class`, `String[].class`) are not supported.
+- **Arrays.** Array items have no `name`, all items of an array are of one kind, and an array cannot
+  hold an array. A one-item array is still written with braces.
 - **Placement.** `java_annotation` goes on the message's own record, not on its map-entry or oneof value
   records. `oneof_java_annotation` goes on the oneof's sealed interface (`Pet.Kind`).
   `field_java_annotation` goes on the field's record component, which Java also copies to the accessor,
@@ -87,16 +124,24 @@ message Pet {
   the record's `fromJson`, which has no carrier parameter: its parameters are the proto fields, each
   oneof's discriminator and one parameter per oneof member.
 - **Order.** Your annotations come after the ones recordbuf writes itself, in the order you declare
-  them. The Javadoc stays first.
-- **Imports.** The annotation type, and any annotation written as `@a.b.C` in the arguments outside a
-  string literal, is imported. The rest of the argument text is copied as written, so a class literal or
-  constant there stays fully qualified. If two types share a simple name, both are written fully
-  qualified.
-- **Checks.** A value that is not a qualified type name, or whose parentheses, braces or quotes do not
-  balance, fails generation and names the option, the element and the value. So does a value with a
-  Java unicode escape (a backslash followed by `u`, such as `\u0029`, which `javac` translates before it
-  reads the text, string literals included), a backslash outside a string or character literal, or a
-  text block (`"""`). recordbuf does not check that the annotation exists or that its target allows the
+  them, and their elements keep the order you give. The Javadoc stays first.
+- **Imports.** Every type the annotation names is imported: the annotation type, nested annotation
+  types, class literals and enum types. A type is written fully qualified instead, and not imported,
+  when its import would change what a simple name means in the generated file: when another type the
+  file uses has the same simple name (then both are written fully qualified); when the file declares a
+  type with that simple name, such as the record itself, a nested message or enum, a oneof's sealed
+  interface or the record's `Builder`; or when it has the simple name of a `java.lang` type, such as
+  `String` or `Override`.
+- **Checks.** Generation fails, naming the option, where it is set, which of the option's values it is
+  (`value 2 (com.example.Key)`) and the part of the value at fault, when a type name is missing, is not
+  a canonical fully-qualified Java name, holds a `$` or a reserved word, or ends in a name a type cannot
+  have (`var`, `record`, `yield`, `sealed`, `permits`); when an element name or enum constant is not a
+  Java identifier; when a name holds a character Java ignores in identifiers, such as a zero-width space;
+  when two elements of one annotation share a name (remember that an unnamed element is `value`); when
+  an element sets no value; when an array item has a name, an array holds an array or its items are of
+  different kinds; when a `char` is not exactly one UTF-16 code unit; when a `float` or `double` is NaN
+  or infinite; or when an `enum` value lacks its type or constant. recordbuf does not check
+  that the annotation exists, that its elements and their types match, or that its target allows the
   declaration: `javac` does.
 
 ## Format fields

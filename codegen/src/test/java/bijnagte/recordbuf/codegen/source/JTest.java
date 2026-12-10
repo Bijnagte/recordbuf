@@ -223,6 +223,16 @@ class JTest {
     assertEquals(new ArgValue.Expr(nested), J.exprValue(nested));
     assertEquals(List.of(type), J.arg(null, J.exprValue(nested)).referencedTypes());
     assertEquals(
+        new ArgValue.Array(List.of(new ArgValue.Str("a"), new ArgValue.Lit("1"))),
+        J.arrayValue(J.str("a"), J.lit("1")));
+    TypeRef.Named inner = TypeRef.named("q", "Inner");
+    TypeRef.Named shape = TypeRef.named("q", "Shape");
+    Annotation innerAnn = J.annotation(inner, J.arg("kind", J.constRef(shape, "STRING")));
+    assertEquals(new ArgValue.Nested(innerAnn), J.annotationValue(innerAnn));
+    assertEquals(
+        List.of(type, inner, shape),
+        J.arg(null, J.arrayValue(J.classLit(type), J.annotationValue(innerAnn))).referencedTypes());
+    assertEquals(
         List.of(new Javadoc.Text("Decodes a "), new Javadoc.Link(type), new Javadoc.Text(".")),
         J.doc("Decodes a @T0.", type).segments());
     assertEquals(List.of(new Javadoc.ProtoComment("a */ b")), J.protoComment("a */ b").segments());

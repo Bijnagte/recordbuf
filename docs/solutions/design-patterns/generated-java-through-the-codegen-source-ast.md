@@ -64,7 +64,7 @@ The index is explicit because a template may reuse an argument or place them out
 
 The text checks apply to every checked `J` template, including one with no placeholder: `J.raw("\"\"")` fails for its quotes. Javadoc templates have their own checks, in item 6.
 
-**5. `J.unchecked` is the single escape.** It keeps the kind checks and skips only the text checks. Each use carries a one-line comment giving the reason, and the change that adds one lists it. One generator site uses it: `RecordSourceMapping.javaAnnotation`, which emits the argument text of a `java_annotation` option (the proto author's own Java, already parsed by the model so its annotation types are placeholders). The codegen tests `JTest` and `RawExprTest` cover it. There is no unchecked statement form, because every statement is a modeled node.
+**5. `J.unchecked` is the single escape.** It keeps the kind checks and skips only the text checks. Each use carries a one-line comment giving the reason, and the change that adds one lists it. No generator site uses it now: the `*_java_annotation` options, its last user, are rendered from typed values through `J.arrayValue`/`J.annotationValue` and the literal factories (`RecordSourceMapping.javaAnnotation`). The codegen tests `JTest` and `RawExprTest` cover it. There is no unchecked statement form, because every statement is a modeled node.
 
 **6. Javadoc is typed segments.** `J.doc(template, args...)` returns an immutable `Javadoc`. Its instance methods return new docs, so there is no `build()`:
 - `sentence(template, args...)` joins the text before it with one space.

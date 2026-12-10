@@ -17,32 +17,108 @@ import "recordbuf_options.proto";
 
 // On every synthetic carrier component of every record in this file: the oneof holder component,
 // jsonExtras and unknownFields.
-option (.recordbuf.carrier_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Skipped";
+option (.recordbuf.carrier_java_annotation) = {type: "bijnagte.recordbuf.fixture.javaannotations.api.Skipped"};
 
 // A message with every placement. The record gets a label and a keyed annotation whose argument
 // holds a nested annotation; one field and the oneof get annotations of their own.
 message Pet {
-  option (.recordbuf.java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Label(\"pet\")";
-  option (.recordbuf.java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Keyed(key = @bijnagte.recordbuf.fixture.javaannotations.api.Inner(\"id@pets\"))";
+  option (.recordbuf.java_annotation) = {
+    type: "bijnagte.recordbuf.fixture.javaannotations.api.Label"
+    element {string: "pet"}
+  };
+  option (.recordbuf.java_annotation) = {
+    type: "bijnagte.recordbuf.fixture.javaannotations.api.Keyed"
+    element {
+      name: "key"
+      annotation {type: "bijnagte.recordbuf.fixture.javaannotations.api.Inner" element {string: "id@pets"}}
+    }
+  };
 
-  // The mail address holds an at sign, which must survive the argument text.
-  string id = 1 [(.recordbuf.field_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Label(\"owner@example.com\")"];
+  // The mail address holds an at sign, which must survive into the string literal.
+  string id = 1 [(.recordbuf.field_java_annotation) = {
+    type: "bijnagte.recordbuf.fixture.javaannotations.api.Label"
+    element {string: "owner@example.com"}
+  }];
   string name = 2;
-  map<string, string> labels = 3 [(.recordbuf.field_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Label(\"map\")"];
+  map<string, string> labels = 3 [(.recordbuf.field_java_annotation) = {
+    type: "bijnagte.recordbuf.fixture.javaannotations.api.Label"
+    element {string: "map"}
+  }];
 
   oneof kind {
-    option (.recordbuf.oneof_java_annotation) = "bijnagte.recordbuf.fixture.javaannotations.api.Marker";
+    option (.recordbuf.oneof_java_annotation) = {type: "bijnagte.recordbuf.fixture.javaannotations.api.Marker"};
     string dog = 4;
     int32 cat = 5;
   }
+
+  // The annotation, its class literals and its enum type are named like Pet's member types: the
+  // nested Tag and Shape, the oneof interface Kind and the record's Builder. The record compiles only
+  // when they are written fully qualified, because the member types would hide an import of them.
+  string alias = 6 [(.recordbuf.field_java_annotation) = {
+    type: "bijnagte.recordbuf.fixture.javaannotations.api.Tag"
+    element {
+      array {
+        value {class: "bijnagte.recordbuf.fixture.javaannotations.api.Kind"}
+        value {class: "bijnagte.recordbuf.fixture.javaannotations.api.Builder"}
+      }
+    }
+    element {
+      name: "shape"
+      enum {type: "bijnagte.recordbuf.fixture.javaannotations.api.Shape" constant: "ROUND"}
+    }
+  }];
 
   // A nested message with no options of its own: it still carries the file's carrier annotations.
   message Tag {
     string text = 1;
   }
+
+  // A nested enum, named like the api enum the alias annotation uses.
+  enum Shape {
+    SHAPE_UNSPECIFIED = 0;
+    SHAPE_ROUND = 1;
+  }
 }
 
 // A message with no annotation options at all: only the file-level carrier annotation reaches it.
 message Plain {
+  string text = 1;
+}
+
+// A message whose record carries an annotation with one element per value kind: the generated
+// record compiles only when each value is written as a literal of its kind. The byte and short
+// elements take the int kind, which Java narrows; the empty array has no items.
+message AllKinds {
+  option (.recordbuf.java_annotation) = {
+    type: "bijnagte.recordbuf.fixture.javaannotations.api.Kinds"
+    element {name: "text" string: "say \"hi\" (to @all)"}
+    element {name: "flag" bool: true}
+    element {name: "smallByte" int: -128}
+    element {name: "smallShort" int: 32767}
+    element {name: "count" int: 42}
+    element {name: "big" long: 9000000000}
+    element {name: "ratio" float: 0.5}
+    element {name: "precise" double: 0.00001}
+    element {name: "separator" char: "'"}
+    element {name: "type" class: "java.util.UUID"}
+    element {
+      name: "mode"
+      enum {type: "bijnagte.recordbuf.fixture.javaannotations.api.Kinds.Mode" constant: "SAFE"}
+    }
+    element {
+      name: "inner"
+      annotation {type: "bijnagte.recordbuf.fixture.javaannotations.api.Inner" element {string: "nested"}}
+    }
+    element {name: "names" array {value {string: "a"} value {string: "b@c"}}}
+    element {name: "none" array {}}
+    element {
+      name: "inners"
+      array {
+        value {annotation {type: "bijnagte.recordbuf.fixture.javaannotations.api.Inner" element {string: "first"}}}
+        value {annotation {type: "bijnagte.recordbuf.fixture.javaannotations.api.Inner" element {string: "second"}}}
+      }
+    }
+  };
+
   string text = 1;
 }

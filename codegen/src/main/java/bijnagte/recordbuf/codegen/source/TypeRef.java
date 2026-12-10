@@ -21,8 +21,10 @@ import java.util.Set;
  *
  * <p>Resolution (R9 of the 003 plan): a {@link Named} in {@code java.lang} or the declaring package
  * renders without an import; every other {@link Named} is imported; a {@code shortName} shared by
- * two or more distinct fully-qualified names renders in fully-qualified form at every site.
- * Primitives and arrays render by their bare name regardless of the declaring package.
+ * two or more distinct fully-qualified names renders in fully-qualified form at every site, and so
+ * does a type the file does not declare whose short form starts with the simple name of a type the
+ * file declares ({@link Named#hiddenByDeclaredType(Set)}). Primitives and arrays render by their
+ * bare name regardless of the declaring package.
  *
  * <p>For import-line purposes {@link #fqn()} returns the bare fully-qualified name (no generic
  * suffix). At a type position {@link #resolved(String, Set) resolved} returns the form that should
@@ -365,15 +367,23 @@ public sealed interface TypeRef extends Formattable {
     @Override
     public String resolved(
         String declaringPackage, Set<String> collidedShortNames, List<String> scope) {
+      return render(new ResolutionContext(declaringPackage, collidedShortNames, scope));
+    }
+
+    @Override
+    public String render(ResolutionContext ctx) {
+      String declaringPackage = ctx.declaringPackage();
       boolean isShort;
-      if (pkg.equals("java.lang") || pkg.equals(declaringPackage)) {
+      if (hiddenByDeclaredType(ctx.declaredTypes())) {
+        isShort = false; // a type the file declares hides the short name: fully-qualified
+      } else if (pkg.equals("java.lang") || pkg.equals(declaringPackage)) {
         isShort = true; // java.lang or in-package: always short with no import
-      } else if (collidedShortNames.contains(collisionKey())) {
+      } else if (ctx.collidedShortNames().contains(collisionKey())) {
         isShort = false; // collided: emit fully-qualified everywhere
       } else {
         isShort = true; // uncollided non-java.lang: emitted as short + imported
       }
-      String base = isShort ? renderedInScope(scope, declaringPackage) : fqn();
+      String base = isShort ? renderedInScope(ctx.scope(), declaringPackage) : fqn();
       if (generics.isEmpty()) {
         return base;
       }
@@ -383,10 +393,35 @@ public sealed interface TypeRef extends Formattable {
         if (i > 0) {
           sb.append(", ");
         }
-        sb.append(generics.get(i).resolved(declaringPackage, collidedShortNames, scope));
+        sb.append(generics.get(i).render(ctx));
       }
       sb.append('>');
       return sb.toString();
+    }
+
+    /**
+     * Whether a type the file declares hides this one: the first name of this type's short form,
+     * its {@link #collisionKey()}, is the simple name of a declared type (the top-level type or a
+     * nested type at any depth), and this type is not itself declared in the file. A member type
+     * hides a same-named imported, {@code java.lang} or same-package type inside its enclosing type
+     * (JLS 6.4.1), so such a type must be written fully qualified. The rule is applied file-wide
+     * rather than only where the member type is in scope.
+     *
+     * @param declaredTypes the fully-qualified names of the types the file declares
+     */
+    public boolean hiddenByDeclaredType(Set<String> declaredTypes) {
+      if (declaredTypes.isEmpty() || declaredTypes.contains(importFqn())) {
+        return false; // a declared type, or one of their members, is the file's own
+      }
+      String key = collisionKey();
+      for (String declared : declaredTypes) {
+        if (declared.endsWith(key)
+            && (declared.length() == key.length()
+                || declared.charAt(declared.length() - key.length() - 1) == '.')) {
+          return true;
+        }
+      }
+      return false;
     }
 
     // A qualified ref contributes itself: the collector resolves it and its generics when it
@@ -515,6 +550,15 @@ public sealed interface TypeRef extends Formattable {
     @Override
     public String resolved(String declaringPackage, Set<String> collidedShortNames) {
       return element.resolved(declaringPackage, collidedShortNames) + "[]";
+    }
+
+    /** The element resolved without the lexical scope, as {@link #resolved(String, Set)} does. */
+    @Override
+    public String render(ResolutionContext ctx) {
+      ResolutionContext unscoped =
+          new ResolutionContext(
+              ctx.declaringPackage(), ctx.collidedShortNames(), List.of(), ctx.declaredTypes());
+      return element.render(unscoped) + "[]";
     }
 
     @Override

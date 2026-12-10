@@ -28,7 +28,19 @@ import java.util.TreeSet;
  *
  * <p><b>Collision:</b> a short name shared by two or more distinct fully-qualified names is emitted
  * in fully-qualified form at every reference site and contributes no import, so the consumer's
- * compiler disambiguates by the distinct fully-qualified names themselves.
+ * compiler disambiguates by the distinct fully-qualified names themselves. Two more short names
+ * count as collided, because a single-type import of them would change what a short name means:
+ *
+ * <ul>
+ *   <li>the simple name of a type the file declares ({@link #declare(TypeRef)}), the top-level type
+ *       or a nested type at any depth: inside the file the declared type hides any other type with
+ *       that simple name, so every other type with it is written fully qualified, including a
+ *       {@code java.lang} or same-package type;
+ *   <li>the simple name of a public top-level {@code java.lang} type ({@link #JAVA_LANG_TYPES}): an
+ *       import of another type with that name would hide the {@code java.lang} type, which a file
+ *       may use short anywhere, including in raw template text the collector cannot see, so the
+ *       other type is written fully qualified and never imported.
+ * </ul>
  *
  * <p><b>In-scope qualifiers:</b> a use site rendered <em>inside</em> enclosing types (a record's
  * components, a nested class's methods) passes the lexical scope chain (outermost first) to {@link
@@ -57,6 +69,127 @@ public final class TypeCollector {
   /** Short names shared by two or more distinct fully-qualified names: never imported. */
   private final LinkedHashSet<String> collidedShortNames = new LinkedHashSet<>();
 
+  /** The fully-qualified names of the types the file declares (see {@link #declare(TypeRef)}). */
+  private final LinkedHashSet<String> declaredTypes = new LinkedHashSet<>();
+
+  /**
+   * The simple names of the public top-level types of {@code java.lang} (JDK 25, plus {@code
+   * Compiler}, which JDK 17 to 20 still have). A type outside {@code java.lang} with one of these
+   * names is written fully qualified and never imported, since its import would hide the {@code
+   * java.lang} type for the whole file.
+   */
+  static final Set<String> JAVA_LANG_TYPES =
+      Set.of(
+          "AbstractMethodError",
+          "Appendable",
+          "ArithmeticException",
+          "ArrayIndexOutOfBoundsException",
+          "ArrayStoreException",
+          "AssertionError",
+          "AutoCloseable",
+          "Boolean",
+          "BootstrapMethodError",
+          "Byte",
+          "CharSequence",
+          "Character",
+          "Class",
+          "ClassCastException",
+          "ClassCircularityError",
+          "ClassFormatError",
+          "ClassLoader",
+          "ClassNotFoundException",
+          "ClassValue",
+          "CloneNotSupportedException",
+          "Cloneable",
+          "Comparable",
+          "Compiler",
+          "Deprecated",
+          "Double",
+          "Enum",
+          "EnumConstantNotPresentException",
+          "Error",
+          "Exception",
+          "ExceptionInInitializerError",
+          "Float",
+          "FunctionalInterface",
+          "IO",
+          "IllegalAccessError",
+          "IllegalAccessException",
+          "IllegalArgumentException",
+          "IllegalCallerException",
+          "IllegalMonitorStateException",
+          "IllegalStateException",
+          "IllegalThreadStateException",
+          "IncompatibleClassChangeError",
+          "IndexOutOfBoundsException",
+          "InheritableThreadLocal",
+          "InstantiationError",
+          "InstantiationException",
+          "Integer",
+          "InternalError",
+          "InterruptedException",
+          "Iterable",
+          "LayerInstantiationException",
+          "LinkageError",
+          "Long",
+          "MatchException",
+          "Math",
+          "Module",
+          "ModuleLayer",
+          "NegativeArraySizeException",
+          "NoClassDefFoundError",
+          "NoSuchFieldError",
+          "NoSuchFieldException",
+          "NoSuchMethodError",
+          "NoSuchMethodException",
+          "NullPointerException",
+          "Number",
+          "NumberFormatException",
+          "Object",
+          "OutOfMemoryError",
+          "Override",
+          "Package",
+          "Process",
+          "ProcessBuilder",
+          "ProcessHandle",
+          "Readable",
+          "Record",
+          "ReflectiveOperationException",
+          "Runnable",
+          "Runtime",
+          "RuntimeException",
+          "RuntimePermission",
+          "SafeVarargs",
+          "ScopedValue",
+          "SecurityException",
+          "SecurityManager",
+          "Short",
+          "StableValue",
+          "StackOverflowError",
+          "StackTraceElement",
+          "StackWalker",
+          "StrictMath",
+          "String",
+          "StringBuffer",
+          "StringBuilder",
+          "StringIndexOutOfBoundsException",
+          "SuppressWarnings",
+          "System",
+          "Thread",
+          "ThreadDeath",
+          "ThreadGroup",
+          "ThreadLocal",
+          "Throwable",
+          "TypeNotPresentException",
+          "UnknownError",
+          "UnsatisfiedLinkError",
+          "UnsupportedClassVersionError",
+          "UnsupportedOperationException",
+          "VerifyError",
+          "VirtualMachineError",
+          "Void",
+          "WrongThreadException");
+
   private final String declaringPackage;
 
   /** The declaring package. */
@@ -72,6 +205,15 @@ public final class TypeCollector {
    */
   public TypeCollector(String declaringPackage) {
     this.declaringPackage = declaringPackage == null ? "" : declaringPackage;
+  }
+
+  /**
+   * Records a type the file declares, the top-level type or a nested type at any depth, before
+   * {@link #finalizeResolution()}. Its simple name then hides every type the file does not declare
+   * whose short form starts with that name, so those render fully qualified and are not imported.
+   */
+  public void declare(TypeRef type) {
+    declaredTypes.add(type.fqn());
   }
 
   /**
@@ -132,10 +274,14 @@ public final class TypeCollector {
       registerType(n); // register for import / collision tracking
       base = n.renderedInScope(scope, declaringPackage);
       // A collided short name is emitted fully-qualified for the out-of-package type; an in-package
-      // type occupies the short name in the declaring package and stays short.
-      if (frozen
+      // or java.lang type occupies the short name and stays short, unless a type the file declares
+      // hides it.
+      if (frozen && n.hiddenByDeclaredType(declaredTypes)) {
+        base = n.fqn();
+      } else if (frozen
           && collidedShortNames.contains(n.collisionKey())
-          && !n.pkg().equals(declaringPackage)) {
+          && !n.pkg().equals(declaringPackage)
+          && !n.pkg().equals("java.lang")) {
         base = n.fqn(); // collided out-of-package: emit the full qualified form
       }
     }
@@ -171,7 +317,7 @@ public final class TypeCollector {
     LinkedHashSet<String> seen =
         byShortName.computeIfAbsent(collisionKey, k -> new LinkedHashSet<>());
     seen.add(importFqn);
-    if (seen.size() > 1) {
+    if (seen.size() > 1 || JAVA_LANG_TYPES.contains(collisionKey)) {
       collidedShortNames.add(collisionKey);
     }
     // Only out-of-package types contribute an import line; in-package types stay short.
@@ -206,8 +352,11 @@ public final class TypeCollector {
     TreeSet<String> java = new TreeSet<>();
     TreeSet<String> other = new TreeSet<>();
     for (String fullyQualified : importEligible) {
-      if (collidedShortNames.contains(shortNameOf(fullyQualified))) {
-        continue; // collided: emitted fully-qualified, so no import
+      String shortName = shortNameOf(fullyQualified);
+      Named imported =
+          TypeRef.named(fullyQualified.substring(0, fullyQualified.lastIndexOf('.')), shortName);
+      if (collidedShortNames.contains(shortName) || imported.hiddenByDeclaredType(declaredTypes)) {
+        continue; // collided or hidden: emitted fully-qualified, so no import
       }
       if (fullyQualified.startsWith("java.")) {
         java.add(fullyQualified);
@@ -245,6 +394,9 @@ public final class TypeCollector {
    */
   public ResolutionContext resolutionContext(List<String> scope) {
     return new ResolutionContext(
-        declaringPackage, Set.copyOf(collidedShortNames), List.copyOf(scope));
+        declaringPackage,
+        Set.copyOf(collidedShortNames),
+        List.copyOf(scope),
+        Set.copyOf(declaredTypes));
   }
 }
