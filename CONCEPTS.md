@@ -61,6 +61,19 @@ shape rather than a message with an extra flag, so a writer that handles a neste
 well-known type as one by forgetting a check. *Avoid:* "field kind" (the retired name, under which a
 well-known type was a message).
 
+### View
+A message that other messages compose by flattening, declared with `(recordbuf.view)` or inferred from a
+flatten in the same run. It gets a generated *view interface* (`<Message>View` by default), which its own
+record and every composite that requires it implement. A composite that flattens a view exposes the view's
+fields as flat accessors while still holding the view as one component, and `to<View>()` returns that
+component. The nesting stays real on the protobuf wire and in Avro. An id view identifies an entity, and it
+may have several fields (a composite key). *Avoid:* facet, mixin, embedded message.
+
+### Composite
+A message that flattens one or more view fields. Its record implements the view interface of each view field
+marked `not_null`, and its Jackson JSON and GraphQL type are flat. A flattened view is null when absent,
+unless the field is `not_null`.
+
 ## Format fields
 
 ### Format field
