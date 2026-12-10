@@ -62,8 +62,13 @@ message Pet {
   // The record implements this interface; recordbuf only writes the implements clause.
   option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced";
   // SmallRye: the federation key (a repeatable annotation, so SmallRye emits @key(fields: "id")).
-  option (recordbuf.java_annotation) =
-      "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
+  option (recordbuf.java_annotation) = {
+    type: "io.smallrye.graphql.api.federation.Key"
+    element {
+      name: "fields"
+      annotation {type: "io.smallrye.graphql.api.federation.FieldSet" element {string: "id"}}
+    }
+  };
 
   // Identifier-shaped: the wire stays a plain string, but the record holds a UUID (R11).
   // Deliberately unconstrained: the id is null on create (the server assigns it).
@@ -73,8 +78,11 @@ message Pet {
   oneof kind {
     // SmallRye: the sealed interface is a GraphQL union. It names the union after the interface
     // (Kind), which @Union's value does not change, so @Name gives it the other samples' PetKind.
-    option (recordbuf.oneof_java_annotation) = "io.smallrye.graphql.api.Union";
-    option (recordbuf.oneof_java_annotation) = "org.eclipse.microprofile.graphql.Name(\"PetKind\")";
+    option (recordbuf.oneof_java_annotation) = {type: "io.smallrye.graphql.api.Union"};
+    option (recordbuf.oneof_java_annotation) = {
+      type: "org.eclipse.microprofile.graphql.Name"
+      element {string: "PetKind"}
+    };
     Dog dog = 3;
     Cat cat = 4;
     Bird bird = 5;
@@ -89,8 +97,13 @@ message Pet {
 message Order {
   option (recordbuf.entity) = {key: "id"};
   // SmallRye: the federation key.
-  option (recordbuf.java_annotation) =
-      "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
+  option (recordbuf.java_annotation) = {
+    type: "io.smallrye.graphql.api.federation.Key"
+    element {
+      name: "fields"
+      annotation {type: "io.smallrye.graphql.api.federation.FieldSet" element {string: "id"}}
+    }
+  };
 
   string id = 1 [(recordbuf.java_type) = "java.util.UUID"];
   // The raw ids stay on the wire as strings; the ref adds the GraphQL edge Order.pets, which

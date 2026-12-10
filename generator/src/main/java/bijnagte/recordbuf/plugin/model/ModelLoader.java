@@ -60,7 +60,7 @@ public final class ModelLoader {
   private boolean jacksonEnabled = true;
   // The name of the file being loaded, for error messages. Set by load().
   private String fileName = "";
-  // The file's carrier_java_annotation values, parsed once by load() and shared by every message.
+  // The file's carrier_java_annotation values, converted once by load() for every message.
   private List<JavaAnnotation> carrierAnnotations = List.of();
   private final Relations relations;
 
@@ -390,10 +390,10 @@ public final class ModelLoader {
         .build();
   }
 
-  /** Parses the values of one annotation option, failing on the first invalid one. */
+  /** Converts the values of one annotation option, failing on the first invalid one. */
   private static List<JavaAnnotation> javaAnnotations(
-      String option, String element, List<String> values) {
-    return values.stream().map(v -> JavaAnnotation.parse(option, element, v)).toList();
+      String option, String element, List<recordbuf.JavaAnnotation> values) {
+    return values.stream().map(v -> JavaAnnotation.from(option, element, v)).toList();
   }
 
   /**

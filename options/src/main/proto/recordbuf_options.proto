@@ -67,8 +67,8 @@ extend google.protobuf.FileOptions {
     // given: the oneof holder component of each oneof (`kind`, whose Jackson name is `kind$`),
     // `jsonExtras` (a jackson-enabled file) and `unknownFields`. These components are not proto
     // fields, so a framework that builds a schema from the canonical constructor needs to be told
-    // to skip them. The value syntax and the import rules are those of (recordbuf.java_annotation).
-    repeated string carrier_java_annotation = 50024;
+    // to skip them. The value form and the import rules are those of (recordbuf.java_annotation).
+    repeated recordbuf.JavaAnnotation carrier_java_annotation = 50024;
 };
 // (recordbuf.jackson_format) -- per-field rendering for a temporal WKT field
 // (google.protobuf.Timestamp / Duration) on a jackson-enabled file: "json" (ISO-8601 text,
@@ -116,11 +116,11 @@ extend google.protobuf.FieldOptions {
     // GraphQL bridge turns it into an edge field next to the raw id field. See the Ref message below.
     optional recordbuf.Ref ref = 50016;
     // (recordbuf.field_java_annotation) -- extra Java annotations on the field's record component,
-    // after the ones recordbuf emits itself, in the order given. The value syntax and the import
+    // after the ones recordbuf emits itself, in the order given. The value form and the import
     // rules are those of (recordbuf.java_annotation). Java copies a component annotation to the
     // accessor, field and canonical-constructor parameter as the annotation's @Target allows. A
     // oneof member is a generation error: annotate the oneof with (recordbuf.oneof_java_annotation).
-    repeated string field_java_annotation = 50023;
+    repeated recordbuf.JavaAnnotation field_java_annotation = 50023;
 };
 // (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity with a single-field key.
 extend google.protobuf.MessageOptions {
@@ -129,17 +129,20 @@ extend google.protobuf.MessageOptions {
     // input type, or both. It affects only the GraphQL bridge. See the GraphQlUsage enum below.
     optional recordbuf.GraphQlUsage graphql_usage = 50019;
     // (recordbuf.java_annotation) -- extra Java annotations on the generated record, after the ones
-    // recordbuf emits itself, in the order given. Each value is an annotation without the leading
-    // `@`: a fully-qualified type name, optionally followed by an argument list, for example
-    //   option (recordbuf.java_annotation) = "org.eclipse.microprofile.graphql.Type";
-    //   option (recordbuf.java_annotation) = "io.smallrye.graphql.api.federation.Key(fields = @io.smallrye.graphql.api.federation.FieldSet(\"id\"))";
-    // The annotation type, and any annotation type written as `@a.b.C` in the arguments outside a
-    // string literal, is imported; the rest of the argument text is copied as written (a class
-    // literal or constant there stays fully qualified, so keep it to what you need). The plugin
-    // does not check that the annotation exists or that its target allows the declaration. A value
-    // that is not a qualified name, or has unbalanced parentheses, braces or quotes, fails
-    // generation. Only the message's own record is annotated, not its map-entry or oneof value records.
-    repeated string java_annotation = 50021;
+    // recordbuf emits itself, in the order given. Each value is a JavaAnnotation message (see below):
+    // the fully-qualified annotation type and its elements, each a typed value, for example
+    //   option (recordbuf.java_annotation) = {type: "org.eclipse.microprofile.graphql.Type"};
+    //   option (recordbuf.java_annotation) = {
+    //     type: "io.smallrye.graphql.api.federation.Key"
+    //     element {name: "fields" annotation {type: "io.smallrye.graphql.api.federation.FieldSet" element {string: "id"}}}
+    //   };
+    // which generates @Type and @Key(fields = @FieldSet("id")). The generator writes and escapes every
+    // literal itself, and imports every type the annotation names: the annotation type, nested
+    // annotation types, class literals and enum types. The plugin does not check that the
+    // annotation exists, that its elements match, or that its target allows the declaration. An
+    // invalid value (see JavaAnnotation) fails generation. Only the message's own record is
+    // annotated, not its map-entry or oneof value records.
+    repeated recordbuf.JavaAnnotation java_annotation = 50021;
 };
 // The members of (recordbuf.entity).
 message EntityKey {
@@ -148,6 +151,53 @@ message EntityKey {
     // false marks the message as a stub for an entity owned by another subgraph: it must hold
     // only its key field, and edges to it resolve to a stub built from the id without a loader.
     optional bool resolvable = 2 [default = true];
+}
+// The value of the *_java_annotation options: one Java annotation. Generation fails when a type
+// name is not a fully-qualified Java name or holds a reserved word, when the type is missing, or
+// when an element is invalid (see AnnotationValue).
+message JavaAnnotation {
+    // The fully-qualified annotation type, such as "org.eclipse.microprofile.graphql.Name".
+    optional string type = 1;
+    // The annotation's elements, written in the order given. Two elements may not share a name.
+    repeated AnnotationValue element = 2;
+}
+// One annotation element, or one item of an `array`. Each member of `kind` names the Java kind of
+// the literal, because the plugin cannot see the annotation's declaration: `long: 9000000000`
+// generates 9000000000L, `float: 0.5` generates 0.5f, `char: ";"` generates ';'. A byte or short
+// element takes `int`. Constant references and constant expressions are not supported.
+message AnnotationValue {
+    // The element name: a Java identifier, `value` when absent. An array item has no name.
+    optional string name = 1;
+    // The value; exactly one is required.
+    oneof kind {
+        string string = 2;
+        bool bool = 3;
+        int32 int = 4;
+        int64 long = 5;
+        // Not NaN or infinite.
+        float float = 6;
+        // Not NaN or infinite.
+        double double = 7;
+        // Exactly one UTF-16 code unit.
+        string char = 8;
+        // A class literal: the fully-qualified name of a class, interface, enum or annotation type.
+        string class = 9;
+        EnumConstant enum = 10;
+        // A nested annotation.
+        JavaAnnotation annotation = 11;
+        // An array; it may be empty, and it may not hold an array.
+        AnnotationArray array = 12;
+    }
+}
+// An enum constant value of (recordbuf.java_annotation): the enum's fully-qualified type, such as
+// "com.fasterxml.jackson.annotation.JsonFormat.Shape", and the constant's name, such as "STRING".
+message EnumConstant {
+    optional string type = 1;
+    optional string constant = 2;
+}
+// An array value of (recordbuf.java_annotation): items without names, of one kind.
+message AnnotationArray {
+    repeated AnnotationValue value = 1;
 }
 // The members of (recordbuf.ref).
 message Ref {
@@ -209,9 +259,9 @@ extend google.protobuf.OneofOptions {
     optional string json_oneof_values = 50009;
     // (recordbuf.oneof_java_annotation) -- extra Java annotations on the oneof's generated sealed
     // interface (for example `Pet.Kind`), after the ones recordbuf emits itself, in the order given.
-    // The value syntax and the import rules are those of (recordbuf.java_annotation). The oneof's
+    // The value form and the import rules are those of (recordbuf.java_annotation). The oneof's
     // holder component in the record is annotated through (recordbuf.carrier_java_annotation).
-    repeated string oneof_java_annotation = 50022;
+    repeated recordbuf.JavaAnnotation oneof_java_annotation = 50022;
 };
 // The tri-state for the recordbuf.avro file option. RECORDBUF_AVRO_NONE is the declared-but-neutral
 // state (equivalent to "no per-file option": fall through to the global flag / default).

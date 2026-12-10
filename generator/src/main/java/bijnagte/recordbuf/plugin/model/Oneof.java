@@ -36,8 +36,8 @@ import org.jspecify.annotations.Nullable;
  * @param jsonOneof the {@code recordbuf.json_oneof} discriminator property name, or {@code null}
  *     when absent (the default is {@code <oneofName>}). The loader rejects it on a file without the
  *     Jackson surface
- * @param javaAnnotations the {@code recordbuf.oneof_java_annotation} values parsed, in declaration
- *     order (never {@code null}); the sealed interface carries them
+ * @param javaAnnotations the {@code recordbuf.oneof_java_annotation} values converted, in
+ *     declaration order (never {@code null}); the sealed interface carries them
  */
 @RecordBuilder
 public record Oneof(

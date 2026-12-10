@@ -2,261 +2,292 @@ package bijnagte.recordbuf.plugin.model;
 
 import bijnagte.recordbuf.codegen.source.JavaKeywords;
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import recordbuf.AnnotationValue;
+import recordbuf.EnumConstant;
 
 /**
  * One Java annotation a {@code .proto} adds to generated code through {@code
  * recordbuf.java_annotation}, {@code oneof_java_annotation}, {@code field_java_annotation} or
- * {@code carrier_java_annotation}. The option value is an annotation without the leading {@code @}:
- * a fully-qualified type name, optionally followed by an argument list.
- *
- * <p>The argument text is kept as written, split at the annotation types it names: a qualified
- * annotation type nested in the arguments (written with a leading {@code @}) outside a string or
- * character literal becomes a type placeholder, so the writer imports it. The loader checks the
- * value, so a writer receives only well-formed annotations.
+ * {@code carrier_java_annotation}: the annotation type and its elements as typed values, converted
+ * and checked from the option's {@code recordbuf.JavaAnnotation} message by {@link #from}. A writer
+ * receives only values it can write as valid Java literals; it does not know whether they match the
+ * annotation's declaration.
  *
  * @param type the annotation type
- * @param argumentTemplate the text between the parentheses as a typed template ({@link
- *     bijnagte.recordbuf.codegen.source.RawExpr}): a literal at sign is written twice, and a nested
- *     annotation is a literal at sign followed by the type placeholder for its entry in {@link
- *     #argumentTypes}; empty when the annotation has no arguments
- * @param argumentTypes the nested annotation types of {@link #argumentTemplate}, in order of
- *     appearance
+ * @param elements the annotation's elements, in the order written, with distinct names
  */
-public record JavaAnnotation(TypeRef type, String argumentTemplate, List<TypeRef> argumentTypes) {
+public record JavaAnnotation(TypeRef type, List<Element> elements) {
 
-  /** Takes an immutable copy of the argument types. */
+  /** Takes an immutable copy of the elements. */
   public JavaAnnotation {
-    argumentTypes = List.copyOf(argumentTypes);
-  }
-
-  /** Whether the annotation is written with an argument list. */
-  public boolean hasArguments() {
-    return !argumentTemplate.isEmpty();
+    elements = List.copyOf(elements);
   }
 
   /**
-   * Parses an option value.
+   * One element of an annotation.
+   *
+   * @param name the element name, {@code value} when the option leaves it out
+   * @param value the element's value
+   */
+  public record Element(String name, Value value) {}
+
+  /** An element value, or one item of an {@link ArrayValue}: one per Java annotation value kind. */
+  public sealed interface Value
+      permits StringValue,
+          BoolValue,
+          IntValue,
+          LongValue,
+          FloatValue,
+          DoubleValue,
+          CharValue,
+          ClassLiteralValue,
+          EnumValue,
+          NestedValue,
+          ArrayValue {}
+
+  /**
+   * A string literal.
+   *
+   * @param value the string, unescaped
+   */
+  public record StringValue(String value) implements Value {}
+
+  /**
+   * A boolean literal.
+   *
+   * @param value the boolean
+   */
+  public record BoolValue(boolean value) implements Value {}
+
+  /**
+   * An int literal, which Java also narrows to a {@code byte}, {@code short} or {@code char}
+   * element when the constant fits.
+   *
+   * @param value the int
+   */
+  public record IntValue(int value) implements Value {}
+
+  /**
+   * A long literal.
+   *
+   * @param value the long
+   */
+  public record LongValue(long value) implements Value {}
+
+  /**
+   * A float literal; finite.
+   *
+   * @param value the float
+   */
+  public record FloatValue(float value) implements Value {}
+
+  /**
+   * A double literal; finite.
+   *
+   * @param value the double
+   */
+  public record DoubleValue(double value) implements Value {}
+
+  /**
+   * A char literal.
+   *
+   * @param value the char, unescaped
+   */
+  public record CharValue(char value) implements Value {}
+
+  /**
+   * A class literal of a reference type.
+   *
+   * @param type the class
+   */
+  public record ClassLiteralValue(TypeRef type) implements Value {}
+
+  /**
+   * An enum constant.
+   *
+   * @param type the enum type
+   * @param constant the constant's name
+   */
+  public record EnumValue(TypeRef type, String constant) implements Value {}
+
+  /**
+   * A nested annotation.
+   *
+   * @param annotation the annotation
+   */
+  public record NestedValue(JavaAnnotation annotation) implements Value {}
+
+  /**
+   * An array; Java has no array of arrays as an annotation value, so no item is an array.
+   *
+   * @param values the items, in order
+   */
+  public record ArrayValue(List<Value> values) implements Value {
+    /** Takes an immutable copy of the items. */
+    public ArrayValue {
+      values = List.copyOf(values);
+    }
+  }
+
+  /**
+   * Converts an option value.
    *
    * @param option the option's name, for the error message
    * @param element what the option is set on, such as {@code message "Pet"}, for the error message
    * @param value the option value
    * @return the annotation
-   * @throws IllegalStateException naming the option, the element and the value when the value is
-   *     not a qualified type name with an optional balanced argument list
+   * @throws IllegalStateException naming the option, the element, the path to the invalid part of
+   *     the value (such as {@code element "fields" > annotation > element 1}) and the reason, when
+   *     a type name is not a qualified Java name, an element name is not a Java identifier, two
+   *     elements share a name, a value is missing, an array holds an array or a named item, a char
+   *     is not one UTF-16 code unit, or a float or double is not finite
    */
-  static JavaAnnotation parse(String option, String element, String value) {
-    try {
-      return new Parser(value).parse();
-    } catch (IllegalArgumentException e) {
-      throw new IllegalStateException(
-          option
-              + " on "
-              + element
-              + " has the invalid value \""
-              + value
-              + "\": "
-              + e.getMessage()
-              + "; write the annotation without the leading '@', as a fully-qualified type name"
-              + " with an optional argument list");
-    }
+  static JavaAnnotation from(String option, String element, recordbuf.JavaAnnotation value) {
+    return new Converter(option + " on " + element).annotation(value, "");
   }
 
-  /** A single-use recursive reader over one option value. */
-  private static final class Parser {
-    private final String text;
-    private int pos;
+  /** Converts one option value, carrying the error message's prefix. */
+  private record Converter(String owner) {
 
-    Parser(String value) {
-      this.text = value.strip();
+    JavaAnnotation annotation(recordbuf.JavaAnnotation proto, String path) {
+      String typePath = child(path, "type");
+      if (proto.getType().isEmpty()) {
+        throw invalid(typePath, "the annotation has no type");
+      }
+      TypeRef type = qualifiedType(proto.getType(), typePath);
+      List<Element> elements = new ArrayList<>(proto.getElementCount());
+      Set<String> names = new HashSet<>();
+      for (int i = 0; i < proto.getElementCount(); i++) {
+        AnnotationValue element = proto.getElement(i);
+        String elementPath =
+            child(
+                path,
+                element.hasName() && !element.getName().isEmpty()
+                    ? "element \"" + element.getName() + "\""
+                    : "element " + (i + 1));
+        String name = element.hasName() ? element.getName() : "value";
+        if (name.isEmpty()) {
+          throw invalid(elementPath, "the element name is empty; leave it out to mean value");
+        }
+        identifier(name, "an element name", elementPath);
+        if (!names.add(name)) {
+          throw invalid(
+              elementPath,
+              "more than one element is named \""
+                  + name
+                  + "\" (an element without a name is named value)");
+        }
+        elements.add(new Element(name, value(element, elementPath)));
+      }
+      return new JavaAnnotation(type, elements);
     }
 
-    JavaAnnotation parse() {
-      if (text.isEmpty()) {
-        throw new IllegalArgumentException("the value is empty");
-      }
-      if (text.charAt(0) == '@') {
-        throw new IllegalArgumentException("the value starts with '@'");
-      }
-      rejectUnicodeEscapes();
-      String name = readQualifiedName();
-      if (name.indexOf('.') < 0) {
-        throw new IllegalArgumentException("'" + name + "' is not a fully-qualified type name");
-      }
-      skipWhitespace();
-      if (pos == text.length()) {
-        return new JavaAnnotation(TypeRef.of(name), "", List.of());
-      }
-      if (text.charAt(pos) != '(') {
-        throw new IllegalArgumentException(
-            "expected '(' or the end after the type name at position " + pos);
-      }
-      Arguments arguments = readArguments();
-      return new JavaAnnotation(TypeRef.of(name), arguments.template(), arguments.types());
+    Value value(AnnotationValue proto, String path) {
+      return switch (proto.getKindCase()) {
+        case STRING -> new StringValue(proto.getString());
+        case BOOL -> new BoolValue(proto.getBool());
+        case INT -> new IntValue(proto.getInt());
+        case LONG -> new LongValue(proto.getLong());
+        case FLOAT -> {
+          float f = proto.getFloat();
+          if (!Float.isFinite(f)) {
+            throw invalid(path, "a float must be finite, not " + f);
+          }
+          yield new FloatValue(f);
+        }
+        case DOUBLE -> {
+          double d = proto.getDouble();
+          if (!Double.isFinite(d)) {
+            throw invalid(path, "a double must be finite, not " + d);
+          }
+          yield new DoubleValue(d);
+        }
+        case CHAR -> {
+          String c = proto.getChar();
+          if (c.length() != 1) {
+            throw invalid(path, "a char must be exactly one UTF-16 code unit, not \"" + c + "\"");
+          }
+          yield new CharValue(c.charAt(0));
+        }
+        case CLASS -> new ClassLiteralValue(qualifiedType(proto.getClass_(), path));
+        case ENUM -> enumValue(proto.getEnum(), child(path, "enum"));
+        case ANNOTATION ->
+            new NestedValue(annotation(proto.getAnnotation(), child(path, "annotation")));
+        case ARRAY -> {
+          List<Value> items = new ArrayList<>(proto.getArray().getValueCount());
+          for (int i = 0; i < proto.getArray().getValueCount(); i++) {
+            AnnotationValue item = proto.getArray().getValue(i);
+            String itemPath = child(path, "item " + (i + 1));
+            if (item.hasName()) {
+              throw invalid(itemPath, "an array item cannot have a name");
+            }
+            if (item.hasArray()) {
+              throw invalid(itemPath, "an array cannot hold an array");
+            }
+            items.add(value(item, itemPath));
+          }
+          yield new ArrayValue(items);
+        }
+        case KIND_NOT_SET -> throw invalid(path, "no value is set");
+      };
     }
 
-    /**
-     * javac translates a unicode escape before it lexes, so one could write a closing parenthesis,
-     * a semicolon, a comment opener or a quote that the checks below never see. A backslash starts
-     * an escape when an even number of backslashes precede it and one or more {@code u} follow it
-     * (JLS 3.3); none is allowed anywhere, string literals included.
-     */
-    private void rejectUnicodeEscapes() {
-      int backslashRun = 0;
-      for (int i = 0; i < text.length(); i++) {
-        char c = text.charAt(i);
-        if (c == 'u' && backslashRun % 2 == 1) {
-          throw new IllegalArgumentException(
-              "a unicode escape at position "
-                  + (i - 1)
-                  + ": unicode escapes are not supported in annotation values");
-        }
-        backslashRun = c == '\\' ? backslashRun + 1 : 0;
+    private EnumValue enumValue(EnumConstant proto, String path) {
+      if (proto.getType().isEmpty()) {
+        throw invalid(path, "the enum constant has no type");
       }
+      if (proto.getConstant().isEmpty()) {
+        throw invalid(path, "the enum constant has no constant name");
+      }
+      TypeRef type = qualifiedType(proto.getType(), path);
+      identifier(proto.getConstant(), "an enum constant", path);
+      return new EnumValue(type, proto.getConstant());
     }
 
-    /** A dotted chain of Java identifiers, none a reserved word. */
-    private String readQualifiedName() {
-      int start = pos;
-      while (true) {
-        int identifierStart = pos;
-        if (pos >= text.length() || !Character.isJavaIdentifierStart(text.charAt(pos))) {
-          throw new IllegalArgumentException("expected a type name at position " + pos);
+    /** A dotted chain of two or more Java identifiers, none a reserved word. */
+    private TypeRef qualifiedType(String name, String path) {
+      String[] segments = name.split("\\.", -1);
+      if (segments.length < 2) {
+        throw invalid(path, "\"" + name + "\" is not a fully-qualified Java type name");
+      }
+      for (String segment : segments) {
+        if (!isIdentifier(segment)) {
+          throw invalid(path, "\"" + name + "\" is not a fully-qualified Java type name");
         }
-        pos++;
-        while (pos < text.length() && Character.isJavaIdentifierPart(text.charAt(pos))) {
-          pos++;
-        }
-        String segment = text.substring(identifierStart, pos);
         if (JavaKeywords.isReserved(segment)) {
-          throw new IllegalArgumentException("'" + segment + "' is a reserved word");
+          throw invalid(
+              path, "\"" + name + "\" is not usable: '" + segment + "' is a reserved word");
         }
-        if (pos + 1 < text.length()
-            && text.charAt(pos) == '.'
-            && Character.isJavaIdentifierStart(text.charAt(pos + 1))) {
-          pos++;
-        } else {
-          return text.substring(start, pos);
-        }
+      }
+      return TypeRef.of(name);
+    }
+
+    private void identifier(String name, String what, String path) {
+      if (!isIdentifier(name)) {
+        throw invalid(path, what + " \"" + name + "\" is not a Java identifier");
+      }
+      if (JavaKeywords.isReserved(name)) {
+        throw invalid(
+            path, what + " \"" + name + "\" is not usable: '" + name + "' is a reserved word");
       }
     }
 
-    private void skipWhitespace() {
-      while (pos < text.length() && Character.isWhitespace(text.charAt(pos))) {
-        pos++;
-      }
+    private static boolean isIdentifier(String text) {
+      return !text.isEmpty()
+          && Character.isJavaIdentifierStart(text.codePointAt(0))
+          && text.codePoints().skip(1).allMatch(Character::isJavaIdentifierPart);
     }
 
-    /**
-     * Reads from the opening parenthesis to the one closing it, which must end the value. Brackets
-     * must nest, string and character literals are copied whole, and no statement or comment syntax
-     * is allowed outside them.
-     */
-    private Arguments readArguments() {
-      Deque<Character> open = new ArrayDeque<>();
-      StringBuilder template = new StringBuilder();
-      List<TypeRef> types = new ArrayList<>();
-      open.push(')');
-      pos++; // the opening parenthesis
-      while (pos < text.length()) {
-        char c = text.charAt(pos);
-        switch (c) {
-          case '"', '\'' -> {
-            if (c == '"' && text.startsWith("\"\"\"", pos)) {
-              throw new IllegalArgumentException(
-                  "text blocks are not supported in annotation values (one starts at position "
-                      + pos
-                      + ")");
-            }
-            copyLiteral(c, template);
-          }
-          case '\\' ->
-              throw new IllegalArgumentException(
-                  "a backslash outside a string or character literal at position " + pos);
-          case '(' -> {
-            open.push(')');
-            template.append(c);
-            pos++;
-          }
-          case '{' -> {
-            open.push('}');
-            template.append(c);
-            pos++;
-          }
-          case ')', '}' -> {
-            if (open.pop() != c) {
-              throw new IllegalArgumentException("unbalanced '" + c + "' at position " + pos);
-            }
-            pos++;
-            if (open.isEmpty()) {
-              if (pos != text.length()) {
-                throw new IllegalArgumentException(
-                    "unexpected text after the closing parenthesis at position " + pos);
-              }
-              return new Arguments(template.toString().strip(), types);
-            }
-            template.append(c);
-          }
-          case '@' -> copyNestedAnnotation(template, types);
-          case ';' -> throw new IllegalArgumentException("a ';' at position " + pos);
-          case '/' -> {
-            if (pos + 1 < text.length() && "/*".indexOf(text.charAt(pos + 1)) >= 0) {
-              throw new IllegalArgumentException("a comment at position " + pos);
-            }
-            template.append(c);
-            pos++;
-          }
-          default -> {
-            template.append(c);
-            pos++;
-          }
-        }
-      }
-      throw new IllegalArgumentException(
-          "unbalanced parentheses: '" + open.peek() + "' is missing");
+    private static String child(String path, String segment) {
+      return path.isEmpty() ? segment : path + " > " + segment;
     }
 
-    /** Copies a string or character literal, quotes included, escaping each {@code @}. */
-    private void copyLiteral(char quote, StringBuilder template) {
-      int start = pos;
-      template.append(quote);
-      pos++;
-      while (pos < text.length()) {
-        char c = text.charAt(pos);
-        pos++;
-        if (c == '@') {
-          template.append("@@");
-        } else {
-          template.append(c);
-        }
-        if (c == '\\' && pos < text.length()) {
-          template.append(text.charAt(pos) == '@' ? "@@" : String.valueOf(text.charAt(pos)));
-          pos++;
-        } else if (c == quote) {
-          return;
-        }
-      }
-      throw new IllegalArgumentException("unterminated literal at position " + start);
+    private IllegalStateException invalid(String path, String reason) {
+      return new IllegalStateException(owner + " is invalid at " + path + ": " + reason);
     }
-
-    /**
-     * Copies a nested annotation: a qualified name becomes a type placeholder so it is imported,
-     * and an unqualified one stays as written.
-     */
-    private void copyNestedAnnotation(StringBuilder template, List<TypeRef> types) {
-      pos++; // the '@'
-      String name = readQualifiedName();
-      if (name.indexOf('.') < 0) {
-        template.append("@@").append(name);
-        return;
-      }
-      template.append("@@@T").append(types.size());
-      types.add(TypeRef.of(name));
-    }
-
-    private record Arguments(String template, List<TypeRef> types) {}
   }
 }

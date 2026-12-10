@@ -4,8 +4,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
 /**
- * The annotation nested in a {@link Keyed} argument, which the generator must import because it is
- * written in the argument text of another annotation.
+ * The annotation nested in a {@link Keyed} element, which the generator must import because it is
+ * written inside another annotation.
  */
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Inner {

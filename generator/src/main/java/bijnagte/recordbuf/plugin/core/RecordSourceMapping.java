@@ -15,6 +15,7 @@ import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
+import bijnagte.recordbuf.codegen.source.StringLiteral;
 import bijnagte.recordbuf.codegen.source.SwitchExpr;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
@@ -829,18 +830,32 @@ public final class RecordSourceMapping {
   }
 
   private static Annotation javaAnnotation(JavaAnnotation declared) {
-    if (!declared.hasArguments()) {
-      return J.annotation(declared.type());
-    }
-    // J.unchecked: the argument text is the proto author's own Java (quotes, braces, array
-    // initializers), which a checked template rejects. The model parsed it, so its nested
-    // annotation types are the template's placeholders and are imported.
     return J.annotation(
         declared.type(),
-        J.arg(
-            null,
-            J.exprValue(
-                J.unchecked(declared.argumentTemplate(), declared.argumentTypes().toArray()))));
+        declared.elements().stream()
+            .map(e -> J.arg(e.name(), javaAnnotationValue(e.value())))
+            .toArray(Arg[]::new));
+  }
+
+  /** The Java literal of one {@code *java_annotation} value; the generator writes its text. */
+  private static ArgValue javaAnnotationValue(JavaAnnotation.Value value) {
+    return switch (value) {
+      case JavaAnnotation.StringValue s -> J.str(s.value());
+      case JavaAnnotation.BoolValue b -> J.lit(Boolean.toString(b.value()));
+      case JavaAnnotation.IntValue i -> J.lit(Integer.toString(i.value()));
+      case JavaAnnotation.LongValue l -> J.lit(Long.toString(l.value()) + "L");
+      case JavaAnnotation.FloatValue f -> J.lit(Float.toString(f.value()) + "f");
+      case JavaAnnotation.DoubleValue d -> J.lit(Double.toString(d.value()));
+      case JavaAnnotation.CharValue c -> J.lit("'" + StringLiteral.escapeChar(c.value()) + "'");
+      case JavaAnnotation.ClassLiteralValue c -> J.classLit(c.type());
+      case JavaAnnotation.EnumValue e -> J.constRef(e.type(), e.constant());
+      case JavaAnnotation.NestedValue n -> J.annotationValue(javaAnnotation(n.annotation()));
+      case JavaAnnotation.ArrayValue a ->
+          J.arrayValue(
+              a.values().stream()
+                  .map(RecordSourceMapping::javaAnnotationValue)
+                  .toArray(ArgValue[]::new));
+    };
   }
 
   /** {@code @JsonInclude(JsonInclude.Include.NON_NULL)}. */

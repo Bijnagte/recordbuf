@@ -17,20 +17,45 @@ import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofOptions;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import recordbuf.AnnotationArray;
+import recordbuf.AnnotationValue;
 import recordbuf.RecordbufOptions;
 
 /**
  * The four annotation options are loaded onto the model: {@code java_annotation} on the message,
  * {@code oneof_java_annotation} on the oneof, {@code field_java_annotation} on the field (a map
  * field too) and {@code carrier_java_annotation} on every message of the file, nested ones
- * included. An invalid value fails the load, naming the option, the element and the value.
+ * included. An invalid value fails the load, naming the option, the element it is set on and the
+ * path to the invalid part.
  */
 @SuppressWarnings("BadImport")
 class JavaAnnotationOptionTest {
 
   private static final String PKG = "annotated";
-  private static final String TAG = "com.example.Tag";
-  private static final String LABEL = "com.example.Label(\"x\")";
+  private static final String TAG_TYPE = "com.example.Tag";
+  private static final recordbuf.JavaAnnotation TAG = annotation(TAG_TYPE);
+  private static final recordbuf.JavaAnnotation LABEL =
+      recordbuf.JavaAnnotation.newBuilder()
+          .setType("com.example.Label")
+          .addElement(AnnotationValue.newBuilder().setString("x"))
+          .build();
+  // Invalid: an array holding an array.
+  private static final recordbuf.JavaAnnotation NESTED_ARRAY =
+      recordbuf.JavaAnnotation.newBuilder()
+          .setType("a.b.C")
+          .addElement(
+              AnnotationValue.newBuilder()
+                  .setName("names")
+                  .setArray(
+                      AnnotationArray.newBuilder()
+                          .addValue(
+                              AnnotationValue.newBuilder()
+                                  .setArray(AnnotationArray.getDefaultInstance()))))
+          .build();
+
+  private static recordbuf.JavaAnnotation annotation(String type) {
+    return recordbuf.JavaAnnotation.newBuilder().setType(type).build();
+  }
 
   private static ProtoFile load(FileOptions file, DescriptorProto... messages) {
     FileDescriptorProto.Builder fd =
@@ -76,8 +101,11 @@ class JavaAnnotationOptionTest {
     Message pet = load(m).messages().get(0);
 
     assertEquals(
-        List.of(TypeRef.of(TAG), TypeRef.of("com.example.Label")), types(pet.javaAnnotations()));
-    assertEquals("\"x\"", pet.javaAnnotations().get(1).argumentTemplate());
+        List.of(TypeRef.of(TAG_TYPE), TypeRef.of("com.example.Label")),
+        types(pet.javaAnnotations()));
+    assertEquals(
+        List.of(new JavaAnnotation.Element("value", new JavaAnnotation.StringValue("x"))),
+        pet.javaAnnotations().get(1).elements());
   }
 
   @Test
@@ -108,7 +136,7 @@ class JavaAnnotationOptionTest {
 
     Message pet = load(m).messages().get(0);
 
-    assertEquals(List.of(TypeRef.of(TAG)), types(pet.fields().get(0).javaAnnotations()));
+    assertEquals(List.of(TypeRef.of(TAG_TYPE)), types(pet.fields().get(0).javaAnnotations()));
     assertEquals(List.of(), pet.fields().get(1).javaAnnotations());
   }
 
@@ -137,7 +165,7 @@ class JavaAnnotationOptionTest {
     Field labels = load(m).messages().get(0).fields().get(0);
 
     assertTrue(labels.isMap());
-    assertEquals(List.of(TypeRef.of(TAG)), types(labels.javaAnnotations()));
+    assertEquals(List.of(TypeRef.of(TAG_TYPE)), types(labels.javaAnnotations()));
   }
 
   @Test
@@ -153,7 +181,7 @@ class JavaAnnotationOptionTest {
 
     Oneof kind = load(m).messages().get(0).oneofs().get(0);
 
-    assertEquals(List.of(TypeRef.of(TAG)), types(kind.javaAnnotations()));
+    assertEquals(List.of(TypeRef.of(TAG_TYPE)), types(kind.javaAnnotations()));
   }
 
   @Test
@@ -170,29 +198,30 @@ class JavaAnnotationOptionTest {
 
     List<Message> messages = load(file.build(), outer, other).messages();
 
-    List<TypeRef> expected = List.of(TypeRef.of(TAG), TypeRef.of("com.example.Label"));
+    List<TypeRef> expected = List.of(TypeRef.of(TAG_TYPE), TypeRef.of("com.example.Label"));
     assertEquals(expected, types(messages.get(0).carrierAnnotations()));
     assertEquals(expected, types(messages.get(0).nestedMessages().get(0).carrierAnnotations()));
     assertEquals(expected, types(messages.get(1).carrierAnnotations()));
   }
 
   @Test
-  void invalidMessageValueNamesOptionElementAndValue() {
+  void invalidMessageValueNamesOptionElementAndPath() {
     MessageOptions.Builder opts = MessageOptions.newBuilder();
-    opts.addExtension(RecordbufOptions.javaAnnotation, "Tag");
+    opts.addExtension(RecordbufOptions.javaAnnotation, annotation("Tag"));
     DescriptorProto m = DescriptorProto.newBuilder().setName("Pet").setOptions(opts).build();
 
     String message = failureOf(() -> load(m));
 
     assertTrue(message.contains("recordbuf.java_annotation"), message);
     assertTrue(message.contains("message \"Pet\""), message);
+    assertTrue(message.contains("type"), message);
     assertTrue(message.contains("\"Tag\""), message);
   }
 
   @Test
-  void invalidOneofValueNamesOptionElementAndValue() {
+  void invalidOneofValueNamesOptionElementAndPath() {
     OneofOptions.Builder opts = OneofOptions.newBuilder();
-    opts.addExtension(RecordbufOptions.oneofJavaAnnotation, "a.b.C(");
+    opts.addExtension(RecordbufOptions.oneofJavaAnnotation, NESTED_ARRAY);
     DescriptorProto m =
         DescriptorProto.newBuilder()
             .setName("Pet")
@@ -204,13 +233,13 @@ class JavaAnnotationOptionTest {
 
     assertTrue(message.contains("recordbuf.oneof_java_annotation"), message);
     assertTrue(message.contains("oneof \"Pet.kind\""), message);
-    assertTrue(message.contains("\"a.b.C(\""), message);
+    assertTrue(message.contains("element \"names\" > item 1"), message);
   }
 
   @Test
-  void invalidFieldValueNamesOptionElementAndValue() {
+  void invalidFieldValueNamesOptionElementAndPath() {
     FieldOptions.Builder opts = FieldOptions.newBuilder();
-    opts.addExtension(RecordbufOptions.fieldJavaAnnotation, "@a.b.C");
+    opts.addExtension(RecordbufOptions.fieldJavaAnnotation, NESTED_ARRAY);
     DescriptorProto m =
         DescriptorProto.newBuilder()
             .setName("Pet")
@@ -221,20 +250,20 @@ class JavaAnnotationOptionTest {
 
     assertTrue(message.contains("recordbuf.field_java_annotation"), message);
     assertTrue(message.contains("field \"Pet.name\""), message);
-    assertTrue(message.contains("\"@a.b.C\""), message);
+    assertTrue(message.contains("element \"names\" > item 1"), message);
   }
 
   @Test
-  void invalidCarrierValueNamesOptionElementAndValue() {
+  void invalidCarrierValueNamesOptionElementAndPath() {
     FileOptions.Builder file = FileOptions.newBuilder();
-    file.addExtension(RecordbufOptions.carrierJavaAnnotation, "a.b.C(\"x)");
+    file.addExtension(RecordbufOptions.carrierJavaAnnotation, NESTED_ARRAY);
 
     String message =
         failureOf(() -> load(file.build(), DescriptorProto.newBuilder().setName("Pet").build()));
 
     assertTrue(message.contains("recordbuf.carrier_java_annotation"), message);
     assertTrue(message.contains("file \"annotated.proto\""), message);
-    assertTrue(message.contains("\"a.b.C(\"x)\""), message);
+    assertTrue(message.contains("element \"names\" > item 1"), message);
   }
 
   @Test

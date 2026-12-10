@@ -41,9 +41,9 @@ import org.jspecify.annotations.Nullable;
  *     or empty
  * @param ref the resolved {@code recordbuf.ref} option — this field holds the id (or ids) of
  *     another message — or {@code null} when absent
- * @param javaAnnotations the {@code recordbuf.field_java_annotation} values parsed, in declaration
- *     order (never {@code null}); the record component carries them after the annotations recordbuf
- *     emits itself
+ * @param javaAnnotations the {@code recordbuf.field_java_annotation} values converted, in
+ *     declaration order (never {@code null}); the record component carries them after the
+ *     annotations recordbuf emits itself
  */
 @RecordBuilder
 public record Field(

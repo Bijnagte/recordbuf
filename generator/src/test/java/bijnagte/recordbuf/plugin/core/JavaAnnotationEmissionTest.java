@@ -24,13 +24,17 @@ import com.google.protobuf.DescriptorProtos.OneofOptions;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import recordbuf.AnnotationArray;
+import recordbuf.AnnotationValue;
+import recordbuf.EnumConstant;
+import recordbuf.JavaAnnotation;
 import recordbuf.RecordbufOptions;
 
 /**
- * The rendered source of the {@code *java_annotation} options: where each annotation is placed,
- * that its type and the annotation types nested in its arguments are imported, that it follows the
- * annotations recordbuf emits itself, and how it renders when its simple name clashes with another
- * type of the file.
+ * The rendered source of the {@code *java_annotation} options: where each annotation is placed, how
+ * each value kind is written as a Java literal, that every type the annotation names is imported,
+ * that it follows the annotations recordbuf emits itself, and how it renders when its simple name
+ * clashes with another type of the file.
  */
 @SuppressWarnings("BadImport")
 class JavaAnnotationEmissionTest {
@@ -84,36 +88,54 @@ class JavaAnnotationEmissionTest {
         J.javaFile(PKG, spec, Set.of()), GoogleJavaFormatter.getInstance());
   }
 
-  private static MessageOptions.Builder messageOptions(String... values) {
+  private static MessageOptions.Builder messageOptions(JavaAnnotation... values) {
     MessageOptions.Builder opts = MessageOptions.newBuilder();
-    for (String v : values) {
+    for (JavaAnnotation v : values) {
       opts.addExtension(RecordbufOptions.javaAnnotation, v);
     }
     return opts;
   }
 
-  private static OneofOptions.Builder oneofOptions(String... values) {
+  private static OneofOptions.Builder oneofOptions(JavaAnnotation... values) {
     OneofOptions.Builder opts = OneofOptions.newBuilder();
-    for (String v : values) {
+    for (JavaAnnotation v : values) {
       opts.addExtension(RecordbufOptions.oneofJavaAnnotation, v);
     }
     return opts;
   }
 
-  private static FieldOptions.Builder fieldOptions(String... values) {
+  private static FieldOptions.Builder fieldOptions(JavaAnnotation... values) {
     FieldOptions.Builder opts = FieldOptions.newBuilder();
-    for (String v : values) {
+    for (JavaAnnotation v : values) {
       opts.addExtension(RecordbufOptions.fieldJavaAnnotation, v);
     }
     return opts;
   }
 
-  private static FileOptions.Builder fileOptions(String... values) {
+  private static FileOptions.Builder fileOptions(JavaAnnotation... values) {
     FileOptions.Builder opts = FileOptions.newBuilder();
-    for (String v : values) {
+    for (JavaAnnotation v : values) {
       opts.addExtension(RecordbufOptions.carrierJavaAnnotation, v);
     }
     return opts;
+  }
+
+  private static JavaAnnotation ann(String type, AnnotationValue... elements) {
+    return JavaAnnotation.newBuilder().setType(type).addAllElement(List.of(elements)).build();
+  }
+
+  private static AnnotationValue.Builder named(String name) {
+    return AnnotationValue.newBuilder().setName(name);
+  }
+
+  private static AnnotationValue str(String text) {
+    return AnnotationValue.newBuilder().setString(text).build();
+  }
+
+  /** A pet whose record carries the given annotations only. */
+  private static String renderRecordAnnotations(JavaAnnotation... annotations) {
+    return renderPet(
+        messageOptions(annotations), oneofOptions(), fieldOptions(), fileOptions(), false);
   }
 
   private static String declarationOf(String source, String marker) {
@@ -126,7 +148,7 @@ class JavaAnnotationEmissionTest {
   void recordAnnotationsFollowTheGeneratedOnesInOptionOrderAndAreImported() {
     String src =
         renderPet(
-            messageOptions(API + "Tag", API + "Label(\"pet\")"),
+            messageOptions(ann(API + "Tag"), ann(API + "Label", str("pet"))),
             oneofOptions(),
             fieldOptions(),
             fileOptions(),
@@ -145,17 +167,20 @@ class JavaAnnotationEmissionTest {
   void javadocStaysBeforeTheRecordAnnotations() {
     String src =
         renderPet(
-            messageOptions(API + "Tag"), oneofOptions(), fieldOptions(), fileOptions(), false);
+            messageOptions(ann(API + "Tag")), oneofOptions(), fieldOptions(), fileOptions(), false);
 
     String header = declarationOf(src, "public record Pet(");
     assertTrue(header.indexOf("*/") < header.indexOf("@Tag"), header);
   }
 
   @Test
-  void nestedAnnotationTypeInAnArgumentIsImportedAndKeepsItsAtSign() {
+  void federationKeyRendersItsNestedFieldSetAndImportsBoth() {
     String src =
         renderPet(
-            messageOptions(API + "Key(fields = @" + API + "FieldSet(\"id\"))"),
+            messageOptions(
+                ann(
+                    API + "Key",
+                    named("fields").setAnnotation(ann(API + "FieldSet", str("id"))).build())),
             oneofOptions(),
             fieldOptions(),
             fileOptions(),
@@ -168,10 +193,10 @@ class JavaAnnotationEmissionTest {
   }
 
   @Test
-  void atSignInAStringArgumentIsKept() {
+  void atSignInAStringValueIsKept() {
     String src =
         renderPet(
-            messageOptions(API + "Label(\"me@example.com\")"),
+            messageOptions(ann(API + "Label", str("me@example.com"))),
             oneofOptions(),
             fieldOptions(),
             fileOptions(),
@@ -186,7 +211,7 @@ class JavaAnnotationEmissionTest {
         renderPet(
             messageOptions(),
             oneofOptions(),
-            fieldOptions(API + "Label(\"n\")", API + "Tag"),
+            fieldOptions(ann(API + "Label", str("n")), ann(API + "Tag")),
             fileOptions(),
             true);
 
@@ -205,7 +230,7 @@ class JavaAnnotationEmissionTest {
   void oneofAnnotationsAreOnTheSealedInterfaceOnly() {
     String src =
         renderPet(
-            messageOptions(), oneofOptions(API + "Tag"), fieldOptions(), fileOptions(), false);
+            messageOptions(), oneofOptions(ann(API + "Tag")), fieldOptions(), fileOptions(), false);
 
     assertEquals(1, count(src, "@Tag"), src);
     String iface = declarationOf(src, "public sealed interface Kind");
@@ -219,7 +244,7 @@ class JavaAnnotationEmissionTest {
             messageOptions(),
             oneofOptions(),
             fieldOptions(),
-            fileOptions(API + "Hidden", API + "Skip(\"x\")"),
+            fileOptions(ann(API + "Hidden"), ann(API + "Skip", str("x"))),
             true);
     String flat = src.replaceAll("\\s+", " ");
 
@@ -235,7 +260,11 @@ class JavaAnnotationEmissionTest {
   void carrierAnnotationsSkipJsonExtrasWithoutTheJacksonSurface() {
     String src =
         renderPet(
-            messageOptions(), oneofOptions(), fieldOptions(), fileOptions(API + "Hidden"), false);
+            messageOptions(),
+            oneofOptions(),
+            fieldOptions(),
+            fileOptions(ann(API + "Hidden")),
+            false);
 
     assertFalse(src.contains("jsonExtras"), src);
     assertTrue(src.contains("@Nullable @Hidden Kind kind"), src);
@@ -254,7 +283,7 @@ class JavaAnnotationEmissionTest {
   void annotationNamedLikeTheGeneratedRecordIsWrittenFullyQualified() {
     String src =
         renderPet(
-            messageOptions("other.Pet"), oneofOptions(), fieldOptions(), fileOptions(), false);
+            messageOptions(ann("other.Pet")), oneofOptions(), fieldOptions(), fileOptions(), false);
 
     assertTrue(src.contains("@other.Pet\n"), src);
     assertFalse(src.contains("import other.Pet;"), src);
@@ -265,7 +294,11 @@ class JavaAnnotationEmissionTest {
     // The record imports org.jspecify.annotations.Nullable for its oneof holder.
     String src =
         renderPet(
-            messageOptions("x.Nullable"), oneofOptions(), fieldOptions(), fileOptions(), false);
+            messageOptions(ann("x.Nullable")),
+            oneofOptions(),
+            fieldOptions(),
+            fileOptions(),
+            false);
 
     assertTrue(src.contains("@x.Nullable\n"), src);
     assertTrue(src.contains("@org.jspecify.annotations.Nullable Kind kind"), src);
@@ -277,7 +310,7 @@ class JavaAnnotationEmissionTest {
   void nestedAnnotationClashingWithTheAnnotationIsWrittenFullyQualifiedOnBothSites() {
     String src =
         renderPet(
-            messageOptions("x.Label(inner = @y.Label)"),
+            messageOptions(ann("x.Label", named("inner").setAnnotation(ann("y.Label")).build())),
             oneofOptions(),
             fieldOptions(),
             fileOptions(),
@@ -286,6 +319,147 @@ class JavaAnnotationEmissionTest {
     assertTrue(src.contains("@x.Label(inner = @y.Label)"), src);
     assertFalse(src.contains("import x.Label;"), src);
     assertFalse(src.contains("import y.Label;"), src);
+  }
+
+  // ---- value kinds ----
+
+  @Test
+  void oneStringValueOnAOneofRendersPositionally() {
+    // AE1
+    String src =
+        renderPet(
+            messageOptions(),
+            oneofOptions(ann("org.eclipse.microprofile.graphql.Name", str("PetKind"))),
+            fieldOptions(),
+            fileOptions(),
+            false);
+
+    assertTrue(src.contains("import org.eclipse.microprofile.graphql.Name;"), src);
+    String iface = declarationOf(src, "public sealed interface Kind");
+    assertTrue(iface.contains("@Name(\"PetKind\")"), iface);
+  }
+
+  @Test
+  void longFloatAndCharRenderAsTheirOwnLiterals() {
+    // AE3
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Limits",
+                named("max").setLong(9_000_000_000L).build(),
+                named("ratio").setFloat(0.5f).build(),
+                named("sep").setChar(";").build()));
+
+    assertTrue(src.contains("@Limits(max = 9000000000L, ratio = 0.5f, sep = ';')"), src);
+  }
+
+  @Test
+  void intBoolAndDoubleRenderAsJavaLiterals() {
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Limits",
+                named("min").setInt(-3).build(),
+                named("strict").setBool(true).build(),
+                named("lenient").setBool(false).build(),
+                named("eps").setDouble(1.0e-5).build(),
+                named("low").setLong(Long.MIN_VALUE).build()));
+
+    assertTrue(
+        src.contains(
+            "@Limits(min = -3, strict = true, lenient = false, eps = 1.0E-5,"
+                + " low = -9223372036854775808L)"),
+        src);
+  }
+
+  @Test
+  void charsThatNeedEscapingAreEscaped() {
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Chars",
+                named("quote").setChar("'").build(),
+                named("slash").setChar("\\").build(),
+                named("line").setChar("\n").build()));
+
+    assertTrue(src.contains("@Chars(quote = '\\'', slash = '\\\\', line = '\\n')"), src);
+  }
+
+  @Test
+  void stringWithQuotesParenthesesAndAtSignIsOneEscapedLiteral() {
+    // AE4
+    String src =
+        renderRecordAnnotations(ann(API + "Label", str("must look like \"ABC-123\" (see @docs)")));
+
+    assertTrue(src.contains("@Label(\"must look like \\\"ABC-123\\\" (see @docs)\")\n"), src);
+  }
+
+  @Test
+  void valueNextToAnotherElementIsWrittenByName() {
+    String src =
+        renderRecordAnnotations(ann(API + "Label", str("a"), named("other").setInt(1).build()));
+
+    assertTrue(src.contains("@Label(value = \"a\", other = 1)"), src);
+  }
+
+  @Test
+  void enumConstantOfANestedEnumTypeImportsTheNestedType() {
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Formatted",
+                named("shape")
+                    .setEnum(
+                        EnumConstant.newBuilder()
+                            .setType(API + "Format.Shape")
+                            .setConstant("STRING"))
+                    .build()));
+
+    assertTrue(src.contains("import com.example.api.Format.Shape;"), src);
+    assertTrue(src.contains("@Formatted(shape = Shape.STRING)"), src);
+  }
+
+  @Test
+  void arrayOfClassLiteralsIsBracedAndImportsEachClass() {
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Using",
+                named("value")
+                    .setArray(
+                        AnnotationArray.newBuilder()
+                            .addValue(AnnotationValue.newBuilder().setClass_("com.example.a.First"))
+                            .addValue(
+                                AnnotationValue.newBuilder().setClass_("com.example.b.Second")))
+                    .build()));
+
+    assertTrue(src.contains("import com.example.a.First;"), src);
+    assertTrue(src.contains("import com.example.b.Second;"), src);
+    assertTrue(src.contains("@Using({First.class, Second.class})"), src);
+  }
+
+  @Test
+  void oneValueArrayKeepsItsBraces() {
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Tags",
+                AnnotationValue.newBuilder()
+                    .setArray(AnnotationArray.newBuilder().addValue(str("a")))
+                    .build()));
+
+    assertTrue(src.contains("@Tags({\"a\"})"), src);
+  }
+
+  @Test
+  void emptyArrayRendersEmptyBraces() {
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Tags",
+                named("names").setArray(AnnotationArray.getDefaultInstance()).build()));
+
+    assertTrue(src.contains("@Tags(names = {})"), src);
   }
 
   private static int count(String text, String part) {
