@@ -46,6 +46,8 @@ import org.jspecify.annotations.Nullable;
  *     annotations recordbuf emits itself
  * @param flatten the {@code recordbuf.flatten} option: the field's view is flattened into its
  *     message. The loader allows it only on a singular message field that is not a oneof member
+ * @param flattened the resolved view of a {@link #flatten} field, set by {@link Views}; {@code
+ *     null} for every field that is not flattened
  */
 @RecordBuilder
 public record Field(
@@ -65,7 +67,8 @@ public record Field(
     @Nullable Constraints constraints,
     @Nullable Ref ref,
     List<JavaAnnotation> javaAnnotations,
-    boolean flatten) {
+    boolean flatten,
+    @Nullable FlattenedView flattened) {
   /**
    * @throws IllegalStateException for a shape and label the loader cannot produce: a repeated map,
    *     a format Java type on a scalar that is not {@code string}, or a map key that is not an

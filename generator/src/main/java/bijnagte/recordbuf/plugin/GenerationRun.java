@@ -23,6 +23,8 @@ import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.ViewNaming;
+import bijnagte.recordbuf.plugin.model.Views;
 import bijnagte.recordbuf.plugin.nativeimage.NativeImageEmitter;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
@@ -68,18 +70,25 @@ final class GenerationRun {
             .filter(f -> !CodeGenerator.OPTIONS_FILE.equals(f))
             .toList();
 
-    // Identity subtypes and GraphQL input types are indexed over every generated file before any
-    // file is written, because their closures cross files. Each file is loaded once; the GraphQL
-    // inputs are indexed from the plain models, and generation uses the models with the identity
-    // decisions applied.
+    // Identity subtypes, views and GraphQL input types are indexed over every generated file
+    // before any file is written, because their closures cross files. Each file is loaded once;
+    // the GraphQL inputs are indexed from the plain models, and generation uses the models with
+    // the identity decisions, then the view facts, applied. The views are indexed from the
+    // identity-applied models, so the view model a flattened field holds carries its identity
+    // decisions too.
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
     for (String fileName : filesToGenerate) {
       FileDescriptorProto fdp = requireFile(fileName);
       plainModels.put(fileName, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
     }
     IdentityCases identityCases = IdentityCases.of(table, plainModels);
+    Map<String, ProtoFile> identityModels = new LinkedHashMap<>();
+    plainModels.forEach(
+        (fileName, plain) -> identityModels.put(fileName, identityCases.apply(plain)));
+    Views views =
+        Views.of(table, identityModels, new ViewNaming(params.viewPrefix(), params.viewSuffix()));
     this.models = new LinkedHashMap<>();
-    plainModels.forEach((fileName, plain) -> models.put(fileName, identityCases.apply(plain)));
+    identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
     GraphQlInputs graphqlInputs =
         GraphQlInputs.of(table, plainModels, file -> params.enabled(Feature.GRAPHQL, file));
     this.bridgeContext = new BridgeContext(params, table, formatter, graphqlInputs);
