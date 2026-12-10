@@ -96,6 +96,11 @@ public final class InteropSourceMapping {
 
   private static Method emitFrom(Message m, TypeRef ref, TypeRef rec, boolean jackson) {
     var method = J.method("from").public_().static_().returns(rec).param(ref, "x");
+    if (hasRequiredMessageField(m)) {
+      // An absent not_null message reaches its @NonNull component as null; the constructor reports
+      // it at runtime, as the codec's decode does.
+      method.annotation(J.suppressWarnings("NullAway"));
+    }
     if (hasEnumField(m)) {
       method.body(J.var("_unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
     }
@@ -149,6 +154,15 @@ public final class InteropSourceMapping {
       ctorArgs.add(J.raw("@T0.fromProto(x.getUnknownFields())", TypeRefs.UNKNOWN_FIELDS));
     }
     return method.body(J.ret("new @T0(@E1)", rec, J.commaList(ctorArgs))).build();
+  }
+
+  /**
+   * Whether a singular field of {@code m} holding a generated message carries {@code not_null}: its
+   * {@code from} local is null when the reference does not have it.
+   */
+  private static boolean hasRequiredMessageField(Message m) {
+    return m.fields().stream()
+        .anyMatch(f -> f.shape() instanceof FieldShape.Message && CodecTraits.isRequired(f));
   }
 
   private static List<Element> fromLocal(Field f) {
