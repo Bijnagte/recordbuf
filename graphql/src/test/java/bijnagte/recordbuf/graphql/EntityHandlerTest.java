@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigInteger;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -50,5 +52,33 @@ class EntityHandlerTest {
   void formatKeyGoesThroughTheFormatRegistry() {
     UUID id = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     assertEquals(id, parse(UUID.class, id.toString()));
+  }
+
+  record PetId(String id) {}
+
+  @Test
+  void aScalarHandlerHasItsOneKeyField() {
+    EntityHandler<Holder> handler = EntityHandler.loaded(Holder.class, "id", String.class);
+
+    assertEquals("id", handler.keyField());
+    assertEquals(List.of("id"), handler.keyFields());
+  }
+
+  @Test
+  void aViewHandlerConvertsTheKeyFieldsIntoTheViewAndNormalizesIt() {
+    PetId normalized = new PetId("normalized");
+    EntityHandler<Holder> handler =
+        EntityHandler.loadedByView(Holder.class, List.of("id"), PetId.class, key -> normalized);
+
+    assertEquals(normalized, handler.parseKey("p1"));
+  }
+
+  @Test
+  void aViewHandlerParsesASingleLeafViewWithJackson() {
+    EntityHandler<Holder> handler =
+        EntityHandler.loadedByView(Holder.class, List.of("id"), PetId.class, key -> key);
+
+    assertEquals(new PetId("p1"), handler.parseKey("p1"));
+    assertThrows(RuntimeException.class, () -> handler.parseKey(Map.of("nested", 1)));
   }
 }

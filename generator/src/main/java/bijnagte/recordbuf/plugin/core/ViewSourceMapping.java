@@ -7,6 +7,7 @@ import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
+import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
@@ -132,6 +133,9 @@ public final class ViewSourceMapping {
     if (isView) {
       out.add(toView(m, J.ret("this")));
     }
+    if (m.keyView()) {
+      out.add(toKey(m, jackson));
+    }
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened != null && flattened.required()) {
@@ -140,6 +144,54 @@ public final class ViewSourceMapping {
       }
     }
     return out;
+  }
+
+  /**
+   * The {@code toKey()} of the id view {@code view}: the same id with empty carriers, in it and in
+   * each view it flattens (each an id view too), so a decoded id equals the key a batch loader maps
+   * (KTD9). It returns {@code this} when there is nothing to drop.
+   */
+  private static Method toKey(Message view, boolean jackson) {
+    List<RawExpr> clean = new ArrayList<>();
+    clean.add(J.raw("unknownFields.isEmpty()"));
+    if (jackson) {
+      clean.add(J.raw("(jsonExtras == null || jsonExtras.isEmpty())"));
+    }
+    List<RawExpr> args = new ArrayList<>();
+    for (Field f : view.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        args.add(J.raw("@N0", f.javaName()));
+      } else if (RecordSourceMapping.isNullableComponent(f)) {
+        clean.add(J.raw("(@N0 == null || @N0.toKey().equals(@N0))", f.javaName()));
+        args.add(J.raw("@N0 == null ? null : @N0.toKey()", f.javaName()));
+      } else {
+        clean.add(J.raw("@N0.toKey().equals(@N0)", f.javaName()));
+        args.add(J.raw("@N0.toKey()", f.javaName()));
+      }
+    }
+    for (Oneof oneof : view.oneofs()) {
+      args.add(J.raw("@N0", oneof.componentName()));
+    }
+    if (jackson) {
+      args.add(J.raw("null"));
+    }
+    args.add(J.raw("@T0.empty()", TypeRefs.UNKNOWN_FIELDS));
+    RawExpr condition = clean.getFirst();
+    for (RawExpr next : clean.subList(1, clean.size())) {
+      condition = J.raw("@E0 && @E1", condition, next);
+    }
+    return J.method("toKey")
+        .javadoc(
+            J.doc(
+                "Returns the same id without unknown fields or JSON extras, for use as a map or"
+                    + " loader key; returns this when both are empty."))
+        .public_()
+        .returns(view.type())
+        .body(
+            J.ifThen(condition).body(J.ret("this")).build(),
+            J.ret("new @T0(@E1)", view.type(), J.commaList(args)))
+        .build();
   }
 
   /**

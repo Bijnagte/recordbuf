@@ -14,6 +14,11 @@ import org.dataloader.MappedBatchLoader;
  * entity key, else {@code id}) reads a loader that batches by that key instead, named {@code <class
  * name>#<proto key field name>}. Spring apps register it with {@code
  * BatchLoaderRegistry.forName(DataLoaders.name(type, keyField))}.
+ *
+ * <p>A record keyed by an id view (an entity whose key flattens a view, and the refs that hold that
+ * view) is loaded under the same name, and its loader's keys are id view records. Generated edges
+ * and entity lookups pass each id through the view's {@code toKey()} first, which drops its unknown
+ * fields and JSON extras, so a key decoded with either still equals the key the loader maps.
  */
 public final class DataLoaders {
 

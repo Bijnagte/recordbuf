@@ -173,7 +173,7 @@ public final class GraphQlSchemaGenerator {
     Directive.Builder key =
         Directive.newDirective()
             .name("key")
-            .argument(argument("fields", StringValue.of(entity.keyName())));
+            .argument(argument("fields", StringValue.of(entity.fields())));
     if (!entity.resolvable()) {
       key.argument(argument("resolvable", BooleanValue.of(false)));
     }

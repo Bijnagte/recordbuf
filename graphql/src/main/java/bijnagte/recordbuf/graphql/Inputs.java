@@ -149,6 +149,21 @@ public final class Inputs {
     }
   }
 
+  /**
+   * Converts {@code value}, a map of JSON values, into {@code recordClass} with the mapper that
+   * reads arguments, without the schema-driven reshape: the representation of an entity keyed by an
+   * id view is already the view's flat JSON shape.
+   *
+   * @throws RuntimeException the violation the value is, as {@link JsonViolations} translates it
+   */
+  static <T> T convert(Object value, Class<T> recordClass) {
+    try {
+      return MAPPER.convertValue(value, recordClass);
+    } catch (JacksonException e) {
+      throw JsonViolations.translate(e);
+    }
+  }
+
   private static GraphqlErrorException failure(String root, RuntimeException translated) {
     List<String> paths = new ArrayList<>();
     String message;

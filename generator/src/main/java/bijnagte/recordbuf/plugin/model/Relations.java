@@ -5,6 +5,7 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +45,9 @@ final class Relations {
 
   /**
    * Resolves the relationship declared on {@code field} of {@code owner}, failing generation when
-   * it cannot hold.
+   * it cannot hold. A scalar id field matches a scalar key of the same record type; an id view
+   * field (a message field, singular or repeated) matches a key that is a flattened field of the
+   * same view.
    *
    * @param targetFqn the option's type name resolved to a proto FQN by the caller's scope rules
    */
@@ -65,9 +68,18 @@ final class Relations {
       throw new IllegalStateException(
           where + " is on a map field; relationships on map fields are not supported");
     }
-    if (!ModelLoader.isScalar(field.getType())) {
+    if (ProtoOptions.flatten(field.getOptions())) {
       throw new IllegalStateException(
-          where + " must be on a singular or repeated scalar id field (the field is not a scalar)");
+          where
+              + " is on a flattened field; a relationship's id field must not be flattened, so"
+              + " declare the id view field without recordbuf.flatten");
+    }
+    boolean viewId = field.getType() == FieldDescriptorProto.Type.TYPE_MESSAGE;
+    if (!viewId && !ModelLoader.isScalar(field.getType())) {
+      throw new IllegalStateException(
+          where
+              + " must be on a singular or repeated scalar id field, or an id view field (the"
+              + " field is not a scalar)");
     }
     DescriptorProto target = findMessage(targetFqn);
     if (target == null) {
@@ -92,14 +104,15 @@ final class Relations {
               + target.getName()
               + " has no such field");
     }
-    if (!isSingularScalar(keyField)) {
+    boolean viewKey = isFlattenedView(keyField);
+    if (!viewKey && !isSingularScalar(keyField)) {
       throw new IllegalStateException(
           where
               + " names key \""
               + keyName
               + "\" of message "
               + target.getName()
-              + ", which is not a singular scalar or format field");
+              + ", which is not a singular scalar or format field, nor a flattened view field");
     }
     if (isOneofMember(keyField)) {
       throw new IllegalStateException(
@@ -110,9 +123,28 @@ final class Relations {
               + target.getName()
               + ", which is a oneof member; a key must be a field that is always present");
     }
-    String idType = elementType(field);
-    String keyType = elementType(keyField);
-    if (!idType.equals(keyType)) {
+    if (viewKey) {
+      requireKeyableLeaves(
+          where + " names key \"" + keyName + "\" of message " + target.getName(), keyField);
+    }
+    String idType = viewId ? viewType(field) : elementType(field);
+    String keyType = viewKey ? viewType(keyField) : elementType(keyField);
+    if (viewId || viewKey) {
+      if (!viewId || !viewKey || !idType.equals(keyType)) {
+        throw new IllegalStateException(
+            where
+                + " holds "
+                + (viewId ? "id view " : "")
+                + idType
+                + ", but key \""
+                + keyName
+                + "\" of message "
+                + target.getName()
+                + (viewKey ? " is the id view " : " is the scalar ")
+                + keyType
+                + "; an id view field and a view key must hold the same id view");
+      }
+    } else if (!idType.equals(keyType)) {
       throw new IllegalStateException(
           where
               + " holds "
@@ -141,8 +173,8 @@ final class Relations {
 
   /**
    * Fails generation when {@code entity}'s key is not a singular, always-present string, integer or
-   * bool field (or format field) of {@code message}, or when a non-resolvable entity holds more
-   * than its key field.
+   * bool field (or format field) of {@code message}, nor a flattened id view whose leaves all are,
+   * or when a non-resolvable entity holds more than its key field.
    */
   void requireValidEntity(DescriptorProto message, EntityKey entity) {
     String where = "recordbuf.entity on message \"" + message.getName() + "\"";
@@ -154,12 +186,13 @@ final class Relations {
       throw new IllegalStateException(
           where + " names key \"" + entity.field() + "\", but the message has no such field");
     }
-    if (!isSingularScalar(keyField)) {
+    boolean viewKey = isFlattenedView(keyField);
+    if (!viewKey && !isSingularScalar(keyField)) {
       throw new IllegalStateException(
           where
               + " names key \""
               + entity.field()
-              + "\", which is not a singular scalar or format field");
+              + "\", which is not a singular scalar or format field, nor a flattened view field");
     }
     if (isOneofMember(keyField)) {
       throw new IllegalStateException(
@@ -168,7 +201,9 @@ final class Relations {
               + entity.field()
               + "\", which is a oneof member; a key must be a field that is always present");
     }
-    if (UNKEYABLE_TYPES.contains(keyField.getType())) {
+    if (viewKey) {
+      requireKeyableLeaves(where + " names key \"" + entity.field() + "\"", keyField);
+    } else if (UNKEYABLE_TYPES.contains(keyField.getType())) {
       throw new IllegalStateException(
           where
               + " names key \""
@@ -210,6 +245,77 @@ final class Relations {
                 + "\"");
       }
     }
+  }
+
+  // --- id views ---
+
+  /**
+   * Fails generation unless every leaf of the id view {@code keyField} holds is a keyable singular
+   * scalar: its own fields and, transitively, those of each view it flattens. A leaf may not be a
+   * oneof member, a repeated or message field (other than a flattened view), bytes or a float.
+   *
+   * @param where the start of the failure message, naming the option and the key
+   */
+  private void requireKeyableLeaves(String where, FieldDescriptorProto keyField) {
+    requireKeyableLeaves(where, keyField, new HashSet<>());
+  }
+
+  private void requireKeyableLeaves(
+      String where, FieldDescriptorProto viewField, Set<String> visiting) {
+    String viewFqn = viewType(viewField);
+    DescriptorProto view = findMessage(viewFqn);
+    if (view == null) {
+      throw new IllegalStateException(
+          where + ", whose type " + viewFqn + " is not a message in this request");
+    }
+    if (!visiting.add(viewFqn)) {
+      // A cycle in the flatten graph; the view index reports it.
+      return;
+    }
+    for (FieldDescriptorProto leaf : view.getFieldList()) {
+      String leafName = viewFqn + "." + leaf.getName();
+      if (isOneofMember(leaf)) {
+        throw new IllegalStateException(
+            where
+                + ", whose id view leaf "
+                + leafName
+                + " is a oneof member; a key must be a field that is always present");
+      }
+      if (isFlattenedView(leaf)) {
+        requireKeyableLeaves(where, leaf, visiting);
+        continue;
+      }
+      if (!isSingularScalar(leaf)) {
+        throw new IllegalStateException(
+            where
+                + ", whose id view leaf "
+                + leafName
+                + " is not a singular scalar or format field");
+      }
+      if (UNKEYABLE_TYPES.contains(leaf.getType())) {
+        throw new IllegalStateException(
+            where
+                + ", whose id view leaf "
+                + leafName
+                + " is of type "
+                + leaf.getType().name().substring("TYPE_".length()).toLowerCase(Locale.ROOT)
+                + "; a key leaf must be a string, integer or bool field");
+      }
+    }
+    visiting.remove(viewFqn);
+  }
+
+  /** A singular message field marked {@code recordbuf.flatten}: it holds a view. */
+  private static boolean isFlattenedView(FieldDescriptorProto f) {
+    return f.getType() == FieldDescriptorProto.Type.TYPE_MESSAGE
+        && f.getLabel() != FieldDescriptorProto.Label.LABEL_REPEATED
+        && ProtoOptions.flatten(f.getOptions());
+  }
+
+  /** The proto FQN of a message field's type, without the leading dot. */
+  private static String viewType(FieldDescriptorProto f) {
+    String typeName = f.getTypeName();
+    return typeName.startsWith(".") ? typeName.substring(1) : typeName;
   }
 
   // --- descriptor helpers ---

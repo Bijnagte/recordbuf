@@ -33,8 +33,10 @@ import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
+import recordbuf.EntityKey;
 import recordbuf.FieldConstraints;
 import recordbuf.RecordbufOptions;
+import recordbuf.Ref;
 import recordbuf.ViewOptions;
 
 /**
@@ -59,6 +61,7 @@ public final class ViewSchemas {
 
   public static final String SHOP = "shop.proto";
   public static final String PLAIN = "plain.proto";
+  public static final String IDS = "ids.proto";
 
   private ViewSchemas() {}
 
@@ -178,6 +181,101 @@ public final class ViewSchemas {
 
   public static FileDescriptorProto shop() {
     return shop(pet());
+  }
+
+  /** A message with {@code option (recordbuf.entity) = {key: <key>, resolvable: <resolvable>}}. */
+  public static DescriptorProto.Builder entity(
+      DescriptorProto.Builder m, String key, boolean resolvable) {
+    return m.setOptions(
+        MessageOptions.newBuilder(m.getOptions())
+            .setExtension(
+                RecordbufOptions.entity,
+                EntityKey.newBuilder().setKey(key).setResolvable(resolvable).build()));
+  }
+
+  /** {@code f} with {@code [(recordbuf.ref) = {type: <type>, edge: <edge>}]}. */
+  public static FieldDescriptorProto.Builder ref(
+      FieldDescriptorProto.Builder f, String type, String edge) {
+    return f.setOptions(
+        FieldOptions.newBuilder(f.getOptions())
+            .setExtension(
+                RecordbufOptions.ref, Ref.newBuilder().setType(type).setEdge(edge).build()));
+  }
+
+  /**
+   * The id view file, package {@code shop}: entities keyed by id views and refs that hold them.
+   *
+   * <ul>
+   *   <li>{@code PetId} (one leaf) keys the entity {@code Pet}, which also flattens the plain view
+   *       {@code PetData};
+   *   <li>{@code AnimalId} (two leaves, {@code tenant_id} and {@code id}) keys {@code Animal}
+   *       (AE6);
+   *   <li>{@code OrderLineId} flattens a nullable {@code OrderId} and adds {@code line}, and keys
+   *       {@code OrderLine};
+   *   <li>{@code KeeperId} keys the non-resolvable stub {@code Keeper};
+   *   <li>{@code Visit} refs them: a repeated {@code AnimalId}, a singular one, a {@code KeeperId},
+   *       a {@code PetId} and a scalar {@code legacy_id}.
+   * </ul>
+   */
+  public static FileDescriptorProto ids() {
+    return FileDescriptorProto.newBuilder()
+        .setName(IDS)
+        .setPackage("shop")
+        .setSyntax("proto3")
+        .addMessageType(view("PetId", field("id", 1, Type.TYPE_STRING)))
+        .addMessageType(view("PetData", field("name", 1, Type.TYPE_STRING)))
+        .addMessageType(
+            entity(
+                message("Pet", flat("pet_id", 1, "PetId", true), flat("data", 2, "PetData", true)),
+                "pet_id",
+                true))
+        .addMessageType(
+            view(
+                "AnimalId",
+                field("tenant_id", 1, Type.TYPE_STRING),
+                field("id", 2, Type.TYPE_STRING)))
+        .addMessageType(
+            entity(
+                message(
+                    "Animal",
+                    flat("animal_id", 1, "AnimalId", true),
+                    field("name", 2, Type.TYPE_STRING)),
+                "animal_id",
+                true))
+        .addMessageType(view("OrderId", field("order", 1, Type.TYPE_STRING)))
+        .addMessageType(
+            view(
+                "OrderLineId",
+                flat("order_id", 1, "OrderId", false),
+                field("line", 2, Type.TYPE_INT32)))
+        .addMessageType(
+            entity(
+                message(
+                    "OrderLine",
+                    flat("order_line_id", 1, "OrderLineId", true),
+                    field("quantity", 2, Type.TYPE_INT32)),
+                "order_line_id",
+                true))
+        .addMessageType(view("KeeperId", field("id", 1, Type.TYPE_STRING)))
+        .addMessageType(
+            entity(message("Keeper", flat("keeper_id", 1, "KeeperId", true)), "keeper_id", false))
+        .addMessageType(entity(message("Legacy", field("id", 1, Type.TYPE_STRING)), "id", true))
+        .addMessageType(
+            message(
+                "Visit",
+                ref(
+                    messageField("animal_ids", 1, "AnimalId").setLabel(Label.LABEL_REPEATED),
+                    "Animal",
+                    "animals"),
+                ref(messageField("star_id", 2, "AnimalId"), "Animal", "star"),
+                ref(messageField("keeper_id", 3, "KeeperId"), "Keeper", "keeper"),
+                ref(messageField("pet_id", 4, "PetId"), "Pet", "pet"),
+                ref(field("legacy_id", 5, Type.TYPE_STRING), "Legacy", "legacy"),
+                ref(
+                    messageField("keeper_ids", 6, "KeeperId").setLabel(Label.LABEL_REPEATED),
+                    "Keeper",
+                    "keepers")))
+        .build();
   }
 
   /** A file with no view and no flattened field. */

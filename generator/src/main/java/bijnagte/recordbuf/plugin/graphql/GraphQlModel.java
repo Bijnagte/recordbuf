@@ -67,8 +67,27 @@ final class GraphQlModel {
   /** A GraphQL enum type and the record enum it serves. */
   record EnumDecl(String name, Enum model, TypeRef.Named javaType) {}
 
-  /** A federation entity key, as the {@code @key} directive and the entity handler use it. */
-  record EntityDecl(String keyName, boolean resolvable, TypeRef keyType, String keyBuilderMethod) {}
+  /**
+   * A federation entity key, as the {@code @key} directive and the entity handler use it.
+   *
+   * @param keyFields the GraphQL names of the key's fields: the one key field, or the flat leaves
+   *     of the id view the key field flattens
+   * @param keyType the key's Java type: the boxed scalar, or the id view's record
+   * @param keyBuilderMethod the builder method that sets the key on a stub
+   * @param viewKey whether the key field is a flattened id view
+   */
+  record EntityDecl(
+      List<String> keyFields,
+      boolean resolvable,
+      TypeRef keyType,
+      String keyBuilderMethod,
+      boolean viewKey) {
+
+    /** The {@code @key(fields:)} value: the key's fields joined by spaces. */
+    String fields() {
+      return String.join(" ", keyFields);
+    }
+  }
 
   /** The map entry object type of a map field. */
   record EntryDecl(String name, Field field, Leaf keyLeaf, Leaf valueLeaf, boolean valueNonNull) {}
@@ -146,6 +165,8 @@ final class GraphQlModel {
    *     named for that key; {@code null} when the edge reads the target's default loader
    * @param throughNullableView whether the id field is reached through a flattened view that is not
    *     {@code not_null}, so the id read may be null
+   * @param idView the record of the id view the id field holds (each element, when repeated), or
+   *     {@code null} for a scalar id: the edge normalizes each id with its {@code toKey()}
    */
   record EdgeSlot(
       Field idField,
@@ -155,7 +176,8 @@ final class GraphQlModel {
       boolean many,
       @Nullable String stubKeyMethod,
       @Nullable String loaderKey,
-      boolean throughNullableView)
+      boolean throughNullableView,
+      @Nullable TypeRef idView)
       implements Slot {
     @Override
     public @Nullable String comment() {
@@ -809,7 +831,20 @@ final class GraphQlModel {
             f.isRepeated(),
             stubKeyMethod,
             loaderKey,
-            throughNullableView));
+            throughNullableView,
+            idViewOf(f)));
+  }
+
+  /** The id view record {@code f} holds, per element; {@code null} for a scalar id. */
+  private static @Nullable TypeRef idViewOf(Field f) {
+    if (!(f.shape() instanceof FieldShape.Message)) {
+      return null;
+    }
+    TypeRef type = f.type();
+    if (f.isRepeated() && type instanceof TypeRef.Named named && !named.generics().isEmpty()) {
+      return named.generics().getFirst();
+    }
+    return type;
   }
 
   private static @Nullable EntityDecl entityOf(Message m) {
@@ -817,8 +852,38 @@ final class GraphQlModel {
       return null;
     }
     Field key = fieldByProtoName(m, m.entity().field());
+    FlattenedView flattened = key.flattened();
+    if (flattened != null) {
+      List<String> leaves = new ArrayList<>();
+      addKeyLeaves(flattened.view(), leaves);
+      return new EntityDecl(
+          List.copyOf(leaves),
+          m.entity().resolvable(),
+          flattened.view().type(),
+          key.javaName(),
+          true);
+    }
     return new EntityDecl(
-        key.jsonName(), m.entity().resolvable(), TypeRefs.boxed(key.type()), key.javaName());
+        List.of(key.jsonName()),
+        m.entity().resolvable(),
+        TypeRefs.boxed(key.type()),
+        key.javaName(),
+        false);
+  }
+
+  /**
+   * Adds the flat GraphQL names of the id view {@code view}'s leaves, transitively, in the order
+   * its composite's object type lists them. Relations has checked they are all singular scalars.
+   */
+  private static void addKeyLeaves(Message view, List<String> out) {
+    for (Field f : view.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        out.add(f.jsonName());
+      } else {
+        addKeyLeaves(flattened.view(), out);
+      }
+    }
   }
 
   private static Field fieldByProtoName(Message m, String protoName) {

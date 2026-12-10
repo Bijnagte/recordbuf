@@ -302,11 +302,12 @@ public final class GraphQlWiringSourceMapping {
     TypeRef target = e.targetRecord();
     String stubKey = e.stubKeyMethod();
     boolean throughNullableView = e.throughNullableView();
+    TypeRef idView = e.idView();
     if (e.many()) {
       RawExpr ids = throughNullableView ? J.raw("ids") : read;
       RawExpr resolved =
           stubKey == null
-              ? lookup(e, ids)
+              ? lookup(e, idView == null ? ids : toKeys(ids, idView))
               : J.raw(
                   "@E0.stream().map(@E1).toList()",
                   ids,
@@ -317,6 +318,12 @@ public final class GraphQlWiringSourceMapping {
       // A null list (an absent view) is no edge.
       return fetcherOf(
           J.local(id.type(), "ids", read), J.ret("ids == null ? null : @E0", resolved));
+    }
+    if (idView != null) {
+      // An id view is unset when null, and a set one is normalized before the lookup (KTD9).
+      RawExpr resolved =
+          stubKey == null ? lookup(e, J.raw("id.toKey()")) : stubOf(target, stubKey, J.raw("id"));
+      return fetcherOf(J.local(id.type(), "id", read), J.ret("id == null ? null : @E0", resolved));
     }
     if (stubKey == null && id.isNullable()) {
       // Edges treats a null id as no edge, so the read passes straight through.
@@ -356,6 +363,11 @@ public final class GraphQlWiringSourceMapping {
         ids,
         DATA_LOADERS,
         loaderKey);
+  }
+
+  /** {@code ids} with each id view normalized: {@code ids.stream().map(<View>::toKey).toList()}. */
+  private static RawExpr toKeys(RawExpr ids, TypeRef idView) {
+    return J.raw("@E0.stream().map(@T1::toKey).toList()", ids, idView);
   }
 
   /** Whether the local {@code id} holds the proto default of {@code idField}'s scalar. */
@@ -512,20 +524,23 @@ public final class GraphQlWiringSourceMapping {
         continue;
       }
       RawExpr handler =
-          entity.resolvable()
-              ? J.raw(
-                  "@T0.loaded(@T1.class, @S2, @T3.class)",
-                  ENTITY_HANDLER,
-                  o.javaType(),
-                  entity.keyName(),
-                  entity.keyType())
-              : J.raw(
-                  "@T0.stub(@T1.class, @S2, @T3.class, @E4)",
-                  ENTITY_HANDLER,
-                  o.javaType(),
-                  entity.keyName(),
-                  entity.keyType(),
-                  J.lambda("key", stubOf(o.javaType(), entity.keyBuilderMethod(), J.raw("key"))));
+          entity.viewKey()
+              ? viewEntityHandler(o, entity)
+              : entity.resolvable()
+                  ? J.raw(
+                      "@T0.loaded(@T1.class, @S2, @T3.class)",
+                      ENTITY_HANDLER,
+                      o.javaType(),
+                      entity.fields(),
+                      entity.keyType())
+                  : J.raw(
+                      "@T0.stub(@T1.class, @S2, @T3.class, @E4)",
+                      ENTITY_HANDLER,
+                      o.javaType(),
+                      entity.fields(),
+                      entity.keyType(),
+                      J.lambda(
+                          "key", stubOf(o.javaType(), entity.keyBuilderMethod(), J.raw("key"))));
       entries.add(J.raw("@T0.entry(@S1, @E2)", TypeRefs.MAP, o.name(), handler));
     }
     TypeRef returnType =
@@ -539,5 +554,34 @@ public final class GraphQlWiringSourceMapping {
         .javadoc(J.doc("Returns the federation entities of this file."))
         .body(J.ret("@T0.ofEntries(@E1)", TypeRefs.MAP, J.commaList(entries)))
         .build();
+  }
+
+  /**
+   * The handler of an entity keyed by an id view: {@code EntityHandler.loadedByView} (or {@code
+   * stubByView} for a stub) over the view's flat leaves, converting a representation into the view
+   * and normalizing it with {@code toKey()}.
+   */
+  private static RawExpr viewEntityHandler(
+      GraphQlModel.ObjectDecl o, GraphQlModel.EntityDecl entity) {
+    List<RawExpr> leaves = new ArrayList<>();
+    for (String leaf : entity.keyFields()) {
+      leaves.add(J.raw("@S0", leaf));
+    }
+    RawExpr keyFields = J.raw("@T0.of(@E1)", TypeRefs.LIST, J.commaList(leaves));
+    if (entity.resolvable()) {
+      return J.raw(
+          "@T0.loadedByView(@T1.class, @E2, @T3.class, @T3::toKey)",
+          ENTITY_HANDLER,
+          o.javaType(),
+          keyFields,
+          entity.keyType());
+    }
+    return J.raw(
+        "@T0.stubByView(@T1.class, @E2, @T3.class, @T3::toKey, @E4)",
+        ENTITY_HANDLER,
+        o.javaType(),
+        keyFields,
+        entity.keyType(),
+        J.lambda("key", stubOf(o.javaType(), entity.keyBuilderMethod(), J.raw("key"))));
   }
 }

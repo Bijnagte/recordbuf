@@ -45,6 +45,9 @@ import org.jspecify.annotations.Nullable;
  *     the message is a view, declared or inferred within the run, and {@code null} otherwise. It is
  *     a sibling of the record: top-level in the record's package, or nested in the same enclosing
  *     record
+ * @param keyView whether this message's record gets {@code toKey()}, set by {@link Views}: true for
+ *     every view, declared or inferred, so the method exists wherever a key or ref uses the view.
+ *     {@code toKey()} drops the carriers so a decoded id matches a loader key
  */
 @RecordBuilder
 public record Message(
@@ -63,7 +66,8 @@ public record Message(
     List<JavaAnnotation> javaAnnotations,
     List<JavaAnnotation> carrierAnnotations,
     @Nullable ViewDeclaration view,
-    TypeRef.@Nullable Named viewInterface) {
+    TypeRef.@Nullable Named viewInterface,
+    boolean keyView) {
   /**
    * Returns a new {@code MessageBuilder} for {@code Message}; set each component on it, then call
    * {@code build()}.

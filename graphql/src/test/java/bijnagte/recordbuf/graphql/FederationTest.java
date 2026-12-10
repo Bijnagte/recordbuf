@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import graphql.ExecutionResult;
 import graphql.execution.TypeResolutionParameters;
 import graphql.schema.GraphQLObjectType;
@@ -24,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -281,5 +284,194 @@ class FederationTest {
         IllegalArgumentException.class, () -> RecordbufGraphQl.entitiesFetcher(first, second));
     assertThrows(
         IllegalArgumentException.class, () -> RecordbufGraphQl.entityTypeResolver(first, second));
+  }
+
+  // --- entities keyed by an id view (U9 of the view composition plan) ---
+
+  /**
+   * A two-leaf id view standing in for a generated one: its JSON creator leaves a carrier set, as a
+   * decoded record's may be, and {@code toKey()} drops it, so only a normalized key equals the
+   * loader's.
+   */
+  record AnimalId(String tenantId, String id, @Nullable Map<String, Object> extras) {
+    @JsonCreator
+    AnimalId(@JsonProperty("tenantId") String tenantId, @JsonProperty("id") String id) {
+      this(tenantId, id, Map.of());
+    }
+
+    AnimalId toKey() {
+      return extras == null ? this : new AnimalId(tenantId, id, null);
+    }
+  }
+
+  record Animal(AnimalId animalId, String name) {}
+
+  record Keeper(AnimalId keeperId) {}
+
+  private static final String VIEW_SDL =
+      """
+      type Query { animal: Animal }
+      type Animal @key(fields: "tenantId id") { tenantId: String id: String name: String }
+      type Keeper @key(fields: "tenantId id", resolvable: false) { tenantId: String id: String }
+      """;
+
+  private static final class AnimalLoader implements MappedBatchLoader<AnimalId, Animal> {
+    final List<Set<AnimalId>> batches = new ArrayList<>();
+
+    @Override
+    public CompletableFuture<Map<AnimalId, Animal>> load(Set<AnimalId> keys) {
+      batches.add(keys);
+      Map<AnimalId, Animal> found = new HashMap<>();
+      for (AnimalId key : keys) {
+        if (!key.id().equals("gone")) {
+          found.put(key, new Animal(key, key.tenantId() + "/" + key.id()));
+        }
+      }
+      return CompletableFuture.completedFuture(found);
+    }
+  }
+
+  private static final class ViewWiring implements GraphQlFileWiring {
+    @Override
+    public void configure(RuntimeWiring.Builder wiring) {
+      wiring
+          .type("Query", type -> type.dataFetcher("animal", env -> null))
+          .type(
+              "Animal",
+              type ->
+                  type.dataFetcher(
+                          "tenantId",
+                          env -> Sources.source(env, Animal.class).animalId().tenantId())
+                      .dataFetcher("id", env -> Sources.source(env, Animal.class).animalId().id())
+                      .dataFetcher("name", env -> Sources.source(env, Animal.class).name()))
+          .type(
+              "Keeper",
+              type ->
+                  type.dataFetcher(
+                          "tenantId",
+                          env -> Sources.source(env, Keeper.class).keeperId().tenantId())
+                      .dataFetcher("id", env -> Sources.source(env, Keeper.class).keeperId().id()));
+    }
+
+    @Override
+    public Map<String, EntityHandler<?>> entities() {
+      return Map.of(
+          "Animal",
+          EntityHandler.loadedByView(
+              Animal.class, List.of("tenantId", "id"), AnimalId.class, AnimalId::toKey),
+          "Keeper",
+          EntityHandler.stubByView(
+              Keeper.class,
+              List.of("tenantId", "id"),
+              AnimalId.class,
+              AnimalId::toKey,
+              Keeper::new));
+    }
+  }
+
+  private static GraphQLSchema viewSchema() throws IOException {
+    TypeDefinitionRegistry registry = TestGraphQl.registry(VIEW_SDL);
+    try (Reader federation =
+        new InputStreamReader(RecordbufGraphQl.federationSchemaStream(), StandardCharsets.UTF_8)) {
+      registry.merge(new SchemaParser().parse(federation));
+    }
+    GraphQlFileWiring fileWiring = new ViewWiring();
+    RuntimeWiring wiring =
+        RecordbufGraphQl.configure(RuntimeWiring.newRuntimeWiring(), fileWiring).build();
+    return RecordbufGraphQl.federated(registry, wiring, fileWiring);
+  }
+
+  @Test
+  void viewKeyedRepresentationsLoadThroughTheLoaderByTheNormalizedView() throws IOException {
+    AnimalLoader loader = new AnimalLoader();
+    DataLoaderRegistry loaders =
+        DataLoaders.register(new DataLoaderRegistry(), Animal.class, loader);
+
+    ExecutionResult result =
+        TestGraphQl.execute(
+            viewSchema(),
+            loaders,
+            "{ _entities(representations: [{__typename: \"Animal\", tenantId: \"t1\", id: \"a\","
+                + " extra: 1}, {__typename: \"Animal\", tenantId: \"t2\", id: \"a\"}]) {"
+                + " ... on Animal { tenantId id name } } }");
+
+    assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    JsonNode data = TestGraphQl.data(result);
+    assertEquals(
+        TestGraphQl.json("{\"tenantId\":\"t1\",\"id\":\"a\",\"name\":\"t1/a\"}"),
+        data.at("/_entities/0"));
+    assertEquals("t2/a", data.at("/_entities/1/name").stringValue());
+    assertEquals(1, loader.batches.size());
+    assertEquals(
+        Set.of(new AnimalId("t1", "a", null), new AnimalId("t2", "a", null)),
+        loader.batches.get(0));
+  }
+
+  @Test
+  void viewKeyedRepresentationMissingALeafIsAnErrorNamingIt() throws IOException {
+    AnimalLoader loader = new AnimalLoader();
+
+    ExecutionResult result =
+        TestGraphQl.execute(
+            viewSchema(),
+            DataLoaders.register(new DataLoaderRegistry(), Animal.class, loader),
+            "{ _entities(representations: [{__typename: \"Animal\", id: \"a\"}]) {"
+                + " ... on Animal { name } } }");
+
+    assertTrue(TestGraphQl.data(result).at("/_entities/0").isNull());
+    assertEquals(1, result.getErrors().size());
+    assertTrue(result.getErrors().get(0).getMessage().contains("tenantId"), result.toString());
+    assertTrue(loader.batches.isEmpty());
+  }
+
+  @Test
+  void viewKeyedRepresentationThatIsNoViewIsAnInvalidKeyError() throws IOException {
+    ExecutionResult result =
+        TestGraphQl.execute(
+            viewSchema(),
+            new DataLoaderRegistry(),
+            "{ _entities(representations: [{__typename: \"Animal\", tenantId: {a: 1}, id:"
+                + " \"a\"}]) { ... on Animal { name } } }");
+
+    assertTrue(TestGraphQl.data(result).at("/_entities/0").isNull());
+    assertEquals(1, result.getErrors().size());
+    assertTrue(
+        result.getErrors().get(0).getMessage().contains("Invalid tenantId id for Animal"),
+        result.getErrors().toString());
+  }
+
+  @Test
+  void viewKeyedStubIsBuiltFromTheConvertedViewWithoutAnyLoader() throws IOException {
+    ExecutionResult result =
+        TestGraphQl.execute(
+            viewSchema(),
+            new DataLoaderRegistry(),
+            "{ _entities(representations: [{__typename: \"Keeper\", tenantId: \"t1\", id:"
+                + " \"k\"}]) { ... on Keeper { tenantId id } } }");
+
+    assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    assertEquals(
+        TestGraphQl.json("{\"tenantId\":\"t1\",\"id\":\"k\"}"),
+        TestGraphQl.data(result).at("/_entities/0"));
+  }
+
+  @Test
+  void viewKeyedHandlersReportTheirKeyFields() {
+    EntityHandler<?> animal = Objects.requireNonNull(new ViewWiring().entities().get("Animal"));
+
+    assertEquals("tenantId id", animal.keyField());
+    assertEquals(List.of("tenantId", "id"), animal.keyFields());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> EntityHandler.loadedByView(Animal.class, List.of(), AnimalId.class, AnimalId::toKey));
+  }
+
+  @Test
+  void federatedSdlListsEveryLeafOfAViewKey() throws IOException {
+    ExecutionResult result =
+        TestGraphQl.execute(viewSchema(), new DataLoaderRegistry(), "{ _service { sdl } }");
+
+    String sdl = TestGraphQl.data(result).at("/_service/sdl").stringValue();
+    assertTrue(sdl.contains("type Animal @key(fields : \"tenantId id\", resolvable : true)"), sdl);
   }
 }
