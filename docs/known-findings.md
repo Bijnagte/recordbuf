@@ -160,3 +160,19 @@ Found while building the view fixtures. The generated codec's decode loop reads 
 local `int tag`, and a message field named `tag` gets a decode local of the same name, so the codec
 declares `tag` twice and fails to compile. Generation succeeds. The generator should give its own
 locals names a proto field cannot take, as the Jackson oneof component does with a `$` suffix.
+
+## The Avro bridge skips a message whose fields reach another proto package
+
+Found while building the view fixtures. A message with a field typed as a message from another proto
+package (`identity.proto`'s `Holder`, or a composite flattening a view declared in another package)
+gets no Avro specific record or converter, and generation reports nothing. The view fixtures keep
+`view_far.proto` in `view.proto`'s package so `Line` has Avro goldens. The bridge should either
+support the cross-package reference or fail generation with a clear message.
+
+## Unknown varint fields are labelled `I32` in Avro JSON
+
+The runtime `WireType` enum names wire type 0 (varint) `I32`, while protobuf's own `I32` is wire
+type 5 (fixed 32-bit). Values round-trip because both directions use the same enum, but the name
+reaches users through the Avro `unknownFields` entries, for example `"wireType" : "I32"` in
+`golden/combined/unknown-*.avro.json`. Renaming it to `VARINT` changes public API and those frozen
+goldens, so it needs a reviewed change of its own.
