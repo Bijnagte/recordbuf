@@ -1,0 +1,28 @@
+// GraphQL view fixture, part 2: the views graphql_views.proto flattens, declared in their own file
+// so the composites that implement their SDL interfaces live in another file. TenantAnimalId is a
+// two-leaf id view that keys the Animal entity; Naming is a plain view. Same `.rec` java_package
+// layout as the other test protos, and the same proto package as graphql_views.proto.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.graphqlviews;
+
+option java_package = "bijnagte.recordbuf.fixture.graphqlviews.rec";
+option java_multiple_files = true;
+
+import "recordbuf_options.proto";
+
+// A composite id: both leaves together identify an animal.
+message TenantAnimalId {
+  option (.recordbuf.view) = {};
+
+  string tenant_id = 1;
+  string id = 2;
+}
+
+// What a thing is called.
+message Naming {
+  option (.recordbuf.view) = {};
+
+  string name = 1;
+  optional string nickname = 2;
+}

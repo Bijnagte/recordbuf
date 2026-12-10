@@ -1,0 +1,29 @@
+{
+  "item_id" : {
+    "bijnagte.recordbuf.fixture.view.ItemIdAvro" : {
+      "id" : {
+        "string" : "6f1c2a4e-8b3d-4e5f-9a10-112233445566"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "data" : {
+    "bijnagte.recordbuf.fixture.view.ItemDataAvro" : {
+      "name" : "nut",
+      "quantity" : 0,
+      "kind" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "metadata" : {
+    "bijnagte.recordbuf.fixture.view.ItemMetadataAvro" : {
+      "added_at" : {
+        "long" : 0
+      },
+      "revision" : 0,
+      "unknownFields" : [ ]
+    }
+  },
+  "note" : "",
+  "unknownFields" : [ ]
+}

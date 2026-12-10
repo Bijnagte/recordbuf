@@ -1,0 +1,28 @@
+{
+  "item_id" : {
+    "bijnagte.recordbuf.fixture.view.ItemIdAvro" : {
+      "id" : {
+        "string" : "6f1c2a4e-8b3d-4e5f-9a10-112233445566"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "data" : {
+    "bijnagte.recordbuf.fixture.view.ItemDataAvro" : {
+      "name" : "bolt",
+      "quantity" : 12,
+      "kind" : {
+        "bijnagte.recordbuf.fixture.view.RecordbufOneofValue" : {
+          "tag" : 4,
+          "value" : {
+            "string" : "SKU-9"
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "metadata" : null,
+  "note" : "",
+  "unknownFields" : [ ]
+}
