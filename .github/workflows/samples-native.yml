@@ -70,8 +70,12 @@ jobs:
       - uses: actions/checkout@v7
 
       # setup-graalvm exports GRAALVM_HOME to the later steps; it has no step output for it.
+      # GraalVM CE for JDK 25 ships as "innovation" releases (tags graal-25.N.*) after 25.0.2, and
+      # java-version alone only resolves the older jdk-25.* tags, so it picks 25.0.2. Quarkus needs a
+      # newer one, so pin the innovation release the native suites are verified with locally.
       - uses: graalvm/setup-graalvm@v1
         with:
+          version: "25.6"
           java-version: "25"
           distribution: graalvm-community
 
