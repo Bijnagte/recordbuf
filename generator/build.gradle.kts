@@ -141,6 +141,10 @@ dependencies {
     testImplementation(project(":recordbuf-grpc"))
     testImplementation(libs.grpc.inprocess)
 
+    // The JSON Schema bridge's composite definitions are validated against flat Jackson JSON with the
+    // same networknt validator (Jackson 3 line) the fixtures' golden validation uses.
+    testImplementation(libs.json.schema.validator)
+
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     // Optional scalar @Nullable support needs JSpecify on the test classpath, so that

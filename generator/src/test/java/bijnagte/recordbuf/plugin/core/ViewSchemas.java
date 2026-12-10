@@ -55,16 +55,16 @@ import recordbuf.ViewOptions;
  * </ul>
  */
 @SuppressWarnings("BadImport")
-final class ViewSchemas {
+public final class ViewSchemas {
 
-  static final String SHOP = "shop.proto";
-  static final String PLAIN = "plain.proto";
+  public static final String SHOP = "shop.proto";
+  public static final String PLAIN = "plain.proto";
 
   private ViewSchemas() {}
 
   // --- fields and options ---
 
-  static FieldDescriptorProto.Builder field(String name, int number, Type type) {
+  public static FieldDescriptorProto.Builder field(String name, int number, Type type) {
     return FieldDescriptorProto.newBuilder()
         .setName(name)
         .setNumber(number)
@@ -72,12 +72,13 @@ final class ViewSchemas {
         .setType(type);
   }
 
-  static FieldDescriptorProto.Builder messageField(String name, int number, String type) {
+  public static FieldDescriptorProto.Builder messageField(String name, int number, String type) {
     return field(name, number, Type.TYPE_MESSAGE).setTypeName(".shop." + type);
   }
 
   /** A flattened field of view {@code type}; {@code required} adds {@code not_null}. */
-  static FieldDescriptorProto.Builder flat(String name, int number, String type, boolean required) {
+  public static FieldDescriptorProto.Builder flat(
+      String name, int number, String type, boolean required) {
     FieldOptions.Builder options =
         FieldOptions.newBuilder().setExtension(RecordbufOptions.flatten, true);
     if (required) {
@@ -87,7 +88,8 @@ final class ViewSchemas {
     return messageField(name, number, type).setOptions(options);
   }
 
-  static DescriptorProto.Builder message(String name, FieldDescriptorProto.Builder... fields) {
+  public static DescriptorProto.Builder message(
+      String name, FieldDescriptorProto.Builder... fields) {
     DescriptorProto.Builder m = DescriptorProto.newBuilder().setName(name);
     for (FieldDescriptorProto.Builder f : fields) {
       m.addField(f);
@@ -96,14 +98,14 @@ final class ViewSchemas {
   }
 
   /** A message declared a view with {@code option (recordbuf.view) = {}}. */
-  static DescriptorProto.Builder view(String name, FieldDescriptorProto.Builder... fields) {
+  public static DescriptorProto.Builder view(String name, FieldDescriptorProto.Builder... fields) {
     return message(name, fields)
         .setOptions(
             MessageOptions.newBuilder()
                 .setExtension(RecordbufOptions.view, ViewOptions.getDefaultInstance()));
   }
 
-  static DescriptorProto.Builder withOneof(
+  public static DescriptorProto.Builder withOneof(
       DescriptorProto.Builder m, String oneof, FieldDescriptorProto.Builder... members) {
     int index = m.getOneofDeclCount();
     m.addOneofDecl(OneofDescriptorProto.newBuilder().setName(oneof));
@@ -115,7 +117,7 @@ final class ViewSchemas {
 
   // --- the schemas ---
 
-  static DescriptorProto.Builder pet() {
+  public static DescriptorProto.Builder pet() {
     return message(
         "Pet",
         flat("pet_id", 1, "PetId", true),
@@ -124,7 +126,7 @@ final class ViewSchemas {
   }
 
   /** The whole shop file, with {@code pet} as its {@code Pet}. */
-  static FileDescriptorProto shop(DescriptorProto.Builder pet) {
+  public static FileDescriptorProto shop(DescriptorProto.Builder pet) {
     return FileDescriptorProto.newBuilder()
         .setName(SHOP)
         .setPackage("shop")
@@ -174,12 +176,12 @@ final class ViewSchemas {
         .build();
   }
 
-  static FileDescriptorProto shop() {
+  public static FileDescriptorProto shop() {
     return shop(pet());
   }
 
   /** A file with no view and no flattened field. */
-  static FileDescriptorProto plain() {
+  public static FileDescriptorProto plain() {
     return FileDescriptorProto.newBuilder()
         .setName(PLAIN)
         .setPackage("plain")
@@ -202,7 +204,7 @@ final class ViewSchemas {
   /**
    * Generates {@code generating} of {@code files} with {@code parameter}: output path -> source.
    */
-  static Map<String, String> generate(
+  public static Map<String, String> generate(
       String parameter, List<FileDescriptorProto> files, String... generating) {
     CodeGeneratorRequest.Builder request = CodeGeneratorRequest.newBuilder();
     if (!parameter.isEmpty()) {
@@ -222,12 +224,12 @@ final class ViewSchemas {
   }
 
   /** The Java sources generated from the shop file, with the Avro bridge off. */
-  static Map<String, String> generateShop(FileDescriptorProto shop) {
+  public static Map<String, String> generateShop(FileDescriptorProto shop) {
     return generate("avro=off", List.of(shop), SHOP);
   }
 
   /** {@code source} with each whitespace run as one space. */
-  static String oneLine(String source) {
+  public static String oneLine(String source) {
     return source.replaceAll("\\s+", " ");
   }
 
@@ -237,7 +239,8 @@ final class ViewSchemas {
    * Compiles the Java {@code sources} with {@code driver} (class {@code e2e.Driver}), asserts they
    * compile without warnings, and returns what the driver's static {@code run()} returns.
    */
-  static Map<?, ?> compileAndRun(Map<String, String> sources, String driver) throws Exception {
+  public static Map<?, ?> compileAndRun(Map<String, String> sources, String driver)
+      throws Exception {
     List<JavaFileObject> units = new ArrayList<>();
     sources.forEach((path, content) -> {
       if (path.endsWith(".java")) {
