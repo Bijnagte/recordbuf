@@ -24,6 +24,7 @@ import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.Javadoc;
 import bijnagte.recordbuf.codegen.source.LocalVar;
 import bijnagte.recordbuf.codegen.source.Method;
+import bijnagte.recordbuf.codegen.source.Modifiers;
 import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Return;
@@ -395,8 +396,9 @@ public final class SourceRenderer {
             if (f.javadoc().present()) {
               out.append(javadoc(f.javadoc(), currentContext())).append('\n');
             }
-            renderAnnotations(f.annotations(), out);
-            out.append(ci.use(f.type(), scope())).append(' ').append(f.name());
+            DeclaredType declared = declaredType(f.annotations(), f.type());
+            renderAnnotations(declared.annotations(), out);
+            out.append(declared.type()).append(' ').append(f.name());
             out.append(i + 1 == comps.size() ? "\n)" : ",");
           }
         }
@@ -550,7 +552,7 @@ public final class SourceRenderer {
           return;
         }
         out.append(" {\n");
-        renderMethodList(iface.methods(), first, out);
+        renderMethodList(iface.methods(), first, out, true);
         renderNestedList(iface.nested(), first, out);
         out.append('}').append('\n');
       } finally {
@@ -597,11 +599,20 @@ public final class SourceRenderer {
     }
 
     private void renderMethodList(List<Method> methods, boolean[] first, StringBuilder out) {
+      renderMethodList(methods, first, out, false);
+    }
+
+    /**
+     * {@code interfaceMembers}: the methods are an interface's, whose abstract methods render
+     * without the redundant {@code abstract} keyword.
+     */
+    private void renderMethodList(
+        List<Method> methods, boolean[] first, StringBuilder out, boolean interfaceMembers) {
       for (Method m : methods) {
         if (!first[0]) {
           out.append('\n');
         }
-        renderMethod(m, out);
+        renderMethod(m, out, interfaceMembers);
         first[0] = false;
       }
     }
@@ -627,9 +638,10 @@ public final class SourceRenderer {
       if (f.javadoc().present()) {
         out.append(javadoc(f.javadoc(), currentContext())).append('\n');
       }
-      renderAnnotations(f.annotations(), out);
+      DeclaredType declared = declaredType(f.annotations(), f.type());
+      renderAnnotations(declared.annotations(), out);
       out.append(f.mods().withSpace());
-      out.append(ci.use(f.type(), scope())).append(' ').append(f.name());
+      out.append(declared.type()).append(' ').append(f.name());
       if (f.initializer() != null) {
         out.append(" = ").append(f.initializer().render(currentContext()));
       }
@@ -746,20 +758,27 @@ public final class SourceRenderer {
       out.append('}').append('\n');
     }
 
-    private void renderMethod(Method m, StringBuilder out) {
+    private void renderMethod(Method m, StringBuilder out, boolean interfaceMember) {
       // Oracle-standard order (per the Oracle JavaDoc spec): the Javadoc first, then annotations
       // (e.g. @Override), then the modifier line -- the javadoc tool ignores a comment placed after
       // an annotation.
       if (m.javadoc().present()) {
         out.append(javadoc(m.javadoc(), currentContext())).append('\n');
       }
-      renderAnnotations(m.annotations(), out);
-      String sig =
-          m.mods().withSpace()
-              + ci.use(m.returnType(), scope())
-              + " "
-              + m.name()
-              + renderParams(m.params());
+      DeclaredType declared = declaredType(m.annotations(), m.returnType());
+      renderAnnotations(declared.annotations(), out);
+      Modifiers mods = m.mods();
+      if (interfaceMember && mods.isAbstract()) {
+        mods =
+            new Modifiers(
+                mods.visibility(),
+                mods.isStatic(),
+                mods.isFinal(),
+                mods.isSealed(),
+                mods.isDefault(),
+                false);
+      }
+      String sig = mods.withSpace() + declared.type() + " " + m.name() + renderParams(m.params());
       if (!m.thrown().isEmpty()) {
         sig =
             sig
@@ -1024,6 +1043,29 @@ public final class SourceRenderer {
     }
 
     /**
+     * The resolved type of a declaration annotated with {@code annotations}, and the annotations to
+     * render before the declaration. JSpecify's {@code @Nullable} is a type-use annotation, and
+     * javac rejects one in front of a qualified type ({@code Outer.Inner}, or a fully-qualified
+     * name): it moves onto the simple name, {@code Outer.@Nullable Inner}.
+     */
+    private DeclaredType declaredType(List<Annotation> annotations, TypeRef type) {
+      String resolved = ci.use(type, scope());
+      int generics = resolved.indexOf('<');
+      int lastDot = resolved.lastIndexOf('.', generics < 0 ? resolved.length() - 1 : generics);
+      if (lastDot < 0 || !annotations.contains(Annotation.NULLABLE)) {
+        return new DeclaredType(annotations, resolved);
+      }
+      StringBuilder nullable = new StringBuilder();
+      renderAnnotation(Annotation.NULLABLE, nullable);
+      return new DeclaredType(
+          annotations.stream().filter(a -> !a.equals(Annotation.NULLABLE)).toList(),
+          resolved.substring(0, lastDot + 1) + nullable + " " + resolved.substring(lastDot + 1));
+    }
+
+    /** See {@link #declaredType}. */
+    private record DeclaredType(List<Annotation> annotations, String type) {}
+
+    /**
      * Render a parameter list, owned by the renderer: an empty list renders as {@code ()};
      * otherwise the {@code (annotations type name)} elements are joined with {@code , } inside the
      * parens. Each {@link Param} type is resolved through {@code ci.use}.
@@ -1038,11 +1080,12 @@ public final class SourceRenderer {
         if (i > 0) {
           sb.append(", ");
         }
-        for (Annotation a : p.annotations()) {
+        DeclaredType declared = declaredType(p.annotations(), p.type());
+        for (Annotation a : declared.annotations()) {
           renderAnnotation(a, sb);
           sb.append(' ');
         }
-        sb.append(ci.use(p.type(), scope())).append(' ').append(p.name());
+        sb.append(declared.type()).append(' ').append(p.name());
       }
       return sb.append(')').toString();
     }
