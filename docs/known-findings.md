@@ -81,7 +81,7 @@ mapper, which has to accept the shape.
 - **The creator used to carry the carriers.** The generated `fromJson` was package-private, so SmallRye fell back
   to the canonical constructor and made `jsonExtras`, `unknownFields` and the oneof holder `kind$` into input
   fields (`type UnknownFields not found in schema`; `Name must be non-null, non-empty and match
-  [_A-Za-z][_0-9A-Za-z]* - was 'kind$'`). `carrier_java_annotation = "...Ignore"` could not help: `@Ignore` cannot
+  [_A-Za-z][_0-9A-Za-z]* - was 'kind$'`). `carrier_java_annotation` with `@Ignore` could not help: `@Ignore` cannot
   target a constructor parameter. Closed by the generator: `fromJson` is now a public static `@JsonCreator` with
   no `jsonExtras` parameter (Jackson still captures unknown properties through the component's
   `@JsonAnySetter`), so a record with no `@Key` becomes an input type without any annotation. The JSON, in both

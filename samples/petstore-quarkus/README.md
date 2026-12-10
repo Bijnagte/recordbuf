@@ -203,11 +203,11 @@ write them. They are on this sample's own copy of the pet store proto,
 `samples/proto/petstore/v1/petstore.proto` and get their GraphQL from the generated schema, where
 SmallRye annotations would be dead weight on their records.
 
-| Option, on | Annotation | What it does for SmallRye |
-|---|---|---|
-| `oneof_java_annotation`, `Pet.kind` | `io.smallrye.graphql.api.Union` | The sealed interface `Pet.Kind` becomes a GraphQL union over `Dog`, `Cat` and `Bird` |
-| `oneof_java_annotation`, `Pet.kind` | `org.eclipse.microprofile.graphql.Name("PetKind")` | SmallRye names the union after the interface (`Kind`; `@Union`'s value does not change that), and the shared queries use `PetKind` |
-| `java_annotation`, `Pet` and `Order` | `io.smallrye.graphql.api.federation.Key(fields = @FieldSet("id"))` | `@key(fields: "id")` in the subgraph SDL, and `_entities` and `_service` with `quarkus.smallrye-graphql.federation.enabled=true` and the `@Resolver` methods in the `@GraphQLApi` classes |
+| Option, on | Value | Generated annotation | What it does for SmallRye |
+|---|---|---|---|
+| `oneof_java_annotation`, `Pet.kind` | `{type: "io.smallrye.graphql.api.Union"}` | `@Union` | The sealed interface `Pet.Kind` becomes a GraphQL union over `Dog`, `Cat` and `Bird` |
+| `oneof_java_annotation`, `Pet.kind` | `{type: "org.eclipse.microprofile.graphql.Name" element {string: "PetKind"}}` | `@Name("PetKind")` | SmallRye names the union after the interface (`Kind`; `@Union`'s value does not change that), and the shared queries use `PetKind` |
+| `java_annotation`, `Pet` and `Order` | `{type: "io.smallrye.graphql.api.federation.Key" element {name: "fields" annotation {type: "io.smallrye.graphql.api.federation.FieldSet" element {string: "id"}}}}` | `@Key(fields = @FieldSet("id"))` | `@key(fields: "id")` in the subgraph SDL, and `_entities` and `_service` with `quarkus.smallrye-graphql.federation.enabled=true` and the `@Resolver` methods in the `@GraphQLApi` classes |
 
 The union needs one more thing in the app: recordbuf marks the oneof's holder component `@JsonIgnore`,
 which SmallRye honours, so `Pet` has no `kind` field until `PetGraphQlApi.kind(@Source Pet)` adds it back.
