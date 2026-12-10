@@ -9,6 +9,7 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJavaType;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withJsonName;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 
+import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
@@ -354,6 +355,79 @@ public final class GraphQlFixtures {
     files.forEach(request::addProtoFile);
     toGenerate.forEach(request::addFileToGenerate);
     return request.build();
+  }
+
+  // --- views ---
+
+  /** The file of {@link #viewZoo()}. */
+  public static final String ZOO_FILE = "zoo.proto";
+
+  /**
+   * A file that imports the {@link ViewSchemas#shop() view shop} and declares {@code Animal}, a
+   * composite of the shop's {@code PetId} and {@code PetData} views in another file.
+   */
+  public static FileDescriptorProto viewZoo() {
+    return FileDescriptorProto.newBuilder()
+        .setName(ZOO_FILE)
+        .setPackage("zoo")
+        .setSyntax("proto3")
+        .addDependency(ViewSchemas.SHOP)
+        .addMessageType(
+            ViewSchemas.message(
+                "Animal",
+                ViewSchemas.flat("pet_id", 1, "PetId", true),
+                ViewSchemas.flat("data", 2, "PetData", true),
+                ViewSchemas.field("habitat", 3, Type.TYPE_STRING)))
+        .build();
+  }
+
+  /** The file of {@link #viewTags()}. */
+  public static final String TAGS_FILE = "tags.proto";
+
+  /**
+   * A second file of package {@code shop}: the view {@code Labels} (a list, a map, a to-one and a
+   * to-many edge to {@code Owner}, and a primitive), flattened as a nullable field by {@code Box}
+   * and as a required one by {@code Crate}.
+   */
+  public static FileDescriptorProto viewTags() {
+    DescriptorProto.Builder labels =
+        ViewSchemas.view(
+            "Labels",
+            repeatedStringField("tags", 1),
+            withRef(stringField("owner_id", 3), "Owner", "owner", null),
+            withRef(repeatedStringField("friend_ids", 4), "Owner", "friends", null),
+            ViewSchemas.field("rank", 5, Type.TYPE_INT32));
+    withMap(labels, "attrs", 2, Type.TYPE_STRING, Type.TYPE_STRING, null);
+    return FileDescriptorProto.newBuilder()
+        .setName(TAGS_FILE)
+        .setPackage("shop")
+        .setSyntax("proto3")
+        .addMessageType(message("Owner", stringField("id", 1)))
+        .addMessageType(labels)
+        .addMessageType(ViewSchemas.message("Box", ViewSchemas.flat("labels", 1, "Labels", false)))
+        .addMessageType(ViewSchemas.message("Crate", ViewSchemas.flat("labels", 1, "Labels", true)))
+        .build();
+  }
+
+  /**
+   * {@code file} with {@code recordbuf.graphql_usage} set on its top-level message {@code name}.
+   */
+  public static FileDescriptorProto withMessageUsage(
+      FileDescriptorProto file, String name, long usage) {
+    FileDescriptorProto.Builder out = file.toBuilder();
+    for (DescriptorProto.Builder m : out.getMessageTypeBuilderList()) {
+      if (m.getName().equals(name)) {
+        withUsage(m, usage);
+        return out.build();
+      }
+    }
+    throw new IllegalArgumentException(file.getName() + " has no message " + name);
+  }
+
+  /** The outputs of a GraphQL-on generation of {@code generating}: output path -> content. */
+  public static Map<String, String> generateViews(
+      List<FileDescriptorProto> files, String... generating) {
+    return ViewSchemas.generate("graphql=on,avro=off", files, generating);
   }
 
   /** Name casing the fixture uses for map entry types. */

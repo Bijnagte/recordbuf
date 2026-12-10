@@ -18,10 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
+import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -493,5 +495,99 @@ class GraphQlWiringSourceMappingTest {
 
     assertFalse(source.contains("CreateThing"), source);
     assertFalse(source.contains("LabelsEntry"), source);
+  }
+
+  // --- views (U7 of the view composition plan) ---
+
+  private static String viewWiring(String path, List<FileDescriptorProto> files, String... names) {
+    return squashed(
+        Objects.requireNonNull(GraphQlFixtures.generateViews(files, names).get(path), path));
+  }
+
+  private static String shopViewWiring() {
+    return viewWiring("shop/ShopGraphQlWiring.java", List.of(ViewSchemas.shop()), ViewSchemas.SHOP);
+  }
+
+  @Test
+  void aViewFileDeclaresItsInterfacesAndEveryImplementingRecord() {
+    String source = shopViewWiring();
+
+    assertTrue(
+        source.contains(
+            "public Set<String> interfaces() { return Set.of(\"PetIdView\", \"PetDataView\","
+                + " \"PetMetadataView\", \"PetSummaryView\", \"OrderIdView\","
+                + " \"OrderLineIdView\", \"OuterInnerView\"); }"),
+        source);
+    assertTrue(source.contains("public Map<Class<?>, String> interfaceImplementations()"), source);
+    assertTrue(source.contains("Map.entry(Pet.class, \"Pet\")"), source);
+    assertTrue(source.contains("Map.entry(PetData.class, \"PetData\")"), source);
+    assertTrue(source.contains("Map.entry(Outer.Sibling.class, \"OuterSibling\")"), source);
+    assertFalse(source.contains("Map.entry(Holder.class"), source);
+    assertFalse(source.contains("Map.entry(Outer.class"), source);
+  }
+
+  @Test
+  void aCompositeReadsItsFlatAccessorsAndTheViewsUnion() {
+    String source = shopViewWiring();
+
+    assertTrue(
+        source.contains(".dataFetcher(\"name\", env -> Sources.source(env, Pet.class).name())"),
+        source);
+    assertTrue(
+        source.contains(".dataFetcher(\"kind\", env -> Sources.source(env, Pet.class).kind())"),
+        source);
+    assertTrue(
+        source.contains(
+            ".dataFetcher(\"addedAt\", env -> Sources.source(env, Pet.class).addedAt())"),
+        source);
+    assertFalse(source.contains("\"petId\""), source);
+    assertFalse(source.contains("wirePetKind"), source);
+    assertTrue(source.contains("wirePetDataKind(wiring)"), source);
+  }
+
+  @Test
+  void aCompositeInAnotherFileDeclaresNoInterfaceButItsImplementingRecord() {
+    List<FileDescriptorProto> files = List.of(ViewSchemas.shop(), GraphQlFixtures.viewZoo());
+    String source =
+        viewWiring("zoo/ZooGraphQlWiring.java", files, ViewSchemas.SHOP, GraphQlFixtures.ZOO_FILE);
+
+    assertFalse(source.contains("interfaces()"), source);
+    assertTrue(source.contains("Map.entry(Animal.class, \"Animal\")"), source);
+    assertTrue(
+        source.contains(".dataFetcher(\"kind\", env -> Sources.source(env, Animal.class).kind())"),
+        source);
+  }
+
+  @Test
+  void aLeafOfANullableViewIsNullGuarded() {
+    List<FileDescriptorProto> files = List.of(GraphQlFixtures.viewTags());
+    String source = viewWiring("shop/TagsGraphQlWiring.java", files, GraphQlFixtures.TAGS_FILE);
+
+    assertTrue(
+        source.contains(
+            "Map<String, String> value = Sources.source(env, Box.class).attrs(); return value =="
+                + " null ? null : List.copyOf(value.entrySet());"),
+        source);
+    assertTrue(
+        source.contains(
+            "String id = Sources.source(env, Box.class).ownerId(); return id == null ||"
+                + " id.isEmpty() ? null :"),
+        source);
+    assertTrue(
+        source.contains(
+            "List<String> ids = Sources.source(env, Box.class).friendIds(); return ids == null ?"
+                + " null :"),
+        source);
+    assertTrue(
+        source.contains(".dataFetcher(\"tags\", env -> Sources.source(env, Crate.class).tags())"),
+        source);
+  }
+
+  @Test
+  void aFileWithoutViewsHasNoInterfaceMethods() {
+    String source = shopWiring();
+
+    assertFalse(source.contains("interfaces()"), source);
+    assertFalse(source.contains("interfaceImplementations()"), source);
   }
 }

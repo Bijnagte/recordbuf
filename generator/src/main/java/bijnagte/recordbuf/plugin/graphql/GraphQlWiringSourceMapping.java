@@ -34,6 +34,12 @@ import java.util.Set;
  * wrapper object type reads its {@code value} from the {@code Unwrapable} record, and an enum gets
  * its values provider. The class only references graphql-java and the recordbuf runtime modules.
  *
+ * <p>A view interface gets no type resolver here: its implementing types can be in other files. The
+ * class lists the file's interfaces and the record class of each object type that implements one,
+ * and the runtime's {@code RecordbufGraphQl.configure} merges them across files into one
+ * class-based resolver per interface. A composite's fields read its flat accessors, null-guarded
+ * where the field is reached through a view that is not {@code not_null}.
+ *
  * <p>Fetchers and type resolvers are codegen {@link Lambda}s: an expression lambda where the value
  * is one expression, a block lambda of {@link Element}s ({@code LocalVar}, {@code If}, {@code
  * Return}, {@code Throw}) where it needs statements. Expressions are {@link RawExpr} templates
@@ -56,6 +62,7 @@ public final class GraphQlWiringSourceMapping {
       TypeRef.named("graphql.schema.idl", "RuntimeWiring").sub("Builder");
   private static final TypeRef.Named MAP_ENTRY = TypeRefs.MAP.sub("Entry");
   private static final TypeRef ILLEGAL_STATE = TypeRef.of("java.lang.IllegalStateException");
+  private static final TypeRef.Named SET = TypeRef.named("java.util", "Set");
 
   private GraphQlWiringSourceMapping() {}
 
@@ -141,6 +148,12 @@ public final class GraphQlWiringSourceMapping {
     if (model.hasEntities()) {
       wiring.method(entitiesMethod(model));
     }
+    if (!model.interfaces().isEmpty()) {
+      wiring.method(interfacesMethod(model));
+    }
+    if (model.objects().stream().anyMatch(o -> !o.interfaces().isEmpty())) {
+      wiring.method(interfaceImplementationsMethod(model));
+    }
     wiring.method(wireMethods.toArray(Method[]::new));
 
     return GeneratedFiles.javaSource(pkg, wiring.build(), formatter);
@@ -209,9 +222,7 @@ public final class GraphQlWiringSourceMapping {
   private static Formattable fetcher(GraphQlModel.Slot slot, RawExpr source) {
     return switch (slot) {
       case GraphQlModel.PlainSlot p -> plainFetcher(p, source);
-      case GraphQlModel.MapSlot m ->
-          fetcherOf(
-              J.raw("@T0.copyOf(@E1.entrySet())", TypeRefs.LIST, accessor(source, m.field())));
+      case GraphQlModel.MapSlot m -> mapFetcher(m, source);
       case GraphQlModel.EdgeSlot e -> edgeFetcher(e, source);
       case GraphQlModel.UnionSlot u -> unionFetcher(u, source);
       case GraphQlModel.PlaceholderSlot p -> fetcherOf(J.raw("null"));
@@ -222,11 +233,25 @@ public final class GraphQlWiringSourceMapping {
     return J.raw("@E0.@N1()", source, f.javaName());
   }
 
+  private static Formattable mapFetcher(GraphQlModel.MapSlot m, RawExpr source) {
+    RawExpr read = accessor(source, m.field());
+    if (!m.throughNullableView()) {
+      return fetcherOf(J.raw("@T0.copyOf(@E1.entrySet())", TypeRefs.LIST, read));
+    }
+    return fetcherOf(
+        J.local(m.field().type(), "value", read),
+        J.ret("value == null ? null : @T0.copyOf(value.entrySet())", TypeRefs.LIST));
+  }
+
   private static Formattable plainFetcher(GraphQlModel.PlainSlot p, RawExpr source) {
     Field f = p.field();
     RawExpr read = accessor(source, f);
     GraphQlModel.Leaf leaf = p.leaf();
-    if (f.shape() instanceof FieldShape.Enum && !f.isRepeated() && !f.isNullable()) {
+    boolean throughNullableView = p.throughNullableView();
+    if (f.shape() instanceof FieldShape.Enum
+        && !f.isRepeated()
+        && !f.isNullable()
+        && !throughNullableView) {
       // An unset proto3 enum is a null component; the schema promises the zero value.
       return fetcherOf(
           J.local(f.type(), "value", read),
@@ -236,11 +261,13 @@ public final class GraphQlWiringSourceMapping {
       return fetcherOf(read);
     }
     if (f.isRepeated()) {
+      Lambda each = J.lambda("value", convert(leaf, J.raw("value")));
+      if (!throughNullableView) {
+        return fetcherOf(J.raw("@E0.stream().map(@E1).toList()", read, each));
+      }
       return fetcherOf(
-          J.raw(
-              "@E0.stream().map(@E1).toList()",
-              read,
-              J.lambda("value", convert(leaf, J.raw("value")))));
+          J.local(f.type(), "values", read),
+          J.ret("values == null ? null : values.stream().map(@E0).toList()", each));
     }
     return fetcherOf(
         J.local(leaf.fieldMask() ? TypeRefs.FIELD_MASK : formatType(leaf), "value", read),
@@ -274,14 +301,24 @@ public final class GraphQlWiringSourceMapping {
     RawExpr read = accessor(source, id);
     TypeRef target = e.targetRecord();
     String stubKey = e.stubKeyMethod();
-    if (stubKey != null && e.many()) {
+    boolean throughNullableView = e.throughNullableView();
+    if (e.many()) {
+      RawExpr ids = throughNullableView ? J.raw("ids") : read;
+      RawExpr resolved =
+          stubKey == null
+              ? lookup(e, ids)
+              : J.raw(
+                  "@E0.stream().map(@E1).toList()",
+                  ids,
+                  J.lambda("id", stubOf(target, stubKey, J.raw("id"))));
+      if (!throughNullableView) {
+        return fetcherOf(resolved);
+      }
+      // A null list (an absent view) is no edge.
       return fetcherOf(
-          J.raw(
-              "@E0.stream().map(@E1).toList()",
-              read,
-              J.lambda("id", stubOf(target, stubKey, J.raw("id")))));
+          J.local(id.type(), "ids", read), J.ret("ids == null ? null : @E0", resolved));
     }
-    if (stubKey == null && (e.many() || id.isNullable())) {
+    if (stubKey == null && id.isNullable()) {
       // Edges treats a null id as no edge, so the read passes straight through.
       return fetcherOf(lookup(e, read));
     }
@@ -289,6 +326,12 @@ public final class GraphQlWiringSourceMapping {
         stubKey == null ? lookup(e, J.raw("id")) : stubOf(target, stubKey, J.raw("id"));
     if (id.isNullable()) {
       return fetcherOf(J.local(id.type(), "id", read), J.ret("id == null ? null : @E0", resolved));
+    }
+    if (throughNullableView) {
+      // An absent view is no edge, and a present one holds the id without presence.
+      return fetcherOf(
+          J.local(TypeRefs.boxed(id.type()), "id", read),
+          J.ret("id == null || @E0 ? null : @E1", unsetCheck(id), resolved));
     }
     // A singular id without presence cannot tell unset from set: the proto default is unset.
     return fetcherOf(
@@ -424,6 +467,39 @@ public final class GraphQlWiringSourceMapping {
     }
     TypeRef castTo = leaf.fieldMask() ? TypeRefs.FIELD_MASK : formatType(leaf);
     return convert(leaf, J.raw("@T0.class.cast(@E1)", castTo, read));
+  }
+
+  // --- view interfaces ---
+
+  private static Method interfacesMethod(GraphQlModel model) {
+    List<RawExpr> names = new ArrayList<>();
+    for (GraphQlModel.InterfaceDecl i : model.interfaces()) {
+      names.add(J.raw("@S0", i.name()));
+    }
+    return J.method("interfaces")
+        .override()
+        .public_()
+        .returns(SET.withGenerics(TypeRef.STRING))
+        .javadoc(J.doc("Returns the view interfaces this file declares."))
+        .body(J.ret("@T0.of(@E1)", SET, J.commaList(names)))
+        .build();
+  }
+
+  private static Method interfaceImplementationsMethod(GraphQlModel model) {
+    List<RawExpr> entries = new ArrayList<>();
+    for (GraphQlModel.ObjectDecl o : model.objects()) {
+      if (!o.interfaces().isEmpty()) {
+        entries.add(J.raw("@T0.entry(@T1.class, @S2)", TypeRefs.MAP, o.javaType(), o.name()));
+      }
+    }
+    TypeRef classType = TypeRef.named("java.lang", "Class", TypeRef.named("", "?"));
+    return J.method("interfaceImplementations")
+        .override()
+        .public_()
+        .returns(TypeRefs.MAP.withGenerics(classType, TypeRef.STRING))
+        .javadoc(J.doc("Returns the object types of this file that implement a view interface."))
+        .body(J.ret("@T0.ofEntries(@E1)", TypeRefs.MAP, J.commaList(entries)))
+        .build();
   }
 
   // --- entities ---

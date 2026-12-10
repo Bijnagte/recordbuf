@@ -17,6 +17,7 @@ import graphql.language.EnumValueDefinition;
 import graphql.language.FieldDefinition;
 import graphql.language.InputObjectTypeDefinition;
 import graphql.language.InputValueDefinition;
+import graphql.language.InterfaceTypeDefinition;
 import graphql.language.ListType;
 import graphql.language.NonNullType;
 import graphql.language.ObjectTypeDefinition;
@@ -31,18 +32,18 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Writes the {@code .graphqls} schema of one proto file: object types for its messages, enum types
- * for its enums, and the unions, wrapper types and map entry types its oneofs and maps introduce,
- * plus the input types of the messages that emit one. The SDL is built as a graphql-java language
- * AST ({@link Document} of type definitions) from the {@link GraphQlModel} and printed with {@link
- * AstPrinter}; it is not Java, so it does not go through the codegen AST. A {@code GraphQLSchema}
- * and {@code SchemaPrinter} are not used: a per-file schema has no {@code Query} root and names
- * types that other files define.
+ * for its enums, interfaces for its views, and the unions, wrapper types and map entry types its
+ * oneofs and maps introduce, plus the input types of the messages that emit one. The SDL is built
+ * as a graphql-java language AST ({@link Document} of type definitions) from the {@link
+ * GraphQlModel} and printed with {@link AstPrinter}; it is not Java, so it does not go through the
+ * codegen AST. A {@code GraphQLSchema} and {@code SchemaPrinter} are not used: a per-file schema
+ * has no {@code Query} root and names types that other files define.
  *
- * <p>The order is deterministic: enums, then messages in declaration order with each nested message
- * after its parent, then each union followed by its wrapper types, then the map entry types, then
- * the input types, the oneof input objects and the map entry input types. The shared scalar
- * definitions and the federation {@code @link} are not repeated per file; they ship once in the
- * {@code :recordbuf-graphql} resources.
+ * <p>The order is deterministic: enums, then the view interfaces, then messages in declaration
+ * order with each nested message after its parent, then each union followed by its wrapper types,
+ * then the map entry types, then the input types, the oneof input objects and the map entry input
+ * types. The shared scalar definitions and the federation {@code @link} are not repeated per file;
+ * they ship once in the {@code :recordbuf-graphql} resources.
  */
 public final class GraphQlSchemaGenerator {
 
@@ -92,6 +93,9 @@ public final class GraphQlSchemaGenerator {
     for (GraphQlModel.EnumDecl e : model.enums()) {
       document.definition(enumType(e));
     }
+    for (GraphQlModel.InterfaceDecl i : model.interfaces()) {
+      document.definition(interfaceType(i));
+    }
     for (GraphQlModel.ObjectDecl o : model.objects()) {
       document.definition(objectType(o));
     }
@@ -138,12 +142,29 @@ public final class GraphQlSchemaGenerator {
         ObjectTypeDefinition.newObjectTypeDefinition()
             .name(o.name())
             .description(description(o.message().comment()));
+    for (String implemented : o.interfaces()) {
+      type.implementz(named(implemented));
+    }
     GraphQlModel.EntityDecl entity = o.entity();
     if (entity != null) {
       type.directive(keyDirective(entity));
     }
     for (GraphQlModel.Slot slot : o.slots()) {
       type.fieldDefinition(field(slot.name(), slotType(slot), slot.comment()));
+    }
+    return type.build();
+  }
+
+  private static InterfaceTypeDefinition interfaceType(GraphQlModel.InterfaceDecl i) {
+    InterfaceTypeDefinition.Builder type =
+        InterfaceTypeDefinition.newInterfaceTypeDefinition()
+            .name(i.name())
+            .description(description(i.view().comment()));
+    for (String implemented : i.interfaces()) {
+      type.implementz(named(implemented));
+    }
+    for (GraphQlModel.Slot slot : i.slots()) {
+      type.definition(field(slot.name(), slotType(slot), slot.comment()));
     }
     return type.build();
   }
@@ -166,9 +187,12 @@ public final class GraphQlSchemaGenerator {
   private static Type<?> slotType(GraphQlModel.Slot slot) {
     return switch (slot) {
       case GraphQlModel.PlainSlot p -> plainType(p);
-      case GraphQlModel.MapSlot m -> nonNull(list(nonNull(named(m.entry().name()))));
+      case GraphQlModel.MapSlot m ->
+          nullableIf(m.throughNullableView(), list(nonNull(named(m.entry().name()))));
       case GraphQlModel.EdgeSlot e ->
-          e.many() ? nonNull(list(named(e.targetType()))) : named(e.targetType());
+          e.many()
+              ? nullableIf(e.throughNullableView(), list(named(e.targetType())))
+              : named(e.targetType());
       case GraphQlModel.UnionSlot u -> named(u.union().name());
       case GraphQlModel.PlaceholderSlot p -> named("Boolean");
     };
@@ -177,9 +201,14 @@ public final class GraphQlSchemaGenerator {
   private static Type<?> plainType(GraphQlModel.PlainSlot p) {
     Type<?> leaf = leafType(p.leaf());
     if (p.field().isRepeated()) {
-      return nonNull(list(nonNull(leaf)));
+      return nullableIf(p.throughNullableView(), list(nonNull(leaf)));
     }
-    return p.field().isNullable() ? leaf : nonNull(leaf);
+    return nullableIf(p.field().isNullable() || p.throughNullableView(), leaf);
+  }
+
+  /** {@code type} as is when {@code nullable}, else non-null. */
+  private static Type<?> nullableIf(boolean nullable, Type<?> type) {
+    return nullable ? type : nonNull(type);
   }
 
   /** The GraphQL type of one element: its named type, or the path list a field mask maps to. */
@@ -239,7 +268,8 @@ public final class GraphQlSchemaGenerator {
     Type<?> leaf = leafType(p.leaf());
     Type<?> type = p.field().isRepeated() ? list(nonNull(leaf)) : leaf;
     Constraints constraints = p.field().constraints();
-    return constraints != null && constraints.notNull() ? nonNull(type) : type;
+    boolean notNull = constraints != null && constraints.notNull() && !p.throughNullableView();
+    return notNull ? nonNull(type) : type;
   }
 
   private static InputObjectTypeDefinition oneofInputType(GraphQlModel.InputOneofDecl o) {

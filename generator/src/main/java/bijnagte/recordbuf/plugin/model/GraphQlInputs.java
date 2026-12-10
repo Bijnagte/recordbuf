@@ -22,7 +22,8 @@ import org.jspecify.annotations.Nullable;
  * nesting depth) declared {@link GraphQlUsage#INPUT} or {@link GraphQlUsage#BOTH}, and each {@link
  * ProtoFile#serviceRequestTypes()} entry. A message emits an input type when a root reaches it
  * (roots included) through message fields, map values and oneof members; well-known types end the
- * walk.
+ * walk. A flattened field is inlined: the fields of its view are walked as the composite's own, and
+ * the view is not reached through it, because the composite's GraphQL types are flat.
  *
  * <p>Building the index fails with one {@link IllegalStateException} that lists every conflict:
  *
@@ -31,7 +32,8 @@ import org.jspecify.annotations.Nullable;
  *       declared that way;
  *   <li>a message that emits a regular type, in a generated file with GraphQL on, references a
  *       message declared {@link GraphQlUsage#INPUT}, as a message field, map value or oneof member
- *       or as the target of a {@code ref} field (its regular type would carry an edge to it);
+ *       or as the target of a {@code ref} field (its regular type would carry an edge to it). A
+ *       flattened view is no reference: its fields are checked as the composite's own;
  *   <li>a root reaches a message in a file that is not generated in this request, or whose GraphQL
  *       bridge is off, so no schema of this run would define its input type;
  *   <li>a service request type is no message of the request.
@@ -156,7 +158,7 @@ public final class GraphQlInputs {
     /** A message that emits a regular type must not reference an input-only message. */
     private void checkOutputReferences(ProtoFile file, Located source) {
       List<Edge> references = new ArrayList<>(edgesOf(source.message()));
-      for (Field field : allFields(source.message())) {
+      for (Field field : inlinedFields(source.message())) {
         Ref ref = field.ref();
         if (ref != null) {
           references.add(new Edge(field, ref.target()));
@@ -247,21 +249,42 @@ public final class GraphQlInputs {
     }
 
     /** The message-typed references of a message that an input type of it would carry. */
-    private static List<Edge> edgesOf(Message message) {
+    private List<Edge> edgesOf(Message message) {
       List<Edge> edges = new ArrayList<>();
-      for (Field field : allFields(message)) {
+      for (Field field : inlinedFields(message)) {
         addEdge(field, edges);
       }
       return edges;
     }
 
-    /** The fields of a message, including the members of its oneofs. */
-    private static List<Field> allFields(Message message) {
-      List<Field> fields = new ArrayList<>(message.fields());
+    /**
+     * The fields of a message as its GraphQL types carry them: its own fields and the members of
+     * its oneofs, with each flattened field replaced by the fields of its view, transitively. A
+     * view is inlined into the composite's flat types, so it is never a referenced type itself.
+     */
+    private List<Field> inlinedFields(Message message) {
+      List<Field> fields = new ArrayList<>();
+      addInlinedFields(message, fields, new HashSet<>());
+      return fields;
+    }
+
+    private void addInlinedFields(Message message, List<Field> fields, Set<String> inlining) {
+      for (Field field : message.fields()) {
+        Located view =
+            field.flatten() && field.shape() instanceof FieldShape.Message(String protoFqn)
+                ? locate(protoFqn)
+                : null;
+        // The view index has already rejected a flatten cycle; the guard only ends the walk.
+        if (view != null && inlining.add(view.fqn())) {
+          addInlinedFields(view.message(), fields, inlining);
+          inlining.remove(view.fqn());
+        } else if (view == null) {
+          fields.add(field);
+        }
+      }
       for (Oneof oneof : message.oneofs()) {
         fields.addAll(oneof.members());
       }
-      return fields;
     }
 
     private static void addEdge(Field field, List<Edge> edges) {

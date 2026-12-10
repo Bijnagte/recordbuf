@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.graphql.RecordbufGraphQl;
+import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
@@ -38,6 +39,7 @@ import graphql.language.EnumTypeDefinition;
 import graphql.language.FieldDefinition;
 import graphql.language.InputObjectTypeDefinition;
 import graphql.language.InputValueDefinition;
+import graphql.language.InterfaceTypeDefinition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.language.TypeName;
 import graphql.language.UnionTypeDefinition;
@@ -967,5 +969,231 @@ class GraphQlSchemaGeneratorTest {
     String sdl = sdlWithInputs(file);
 
     assertDoesNotThrow(() -> build(sdl, "find(filter: EverythingInput): Everything"));
+  }
+
+  // --- views (U7 of the view composition plan) ---
+
+  private static final String SHOP_SDL = "graphql/shop/shop.graphqls";
+  private static final String ZOO_SDL = "graphql/zoo/zoo.graphqls";
+
+  private static String viewSdl(
+      String path, List<FileDescriptorProto> files, String... generating) {
+    return Objects.requireNonNull(
+        GraphQlFixtures.generateViews(files, generating).get(path), path + " is generated");
+  }
+
+  private static String shopSdl() {
+    return viewSdl(SHOP_SDL, List.of(ViewSchemas.shop()), ViewSchemas.SHOP);
+  }
+
+  private static InterfaceTypeDefinition iface(TypeDefinitionRegistry registry, String name) {
+    return Objects.requireNonNull(
+        registry.getTypeOrNull(name, InterfaceTypeDefinition.class), name + " is no interface");
+  }
+
+  private static List<String> implemented(List<?> implemented) {
+    return implemented.stream().map(t -> ((TypeName) t).getName()).toList();
+  }
+
+  private static List<String> implemented(ObjectTypeDefinition type) {
+    return implemented(type.getImplements());
+  }
+
+  private static String ifaceFieldType(InterfaceTypeDefinition type, String field) {
+    return type.getFieldDefinitions().stream()
+        .filter(f -> f.getName().equals(field))
+        .map(f -> AstPrinter.printAst(f.getType()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError(type.getName() + " has no field " + field));
+  }
+
+  @Test
+  void aCompositeIsFlatAndImplementsTheInterfaceOfEachRequiredView() {
+    String sdl = shopSdl();
+    ObjectTypeDefinition pet = object(parse(sdl), "Pet");
+
+    assertTrue(sdl.contains("type Pet implements PetIdView & PetDataView {"), sdl);
+    assertEquals(List.of("PetIdView", "PetDataView"), implemented(pet));
+    assertEquals(List.of("id", "name", "legs", "kind", "addedAt", "version"), fieldNames(pet));
+    assertEquals("String!", fieldType(pet, "id"));
+    assertEquals("Int!", fieldType(pet, "legs"));
+    // AE8: the view's oneof is the view's own union, declared once in the view's file.
+    assertEquals("PetDataKind", fieldType(pet, "kind"));
+    assertFalse(sdl.contains("union PetKind"), sdl);
+    assertEquals(1, sdl.split("union PetDataKind ", -1).length - 1, sdl);
+  }
+
+  @Test
+  void aViewInterfaceDeclaresTheViewsLeavesAndItsOneofUnion() {
+    TypeDefinitionRegistry registry = parse(shopSdl());
+    InterfaceTypeDefinition data = iface(registry, "PetDataView");
+
+    assertEquals(
+        List.of("name", "legs", "kind"),
+        data.getFieldDefinitions().stream().map(FieldDefinition::getName).toList());
+    assertEquals("String!", ifaceFieldType(data, "name"));
+    assertEquals("PetDataKind", ifaceFieldType(data, "kind"));
+    assertEquals(List.of(), implemented(data.getImplements()));
+  }
+
+  @Test
+  void aViewsOwnOutputTypeImplementsItsInterface() {
+    TypeDefinitionRegistry registry = parse(shopSdl());
+
+    assertEquals(List.of("PetDataView"), implemented(object(registry, "PetData")));
+    assertEquals(List.of("PetIdView"), implemented(object(registry, "PetId")));
+    assertEquals(List.of("PetMetadataView"), implemented(object(registry, "PetMetadata")));
+  }
+
+  @Test
+  void aNullableViewMakesItsLeavesNullableAndAddsNoInterface() {
+    TypeDefinitionRegistry registry = parse(shopSdl());
+    ObjectTypeDefinition pet = object(registry, "Pet");
+
+    assertEquals("Long", fieldType(pet, "addedAt"));
+    assertEquals("Long", fieldType(pet, "version"));
+    assertFalse(implemented(pet).contains("PetMetadataView"));
+    assertEquals(List.of(), implemented(object(registry, "Holder")));
+    assertEquals("String", fieldType(object(registry, "Holder"), "label"));
+  }
+
+  @Test
+  void aViewThatFlattensANullableViewDeclaresItsLeavesNullable() {
+    TypeDefinitionRegistry registry = parse(shopSdl());
+    InterfaceTypeDefinition summary = iface(registry, "PetSummaryView");
+
+    assertEquals("Long", ifaceFieldType(summary, "addedAt"));
+    assertEquals("String!", ifaceFieldType(summary, "title"));
+    assertEquals(List.of(), implemented(summary.getImplements()));
+    assertEquals(List.of("PetSummaryView"), implemented(object(registry, "Listing")));
+    assertEquals(List.of("addedAt", "version", "title"), fieldNames(object(registry, "Listing")));
+  }
+
+  @Test
+  void nestedRequiredViewsAreImplementedTransitively() {
+    String sdl = shopSdl();
+    TypeDefinitionRegistry registry = parse(sdl);
+    InterfaceTypeDefinition lineId = iface(registry, "OrderLineIdView");
+
+    assertTrue(sdl.contains("type OrderLine implements OrderLineIdView & OrderIdView {"), sdl);
+    assertEquals(List.of("order", "line", "quantity"), fieldNames(object(registry, "OrderLine")));
+    assertEquals(List.of("OrderIdView"), implemented(lineId.getImplements()));
+    assertEquals(
+        List.of("order", "line"),
+        lineId.getFieldDefinitions().stream().map(FieldDefinition::getName).toList());
+    assertEquals(
+        List.of("OrderLineIdView", "OrderIdView"), implemented(object(registry, "OrderLineId")));
+  }
+
+  @Test
+  void aNestedViewsInterfaceIsNamedAfterItsPath() {
+    TypeDefinitionRegistry registry = parse(shopSdl());
+
+    assertNotNull(iface(registry, "OuterInnerView"));
+    assertEquals(List.of("OuterInnerView"), implemented(object(registry, "OuterInner")));
+    assertEquals(List.of("OuterInnerView"), implemented(object(registry, "OuterSibling")));
+    assertEquals(List.of(), implemented(object(registry, "Outer")));
+  }
+
+  @Test
+  void theViewSchemaBuildsIntoAnExecutableSchema() {
+    String sdl = shopSdl();
+
+    assertDoesNotThrow(
+        () -> build(sdl, "pets: [Pet!]! ids: [PetIdView!]! lines: [OrderLineIdView!]!"));
+  }
+
+  @Test
+  void aCompositeInAnotherFileImplementsTheViewsInterfacesButDoesNotDeclareThem() {
+    List<FileDescriptorProto> files = List.of(ViewSchemas.shop(), GraphQlFixtures.viewZoo());
+    String zoo = viewSdl(ZOO_SDL, files, ViewSchemas.SHOP, GraphQlFixtures.ZOO_FILE);
+    String shop = viewSdl(SHOP_SDL, files, ViewSchemas.SHOP, GraphQlFixtures.ZOO_FILE);
+
+    assertTrue(zoo.contains("type Animal implements PetIdView & PetDataView {"), zoo);
+    assertFalse(zoo.contains("interface "), zoo);
+    assertFalse(zoo.contains("union "), zoo);
+    ObjectTypeDefinition animal = object(parse(shop, zoo), "Animal");
+    assertEquals(List.of("id", "name", "legs", "kind", "habitat"), fieldNames(animal));
+    assertEquals("PetDataKind", fieldType(animal, "kind"));
+    assertDoesNotThrow(() -> build(shop + "\n" + zoo, "animals: [Animal!]!"));
+  }
+
+  @Test
+  void aCompositeInputIsFlatWithoutInterfacesAndItsOneofIsItsOwn() {
+    FileDescriptorProto shop = GraphQlFixtures.withMessageUsage(ViewSchemas.shop(), "Pet", BOTH);
+    String sdl = viewSdl(SHOP_SDL, List.of(shop), ViewSchemas.SHOP);
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    InputObjectTypeDefinition pet = input(registry, "PetInput");
+    assertEquals(List.of("id", "name", "legs", "kind", "addedAt", "version"), inputFieldNames(pet));
+    assertEquals("String", inputFieldType(pet, "id"));
+    assertEquals("PetKindInput", inputFieldType(pet, "kind"));
+    assertTrue(sdl.contains("input PetKindInput @oneOf {"), sdl);
+    assertNull(registry.getTypeOrNull("PetDataInput"), "the view is inlined, not referenced");
+    assertNull(registry.getTypeOrNull("PetIdInput"), "the view is inlined, not referenced");
+    assertDoesNotThrow(() -> build(sdl, "x(pet: PetInput): Pet"));
+  }
+
+  @Test
+  void aViewUsedAsAnInputGetsItsOwnFlatInput() {
+    FileDescriptorProto shop =
+        GraphQlFixtures.withMessageUsage(
+            GraphQlFixtures.withMessageUsage(ViewSchemas.shop(), "PetData", BOTH),
+            "OrderLineId",
+            BOTH);
+    TypeDefinitionRegistry registry = parse(viewSdl(SHOP_SDL, List.of(shop), ViewSchemas.SHOP));
+
+    assertEquals(List.of("name", "legs", "kind"), inputFieldNames(input(registry, "PetDataInput")));
+    assertEquals("PetDataKindInput", inputFieldType(input(registry, "PetDataInput"), "kind"));
+    assertEquals(List.of("order", "line"), inputFieldNames(input(registry, "OrderLineIdInput")));
+    assertNull(registry.getTypeOrNull("OrderIdInput"), "the nested view is inlined");
+  }
+
+  @Test
+  void anOutputCompositeOfAnInputOnlyViewDeclaresTheViewsTypesItself() {
+    FileDescriptorProto shop =
+        GraphQlFixtures.withMessageUsage(ViewSchemas.shop(), "PetData", INPUT);
+    String sdl = viewSdl(SHOP_SDL, List.of(shop), ViewSchemas.SHOP);
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    ObjectTypeDefinition pet = object(registry, "Pet");
+    assertEquals(List.of("PetIdView"), implemented(pet));
+    assertEquals("PetKind", fieldType(pet, "kind"));
+    assertNull(registry.getTypeOrNull("PetDataView"), "an input-only view has no interface");
+    assertNull(registry.getTypeOrNull("PetData"), "nor an object type");
+    assertDoesNotThrow(() -> build(sdl, "pets: [Pet!]!"));
+  }
+
+  @Test
+  void aViewInterfaceNameThatAnotherTypeHoldsFailsGeneration() {
+    FileDescriptorProto shop =
+        ViewSchemas.shop().toBuilder()
+            .addMessageType(
+                ViewSchemas.message("OuterInnerView", ViewSchemas.field("x", 1, Type.TYPE_STRING)))
+            .build();
+
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> GraphQlFixtures.generateViews(List.of(shop), ViewSchemas.SHOP));
+
+    String failure = Objects.requireNonNull(e.getMessage());
+    assertTrue(failure.contains("both map to the GraphQL type name \"OuterInnerView\""), failure);
+  }
+
+  @Test
+  void aFileWithoutViewsIsUnchangedByViewsInTheSameRequest() {
+    String alone =
+        viewSdl("graphql/plain/plain.graphqls", List.of(ViewSchemas.plain()), ViewSchemas.PLAIN);
+    String beside =
+        viewSdl(
+            "graphql/plain/plain.graphqls",
+            List.of(ViewSchemas.plain(), ViewSchemas.shop()),
+            ViewSchemas.PLAIN,
+            ViewSchemas.SHOP);
+
+    assertEquals(alone, beside);
+    assertFalse(alone.contains("interface "), alone);
+    assertFalse(alone.contains("implements "), alone);
   }
 }
