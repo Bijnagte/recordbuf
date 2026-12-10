@@ -431,6 +431,17 @@ class ViewsTest {
   }
 
   @Test
+  void fieldNamedLikeAViewSubBuilderFails() {
+    DescriptorProto.Builder data = message("PetData", stringField("name", 1));
+    DescriptorProto.Builder pet =
+        message("Pet", flat("data", 1, "PetData"), stringField("data_builder", 2));
+
+    String m = failureOf(file(SHOP, null, data, pet));
+
+    assertTrue(m.contains("\"dataBuilder\"") && m.contains("sub-builder"), m);
+  }
+
+  @Test
   void leafNamedLikeAToViewMethodFails() {
     DescriptorProto.Builder data = message("PetData", stringField("to_pet_id", 1));
     DescriptorProto.Builder pet =

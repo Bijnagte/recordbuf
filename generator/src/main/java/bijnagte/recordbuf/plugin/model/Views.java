@@ -51,8 +51,8 @@ import org.jspecify.annotations.Nullable;
  *       interface;
  *   <li>a composite that would expose the same accessor, or the same JSON and GraphQL name, twice.
  *       Its flat names are its own fields and oneofs, every field and oneof of every view in its
- *       tree, each flattened field's own accessor, each {@code to<View>} method and the carriers
- *       {@code unknownFields} and {@code jsonExtras}.
+ *       tree, each flattened field's own accessor and its builder's {@code <field>Builder}, each
+ *       {@code to<View>} method and the carriers {@code unknownFields} and {@code jsonExtras}.
  * </ul>
  */
 public final class Views {
@@ -329,6 +329,9 @@ public final class Views {
           continue;
         }
         names.accessor(f.javaName(), "view field " + where + through);
+        // The composite builder keeps the view's lazy sub-builder under this name (KTD5).
+        names.accessor(
+            f.javaName() + "Builder", "the builder's sub-builder of view field " + where + through);
         Located view = views.get(target);
         if (view == null) {
           continue;

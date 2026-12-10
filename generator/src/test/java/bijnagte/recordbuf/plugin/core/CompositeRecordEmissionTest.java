@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin.core;
 
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.PLAIN;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.SHOP;
+import static bijnagte.recordbuf.plugin.core.ViewSchemas.compileAndRun;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.generate;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.generateShop;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.oneLine;
@@ -14,25 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.DescriptorProtos.MessageOptions;
-import java.io.File;
-import java.net.URI;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.SimpleJavaFileObject;
-import javax.tools.StandardLocation;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import recordbuf.RecordbufOptions;
 
@@ -287,48 +273,7 @@ import java.util.Objects;
 
   @Test
   void theCompositesCompileWithoutWarningsAndReadThroughTheirViews() throws Exception {
-    Map<String, String> sources = generate("avro=off", List.of(shop()), SHOP);
-    List<JavaFileObject> units = new ArrayList<>();
-    sources.forEach((path, content) -> {
-      if (path.endsWith(".java")) {
-        units.add(compilationUnit(path, content));
-      }
-    });
-    units.add(compilationUnit("e2e/Driver.java", DRIVER));
-
-    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-    assertNotNull(compiler, "a JDK (not a JRE) is required for this test");
-    var diagnostics = new DiagnosticCollector<JavaFileObject>();
-    var fileManager = compiler.getStandardFileManager(diagnostics, null, null);
-    fileManager.setLocation(
-        StandardLocation.CLASS_PATH,
-        Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
-            .map(File::new)
-            .toList());
-    Path classes = Files.createTempDirectory("recordbuf-views");
-    boolean ok =
-        compiler
-            .getTask(
-                null,
-                fileManager,
-                diagnostics,
-                List.of("-d", classes.toString(), "-proc:none", "-Xlint:all", "-Xlint:-processing"),
-                null,
-                units)
-            .call();
-    assertTrue(ok, "the generated sources must compile:\n" + diagnostics.getDiagnostics());
-    assertTrue(
-        diagnostics.getDiagnostics().stream()
-            .noneMatch(d -> d.getKind() == Diagnostic.Kind.WARNING),
-        "the generated sources must compile without warnings:\n" + diagnostics.getDiagnostics());
-
-    Map<?, ?> out;
-    try (URLClassLoader loader =
-        new URLClassLoader(
-            new URL[] {classes.toUri().toURL()},
-            CompositeRecordEmissionTest.class.getClassLoader())) {
-      out = (Map<?, ?>) loader.loadClass("e2e.Driver").getMethod("run").invoke(null);
-    }
+    Map<?, ?> out = compileAndRun(generate("avro=off", List.of(shop()), SHOP), DRIVER);
 
     assertEquals("p1", out.get("id"));
     assertEquals("Rex", out.get("name"));
@@ -351,14 +296,5 @@ import java.util.Objects;
     assertEquals("t", out.get("holderLabel"));
     assertEquals("null", out.get("listingVersion"));
     assertEquals("s", out.get("listingTitle"));
-  }
-
-  private static JavaFileObject compilationUnit(String path, String content) {
-    return new SimpleJavaFileObject(URI.create("string:///" + path), JavaFileObject.Kind.SOURCE) {
-      @Override
-      public CharSequence getCharContent(boolean ignoreEncodingErrors) {
-        return content;
-      }
-    };
   }
 }

@@ -1315,7 +1315,8 @@ public final class RecordSourceMapping {
    * Builds the static {@code builder()} factory and the nested {@code Builder} class: a value-only
    * builder with one private storage field per component, one fluent setter per component, a
    * private {@code unknownFields} field defaulting to empty(), and a public {@code build()}
-   * terminal.
+   * terminal. A flattened view also gets a lazy sub-builder and a flat setter per leaf (KTD5), and
+   * {@code build()} takes the sub-builder's result when a leaf was set.
    */
   private static BuilderEmission emitBuilder(Message m, boolean jackson) {
     String recName = m.name();
@@ -1344,6 +1345,12 @@ public final class RecordSourceMapping {
         comp.annotation(Annotation.NULLABLE);
       }
       builderClz.field(comp.build());
+    }
+    // A flattened view's lazy sub-builder, created by its first leaf setter (KTD5).
+    for (Field f : m.fields()) {
+      if (f.flattened() != null) {
+        builderClz.field(ViewSourceMapping.subBuilderField(f));
+      }
     }
     // Oneof component storage fields, each defaulting to null.
     for (var oneof : m.oneofs()) {
@@ -1381,7 +1388,8 @@ public final class RecordSourceMapping {
     // No-arg constructor: Java generates none once another constructor is declared.
     builderClz.constructor(J.constructor().private_().body().build());
 
-    // The toBuilder copy constructor.
+    // The toBuilder copy constructor. It copies a flattened view whole; its sub-builder starts
+    // null.
     var copyCtor = J.constructor().private_().param(recordRef, "x");
     for (Field f : m.fields()) {
       String fn = f.javaName();
@@ -1405,17 +1413,24 @@ public final class RecordSourceMapping {
     // NullAway error.
     for (Field f : m.fields()) {
       String fieldName = f.javaName();
-      Param param =
-          isComponentNullable(f)
-              ? J.param(scalarComponentType(f), fieldName, Annotation.NULLABLE)
-              : J.param(scalarComponentType(f), fieldName);
-      builderClz.method(
+      var setter =
           J.method(fieldName)
               .public_()
               .returns(builderType)
-              .param(param)
-              .body(J.expr("this.@N0 = @N0", fieldName), J.ret("this"))
-              .build());
+              .param(setterParam(f))
+              .body(J.expr("this.@N0 = @N0", fieldName));
+      if (f.flattened() != null) {
+        // A whole view replaces any leaf edits made so far.
+        setter.body(J.expr("this.@N0 = null", ViewSourceMapping.subBuilderName(f)));
+      }
+      builderClz.method(setter.body(J.ret("this")).build());
+    }
+    // A flattened view's flat leaf setters and the accessor that creates its sub-builder.
+    for (Field f : m.fields()) {
+      if (f.flattened() != null) {
+        ViewSourceMapping.leafSetters(f, builderType).forEach(builderClz::method);
+        builderClz.method(ViewSourceMapping.subBuilderAccessor(f));
+      }
     }
     // Oneof fluent setter per component.
     for (var oneof : m.oneofs()) {
@@ -1455,7 +1470,16 @@ public final class RecordSourceMapping {
     // build(): constructs the record.
     List<Formattable> ctorArgs = new ArrayList<>();
     for (Field f : m.fields()) {
-      ctorArgs.add(J.raw("@N0", f.javaName()));
+      if (f.flattened() != null) {
+        // The leaf edits when there are any, else the view as set (null when never set).
+        ctorArgs.add(
+            J.raw(
+                "@N0 == null ? @N1 : @N0.build()",
+                ViewSourceMapping.subBuilderName(f),
+                f.javaName()));
+      } else {
+        ctorArgs.add(J.raw("@N0", f.javaName()));
+      }
     }
 
     for (var oneof : m.oneofs()) {
@@ -1494,6 +1518,17 @@ public final class RecordSourceMapping {
             .build();
 
     return new BuilderEmission(builderFactory, nestedBuilder);
+  }
+
+  /**
+   * The parameter of the builder's setter of {@code f}: the component type, {@code @Nullable} when
+   * the field is presence-tracked, so callers (e.g. the Avro converter, which sees a nullable Avro
+   * value) can pass a nullable value.
+   */
+  static Param setterParam(Field f) {
+    return isComponentNullable(f)
+        ? J.param(scalarComponentType(f), f.javaName(), Annotation.NULLABLE)
+        : J.param(scalarComponentType(f), f.javaName());
   }
 
   /**

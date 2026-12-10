@@ -1,6 +1,8 @@
 package bijnagte.recordbuf.plugin.core;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.CodeGenerator;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
@@ -13,9 +15,24 @@ import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.io.File;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.SimpleJavaFileObject;
+import javax.tools.StandardLocation;
+import javax.tools.ToolProvider;
 import recordbuf.FieldConstraints;
 import recordbuf.RecordbufOptions;
 import recordbuf.ViewOptions;
@@ -212,5 +229,62 @@ final class ViewSchemas {
   /** {@code source} with each whitespace run as one space. */
   static String oneLine(String source) {
     return source.replaceAll("\\s+", " ");
+  }
+
+  // --- compiling and running ---
+
+  /**
+   * Compiles the Java {@code sources} with {@code driver} (class {@code e2e.Driver}), asserts they
+   * compile without warnings, and returns what the driver's static {@code run()} returns.
+   */
+  static Map<?, ?> compileAndRun(Map<String, String> sources, String driver) throws Exception {
+    List<JavaFileObject> units = new ArrayList<>();
+    sources.forEach((path, content) -> {
+      if (path.endsWith(".java")) {
+        units.add(compilationUnit(path, content));
+      }
+    });
+    units.add(compilationUnit("e2e/Driver.java", driver));
+
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertNotNull(compiler, "a JDK (not a JRE) is required for this test");
+    var diagnostics = new DiagnosticCollector<JavaFileObject>();
+    var fileManager = compiler.getStandardFileManager(diagnostics, null, null);
+    fileManager.setLocation(
+        StandardLocation.CLASS_PATH,
+        Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
+            .map(File::new)
+            .toList());
+    Path classes = Files.createTempDirectory("recordbuf-views");
+    boolean ok =
+        compiler
+            .getTask(
+                null,
+                fileManager,
+                diagnostics,
+                List.of("-d", classes.toString(), "-proc:none", "-Xlint:all", "-Xlint:-processing"),
+                null,
+                units)
+            .call();
+    assertTrue(ok, "the generated sources must compile:\n" + diagnostics.getDiagnostics());
+    assertTrue(
+        diagnostics.getDiagnostics().stream()
+            .noneMatch(d -> d.getKind() == Diagnostic.Kind.WARNING),
+        "the generated sources must compile without warnings:\n" + diagnostics.getDiagnostics());
+
+    try (URLClassLoader loader =
+        new URLClassLoader(
+            new URL[] {classes.toUri().toURL()}, ViewSchemas.class.getClassLoader())) {
+      return (Map<?, ?>) loader.loadClass("e2e.Driver").getMethod("run").invoke(null);
+    }
+  }
+
+  private static JavaFileObject compilationUnit(String path, String content) {
+    return new SimpleJavaFileObject(URI.create("string:///" + path), JavaFileObject.Kind.SOURCE) {
+      @Override
+      public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+        return content;
+      }
+    };
   }
 }

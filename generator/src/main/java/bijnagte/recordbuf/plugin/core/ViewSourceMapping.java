@@ -1,10 +1,12 @@
 package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Annotation;
+import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
+import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
@@ -18,8 +20,9 @@ import java.util.Objects;
 /**
  * Maps the view facts {@link bijnagte.recordbuf.plugin.model.Views} records on the model to Java:
  * the view interface of each view, and the view surface of a record (its view {@code implements},
- * its flat accessors and its {@code to<View>()} methods). A message that is no view and flattens no
- * field gets none of it, so its output is unchanged.
+ * its flat accessors and its {@code to<View>()} methods), and the view surface of its builder (a
+ * lazy sub-builder and flat leaf setters per flattened view). A message that is no view and
+ * flattens no field gets none of it, so its output is unchanged.
  *
  * <p>A view's <em>leaves</em> are the accessors its record exposes: its own fields, the leaves of
  * every view it flattens, transitively, and its oneof holders. A leaf reached through a view field
@@ -145,6 +148,99 @@ public final class ViewSourceMapping {
         addRequiredToViews(flattened.view(), component, out);
       }
     }
+  }
+
+  /**
+   * The name of the builder's lazy sub-builder of the view {@code f} flattens, and of the private
+   * method that creates it on first use.
+   */
+  static String subBuilderName(Field f) {
+    return f.javaName() + "Builder";
+  }
+
+  /**
+   * The storage of the lazy sub-builder of the view {@code f} flattens (KTD5): null until a leaf
+   * setter edits the view.
+   */
+  static Component subBuilderField(Field f) {
+    return J.field(subBuilderType(f), subBuilderName(f))
+        .annotation(Annotation.NULLABLE)
+        .private_()
+        .build();
+  }
+
+  /**
+   * The private accessor of the sub-builder of the view {@code f} flattens, which creates it on
+   * first use from the view set so far, else from the view's empty builder.
+   */
+  static Method subBuilderAccessor(Field f) {
+    String sub = subBuilderName(f);
+    TypeRef.Named view = Objects.requireNonNull(f.flattened(), f.name()).view().type();
+    return J.method(sub)
+        .private_()
+        .returns(subBuilderType(f))
+        .body(
+            J.ifThen("@N0 == null", sub)
+                .body(
+                    J.expr(
+                        "@N0 = @N1 == null ? @T2.builder() : @N1.toBuilder()",
+                        sub,
+                        f.javaName(),
+                        view))
+                .build(),
+            J.ret("@N0", sub))
+        .build();
+  }
+
+  /**
+   * A flat setter on the composite's builder for each leaf of the view {@code f} flattens (R13): it
+   * sets the leaf on that view's sub-builder through the view builder's own setter of the same
+   * name, which for a leaf of a nested view is itself a flat setter (R31).
+   */
+  static List<Method> leafSetters(Field f, TypeRef builderType) {
+    FlattenedView flattened = Objects.requireNonNull(f.flattened(), f.name());
+    List<Method> out = new ArrayList<>();
+    for (Param leaf : builderLeaves(flattened.view())) {
+      out.add(
+          J.method(leaf.name())
+              .javadoc(
+                  J.doc(
+                      "Sets @N0 on the @N1 view: on a copy of the view set so far, else on a new"
+                          + " one.",
+                      leaf.name(),
+                      f.javaName()))
+              .public_()
+              .returns(builderType)
+              .param(leaf)
+              .body(J.expr("@N0().@N1(@N1)", subBuilderName(f), leaf.name()), J.ret("this"))
+              .build());
+    }
+    return out;
+  }
+
+  /**
+   * The leaves of {@code view} as its builder's setter parameters, in {@link #leaves} order: each
+   * own field's and oneof's setter parameter, and the leaves of each view it flattens as that
+   * view's builder takes them.
+   */
+  private static List<Param> builderLeaves(Message view) {
+    List<Param> out = new ArrayList<>();
+    for (Field f : view.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        out.add(RecordSourceMapping.setterParam(f));
+      } else {
+        out.addAll(builderLeaves(flattened.view()));
+      }
+    }
+    for (Oneof oneof : view.oneofs()) {
+      out.add(J.param(oneof.iface(), oneof.componentName(), Annotation.NULLABLE));
+    }
+    return out;
+  }
+
+  private static TypeRef subBuilderType(Field f) {
+    return Objects.requireNonNull(f.flattened(), f.name()).view().type().sub("Builder");
   }
 
   /** One accessor of a view's record: its name, its return type and whether it may be null. */
