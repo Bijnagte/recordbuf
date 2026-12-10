@@ -718,6 +718,33 @@ public final class J {
     return new ArgValue.Expr(expr);
   }
 
+  /**
+   * An array annotation value, always braced: {@code {"a", "b"}}, or {@code {}} when empty. An
+   * element may not itself be an array.
+   *
+   * <pre>{@code J.arg("names", J.arrayValue(J.str("a"), J.str("b")))}</pre>
+   *
+   * @param values the elements, in order
+   * @return the value
+   * @throws IllegalArgumentException if an element is an array
+   */
+  public static ArgValue.Array arrayValue(ArgValue... values) {
+    return new ArgValue.Array(List.of(values));
+  }
+
+  /**
+   * A nested-annotation value, rendered like a top-level annotation; its types are imported.
+   *
+   * <pre>{@code J.arg("fields", J.annotationValue(J.annotation(fieldSetType, J.arg(null, "id"))))}
+   * </pre>
+   *
+   * @param annotation the nested annotation
+   * @return the value
+   */
+  public static ArgValue.Nested annotationValue(Annotation annotation) {
+    return new ArgValue.Nested(annotation);
+  }
+
   // ---- docs ------------------------------------------------------------------------------------
 
   /**

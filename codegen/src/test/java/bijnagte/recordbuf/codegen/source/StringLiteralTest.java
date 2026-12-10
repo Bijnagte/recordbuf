@@ -23,6 +23,29 @@ class StringLiteralTest {
   }
 
   @Test
+  void otherControlCharactersAreThreeDigitOctalEscapes() {
+    // Three digits always: "\0" followed by "1" would read as "\01", a different character.
+    assertEquals("\\0001\\007\\010\\037\\177", StringLiteral.escape("\0" + "1\007\b\037\177"));
+  }
+
+  @Test
+  void backslashUIsEscapedAndNoUnicodeEscapeIsWritten() {
+    assertEquals("\\\\u000a", StringLiteral.escape("\\u000a"));
+  }
+
+  @Test
+  void charEscapeHandlesQuoteBackslashAndLineBreak() {
+    assertEquals("\\'", StringLiteral.escapeChar('\''));
+    assertEquals("\\\\", StringLiteral.escapeChar('\\'));
+    assertEquals("\\n", StringLiteral.escapeChar('\n'));
+    assertEquals("\\r", StringLiteral.escapeChar('\r'));
+    assertEquals("\\t", StringLiteral.escapeChar('\t'));
+    assertEquals("\\000", StringLiteral.escapeChar('\0'));
+    assertEquals("\"", StringLiteral.escapeChar('"'));
+    assertEquals(";", StringLiteral.escapeChar(';'));
+  }
+
+  @Test
   void aLiteralReferencesNoTypes() {
     assertTrue(new StringLiteral("x").referencedTypes().isEmpty());
   }

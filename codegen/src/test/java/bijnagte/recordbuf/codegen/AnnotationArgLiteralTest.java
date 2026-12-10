@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.codegen;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.source.Annotation;
@@ -61,5 +62,34 @@ class AnnotationArgLiteralTest {
     String out = render(on(J.arg("regexp", "^\\d+\"x\"\n$")));
 
     assertTrue(out.contains("regexp=\"^\\\\d+\\\"x\\\"\\n$\""), out);
+  }
+
+  @Test
+  void valueArgumentAloneRendersPositionally() {
+    String out = render(on(J.arg("value", J.lit("3"))));
+
+    assertTrue(out.contains("@Bounded(3)"), out);
+  }
+
+  @Test
+  void valueArgumentBesideAnotherRendersByName() {
+    String out = render(on(J.arg("value", J.lit("3")), J.arg("max", J.lit("32"))));
+
+    assertTrue(out.contains("@Bounded(value=3, max=32)"), out);
+  }
+
+  @Test
+  void stringLiteralEscapesControlCharactersWithoutUnicodeEscapes() {
+    String out = render(on(J.arg("text", "a\tb\0c\007d")));
+
+    assertTrue(out.contains("text=\"a\\tb\\000c\\007d\""), out);
+    assertFalse(out.contains("\\u"), out);
+  }
+
+  @Test
+  void backslashFollowedByUIsNotAUnicodeEscape() {
+    String out = render(on(J.arg("text", "\\u0041")));
+
+    assertTrue(out.contains("text=\"\\\\u0041\""), out);
   }
 }
