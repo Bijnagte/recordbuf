@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin;
 
 import bijnagte.recordbuf.codegen.source.EnumSpec;
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.avro.AvroBridge;
@@ -11,6 +12,7 @@ import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.core.EnumSourceMapping;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.core.RecordSourceMapping;
+import bijnagte.recordbuf.plugin.core.ViewSourceMapping;
 import bijnagte.recordbuf.plugin.graphql.GraphQlBridge;
 import bijnagte.recordbuf.plugin.grpc.GrpcBridge;
 import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaBridge;
@@ -165,6 +167,11 @@ final class GenerationRun {
               fileName,
               pf.jackson(),
               bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
+      // A top-level view's interface is a top-level type of its own; a nested one is nested in
+      // the enclosing record.
+      if (m.viewInterface() != null) {
+        files.add(generateViewInterface(javaPkg, m));
+      }
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
     if (bridgeContext.enabled(Feature.NATIVE_IMAGE, pf)) {
@@ -201,6 +208,13 @@ final class GenerationRun {
     Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();
     String source = GeneratedFiles.javaSource(javaPkg, ast, externalRefs, formatter);
     return GeneratedFiles.file(outName, source);
+  }
+
+  /** Renders the view interface of the top-level view {@code m} as its own file. */
+  private CodeGeneratorResponse.File generateViewInterface(String javaPkg, Message m) {
+    InterfaceSpec ast = ViewSourceMapping.viewInterface(m);
+    String source = GeneratedFiles.javaSource(javaPkg, ast, formatter);
+    return GeneratedFiles.file(GeneratedFiles.javaPath(javaPkg, ast.name().shortName()), source);
   }
 
   /**

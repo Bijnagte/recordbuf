@@ -1,0 +1,223 @@
+package bijnagte.recordbuf.plugin.core;
+
+import bijnagte.recordbuf.codegen.source.Annotation;
+import bijnagte.recordbuf.codegen.source.Element;
+import bijnagte.recordbuf.codegen.source.InterfaceSpec;
+import bijnagte.recordbuf.codegen.source.J;
+import bijnagte.recordbuf.codegen.source.Method;
+import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FlattenedView;
+import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.types.TypeRefs;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Maps the view facts {@link bijnagte.recordbuf.plugin.model.Views} records on the model to Java:
+ * the view interface of each view, and the view surface of a record (its view {@code implements},
+ * its flat accessors and its {@code to<View>()} methods). A message that is no view and flattens no
+ * field gets none of it, so its output is unchanged.
+ *
+ * <p>A view's <em>leaves</em> are the accessors its record exposes: its own fields, the leaves of
+ * every view it flattens, transitively, and its oneof holders. A leaf reached through a view field
+ * without {@code not_null} returns null when that view is absent, so it is {@code @Nullable} and
+ * boxed.
+ */
+public final class ViewSourceMapping {
+
+  private ViewSourceMapping() {}
+
+  /**
+   * The view interface of {@code view}: an abstract accessor for each of its own fields and oneofs
+   * (the type and nullability of the record component), the leaves of each view it flattens as a
+   * nullable field, {@code to<View>()}, and an {@code extends} of the interface of each view it
+   * requires.
+   *
+   * @param view a message with a {@link Message#viewInterface()}
+   */
+  public static InterfaceSpec viewInterface(Message view) {
+    TypeRef.Named ifaceRef = Objects.requireNonNull(view.viewInterface(), view.name());
+    InterfaceSpec.Builder iface =
+        J.interfaceType(ifaceRef)
+            .public_()
+            .javadoc(
+                GeneratedDocs.generated(
+                    "The view interface of the @S0 proto message, implemented by its record and by"
+                        + " every message that flattens it as a not_null field.",
+                    view.name()));
+    for (Field f : view.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened != null && flattened.required()) {
+        iface.extend(flattened.viewInterface());
+      }
+    }
+    for (Field f : view.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        iface.method(abstractAccessor(ownLeaf(f)));
+      } else if (!flattened.required()) {
+        leaves(flattened.view()).forEach(leaf -> iface.method(abstractAccessor(leaf.nullable())));
+      }
+    }
+    for (Oneof oneof : view.oneofs()) {
+      iface.method(abstractAccessor(oneofLeaf(oneof)));
+    }
+    return iface
+        .method(
+            J.method(toViewName(view))
+                .javadoc(
+                    J.doc(
+                        "This value as a @T0 record: the record itself, or the component of a"
+                            + " message that flattens it.",
+                        view.type()))
+                .abstract_()
+                .returns(view.type())
+                .build())
+        .build();
+  }
+
+  /**
+   * The view interfaces {@code m}'s record implements: its own view interface when it is a view
+   * (which extends those of the views it requires), else the interface of each view it flattens as
+   * a {@code not_null} field. Empty when it is neither.
+   */
+  static List<TypeRef> implementedInterfaces(Message m) {
+    if (m.viewInterface() != null) {
+      return List.of(m.viewInterface());
+    }
+    List<TypeRef> out = new ArrayList<>();
+    for (Field f : m.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened != null && flattened.required()) {
+        out.add(flattened.viewInterface());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The view methods of {@code m}'s record: a delegating flat accessor for each leaf of each view
+   * it flattens (KTD3), its own {@code to<View>()} returning itself when it is a view, and the
+   * {@code to<View>()} of each view it reaches through {@code not_null} fields only, returning the
+   * component. Empty for a message that is no view and flattens no field.
+   */
+  static List<Method> viewMethods(Message m) {
+    boolean isView = m.viewInterface() != null;
+    List<Method> out = new ArrayList<>();
+    for (Field f : m.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        continue;
+      }
+      // A view's own interface declares every leaf below it; otherwise only a required view's
+      // interface is implemented.
+      boolean overrides = isView || flattened.required();
+      for (Leaf leaf : leaves(flattened.view())) {
+        out.add(flatAccessor(f.javaName(), flattened.required(), leaf, overrides));
+      }
+    }
+    if (isView) {
+      out.add(toView(m, J.ret("this")));
+    }
+    for (Field f : m.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened != null && flattened.required()) {
+        out.add(toView(flattened.view(), J.ret("@N0", f.javaName())));
+        addRequiredToViews(flattened.view(), f.javaName(), out);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Adds the {@code to<View>()} of each view {@code view} requires, transitively, delegating to
+   * {@code component}'s own {@code to<View>()}.
+   */
+  private static void addRequiredToViews(Message view, String component, List<Method> out) {
+    for (Field f : view.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened != null && flattened.required()) {
+        String method = toViewName(flattened.view());
+        out.add(toView(flattened.view(), J.ret("@N0.@N1()", component, method)));
+        addRequiredToViews(flattened.view(), component, out);
+      }
+    }
+  }
+
+  /** One accessor of a view's record: its name, its return type and whether it may be null. */
+  private record Leaf(String name, TypeRef type, boolean isNullable) {
+
+    /** The leaf reached through a nullable view: {@code @Nullable}, boxed when primitive. */
+    Leaf nullable() {
+      return new Leaf(name, TypeRefs.boxed(type), true);
+    }
+  }
+
+  /** The leaves of {@code view}, in field order, then its oneofs. */
+  private static List<Leaf> leaves(Message view) {
+    List<Leaf> out = new ArrayList<>();
+    for (Field f : view.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        out.add(ownLeaf(f));
+      } else {
+        for (Leaf leaf : leaves(flattened.view())) {
+          out.add(flattened.required() ? leaf : leaf.nullable());
+        }
+      }
+    }
+    for (Oneof oneof : view.oneofs()) {
+      out.add(oneofLeaf(oneof));
+    }
+    return out;
+  }
+
+  private static Leaf ownLeaf(Field f) {
+    return new Leaf(f.javaName(), f.type(), RecordSourceMapping.isNullableComponent(f));
+  }
+
+  private static Leaf oneofLeaf(Oneof oneof) {
+    return new Leaf(oneof.componentName(), oneof.iface(), true);
+  }
+
+  private static Method abstractAccessor(Leaf leaf) {
+    Method.Builder accessor = J.method(leaf.name()).abstract_().returns(leaf.type());
+    if (leaf.isNullable()) {
+      accessor.annotation(Annotation.NULLABLE);
+    }
+    return accessor.build();
+  }
+
+  /**
+   * The composite's accessor of {@code leaf}, read through the view component {@code component}: a
+   * nullable component is null-guarded and makes the leaf nullable.
+   */
+  private static Method flatAccessor(
+      String component, boolean required, Leaf leaf, boolean overrides) {
+    Leaf exposed = required ? leaf : leaf.nullable();
+    Method.Builder accessor = J.method(exposed.name());
+    if (overrides) {
+      accessor.override();
+    }
+    if (exposed.isNullable()) {
+      accessor.annotation(Annotation.NULLABLE);
+    }
+    Element body =
+        required
+            ? J.ret("@N0.@N1()", component, leaf.name())
+            : J.ret("@N0 == null ? null : @N0.@N1()", component, leaf.name());
+    return accessor.public_().returns(exposed.type()).body(body).build();
+  }
+
+  /** The record's {@code to<View>()} of {@code view}, which implements the view interface's. */
+  private static Method toView(Message view, Element body) {
+    return J.method(toViewName(view)).override().public_().returns(view.type()).body(body).build();
+  }
+
+  private static String toViewName(Message view) {
+    return "to" + view.type().shortName();
+  }
+}

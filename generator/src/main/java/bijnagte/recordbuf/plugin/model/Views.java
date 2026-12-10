@@ -44,6 +44,11 @@ import org.jspecify.annotations.Nullable;
  *       nested in the view itself, or another view's interface;
  *   <li>a composite whose flatten tree has a cycle, or that reaches the same view through two
  *       flattened paths (a diamond);
+ *   <li>a composite that requires a view nested inside its own record, directly or through the
+ *       {@code not_null} flattened fields of the views it requires: its record would implement, or
+ *       its view interface extend, an interface nested in the record itself, which Java rejects as
+ *       cyclic inheritance. A nullable flattened field of such a view is allowed, since it adds no
+ *       interface;
  *   <li>a composite that would expose the same accessor, or the same JSON and GraphQL name, twice.
  *       Its flat names are its own fields and oneofs, every field and oneof of every view in its
  *       tree, each flattened field's own accessor, each {@code to<View>} method and the carriers
@@ -253,6 +258,52 @@ public final class Views {
         addToView(names, self);
       }
       walk(composite, List.of(composite.fqn()), null, names, new HashMap<>());
+      checkRequiredViewsOutside(composite, composite, null, new HashSet<>());
+    }
+
+    /**
+     * Records a conflict for each view that {@code composite} reaches from {@code current} through
+     * {@code not_null} flattened fields only, and whose record, and so whose interface, is nested
+     * inside the composite's record. {@code via} is the path of fields from the composite to {@code
+     * current}, or {@code null} at the composite itself; {@code seen} ends a cycle, which {@link
+     * #walk} reports.
+     */
+    private void checkRequiredViewsOutside(
+        Located composite, Located current, @Nullable String via, Set<String> seen) {
+      TypeRef.Named record = composite.message().type();
+      for (Field f : current.message().fields()) {
+        String target = flattenTarget(f);
+        Located view = target == null || !isRequired(f) ? null : views.get(target);
+        if (view == null || !seen.add(view.fqn())) {
+          continue;
+        }
+        String where = current.fqn() + "." + f.name();
+        String path = via == null ? where : via + " > " + where;
+        if (isNestedIn(view.message().type(), record)) {
+          conflicts.add(
+              "message "
+                  + composite.fqn()
+                  + " requires view "
+                  + view.fqn()
+                  + " (through "
+                  + path
+                  + "), which is nested inside it, so its record cannot implement the view"
+                  + " interface; move the view out of "
+                  + composite.fqn()
+                  + " or drop not_null");
+        }
+        checkRequiredViewsOutside(composite, view, path, seen);
+      }
+    }
+
+    /** Whether {@code inner} is declared inside {@code outer}, at any depth. */
+    private static boolean isNestedIn(TypeRef.Named inner, TypeRef.Named outer) {
+      List<String> outerChain = new ArrayList<>(outer.enclosing());
+      outerChain.add(outer.shortName());
+      List<String> innerEnclosing = inner.enclosing();
+      return inner.pkg().equals(outer.pkg())
+          && innerEnclosing.size() >= outerChain.size()
+          && innerEnclosing.subList(0, outerChain.size()).equals(outerChain);
     }
 
     /**

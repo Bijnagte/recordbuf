@@ -108,8 +108,7 @@ public final class RecordSourceMapping {
       temporalAnnotation(comp, f, jackson);
       runtimeValueAnnotation(comp, f, jackson);
       constraintAnnotations(f).forEach(comp::annotation);
-      // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
-      if (isComponentNullable(f) && !CodecTraits.isRequired(f)) {
+      if (isNullableComponent(f)) {
         comp.annotation(Annotation.NULLABLE);
       }
       comp.annotations(javaAnnotations(f.javaAnnotations()));
@@ -172,6 +171,7 @@ public final class RecordSourceMapping {
       result.deprecated();
     }
     m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
+    ViewSourceMapping.implementedInterfaces(m).forEach(result::implement);
     result.implement(TypeRefs.PROTOBUF_MESSAGE);
     if (jackson) {
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
@@ -188,8 +188,7 @@ public final class RecordSourceMapping {
       temporalAnnotation(comp, f, serializers);
       runtimeValueAnnotation(comp, f, serializers);
       constraintAnnotations(f).forEach(comp::annotation);
-      // A not_null component is never null once constructed: @NotNull alone, no @Nullable.
-      if (isComponentNullable(f) && !CodecTraits.isRequired(f)) {
+      if (isNullableComponent(f)) {
         comp.annotation(Annotation.NULLABLE);
       }
       comp.annotations(javaAnnotations(f.javaAnnotations()));
@@ -205,6 +204,10 @@ public final class RecordSourceMapping {
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
       // built via the parent's type.sub(...) in the loader — so no package is threaded here.
       result.nested(nestedRec);
+      // A nested view's interface is its record's sibling.
+      if (nested.viewInterface() != null) {
+        result.nested(ViewSourceMapping.viewInterface(nested));
+      }
     }
 
     for (Oneof oneof : m.oneofs()) {
@@ -368,6 +371,8 @@ public final class RecordSourceMapping {
 
         // Append the nested Codec, built from the same message model.
         .nested(CodecSourceMapping.toCodec(m, jackson));
+    // The view surface: flat accessors and to<View>() methods (none without views).
+    ViewSourceMapping.viewMethods(m).forEach(result::method);
     // Nested Interop class, when recordbuf.protobuf_java is set.
     if (m.protobufJava() != null && !m.protobufJava().isEmpty()) {
       // The record's own name occupies the declaring package, so the TypeCollector emits the
@@ -663,6 +668,15 @@ public final class RecordSourceMapping {
     // nested member, which renders bare inside its enclosing record (the form the @Nullable
     // TYPE_USE annotation requires); a cross-package reference keeps its qualifier and import.
     return f.type();
+  }
+
+  /**
+   * Whether a field's record component is {@code @Nullable}: it is presence-tracked (see {@link
+   * #isComponentNullable}) and not {@code not_null}, since a not_null component is never null once
+   * constructed ({@code @NotNull} alone).
+   */
+  static boolean isNullableComponent(Field f) {
+    return isComponentNullable(f) && !CodecTraits.isRequired(f);
   }
 
   /**

@@ -1,0 +1,216 @@
+package bijnagte.recordbuf.plugin.core;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import bijnagte.recordbuf.plugin.CodeGenerator;
+import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
+import com.google.protobuf.DescriptorProtos.FieldOptions;
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.MessageOptions;
+import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
+import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
+import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import recordbuf.FieldConstraints;
+import recordbuf.RecordbufOptions;
+import recordbuf.ViewOptions;
+
+/**
+ * The view schemas the view emission tests generate from, all in proto package {@code shop}:
+ *
+ * <ul>
+ *   <li>{@code PetId}, {@code PetData} (a oneof {@code kind} and a primitive) and {@code
+ *       PetMetadata} views, and {@code Pet}, which requires {@code pet_id} and {@code data} and
+ *       flattens a nullable {@code metadata} (AE8, AE9);
+ *   <li>{@code PetSummary}, a view that flattens the nullable {@code PetMetadata}, and {@code
+ *       Listing}, which requires it;
+ *   <li>{@code OrderId}, {@code OrderLineId} (requires {@code OrderId}) and {@code OrderLine}
+ *       (AE7);
+ *   <li>{@code Outer}, which declares the nested view {@code Inner} and flattens it as a nullable
+ *       field (a record cannot implement an interface nested in itself, so it cannot require it),
+ *       its nested {@code Sibling}, which requires it, and {@code Holder}, which flattens it as a
+ *       nullable field.
+ * </ul>
+ */
+@SuppressWarnings("BadImport")
+final class ViewSchemas {
+
+  static final String SHOP = "shop.proto";
+  static final String PLAIN = "plain.proto";
+
+  private ViewSchemas() {}
+
+  // --- fields and options ---
+
+  static FieldDescriptorProto.Builder field(String name, int number, Type type) {
+    return FieldDescriptorProto.newBuilder()
+        .setName(name)
+        .setNumber(number)
+        .setLabel(Label.LABEL_OPTIONAL)
+        .setType(type);
+  }
+
+  static FieldDescriptorProto.Builder messageField(String name, int number, String type) {
+    return field(name, number, Type.TYPE_MESSAGE).setTypeName(".shop." + type);
+  }
+
+  /** A flattened field of view {@code type}; {@code required} adds {@code not_null}. */
+  static FieldDescriptorProto.Builder flat(String name, int number, String type, boolean required) {
+    FieldOptions.Builder options =
+        FieldOptions.newBuilder().setExtension(RecordbufOptions.flatten, true);
+    if (required) {
+      options.setExtension(
+          RecordbufOptions.constraints, FieldConstraints.newBuilder().setNotNull(true).build());
+    }
+    return messageField(name, number, type).setOptions(options);
+  }
+
+  static DescriptorProto.Builder message(String name, FieldDescriptorProto.Builder... fields) {
+    DescriptorProto.Builder m = DescriptorProto.newBuilder().setName(name);
+    for (FieldDescriptorProto.Builder f : fields) {
+      m.addField(f);
+    }
+    return m;
+  }
+
+  /** A message declared a view with {@code option (recordbuf.view) = {}}. */
+  static DescriptorProto.Builder view(String name, FieldDescriptorProto.Builder... fields) {
+    return message(name, fields)
+        .setOptions(
+            MessageOptions.newBuilder()
+                .setExtension(RecordbufOptions.view, ViewOptions.getDefaultInstance()));
+  }
+
+  static DescriptorProto.Builder withOneof(
+      DescriptorProto.Builder m, String oneof, FieldDescriptorProto.Builder... members) {
+    int index = m.getOneofDeclCount();
+    m.addOneofDecl(OneofDescriptorProto.newBuilder().setName(oneof));
+    for (FieldDescriptorProto.Builder member : members) {
+      m.addField(member.setOneofIndex(index));
+    }
+    return m;
+  }
+
+  // --- the schemas ---
+
+  static DescriptorProto.Builder pet() {
+    return message(
+        "Pet",
+        flat("pet_id", 1, "PetId", true),
+        flat("data", 2, "PetData", true),
+        flat("metadata", 3, "PetMetadata", false));
+  }
+
+  /** The whole shop file, with {@code pet} as its {@code Pet}. */
+  static FileDescriptorProto shop(DescriptorProto.Builder pet) {
+    return FileDescriptorProto.newBuilder()
+        .setName(SHOP)
+        .setPackage("shop")
+        .setSyntax("proto3")
+        .addMessageType(view("PetId", field("id", 1, Type.TYPE_STRING)))
+        .addMessageType(
+            withOneof(
+                view(
+                    "PetData",
+                    field("name", 1, Type.TYPE_STRING),
+                    field("legs", 2, Type.TYPE_INT32)),
+                "kind",
+                field("sku", 3, Type.TYPE_STRING),
+                field("tag_number", 4, Type.TYPE_INT32)))
+        .addMessageType(
+            view(
+                "PetMetadata",
+                field("added_at", 1, Type.TYPE_INT64),
+                field("version", 2, Type.TYPE_INT64)))
+        .addMessageType(pet)
+        .addMessageType(
+            view(
+                "PetSummary",
+                flat("metadata", 1, "PetMetadata", false),
+                field("title", 2, Type.TYPE_STRING)))
+        .addMessageType(message("Listing", flat("summary", 1, "PetSummary", true)))
+        .addMessageType(view("OrderId", field("order", 1, Type.TYPE_STRING)))
+        .addMessageType(
+            view(
+                "OrderLineId",
+                flat("order_id", 1, "OrderId", true),
+                field("line", 2, Type.TYPE_INT32)))
+        .addMessageType(
+            message(
+                "OrderLine",
+                flat("order_line_id", 1, "OrderLineId", true),
+                field("quantity", 2, Type.TYPE_INT32)))
+        .addMessageType(
+            message("Outer", flat("inner", 1, "Outer.Inner", false))
+                .addNestedType(view("Inner", field("label", 1, Type.TYPE_STRING)))
+                .addNestedType(
+                    message(
+                        "Sibling",
+                        flat("inner", 1, "Outer.Inner", true),
+                        field("other", 2, Type.TYPE_STRING))))
+        .addMessageType(message("Holder", flat("badge", 1, "Outer.Inner", false)))
+        .build();
+  }
+
+  static FileDescriptorProto shop() {
+    return shop(pet());
+  }
+
+  /** A file with no view and no flattened field. */
+  static FileDescriptorProto plain() {
+    return FileDescriptorProto.newBuilder()
+        .setName(PLAIN)
+        .setPackage("plain")
+        .setSyntax("proto3")
+        .addMessageType(
+            withOneof(
+                message(
+                    "Thing",
+                    field("name", 1, Type.TYPE_STRING),
+                    field("count", 2, Type.TYPE_INT32),
+                    field("child", 3, Type.TYPE_MESSAGE).setTypeName(".plain.Child")),
+                "pick",
+                field("a", 4, Type.TYPE_STRING)))
+        .addMessageType(message("Child", field("label", 1, Type.TYPE_STRING)))
+        .build();
+  }
+
+  // --- generating ---
+
+  /**
+   * Generates {@code generating} of {@code files} with {@code parameter}: output path -> source.
+   */
+  static Map<String, String> generate(
+      String parameter, List<FileDescriptorProto> files, String... generating) {
+    CodeGeneratorRequest.Builder request = CodeGeneratorRequest.newBuilder();
+    if (!parameter.isEmpty()) {
+      request.setParameter(parameter);
+    }
+    files.forEach(request::addProtoFile);
+    for (String name : generating) {
+      request.addFileToGenerate(name);
+    }
+    CodeGeneratorResponse response = new CodeGenerator().generate(request.build());
+    assertFalse(response.hasError(), response.getError());
+    Map<String, String> out = new LinkedHashMap<>();
+    for (CodeGeneratorResponse.File f : response.getFileList()) {
+      out.put(f.getName(), f.getContent());
+    }
+    return out;
+  }
+
+  /** The Java sources generated from the shop file, with the Avro bridge off. */
+  static Map<String, String> generateShop(FileDescriptorProto shop) {
+    return generate("avro=off", List.of(shop), SHOP);
+  }
+
+  /** {@code source} with each whitespace run as one space. */
+  static String oneLine(String source) {
+    return source.replaceAll("\\s+", " ");
+  }
+}

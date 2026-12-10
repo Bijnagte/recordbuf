@@ -527,6 +527,56 @@ class ViewsTest {
   }
 
   @Test
+  void requiringAViewNestedInTheCompositeFails() {
+    DescriptorProto.Builder outer =
+        message("Outer", requiredFlat("inner", 1, "Outer.Inner"))
+            .addNestedType(view(message("Inner", stringField("id", 1)), null));
+
+    String m = failureOf(file(SHOP, null, outer));
+
+    assertTrue(m.contains("message shop.Outer requires view shop.Outer.Inner"), m);
+    assertTrue(m.contains("move the view out of shop.Outer or drop not_null"), m);
+  }
+
+  @Test
+  void viewInterfaceThatWouldExtendAnInterfaceNestedInItsOwnRecordFails() {
+    DescriptorProto.Builder order =
+        view(message("Order", requiredFlat("line", 1, "Order.Line")), null)
+            .addNestedType(view(message("Line", stringField("no", 1)), null));
+
+    String m = failureOf(file(SHOP, null, order));
+
+    assertTrue(m.contains("message shop.Order requires view shop.Order.Line"), m);
+  }
+
+  @Test
+  void requiringANestedViewThroughAnotherViewFailsNamingThePath() {
+    DescriptorProto.Builder outer =
+        message("Outer", requiredFlat("tag", 1, "Tag"))
+            .addNestedType(view(message("Inner", stringField("id", 1)), null));
+    DescriptorProto.Builder tag = message("Tag", requiredFlat("inner", 1, "Outer.Inner"));
+
+    String m = failureOf(file(SHOP, null, outer, tag));
+
+    assertTrue(m.contains("message shop.Outer requires view shop.Outer.Inner"), m);
+    assertTrue(m.contains("through shop.Outer.tag > shop.Tag.inner"), m);
+  }
+
+  @Test
+  void aNullableNestedViewAndARequiredSiblingNestedViewPass() {
+    DescriptorProto.Builder outer =
+        message("Outer", flat("b", 1, "Outer.B"))
+            .addNestedType(message("A", requiredFlat("b", 1, "Outer.B")))
+            .addNestedType(view(message("B", stringField("id", 1)), null));
+
+    ProtoFile shop = runOne(file(SHOP, null, outer));
+
+    Message a = messageNamed(shop, "Outer").nestedMessages().get(0);
+    assertTrue(flattenedOf(a, "b").required());
+    assertFalse(flattenedOf(messageNamed(shop, "Outer"), "b").required());
+  }
+
+  @Test
   void directCycleFails() {
     DescriptorProto.Builder node = message("Node", flat("next", 1, "Node"));
 
