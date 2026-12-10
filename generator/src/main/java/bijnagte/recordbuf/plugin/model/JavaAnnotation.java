@@ -5,6 +5,7 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import recordbuf.AnnotationValue;
 import recordbuf.EnumConstant;
@@ -138,16 +139,25 @@ public record JavaAnnotation(TypeRef type, List<Element> elements) {
    *
    * @param option the option's name, for the error message
    * @param element what the option is set on, such as {@code message "Pet"}, for the error message
+   * @param index the value's 1-based position among the option's values, for the error message
    * @param value the option value
    * @return the annotation
    * @throws IllegalStateException naming the option, the element, the path to the invalid part of
-   *     the value (such as {@code element "fields" > annotation > element 1}) and the reason, when
-   *     a type name is not a qualified Java name, an element name is not a Java identifier, two
-   *     elements share a name, a value is missing, an array holds an array or a named item, a char
-   *     is not one UTF-16 code unit, or a float or double is not finite
+   *     the value (such as {@code value 2 (a.b.Key) > element "fields" > annotation > element 1})
+   *     and the reason, when a type name is not a canonical Java name (two or more identifiers
+   *     joined by dots, with no {@code $}, no reserved word, and not ending in a name a type cannot
+   *     have, such as {@code var}), an element name or enum constant is not a Java identifier, a
+   *     name holds a character Java ignores in identifiers, two elements share a name, a value is
+   *     missing, an array holds an array, a named item or items of different kinds, a char is not
+   *     one UTF-16 code unit, or a float or double is not finite
    */
-  static JavaAnnotation from(String option, String element, recordbuf.JavaAnnotation value) {
-    return new Converter(option + " on " + element).annotation(value, "");
+  static JavaAnnotation from(
+      String option, String element, int index, recordbuf.JavaAnnotation value) {
+    String root =
+        value.getType().isEmpty()
+            ? "value " + index
+            : "value " + index + " (" + value.getType() + ")";
+    return new Converter(option + " on " + element).annotation(value, root);
   }
 
   /** Converts one option value, carrying the error message's prefix. */
@@ -219,6 +229,7 @@ public record JavaAnnotation(TypeRef type, List<Element> elements) {
             new NestedValue(annotation(proto.getAnnotation(), child(path, "annotation")));
         case ARRAY -> {
           List<Value> items = new ArrayList<>(proto.getArray().getValueCount());
+          AnnotationValue.KindCase first = null;
           for (int i = 0; i < proto.getArray().getValueCount(); i++) {
             AnnotationValue item = proto.getArray().getValue(i);
             String itemPath = child(path, "item " + (i + 1));
@@ -229,6 +240,18 @@ public record JavaAnnotation(TypeRef type, List<Element> elements) {
               throw invalid(itemPath, "an array cannot hold an array");
             }
             items.add(value(item, itemPath));
+            if (first == null) {
+              first = item.getKindCase();
+            } else if (item.getKindCase() != first) {
+              throw invalid(
+                  itemPath,
+                  "the items of an array must all be of one kind, but item 1 is "
+                      + kindName(first)
+                      + " and item "
+                      + (i + 1)
+                      + " is "
+                      + kindName(item.getKindCase()));
+            }
           }
           yield new ArrayValue(items);
         }
@@ -248,8 +271,21 @@ public record JavaAnnotation(TypeRef type, List<Element> elements) {
       return new EnumValue(type, proto.getConstant());
     }
 
-    /** A dotted chain of two or more Java identifiers, none a reserved word. */
+    /**
+     * A canonical type name: a dotted chain of two or more Java identifiers, none a reserved word,
+     * with no {@code $} (a nested type is written {@code Outer.Inner}, and {@code Outer$Inner}
+     * would name a top-level type), and a last segment a type can have.
+     */
     private TypeRef qualifiedType(String name, String path) {
+      noIgnorableCharacter(name, "the type name", path);
+      if (name.indexOf('$') >= 0) {
+        throw invalid(
+            path,
+            "\""
+                + name
+                + "\" is not a canonical Java type name: '$' is not allowed; write a nested type as"
+                + " Outer.Inner");
+      }
       String[] segments = name.split("\\.", -1);
       if (segments.length < 2) {
         throw invalid(path, "\"" + name + "\" is not a fully-qualified Java type name");
@@ -263,10 +299,16 @@ public record JavaAnnotation(TypeRef type, List<Element> elements) {
               path, "\"" + name + "\" is not usable: '" + segment + "' is a reserved word");
         }
       }
+      String simpleName = segments[segments.length - 1];
+      if (JavaKeywords.isRestrictedTypeName(simpleName)) {
+        throw invalid(
+            path, "\"" + name + "\" is not usable: a type cannot be named '" + simpleName + "'");
+      }
       return TypeRef.of(name);
     }
 
     private void identifier(String name, String what, String path) {
+      noIgnorableCharacter(name, what, path);
       if (!isIdentifier(name)) {
         throw invalid(path, what + " \"" + name + "\" is not a Java identifier");
       }
@@ -276,10 +318,38 @@ public record JavaAnnotation(TypeRef type, List<Element> elements) {
       }
     }
 
+    /**
+     * Rejects a character Java ignores in identifiers, such as a zero-width space or a
+     * bidirectional control: two names that differ only by one are the same name to javac.
+     */
+    private void noIgnorableCharacter(String name, String what, String path) {
+      name.codePoints()
+          .filter(Character::isIdentifierIgnorable)
+          .findFirst()
+          .ifPresent(c -> {
+            throw invalid(
+                path,
+                what
+                    + " holds "
+                    + String.format(Locale.ROOT, "U+%04X", c)
+                    + ", which Java ignores in identifiers");
+          });
+    }
+
     private static boolean isIdentifier(String text) {
       return !text.isEmpty()
           && Character.isJavaIdentifierStart(text.codePointAt(0))
           && text.codePoints().skip(1).allMatch(Character::isJavaIdentifierPart);
+    }
+
+    /** The option-language name of a value kind, such as {@code a string}. */
+    private static String kindName(AnnotationValue.KindCase kind) {
+      String name = kind.name().toLowerCase(Locale.ROOT);
+      return switch (kind) {
+        case INT, ENUM, ANNOTATION, ARRAY -> "an " + name;
+        case STRING, BOOL, LONG, FLOAT, DOUBLE, CHAR, CLASS -> "a " + name;
+        case KIND_NOT_SET -> "no value";
+      };
     }
 
     private static String child(String path, String segment) {

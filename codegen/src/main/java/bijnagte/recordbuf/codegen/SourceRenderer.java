@@ -78,6 +78,7 @@ public final class SourceRenderer {
     Pass p = Pass.forFile(file.ci());
     p.collect(file.top());
     p.accumulated.addAll(file.externalRefs());
+    declareAll(file.top(), file.ci());
     file.ci().accumulate(p.accumulated);
     file.ci().finalizeResolution();
 
@@ -94,6 +95,12 @@ public final class SourceRenderer {
     }
     p.render(file.top(), out);
     return formatter.format(out.toString());
+  }
+
+  /** Declares {@code type} and every type nested in it, at any depth, to {@code ci}. */
+  private static void declareAll(Type type, TypeCollector ci) {
+    ci.declare(type.name());
+    type.nested().forEach(n -> declareAll(n, ci));
   }
 
   /**

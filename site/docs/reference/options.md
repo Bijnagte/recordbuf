@@ -54,7 +54,8 @@ explains why these options live outside protobuf's namespace.
 A framework that reads annotations off the generated records, such as a GraphQL library that builds
 its schema from the record, can be configured from the `.proto` without changing a message's shape.
 Each value is a `recordbuf.JavaAnnotation`, written in proto text format like `(recordbuf.constraints)`:
-the annotation's fully-qualified `type` and its elements, each with a typed value.
+the annotation's fully-qualified `type` and its elements, each with a typed value. A type name is the
+canonical name, so a nested type is written `Outer.Inner`, never `Outer$Inner`.
 
 ```proto
 option (recordbuf.carrier_java_annotation) = {type: "org.eclipse.microprofile.graphql.Ignore"};
@@ -84,12 +85,12 @@ sealed interface `Pet.Kind` gets `@Union`, and every carrier component gets `@Ig
 
 An `element` without a `name` is the `value` element, and it is written without its name when it is
 the only element (`@FieldSet("id")`). Each element sets exactly one value, and the value names its
-Java kind. recordbuf writes the literal itself, so no text from the `.proto` is copied into the
-generated code as Java:
+Java kind. Only validated names (type names, element names and enum constants) are copied from the
+`.proto`; every literal is written by recordbuf:
 
 | Value | Example | Generated Java |
 |---|---|---|
-| `string` | `string: "say \"hi\""` | `"say \"hi\""`, escaped by recordbuf |
+| `string` | `string: "say \"hi\""` | `"say \"hi\""`, escaped by recordbuf; an invisible format character such as a bidirectional control is written as a unicode escape |
 | `bool` | `bool: true` | `true` |
 | `int` | `int: 42` | `42`; also for a `byte` or `short` element |
 | `long` | `long: 9000000000` | `9000000000L` |
@@ -108,8 +109,8 @@ generated code as Java:
 - **Literals only.** A reference to a constant (`Integer.MAX_VALUE`, a `static final` of your own) and a
   constant expression (`60 * 60`) cannot be written. A class literal names a class, interface, enum or
   annotation type: primitive and array class literals (`int.class`, `String[].class`) are not supported.
-- **Arrays.** Array items have no `name`, and an array cannot hold an array. A one-item array is still
-  written with braces.
+- **Arrays.** Array items have no `name`, all items of an array are of one kind, and an array cannot
+  hold an array. A one-item array is still written with braces.
 - **Placement.** `java_annotation` goes on the message's own record, not on its map-entry or oneof value
   records. `oneof_java_annotation` goes on the oneof's sealed interface (`Pet.Kind`).
   `field_java_annotation` goes on the field's record component, which Java also copies to the accessor,
@@ -125,14 +126,21 @@ generated code as Java:
 - **Order.** Your annotations come after the ones recordbuf writes itself, in the order you declare
   them, and their elements keep the order you give. The Javadoc stays first.
 - **Imports.** Every type the annotation names is imported: the annotation type, nested annotation
-  types, class literals and enum types. If two types share a simple name, both are written fully
-  qualified.
-- **Checks.** Generation fails, naming the option, where it is set and the part of the value at fault,
-  when a type name is missing, is not a fully-qualified Java name or holds a reserved word; when an
-  element name is not a Java identifier or two elements of one annotation share a name (remember that
-  an unnamed element is `value`); when an element sets no value; when an array item has a name or an
-  array holds an array; when a `char` is not exactly one UTF-16 code unit; when a `float` or `double`
-  is NaN or infinite; or when an `enum` value lacks its type or constant. recordbuf does not check
+  types, class literals and enum types. A type is written fully qualified instead, and not imported,
+  when its import would change what a simple name means in the generated file: when another type the
+  file uses has the same simple name (then both are written fully qualified); when the file declares a
+  type with that simple name, such as the record itself, a nested message or enum, a oneof's sealed
+  interface or the record's `Builder`; or when it has the simple name of a `java.lang` type, such as
+  `String` or `Override`.
+- **Checks.** Generation fails, naming the option, where it is set, which of the option's values it is
+  (`value 2 (com.example.Key)`) and the part of the value at fault, when a type name is missing, is not
+  a canonical fully-qualified Java name, holds a `$` or a reserved word, or ends in a name a type cannot
+  have (`var`, `record`, `yield`, `sealed`, `permits`); when an element name or enum constant is not a
+  Java identifier; when a name holds a character Java ignores in identifiers, such as a zero-width space;
+  when two elements of one annotation share a name (remember that an unnamed element is `value`); when
+  an element sets no value; when an array item has a name, an array holds an array or its items are of
+  different kinds; when a `char` is not exactly one UTF-16 code unit; when a `float` or `double` is NaN
+  or infinite; or when an `enum` value lacks its type or constant. recordbuf does not check
   that the annotation exists, that its elements and their types match, or that its target allows the
   declaration: `javac` does.
 

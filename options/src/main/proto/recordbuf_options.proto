@@ -138,7 +138,10 @@ extend google.protobuf.MessageOptions {
     //   };
     // which generates @Type and @Key(fields = @FieldSet("id")). The generator writes and escapes every
     // literal itself, and imports every type the annotation names: the annotation type, nested
-    // annotation types, class literals and enum types. The plugin does not check that the
+    // annotation types, class literals and enum types. A type whose import would change what a
+    // simple name means in the file is written fully qualified instead: one sharing its simple name
+    // with another type the file uses, with a type the file declares (the record, a nested type, a
+    // oneof interface, the Builder) or with a java.lang type. The plugin does not check that the
     // annotation exists, that its elements match, or that its target allows the declaration. An
     // invalid value (see JavaAnnotation) fails generation. Only the message's own record is
     // annotated, not its map-entry or oneof value records.
@@ -153,8 +156,9 @@ message EntityKey {
     optional bool resolvable = 2 [default = true];
 }
 // The value of the *_java_annotation options: one Java annotation. Generation fails when a type
-// name is not a fully-qualified Java name or holds a reserved word, when the type is missing, or
-// when an element is invalid (see AnnotationValue).
+// name is not a canonical fully-qualified Java name (a nested type is Outer.Inner, never
+// Outer$Inner) or holds a reserved word, when the type is missing, or when an element is invalid
+// (see AnnotationValue).
 message JavaAnnotation {
     // The fully-qualified annotation type, such as "org.eclipse.microprofile.graphql.Name".
     optional string type = 1;
@@ -195,7 +199,8 @@ message EnumConstant {
     optional string type = 1;
     optional string constant = 2;
 }
-// An array value of (recordbuf.java_annotation): items without names, of one kind.
+// An array value of (recordbuf.java_annotation): items without names, all of one kind. Generation
+// fails when two items are of different kinds.
 message AnnotationArray {
     repeated AnnotationValue value = 1;
 }

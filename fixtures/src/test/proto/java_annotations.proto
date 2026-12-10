@@ -51,9 +51,32 @@ message Pet {
     int32 cat = 5;
   }
 
+  // The annotation, its class literals and its enum type are named like Pet's member types: the
+  // nested Tag and Shape, the oneof interface Kind and the record's Builder. The record compiles only
+  // when they are written fully qualified, because the member types would hide an import of them.
+  string alias = 6 [(.recordbuf.field_java_annotation) = {
+    type: "bijnagte.recordbuf.fixture.javaannotations.api.Tag"
+    element {
+      array {
+        value {class: "bijnagte.recordbuf.fixture.javaannotations.api.Kind"}
+        value {class: "bijnagte.recordbuf.fixture.javaannotations.api.Builder"}
+      }
+    }
+    element {
+      name: "shape"
+      enum {type: "bijnagte.recordbuf.fixture.javaannotations.api.Shape" constant: "ROUND"}
+    }
+  }];
+
   // A nested message with no options of its own: it still carries the file's carrier annotations.
   message Tag {
     string text = 1;
+  }
+
+  // A nested enum, named like the api enum the alias annotation uses.
+  enum Shape {
+    SHAPE_UNSPECIFIED = 0;
+    SHAPE_ROUND = 1;
   }
 }
 

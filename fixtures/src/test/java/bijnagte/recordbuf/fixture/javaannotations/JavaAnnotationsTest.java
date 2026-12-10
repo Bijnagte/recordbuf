@@ -7,12 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.javaannotations.api.Builder;
 import bijnagte.recordbuf.fixture.javaannotations.api.Inner;
 import bijnagte.recordbuf.fixture.javaannotations.api.Keyed;
+import bijnagte.recordbuf.fixture.javaannotations.api.Kind;
 import bijnagte.recordbuf.fixture.javaannotations.api.Kinds;
 import bijnagte.recordbuf.fixture.javaannotations.api.Label;
 import bijnagte.recordbuf.fixture.javaannotations.api.Marker;
+import bijnagte.recordbuf.fixture.javaannotations.api.Shape;
 import bijnagte.recordbuf.fixture.javaannotations.api.Skipped;
+import bijnagte.recordbuf.fixture.javaannotations.api.Tag;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
@@ -92,6 +96,15 @@ class JavaAnnotationsTest {
     assertEquals(
         "owner@example.com", component(Pet.class, "id").getAnnotation(Label.class).value());
     assertEquals("map", component(Pet.class, "labels").getAnnotation(Label.class).value());
+  }
+
+  @Test
+  void typesNamedLikeTheRecordsMemberTypesAreTheApiTypes() {
+    Tag tag = component(Pet.class, "alias").getAnnotation(Tag.class);
+
+    assertNotNull(tag);
+    assertArrayEquals(new Class<?>[] {Kind.class, Builder.class}, tag.value());
+    assertEquals(Shape.ROUND, tag.shape());
   }
 
   @Test

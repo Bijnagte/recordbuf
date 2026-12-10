@@ -501,7 +501,7 @@ class AvroConverterSourceMappingTest {
 
     String out =
         AvroConverterSourceMapping.generate(
-            "Node", "a.proto", node, "NodeAvro", "p", "p.rec", registry, Formatter.IDENTITY);
+            "Node", "a.proto", node, "NodeAvro", "p.rec", "p", registry, Formatter.IDENTITY);
 
     // An Avro null is the absent message, and an absent message is an Avro null.
     assertTrue(

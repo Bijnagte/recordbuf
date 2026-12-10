@@ -12,6 +12,8 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
+import com.google.protobuf.DescriptorProtos.EnumValueDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
@@ -69,6 +71,54 @@ class JavaAnnotationEmissionTest {
                     .setType(Type.TYPE_STRING)
                     .setOneofIndex(0))
             .build();
+    return render(pet, file, jackson);
+  }
+
+  /**
+   * A pet with member types of its own besides the oneof interface {@code Kind} and the record's
+   * {@code Builder}: a nested message {@code Tag} and a nested enum {@code Shape}. Its {@code name}
+   * field carries the given annotations.
+   */
+  private static String renderPetWithMemberTypes(JavaAnnotation... fieldAnnotations) {
+    DescriptorProto pet =
+        DescriptorProto.newBuilder()
+            .setName("Pet")
+            .addOneofDecl(OneofDescriptorProto.newBuilder().setName("kind"))
+            .addField(
+                FieldDescriptorProto.newBuilder()
+                    .setName("name")
+                    .setNumber(1)
+                    .setLabel(Label.LABEL_OPTIONAL)
+                    .setType(Type.TYPE_STRING)
+                    .setOptions(fieldOptions(fieldAnnotations)))
+            .addField(
+                FieldDescriptorProto.newBuilder()
+                    .setName("dog")
+                    .setNumber(2)
+                    .setLabel(Label.LABEL_OPTIONAL)
+                    .setType(Type.TYPE_STRING)
+                    .setOneofIndex(0))
+            .addNestedType(
+                DescriptorProto.newBuilder()
+                    .setName("Tag")
+                    .addField(
+                        FieldDescriptorProto.newBuilder()
+                            .setName("text")
+                            .setNumber(1)
+                            .setLabel(Label.LABEL_OPTIONAL)
+                            .setType(Type.TYPE_STRING)))
+            .addEnumType(
+                EnumDescriptorProto.newBuilder()
+                    .setName("Shape")
+                    .addValue(
+                        EnumValueDescriptorProto.newBuilder()
+                            .setName("SHAPE_UNSPECIFIED")
+                            .setNumber(0)))
+            .build();
+    return render(pet, fileOptions(), false);
+  }
+
+  private static String render(DescriptorProto pet, FileOptions.Builder file, boolean jackson) {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
             .setName("annotated.proto")
@@ -321,6 +371,89 @@ class JavaAnnotationEmissionTest {
     assertFalse(src.contains("import y.Label;"), src);
   }
 
+  // ---- names hidden by the record's own member types or by java.lang ----
+
+  @Test
+  void fieldAnnotationNamedLikeANestedMessageIsFullyQualified() {
+    String src = renderPetWithMemberTypes(ann(API + "Tag"));
+    String flat = src.replaceAll("\\s+", " ");
+
+    assertTrue(flat.contains("@com.example.api.Tag String name"), flat);
+    assertFalse(src.contains("import com.example.api.Tag;"), src);
+    // the nested record itself keeps its declaration and its short name
+    assertTrue(src.contains("public record Tag("), src);
+  }
+
+  @Test
+  void classLiteralNamedLikeTheOneofInterfaceIsFullyQualified() {
+    String src =
+        renderPetWithMemberTypes(
+            ann(API + "Using", AnnotationValue.newBuilder().setClass_(API + "Kind").build()));
+    String flat = src.replaceAll("\\s+", " ");
+
+    assertTrue(flat.contains("@Using(com.example.api.Kind.class) String name"), flat);
+    assertTrue(src.contains("import com.example.api.Using;"), src);
+    assertFalse(src.contains("import com.example.api.Kind;"), src);
+    assertTrue(flat.contains("@Nullable Kind kind"), flat);
+  }
+
+  @Test
+  void enumNamedLikeANestedEnumIsFullyQualified() {
+    String src =
+        renderPetWithMemberTypes(
+            ann(
+                API + "Formatted",
+                named("shape")
+                    .setEnum(
+                        EnumConstant.newBuilder()
+                            .setType("com.fasterxml.jackson.annotation.JsonFormat.Shape")
+                            .setConstant("STRING"))
+                    .build()));
+    String flat = src.replaceAll("\\s+", " ");
+
+    assertTrue(
+        flat.contains(
+            "@Formatted(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)"),
+        flat);
+    assertFalse(src.contains("import com.fasterxml.jackson.annotation.JsonFormat.Shape;"), src);
+    assertTrue(src.contains("public enum Shape"), src);
+  }
+
+  @Test
+  void annotationNamedBuilderIsFullyQualified() {
+    String src = renderPetWithMemberTypes(ann(API + "Builder"));
+    String flat = src.replaceAll("\\s+", " ");
+
+    assertTrue(flat.contains("@com.example.api.Builder String name"), flat);
+    assertFalse(src.contains("import com.example.api.Builder;"), src);
+    assertTrue(src.contains("public static Builder builder()"), src);
+  }
+
+  @Test
+  void annotationNamedLikeAJavaLangTypeIsFullyQualified() {
+    String src = renderRecordAnnotations(ann(API + "Override"));
+
+    assertTrue(src.contains("@com.example.api.Override\n"), src);
+    assertFalse(src.contains("import com.example.api.Override;"), src);
+    assertTrue(src.contains("@Override\n"), "the generated overrides stay short: " + src);
+  }
+
+  @Test
+  void classLiteralNamedLikeAJavaLangTypeIsFullyQualified() {
+    String src =
+        renderPet(
+            messageOptions(),
+            oneofOptions(),
+            fieldOptions(
+                ann(API + "Using", AnnotationValue.newBuilder().setClass_(API + "String").build())),
+            fileOptions(),
+            false);
+    String flat = src.replaceAll("\\s+", " ");
+
+    assertTrue(flat.contains("@Using(com.example.api.String.class) String name"), flat);
+    assertFalse(src.contains("import com.example.api.String;"), src);
+  }
+
   // ---- value kinds ----
 
   @Test
@@ -370,6 +503,27 @@ class JavaAnnotationEmissionTest {
             "@Limits(min = -3, strict = true, lenient = false, eps = 1.0E-5,"
                 + " low = -9223372036854775808L)"),
         src);
+  }
+
+  @Test
+  void numericExtremesRenderAsValidLiterals() {
+    String src =
+        renderRecordAnnotations(
+            ann(
+                API + "Limits",
+                named("minInt").setInt(Integer.MIN_VALUE).build(),
+                named("negativeFloat").setFloat(-1.5f).build(),
+                named("negativeZeroFloat").setFloat(-0.0f).build(),
+                named("negativeZeroDouble").setDouble(-0.0).build(),
+                named("tinyFloat").setFloat(Float.MIN_VALUE).build(),
+                named("tinyDouble").setDouble(Double.MIN_VALUE).build()));
+    String flat = src.replaceAll("\\s+", " ");
+
+    assertTrue(
+        flat.contains(
+            "@Limits( minInt = -2147483648, negativeFloat = -1.5f, negativeZeroFloat = -0.0f,"
+                + " negativeZeroDouble = -0.0, tinyFloat = 1.4E-45f, tinyDouble = 4.9E-324)"),
+        flat);
   }
 
   @Test

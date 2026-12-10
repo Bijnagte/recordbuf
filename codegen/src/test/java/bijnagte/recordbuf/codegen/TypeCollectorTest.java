@@ -49,6 +49,36 @@ class TypeCollectorTest {
   }
 
   @Test
+  void typeNamedLikeAJavaLangTypeIsFqnAndNotImportedWhileJavaLangStaysShort() {
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.use(TypeRef.of("com.example.String"));
+    ci.use(TypeRef.of("java.lang.String"));
+    ci.finalizeResolution();
+    assertEquals("com.example.String", ci.use(TypeRef.of("com.example.String")));
+    assertEquals("String", ci.use(TypeRef.of("java.lang.String")));
+    assertEquals(
+        "com.example.String", TypeRef.of("com.example.String").render(ci.resolutionContext()));
+    assertEquals(List.of(), ci.importLines());
+  }
+
+  @Test
+  void typeNamedLikeADeclaredTypeIsFqnAndNotImportedWhileTheDeclaredTypeStaysShort() {
+    TypeRef.Named pet = TypeRef.named(PKG, "Pet");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.declare(pet);
+    ci.declare(pet.sub("Tag"));
+    ci.use(pet.sub("Tag"));
+    ci.use(TypeRef.of("com.example.Tag"));
+    ci.finalizeResolution();
+    assertEquals("Tag", ci.use(pet.sub("Tag"), List.of("Pet")));
+    assertEquals("com.example.Tag", ci.use(TypeRef.of("com.example.Tag"), List.of("Pet")));
+    assertEquals(
+        "com.example.Tag",
+        TypeRef.of("com.example.Tag").render(ci.resolutionContext(List.of("Pet"))));
+    assertEquals(List.of(), ci.importLines());
+  }
+
+  @Test
   void collisionFallsBackToFqnAndIsNotImported() {
     TypeCollector ci = new TypeCollector(PKG);
     ci.use(TypeRef.of("com.example.Marker"));

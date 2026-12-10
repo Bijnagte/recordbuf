@@ -393,7 +393,11 @@ public final class ModelLoader {
   /** Converts the values of one annotation option, failing on the first invalid one. */
   private static List<JavaAnnotation> javaAnnotations(
       String option, String element, List<recordbuf.JavaAnnotation> values) {
-    return values.stream().map(v -> JavaAnnotation.from(option, element, v)).toList();
+    List<JavaAnnotation> annotations = new ArrayList<>(values.size());
+    for (int i = 0; i < values.size(); i++) {
+      annotations.add(JavaAnnotation.from(option, element, i + 1, values.get(i)));
+    }
+    return List.copyOf(annotations);
   }
 
   /**

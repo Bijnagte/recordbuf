@@ -24,7 +24,7 @@ class JavaAnnotationTest {
   private static final String FIELD_SET = "io.smallrye.graphql.api.federation.FieldSet";
 
   private static JavaAnnotation from(recordbuf.JavaAnnotation proto) {
-    return JavaAnnotation.from(OPTION, ELEMENT, proto);
+    return JavaAnnotation.from(OPTION, ELEMENT, 1, proto);
   }
 
   private static recordbuf.JavaAnnotation annotation(String type, AnnotationValue... elements) {
@@ -399,10 +399,135 @@ class JavaAnnotationTest {
   }
 
   @Test
+  void errorNamesTheFailingValueByPositionAndType() {
+    recordbuf.JavaAnnotation proto = annotation(KEY, named("x").setChar("ab").build());
+
+    String message =
+        String.valueOf(
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> JavaAnnotation.from(OPTION, ELEMENT, 2, proto))
+                .getMessage());
+
+    assertTrue(
+        message.startsWith(OPTION + " on " + ELEMENT + " is invalid at value 2 (" + KEY + ")"),
+        message);
+    assertTrue(message.contains("value 2 (" + KEY + ") > element \"x\": "), message);
+  }
+
+  @Test
+  void errorOnAValueWithoutATypeNamesItByPosition() {
+    assertTrue(errorOf(annotation("")).contains("is invalid at value 1 > type: "));
+  }
+
+  @Test
   void nestedAnnotationWithAnInvalidTypeNamesThePathToIt() {
     String message =
         errorOf(annotation(KEY, named("fields").setAnnotation(annotation("FieldSet")).build()));
 
     assertTrue(message.contains("element \"fields\" > annotation > type"), message);
+  }
+
+  // ---- names javac would read differently from the option ----
+
+  @Test
+  void typeWithADollarSignFailsAskingForTheCanonicalName() {
+    for (String type : List.of("a.b.Foo$Bar", "a.b.$Foo", "a.b.Foo$$Bar")) {
+      String message = errorOf(annotation(type));
+
+      assertTrue(message.contains("\"" + type + "\""), message);
+      assertTrue(message.contains("Outer.Inner"), message);
+    }
+  }
+
+  @Test
+  void classLiteralAndEnumTypeWithADollarSignFail() {
+    String classLiteral =
+        errorOf(annotation("a.b.C", named("using").setClass_("a.b.Outer$Inner").build()));
+    String enumType =
+        errorOf(
+            annotation(
+                "a.b.C",
+                named("shape")
+                    .setEnum(EnumConstant.newBuilder().setType("a.b.Json$Shape").setConstant("A"))
+                    .build()));
+
+    assertTrue(classLiteral.contains("element \"using\""), classLiteral);
+    assertTrue(classLiteral.contains("'$' is not allowed"), classLiteral);
+    assertTrue(enumType.contains("element \"shape\" > enum"), enumType);
+    assertTrue(enumType.contains("'$' is not allowed"), enumType);
+  }
+
+  @Test
+  void nameWithACharacterJavaIgnoresFails() {
+    // A zero-width space, a soft hyphen, a right-to-left override and a control character: javac
+    // drops each from an identifier, so "fie<ZWSP>lds" would be the element "fields".
+    String element = errorOf(annotation("a.b.C", named("fie\u200Blds").setInt(1).build()));
+    String constant =
+        errorOf(
+            annotation(
+                "a.b.C",
+                named("shape")
+                    .setEnum(EnumConstant.newBuilder().setType("a.b.Shape").setConstant("A\u00ADB"))
+                    .build()));
+    String type = errorOf(annotation("a.b.Ta\u202Eg"));
+    String control = errorOf(annotation("a.b.C", named("x\u0001").setInt(1).build()));
+
+    assertTrue(element.contains("an element name holds U+200B"), element);
+    assertTrue(constant.contains("an enum constant holds U+00AD"), constant);
+    assertTrue(type.contains("the type name holds U+202E"), type);
+    assertTrue(control.contains("holds U+0001"), control);
+  }
+
+  @Test
+  void typeNamedWithAWordATypeCannotHaveFails() {
+    for (String word : List.of("var", "record", "yield", "sealed", "permits")) {
+      String message = errorOf(annotation("a.b." + word));
+
+      assertTrue(message.contains("a type cannot be named '" + word + "'"), message);
+    }
+    String classLiteral = errorOf(annotation("a.b.C", named("using").setClass_("a.b.var").build()));
+    assertTrue(classLiteral.contains("a type cannot be named 'var'"), classLiteral);
+  }
+
+  @Test
+  void wordATypeCannotHaveIsFineAsAPackageOrElementName() {
+    JavaAnnotation a = from(annotation("a.record.Tag", named("var").setInt(1).build()));
+
+    assertEquals(TypeRef.of("a.record.Tag"), a.type());
+    assertEquals("var", a.elements().get(0).name());
+  }
+
+  // ---- arrays of one kind ----
+
+  @Test
+  void arrayWithItemsOfDifferentKindsFails() {
+    String message =
+        errorOf(
+            annotation(
+                "a.b.C",
+                named("names")
+                    .setArray(
+                        AnnotationArray.newBuilder()
+                            .addValue(string("a"))
+                            .addValue(string("b"))
+                            .addValue(AnnotationValue.newBuilder().setInt(3)))
+                    .build()));
+
+    assertTrue(message.contains("element \"names\" > item 3"), message);
+    assertTrue(message.contains("item 1 is a string and item 3 is an int"), message);
+  }
+
+  @Test
+  void arrayOfIntsAndLongsIsTwoKindsToo() {
+    String message =
+        errorOf(
+            annotation(
+                "a.b.C",
+                array(
+                    AnnotationValue.newBuilder().setLong(1).build(),
+                    AnnotationValue.newBuilder().setInt(2).build())));
+
+    assertTrue(message.contains("item 1 is a long and item 2 is an int"), message);
   }
 }

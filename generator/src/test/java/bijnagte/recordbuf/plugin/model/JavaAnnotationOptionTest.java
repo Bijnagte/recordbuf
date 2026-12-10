@@ -219,6 +219,22 @@ class JavaAnnotationOptionTest {
   }
 
   @Test
+  void invalidSecondValueIsNamedByItsPositionAndType() {
+    MessageOptions.Builder opts = MessageOptions.newBuilder();
+    opts.addExtension(RecordbufOptions.javaAnnotation, TAG);
+    opts.addExtension(RecordbufOptions.javaAnnotation, NESTED_ARRAY);
+    DescriptorProto m = DescriptorProto.newBuilder().setName("Pet").setOptions(opts).build();
+
+    String message = failureOf(() -> load(m));
+
+    assertTrue(
+        message.startsWith(
+            "recordbuf.java_annotation on message \"Pet\" is invalid at value 2 (a.b.C) > element"
+                + " \"names\" > item 1: "),
+        message);
+  }
+
+  @Test
   void invalidOneofValueNamesOptionElementAndPath() {
     OneofOptions.Builder opts = OneofOptions.newBuilder();
     opts.addExtension(RecordbufOptions.oneofJavaAnnotation, NESTED_ARRAY);
@@ -233,7 +249,7 @@ class JavaAnnotationOptionTest {
 
     assertTrue(message.contains("recordbuf.oneof_java_annotation"), message);
     assertTrue(message.contains("oneof \"Pet.kind\""), message);
-    assertTrue(message.contains("element \"names\" > item 1"), message);
+    assertTrue(message.contains("value 1 (a.b.C) > element \"names\" > item 1"), message);
   }
 
   @Test
@@ -250,7 +266,7 @@ class JavaAnnotationOptionTest {
 
     assertTrue(message.contains("recordbuf.field_java_annotation"), message);
     assertTrue(message.contains("field \"Pet.name\""), message);
-    assertTrue(message.contains("element \"names\" > item 1"), message);
+    assertTrue(message.contains("value 1 (a.b.C) > element \"names\" > item 1"), message);
   }
 
   @Test
@@ -263,7 +279,7 @@ class JavaAnnotationOptionTest {
 
     assertTrue(message.contains("recordbuf.carrier_java_annotation"), message);
     assertTrue(message.contains("file \"annotated.proto\""), message);
-    assertTrue(message.contains("element \"names\" > item 1"), message);
+    assertTrue(message.contains("value 1 (a.b.C) > element \"names\" > item 1"), message);
   }
 
   @Test

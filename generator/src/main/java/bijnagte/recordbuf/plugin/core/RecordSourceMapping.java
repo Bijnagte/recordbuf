@@ -792,9 +792,7 @@ public final class RecordSourceMapping {
       // <Cap>Value(<valType> value) implementing the interface. Message members cannot be
       // identity subtypes because each message is its own file.
       String valName = Oneof.valueRecordName(member);
-      var valRef =
-          new TypeRef.Named(
-              recordRef.pkg(), List.of(recordRef.shortName(), ifaceName), valName, List.of());
+      var valRef = recordRef.sub(ifaceName).sub(valName);
       iface.permit(valRef);
       // The value component type, read from the model (see {@link Field#type()}) — the member's
       // referenced record/enum's fully-typed name, or its boxed/reference scalar form (oneof
@@ -1018,11 +1016,7 @@ public final class RecordSourceMapping {
 
   /** A oneof member's wrapper record, nested in the oneof's sealed interface. */
   private static TypeRef.Named oneofValueRef(TypeRef.Named recordRef, Oneof oneof, Field member) {
-    return new TypeRef.Named(
-        recordRef.pkg(),
-        List.of(recordRef.shortName(), oneof.ifaceName()),
-        Oneof.valueRecordName(member),
-        List.of());
+    return recordRef.sub(oneof.ifaceName()).sub(Oneof.valueRecordName(member));
   }
 
   /**
@@ -1340,13 +1334,7 @@ public final class RecordSourceMapping {
     // Oneof component storage fields, each defaulting to null.
     for (var oneof : m.oneofs()) {
       builderClz.field(
-          J.field(
-                  new TypeRef.Named(
-                      recordRef.pkg(),
-                      List.of(recordRef.shortName()),
-                      oneof.ifaceName(),
-                      List.of()),
-                  oneof.componentName())
+          J.field(recordRef.sub(oneof.ifaceName()), oneof.componentName())
               .annotation(Annotation.NULLABLE)
               .initializer(J.raw("null"))
               .private_()
@@ -1422,15 +1410,7 @@ public final class RecordSourceMapping {
           J.method(compName)
               .public_()
               .returns(builderType)
-              .param(
-                  J.param(
-                      new TypeRef.Named(
-                          recordRef.pkg(),
-                          List.of(recordRef.shortName()),
-                          oneof.ifaceName(),
-                          List.of()),
-                      compName,
-                      Annotation.NULLABLE))
+              .param(J.param(recordRef.sub(oneof.ifaceName()), compName, Annotation.NULLABLE))
               .body(J.expr("this.@N0 = @N0", compName), J.ret("this"))
               .build());
     }

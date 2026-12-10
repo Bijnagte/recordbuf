@@ -24,6 +24,16 @@ class JavaKeywordsTest {
   }
 
   @Test
+  void fiveContextualKeywordsCannotNameAType() {
+    for (String word : new String[] {"var", "yield", "record", "sealed", "permits"}) {
+      assertTrue(JavaKeywords.isRestrictedTypeName(word), word);
+    }
+    for (String word : new String[] {"when", "module", "Record", "class", "Pet"}) {
+      assertFalse(JavaKeywords.isRestrictedTypeName(word), word);
+    }
+  }
+
+  @Test
   void safeAppendsAnUnderscoreOnlyWhenNeeded() {
     assertEquals("new_", JavaKeywords.safe("new"));
     assertEquals("getPet", JavaKeywords.safe("getPet"));
