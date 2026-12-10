@@ -16,6 +16,7 @@ import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Maps the view facts {@link bijnagte.recordbuf.plugin.model.Views} records on the model to Java:
@@ -105,9 +106,10 @@ public final class ViewSourceMapping {
    * The view methods of {@code m}'s record: a delegating flat accessor for each leaf of each view
    * it flattens (KTD3), its own {@code to<View>()} returning itself when it is a view, and the
    * {@code to<View>()} of each view it reaches through {@code not_null} fields only, returning the
-   * component. Empty for a message that is no view and flattens no field.
+   * component. Empty for a message that is no view and flattens no field. With {@code jackson}, a
+   * field leaf's accessor is its JSON property and carries the leaf's Jackson annotations (R16).
    */
-  static List<Method> viewMethods(Message m) {
+  static List<Method> viewMethods(Message m, boolean jackson, boolean micronautSerde) {
     boolean isView = m.viewInterface() != null;
     List<Method> out = new ArrayList<>();
     for (Field f : m.fields()) {
@@ -119,7 +121,12 @@ public final class ViewSourceMapping {
       // interface is implemented.
       boolean overrides = isView || flattened.required();
       for (Leaf leaf : leaves(flattened.view())) {
-        out.add(flatAccessor(f.javaName(), flattened.required(), leaf, overrides));
+        Field leafField = leaf.field();
+        List<Annotation> json =
+            jackson && leafField != null
+                ? CompositeJsonSourceMapping.leafAnnotations(leafField, micronautSerde)
+                : List.of();
+        out.add(flatAccessor(f.javaName(), flattened.required(), leaf, overrides, json));
       }
     }
     if (isView) {
@@ -243,12 +250,15 @@ public final class ViewSourceMapping {
     return Objects.requireNonNull(f.flattened(), f.name()).view().type().sub("Builder");
   }
 
-  /** One accessor of a view's record: its name, its return type and whether it may be null. */
-  private record Leaf(String name, TypeRef type, boolean isNullable) {
+  /**
+   * One accessor of a view's record: its name, its return type, whether it may be null, and the
+   * view's field it reads ({@code null} for a oneof holder).
+   */
+  private record Leaf(String name, TypeRef type, boolean isNullable, @Nullable Field field) {
 
     /** The leaf reached through a nullable view: {@code @Nullable}, boxed when primitive. */
     Leaf nullable() {
-      return new Leaf(name, TypeRefs.boxed(type), true);
+      return new Leaf(name, TypeRefs.boxed(type), true, field);
     }
   }
 
@@ -272,11 +282,11 @@ public final class ViewSourceMapping {
   }
 
   private static Leaf ownLeaf(Field f) {
-    return new Leaf(f.javaName(), f.type(), RecordSourceMapping.isNullableComponent(f));
+    return new Leaf(f.javaName(), f.type(), RecordSourceMapping.isNullableComponent(f), f);
   }
 
   private static Leaf oneofLeaf(Oneof oneof) {
-    return new Leaf(oneof.componentName(), oneof.iface(), true);
+    return new Leaf(oneof.componentName(), oneof.iface(), true, null);
   }
 
   private static Method abstractAccessor(Leaf leaf) {
@@ -289,15 +299,17 @@ public final class ViewSourceMapping {
 
   /**
    * The composite's accessor of {@code leaf}, read through the view component {@code component}: a
-   * nullable component is null-guarded and makes the leaf nullable.
+   * nullable component is null-guarded and makes the leaf nullable. It carries {@code json}, the
+   * leaf's Jackson annotations.
    */
   private static Method flatAccessor(
-      String component, boolean required, Leaf leaf, boolean overrides) {
+      String component, boolean required, Leaf leaf, boolean overrides, List<Annotation> json) {
     Leaf exposed = required ? leaf : leaf.nullable();
     Method.Builder accessor = J.method(exposed.name());
     if (overrides) {
       accessor.override();
     }
+    json.forEach(accessor::annotation);
     if (exposed.isNullable()) {
       accessor.annotation(Annotation.NULLABLE);
     }

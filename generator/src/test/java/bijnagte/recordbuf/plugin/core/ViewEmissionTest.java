@@ -120,7 +120,10 @@ class ViewEmissionTest {
     String flat = oneLine(source("shop/OrderLineId.java"));
 
     assertTrue(flat.contains(") implements OrderLineIdView, ProtobufMessage {"), flat);
-    assertTrue(flat.contains("@Override public String order() { return orderId.order(); }"), flat);
+    assertTrue(
+        flat.contains(
+            "@Override @JsonProperty(\"order\") public String order() { return orderId.order(); }"),
+        flat);
     assertTrue(flat.contains("@Override public OrderId toOrderId() { return orderId; }"), flat);
     assertTrue(
         flat.contains("@Override public OrderLineId toOrderLineId() { return this; }"), flat);
@@ -132,7 +135,7 @@ class ViewEmissionTest {
 
     assertTrue(
         flat.contains(
-            "@Override @Nullable public Long version() {"
+            "@Override @JsonProperty(\"version\") @Nullable public Long version() {"
                 + " return metadata == null ? null : metadata.version(); }"),
         flat);
   }

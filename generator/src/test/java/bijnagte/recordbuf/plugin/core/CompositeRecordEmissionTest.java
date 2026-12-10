@@ -56,9 +56,17 @@ class CompositeRecordEmissionTest {
   void aRequiredViewsLeavesDelegateToTheComponent() {
     String flat = petSource(generateShop(shop()));
 
-    assertTrue(flat.contains("@Override public String id() { return petId.id(); }"), flat);
-    assertTrue(flat.contains("@Override public String name() { return data.name(); }"), flat);
-    assertTrue(flat.contains("@Override public int legs() { return data.legs(); }"), flat);
+    assertTrue(
+        flat.contains("@Override @JsonProperty(\"id\") public String id() { return petId.id(); }"),
+        flat);
+    assertTrue(
+        flat.contains(
+            "@Override @JsonProperty(\"name\") public String name() { return data.name(); }"),
+        flat);
+    assertTrue(
+        flat.contains(
+            "@Override @JsonProperty(\"legs\") public int legs() { return data.legs(); }"),
+        flat);
   }
 
   @Test
@@ -107,8 +115,13 @@ class CompositeRecordEmissionTest {
 
     assertTrue(flat.contains(") implements OrderLineIdView, ProtobufMessage {"), flat);
     assertTrue(
-        flat.contains("@Override public String order() { return orderLineId.order(); }"), flat);
-    assertTrue(flat.contains("@Override public int line() { return orderLineId.line(); }"), flat);
+        flat.contains(
+            "@Override @JsonProperty(\"order\") public String order() { return orderLineId.order(); }"),
+        flat);
+    assertTrue(
+        flat.contains(
+            "@Override @JsonProperty(\"line\") public int line() { return orderLineId.line(); }"),
+        flat);
     assertTrue(
         flat.contains("@Override public OrderLineId toOrderLineId() { return orderLineId; }"),
         flat);
@@ -123,9 +136,13 @@ class CompositeRecordEmissionTest {
 
     assertTrue(flat.contains(") implements PetSummaryView, ProtobufMessage {"), flat);
     assertTrue(
-        flat.contains("@Override @Nullable public Long version() { return summary.version(); }"),
+        flat.contains(
+            "@Override @JsonProperty(\"version\") @Nullable public Long version() { return summary.version(); }"),
         flat);
-    assertTrue(flat.contains("@Override public String title() { return summary.title(); }"), flat);
+    assertTrue(
+        flat.contains(
+            "@Override @JsonProperty(\"title\") public String title() { return summary.title(); }"),
+        flat);
   }
 
   @Test
@@ -145,7 +162,10 @@ class CompositeRecordEmissionTest {
 
     assertTrue(flat.contains("record Sibling("), flat);
     assertTrue(flat.contains(") implements Outer.InnerView, ProtobufMessage {"), flat);
-    assertTrue(flat.contains("@Override public String label() { return inner.label(); }"), flat);
+    assertTrue(
+        flat.contains(
+            "@Override @JsonProperty(\"label\") public String label() { return inner.label(); }"),
+        flat);
     assertTrue(flat.contains("@Override public Inner toInner() { return inner; }"), flat);
   }
 
