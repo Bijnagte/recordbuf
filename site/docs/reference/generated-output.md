@@ -58,3 +58,56 @@ The plugin speaks the standard protoc plugin protocol: it reads a `CodeGenerator
 stdin and writes a `CodeGeneratorResponse` to stdout. Generation errors go in the response's
 `error` field. Only fatal plugin failures, such as a malformed request, log to stderr (SLF4J)
 and exit non-zero. Supported features: `FEATURE_PROTO3_OPTIONAL_VALUE`.
+
+## Views
+
+A [view](options.md#views) gets a view interface, and a composite that flattens views gets a flat
+surface over them. For the `Pet` of the [options example](options.md#views), which flattens a
+required `PetId` and `PetData` and a nullable `PetMetadata`:
+
+```java
+Pet pet = Pet.builder()
+    .id(UUID.randomUUID())          // flat leaf setters fill each view's builder
+    .name("Rex")
+    .addedAt(Instant.now())
+    .build();
+
+pet.name();                         // "Rex", read through the PetData component
+pet.data();                         // the PetData component itself
+pet.toPetId();                      // the PetId component, typed as the view record
+PetIdView id = pet;                 // Pet implements the interfaces of its not_null views
+PetId key = pet.toPetId().toKey();  // the id without unknown fields or JSON extras
+```
+
+| Generated | Shape |
+|---|---|
+| view interface (`PetIdView`) | an accessor for each of the view's own fields and oneofs, typed as on the record, and `to<View>()` returning the view record (`PetId toPetId()`). It extends the interfaces of the views it flattens as `not_null`, and declares the fields of the views it flattens as nullable accessors. A top-level view's interface is its own file in the view's Java package; a nested view's is a nested interface beside the nested record |
+| view record (`PetId`) | implements its view interface; `toPetId()` returns `this`; `toKey()` (below) |
+| composite record (`Pet`) | one component per view (`petId`, `data`, `metadata`); a flat accessor in the record body for every field of every view it flattens, transitively; `to<View>()` for each `not_null` view; `implements` the interfaces of its `not_null` views |
+| composite builder | whole-view setters (`petId(PetId)`) and a flat setter per view field (`id(UUID)`) |
+
+- **Flat accessors** are ordinary record-style methods (`name()`, not `getName()`) that delegate to the
+  view component. They are not interface default methods, so a framework that reflects on the record
+  class sees them. A field of a nullable view is `@Nullable`, boxed when it is a primitive, and null when
+  the view is absent. A view's `field_java_annotation` values are on the view interface's method and on
+  every composite's flat accessor too.
+- **The record stays nested.** The canonical constructor, `equals`, `hashCode` and `toString` are over
+  the components, so each view keeps its own presence and unknown fields.
+- **`to<View>()`** is on every view interface, so any value of a view converts to the typed view record:
+  a view returns itself and a composite returns its component.
+- **`toKey()`** is on every view record. It returns the same value with no unknown fields and no JSON
+  extras, in the view and in every view it flattens, or `this` when there is nothing to drop. Use it
+  before using a view as a map key or a batch loader key: an id decoded with unknown data then still
+  equals the one you stored. The [GraphQL wiring](graphql.md#id-views) calls it on every id it loads.
+- **The builder** keeps one sub-builder per view and creates it on the first flat setter, from the view
+  already set, if any. A whole-view setter replaces it. `build()` builds the sub-builders, and a view
+  no setter touched stays null, so a `not_null` view that was never set still fails construction.
+- **Formats.** The codec, the `Interop` converter, the Avro converter and the gRPC marshallers treat a
+  view field as the nested message it is on the wire. The Jackson surface is flat: every field of the
+  tree is a property of the composite's JSON object, and the composite's JSON creator builds each view
+  from them. A nullable view is present in JSON when any of its properties is, so a view that is
+  present but writes no property (all its fields unset, and all with presence) reads back as null.
+  Only the composite's `jsonExtras` keeps unknown JSON properties. `micronaut_serde=on` generates the
+  same shape.
+- **A view field that is not flattened is nested everywhere.** A `repeated PetId pet_ids` is
+  `"petIds": [{"id": "..."}]` in JSON.

@@ -20,6 +20,9 @@ it emits a Java `record` / `enum` that carries:
 - its own protobuf **codec**, byte-compatible with protobuf-java,
 - an **unknown-field carrier**, so fields from a newer schema survive a decode → encode round-trip,
 - a **builder**, **sealed-interface oneofs**, and **native well-known types** (`Instant`, `Duration`, …),
+- opt-in **[views](https://bijnagte.github.io/recordbuf/reference/options/#views)**: a message can
+  flatten other messages, so its record exposes their fields and implements a generated interface
+  for each view it requires, while the protobuf wire keeps them nested,
 - optional bindings: **Jackson JSON** annotations, an **Avro** specific record + converter, a
   **protobuf-java interop** converter, an opt-in **GraphQL** schema and wiring, and an opt-in
   **JSON Schema** file.
@@ -81,7 +84,7 @@ SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (defaul
 | [Tutorial](https://bijnagte.github.io/recordbuf/tutorial/) | A `.proto` to a verified round trip in ten minutes |
 | [Build setup](https://bijnagte.github.io/recordbuf/setup/) | Gradle, Maven and `protoc` recipes using the released artifacts |
 | [Modules](https://bijnagte.github.io/recordbuf/modules/) | Which artifact you need, with coordinates and Javadoc |
-| [Reference](https://bijnagte.github.io/recordbuf/reference/generated-output/) | Generated output, plugin parameters, options, bindings, GraphQL, decode limits |
+| [Reference](https://bijnagte.github.io/recordbuf/reference/generated-output/) | Generated output, plugin parameters, options (views included), bindings, GraphQL, decode limits |
 | [Pet store samples](https://bijnagte.github.io/recordbuf/guides/petstore/) | One set of records over REST, gRPC, GraphQL and Avro, in Spring Boot, Netflix DGS, Micronaut and Quarkus |
 | [Coming from protobuf-java](https://bijnagte.github.io/recordbuf/guides/protobuf-java/) | What changes, what stays, and the interop converter |
 

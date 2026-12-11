@@ -14,7 +14,7 @@ that turns `.proto` files into Java records + protobuf codecs.
   - `:recordbuf-generator` → `generator/` — the plugin itself. Its graphql-java dependency is `implementation`: the GraphQL bridge builds each `.graphqls` as graphql-java's SDL AST, and the generated `.rec` code never references it.
   - `:recordbuf-runtime` → `runtime/` — the codec helpers generated code calls
     into (`bijnagte.recordbuf.runtime`).
-  - `:recordbuf-options` → `options/` — the `recordbuf_options.proto`.
+  - `:recordbuf-options` → `options/` — the `recordbuf_options.proto`. Its view options are `(recordbuf.view)` (message, 50025: declares a view, optional interface `name`), `(recordbuf.flatten)` (field, 50026: flattens a singular view-typed field) and `(recordbuf.view_naming)` (file, 50027: interface `prefix`/`suffix`), with the `view_prefix`/`view_suffix` plugin parameters below the file rule. `(recordbuf.entity)` keys and `(recordbuf.ref)` fields may be id views (no new members). Next free extension tag: 50028.
   - `:recordbuf-codegen` → `codegen/` — the generator-only Java source AST + renderer.
   - `:recordbuf-avro` → `avro/` — Avro runtime support (WKT ↔ Avro conversions).
   - `:recordbuf-json` → `json/` — Jackson support generated records use (temporal /
@@ -44,11 +44,18 @@ that turns `.proto` files into Java records + protobuf codecs.
 - The plugin's own source lives under
   `generator/src/main/java/bijnagte/recordbuf/plugin` (subpackages
   `plugin.model` (proto model: a `Field` holds a sealed `FieldShape`: scalar, enum, generated message,
-  well-known type or map), `plugin.types` (type mapping, the `WellKnownType` registry and
+  well-known type or map; `Views` is the request-wide view index, built once in `GenerationRun` beside
+  `IdentityCases` and `GraphQlInputs`: it infers views, names their interfaces, rejects cycles, diamonds,
+  nested required views and name collisions in one error, and records the facts on the model as
+  `Message.viewInterface` and `Field.flattened` (a `FlattenedView`), so writers never re-derive them;
+  `Relations` validates id-view entity keys and refs), `plugin.types` (type mapping, the `WellKnownType` registry and
   `ProtoScalar`), `plugin.bridge` (the format-bridge seam), `plugin.core` (protobuf record, codec and
   enum sources; the codec picks one `FieldCodec` strategy per shape through `FieldCodecs`, with the
   shared predicates in `CodecTraits`, the map-entry codec in `MapEntryCodecSourceMapping` and the
-  well-known-type codec in `WktCodec`), and one package per format: `plugin.avro`,
+  well-known-type codec in `WktCodec`; `ViewSourceMapping` emits the view interfaces and a record's view
+  surface (implements, flat accessors, `to<View>()`, `toKey()`, the builder's lazy sub-builders and flat
+  setters), and `CompositeJsonSourceMapping` the composite's flat Jackson creator and getters; the codec,
+  `Interop` and Avro see a view field as an ordinary nested message), and one package per format: `plugin.avro`,
   `plugin.graphql`, `plugin.jsonschema`, `plugin.grpc`. `plugin.nativeimage` is not a format: it emits GraalVM
   native-image metadata (`native_image=on`, no file option) as resource files under `META-INF/native-image/recordbuf-generated/`,
   with what a bridge needs from it passed through `FormatBridge.nativeImageHints` (so it never depends on a format package). A format package may depend on `core`, `bridge`,

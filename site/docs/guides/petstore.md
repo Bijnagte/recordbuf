@@ -10,7 +10,7 @@ There are four pet store samples, one per framework: [Spring Boot]({{ repo_url }
 | GraphQL path | Generated schema and wiring | Generated schema and wiring | Generated schema and wiring | SmallRye, code-first: the records are the GraphQL types, annotated from an annotated copy of the proto |
 | Subscriptions transport | Server-sent events | Server-sent events | graphql-ws on a WebSocket | graphql-ws on a WebSocket |
 | Native image | No | No | Yes (`nativeScenarioTest`) | Yes (`nativeScenarioTest`) |
-| Notable glue | Spring for GraphQL builder customizer; gRPC services extend the generated base classes | A `DgsFederationResolver` over recordbuf's entity helpers; DataLoaders named after the record classes | Jackson databind, not Micronaut Serde; a `GraphQL` bean; Hibernate Validator used directly | A `JsonMapperBuilderCustomizer`; `@GrpcService` on the generated base classes; no GraphQL mutation can take a record as input |
+| Notable glue | Spring for GraphQL builder customizer; gRPC services extend the generated base classes | A `DgsFederationResolver` over recordbuf's entity helpers; DataLoaders named after the record classes | Jackson databind, not Micronaut Serde; a `GraphQL` bean; Hibernate Validator used directly | A `JsonMapperBuilderCustomizer`; `@GrpcService` on the generated base classes; `@Query` on the view fields through `field_java_annotation`; the `kind` oneof input is flat, not `@oneOf` |
 
 The GraphQL schema and wiring come from the `graphql=on` [plugin parameter](../reference/graphql.md) in every sample except Quarkus, which does not use them. The Micronaut and Quarkus samples need a framework release that runs on Jackson 3, because recordbuf's JSON support is a Jackson 3 module.
 
@@ -54,19 +54,30 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
 !!! note "The sample builds the plugin from source"
     Inside this repository the sample points `protoc` at the launcher built from the repository. In your own project use the released plugin, as shown in [Build setup](../setup/index.md).
 
+## The shape: views
+
+The proto splits a pet into three [views](../reference/options.md#views): `PetId` (what identifies it), `PetData` (what a client says about it) and `PetMetadata` (what the server records). `Pet` flattens all three as `not_null`, so a `Pet` read from any rpc has a non-null `id()` and `addedAt()`, and its record implements `PetIdView`, `PetDataView` and `PetMetadataView`. `Order` is built the same way from `OrderId`, `OrderData` and `OrderMetadata`.
+
+- `CreatePet` takes a `PetData`, so a client never sends an id or a timestamp. `UpdatePet` takes an `UpdatePetRequest`, which flattens `PetId` and `PetData`.
+- Every request, event and ref that names a pet or an order carries the id view: `GetPetRequest`, `AdvanceOrderRequest`, `OrderStatusUpdate`, and `OrderData.pet_ids` as a `repeated PetId`.
+- The repositories and services take a `PetIdView`, so they accept a `PetId`, a `Pet` or a request that carries one.
+- Jackson JSON and GraphQL are flat (`{"id": ..., "name": ..., "addedAt": ...}`), while the protobuf wire, proto3 JSON and the Avro events keep each view a nested message.
+- The GraphQL batch loaders are keyed by `PetId` and `OrderId`, which the generated wiring passes through `toKey()`.
+
 ## A tour by transport
 
 | You want to see | Look at |
 |---|---|
 | Records generated from one schema | `samples/proto/petstore/v1/petstore.proto` (shared by every pet store sample) |
-| A sealed oneof (`Pet.Kind`: dog, cat or bird) | `Pet` in the proto, and `SchemaShapeTest` |
-| `Timestamp` as `java.time.Instant`, repeated and map fields | `Pet.addedAt`, `Pet.tags`, `Order.attributes` |
+| Views: `Pet` composed of `PetId`, `PetData` and `PetMetadata`, with flat accessors and view interfaces | the `Views` part of the proto, `domain/PetRepository` (lookups take a `PetIdView`), and `SchemaShapeTest` |
+| A sealed oneof (`PetData.Kind`: dog, cat or bird), flat on `Pet` | `PetData` in the proto, and `SchemaShapeTest` |
+| `Timestamp` as `java.time.Instant`, repeated and map fields | `PetMetadata.added_at`, `PetData.tags`, `OrderData.attributes` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | **REST** with the records as request and response bodies | `rest/` |
 | **gRPC** stubs generated from the proto's services, with the records as the messages | `grpc/` extends the generated `PetServiceGrpc` and `OrderServiceGrpc`; `WatchOrder` for server streaming; reflection for grpcurl |
 | **GraphQL** schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
-| A graph edge from a relationship (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids` |
-| Apollo Federation entities | `(recordbuf.entity)` in the proto |
+| A graph edge from a relationship (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids` |
+| Apollo Federation entities keyed by an id view | `(recordbuf.entity) = {key: "pet_id"}` in the proto |
 | Validation constraints on every transport | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService` |
 | The **Avro** bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
 | **Schema evolution** without lockstep upgrades | `evolution/UnknownFieldsTest` |
@@ -93,7 +104,7 @@ The [Micronaut sample]({{ repo_url }}/blob/main/samples/petstore-micronaut/READM
 
 ## Quarkus sample
 
-The [Quarkus sample]({{ repo_url }}/blob/main/samples/petstore-quarkus/README.md) also serves all three transports, with SmallRye GraphQL, which is code-first. There is no generated schema: the records are the GraphQL types, and recordbuf's [annotation options](../reference/options.md) write the SmallRye annotations (`@Union` for `Pet.kind`, `@Key` for federation) on them from the proto. That is why the sample generates from its own annotated copy of the proto. SmallRye reads a record's public `@JsonCreator` as its input type, and recordbuf's `fromJson` has no carrier parameter, so the request records are input types of the `placeOrder` and `advanceOrder` mutations. SmallRye cannot take `Pet` as an input type (`@Key` sits on the same class, and its oneof input is flat, not a `@oneOf`), and cannot bind a `Map` field of a record input, so the mutations that create a pet or send order `attributes` are missing, and the scenarios that need them are disabled by name against `docs/known-findings.md`.
+The [Quarkus sample]({{ repo_url }}/blob/main/samples/petstore-quarkus/README.md) also serves all three transports, with SmallRye GraphQL, which is code-first. There is no generated schema: the records are the GraphQL types, and recordbuf's [annotation options](../reference/options.md) write the SmallRye annotations (`@Union` for `PetData.kind`, `@Key` for federation, and `@Query` on every view field) on them from the proto. That is why the sample generates from its own annotated copy of the proto. SmallRye makes a GraphQL field of a getter or a `@Query` method only, and a record's accessors are neither, so `field_java_annotation` puts `@Query` on each view field: recordbuf copies it onto the view interface's method and onto `Pet`'s and `Order`'s flat accessors. SmallRye reads a record's public `@JsonCreator` as its input type, and recordbuf's `fromJson` has no carrier parameter, so `createPet` takes a `PetData`, `updatePet` an `UpdatePetRequest`, and `placeOrder` and `advanceOrder` their request records. Two gaps remain, each disabling the scenarios it affects by name against `docs/known-findings.md`: SmallRye reads the `kind` oneof input flat (`kind: String`, `dog`, `cat`, `bird`, not a `@oneOf` `kind`), and it cannot bind a `Map` field of a record input, so `placeOrder` cannot take order `attributes`.
 
 ## Native image
 

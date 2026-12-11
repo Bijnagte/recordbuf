@@ -30,15 +30,15 @@ message Order {
 }
 ```
 
-`Order.pets` is then a list of `Pet`, beside `petIds`. A singular id gives a to-one edge. `type` names the target message, `edge` names the new field, and `key` (optional) names the target's key field. The key defaults to the target's `(recordbuf.entity)` key, or to `id`. The id and the key must have the same Java type, so `Pet.id` carries the same `java_type`.
+`Order.pets` is then a list of `Pet`, beside `petIds`. A singular id gives a to-one edge. `type` names the target message, `edge` names the new field, and `key` (optional) names the target's key field. The key defaults to the target's `(recordbuf.entity)` key, or to `id`. The id and the key must have the same Java type, so `Pet.id` carries the same `java_type`. The id field can also be an id view, typed as the view the target's key flattens: see [Id views](#id-views).
 
-An edge resolves through a DataLoader that the app registers once per referenced type, under the referenced record's class name (`Class#getName()`). With Spring for GraphQL, `BatchLoaderRegistry.forTypePair(UUID.class, Pet.class)` registers it under that name by default. With plain graphql-java, `DataLoaders.register` does. All the edges of one request batch into a single loader call. An id the loader does not return resolves to `null`, with a GraphQL error that names the record type and the id.
+An edge resolves through a DataLoader that the app registers once per referenced type, under the referenced record's class name (`Class#getName()`). With Spring for GraphQL, `BatchLoaderRegistry.forTypePair(UUID.class, Pet.class)` registers it under that name by default (an [id view](#id-views) key registers the view class, `forTypePair(PetId.class, Pet.class)`). With plain graphql-java, `DataLoaders.register` does. All the edges of one request batch into a single loader call. An id the loader does not return resolves to `null`, with a GraphQL error that names the record type and the id.
 
 An edge that names a `key` other than the target's default key (its entity key, else `id`) matches ids against that field, so it reads a separate loader named `<class name>#<key field>` (`DataLoaders.name(Pet.class, "sku")`). Register it with `DataLoaders.register(registry, Pet.class, "sku", loader)`, or in Spring with `BatchLoaderRegistry.forName(...)`. A missing loader fails with a message that names the exact loader name it expected.
 
 A singular id without presence (a plain `string`, integer or `bool` field, not `optional`) cannot tell unset from set, so the proto default (`""`, `0`, `false`) means no edge: the edge is `null`, with no loader call and no error. `optional` ids and `java_type` ids are `null` when unset; an `optional` `""` is a real id. Repeated ids are looked up as they are.
 
-`(recordbuf.entity) = {key: "id"}` makes a message a Federation v2 entity. Its schema type carries `@key(fields: "id")`, and `_entities` lookups read through the same DataLoader as edges. The key is a singular string, integer or bool field that is always present: a oneof member, a `bytes`, `float` or `double` field fails generation. A relationship's `key` may not be a oneof member. Relationships work without an entity key, and an entity key does not need a relationship.
+`(recordbuf.entity) = {key: "id"}` makes a message a Federation v2 entity. Its schema type carries `@key(fields: "id")`, and `_entities` lookups read through the same DataLoader as edges. The key is a singular string, integer or bool field that is always present: a oneof member, a `bytes`, `float` or `double` field fails generation. It can also be a flattened [id view](#id-views), whose fields are then the key. A relationship's `key` may not be a oneof member. Relationships work without an entity key, and an entity key does not need a relationship.
 
 `resolvable: false` declares a stub for an entity owned by another subgraph. The stub is a proto message with the same name as the entity, in this service's own proto package, that holds only its key field. The generator never synthesizes one. Its schema type carries `@key(..., resolvable: false)`, no loader is asked for it, and an edge to it resolves to a key-only record built from the id.
 
@@ -62,7 +62,7 @@ flowchart TB
   class sdl,wiring,rt internal
 ```
 
-The [pet store sample](https://github.com/Bijnagte/recordbuf/blob/main/samples/petstore/README.md#how-the-graphql-side-works) runs all of this: edges, federation entities and a `watchOrder` subscription.
+The [pet store sample](https://github.com/Bijnagte/recordbuf/blob/main/samples/petstore/README.md#how-the-graphql-side-works) runs all of this: edges, federation entities keyed by id views and a `watchOrder` subscription.
 
 ## Scalars as arguments
 
@@ -104,19 +104,16 @@ An input root is a message declared as one, or the request type of an rpc in a `
 ```proto
 message PlaceOrderRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  repeated string pet_ids = 1 [
-    (recordbuf.java_type) = "java.util.UUID",
-    (recordbuf.constraints) = {not_empty: true}
-  ];
+  repeated PetId pet_ids = 1 [(recordbuf.constraints) = {not_empty: true}];
   map<string, string> attributes = 2;
 }
 ```
 
-Every request type of an rpc is an input root without any declaration. `CreatePet(Pet)` makes `Pet` an input root, and `PetInput` is generated next to `Pet`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The `service` declaration is read for its request types only; the generator writes no service code.
+Every request type of an rpc is an input root without any declaration. `CreatePet(PetData)` makes `PetData` an input root, and `PetDataInput` is generated next to `PetData`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The `service` declaration is read for its request types only; the generator writes no service code.
 
 ```proto
 service PetService {
-  rpc CreatePet(Pet) returns (Pet);
+  rpc CreatePet(PetData) returns (Pet);
   rpc ListPets(ListPetsRequest) returns (ListPetsResponse);
 }
 ```
@@ -134,24 +131,26 @@ The rules:
 The pet store generates these inputs (abridged):
 
 ```graphql
-input PetInput {
-  id: String
+input PetDataInput {
   name: String
   status: PetStatus
-  addedAt: DateTime
   tags: [String!]
   priceCents: Long
-  kind: PetKindInput
+  kind: PetDataKindInput
 }
 
-input PetKindInput @oneOf {
+input PetDataKindInput @oneOf {
   dog: DogInput
   cat: CatInput
   bird: BirdInput
 }
 
+input PetIdInput {
+  id: String!
+}
+
 input PlaceOrderRequestInput {
-  petIds: [String!]
+  petIds: [PetIdInput!]
   attributes: [PlaceOrderRequestAttributesEntryInput!]
 }
 
@@ -165,11 +164,11 @@ The `@recordbufMapEntry` directive comes from the shared runtime schema, so load
 
 ### Reading an argument
 
-The app writes the `Mutation` root. The pet store's `createPet` takes the `PetInput` from the list above:
+The app writes the `Mutation` root. The pet store's `createPet` takes the `PetDataInput` from the list above:
 
 ```graphql
 type Mutation {
-  createPet(input: PetInput!): Pet!
+  createPet(input: PetDataInput!): Pet!
 }
 ```
 
@@ -182,8 +181,8 @@ class PetGraphQlController {
 
   @MutationMapping
   Pet createPet(DataFetchingEnvironment env) {
-    Pet pet = Inputs.argument(env, "input", Pet.class);
-    return pets.create(GraphQlValidation.validated(validator, pet));
+    PetData data = Inputs.argument(env, "input", PetData.class);
+    return pets.create(GraphQlValidation.validated(validator, data));
   }
 }
 ```
@@ -214,3 +213,77 @@ GraphQLError unreadableInput(GraphqlErrorException e, DataFetchingEnvironment en
 ```
 
 Match the outer exception, not its cause. The cause is the underlying violation, and a handler for it answers without the input path. Plain graphql-java reports the exception as a field error with the field's path, so it needs no mapping.
+
+## Views
+
+A composite, a message that flattens [views](options.md#views), is flat in GraphQL as it is in Jackson JSON, and each view becomes an interface:
+
+- **Interfaces.** A view that has an object type and at least one field gets an SDL `interface`, named like its Java view interface (`PetIdView`), in its own file's schema only. Its fields are the view's fields and oneof unions, without edges. A view declared `RECORDBUF_GRAPHQL_INPUT` has no object type and gets no interface.
+- **Flat object types.** A composite's object type has every field of its view tree as its own field, and the views' edges too. A field reached through a nullable view is nullable. The type implements the interface of each view it requires through `not_null` flattened fields, and the interfaces those views require in turn, as GraphQL wants them all listed. A view's own object type implements its interface.
+- **Flat input types.** A composite's input type is flat as well (`UpdatePetRequestInput` has `id`, `name`, `kind` and the rest), with no interfaces, since GraphQL input types have none. `Inputs.argument` reads it into the composite record through its flat JSON.
+
+From the pet store's schema (abridged):
+
+```graphql
+interface PetIdView {
+  id: String
+}
+
+type PetId implements PetIdView {
+  id: String
+}
+
+type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id") {
+  id: String
+  name: String!
+  kind: PetDataKind
+  addedAt: DateTime
+}
+```
+
+**Interface type resolvers.** An interface is open: the types that implement it can be declared in other files, which no single file's wiring can see. Each generated wiring lists the interfaces it declares and the record class of each of its object types that implements one. `RecordbufGraphQl.configure(wiring, fileWirings...)` merges them and gives each interface one type resolver, which maps a record to its object type by class. Pass the wirings of every file of the schema to one `configure` call: a record whose file wiring was not passed fails to resolve, with an error that names the interface and the class.
+
+### Id views
+
+An *id view* is a view that identifies an entity. It may have more than one field, which makes a composite key. Every view record has a `toKey()` (see [Generated output](generated-output.md#views)), so any view can be one.
+
+- **Entity key.** `(recordbuf.entity) = {key: "pet_id"}` can name a flattened view field. The key is then every field of the view, transitively, and `@key(fields:)` lists them flat: `@key(fields: "id")` for `PetId`, `@key(fields: "tenantId id")` for a two-field view. Each of those fields must be a singular string, integer or bool field, and not a oneof member.
+- **Refs.** `(recordbuf.ref)` can sit on a field typed as the id view, singular or repeated. The ref field itself is not flattened. It matches a target whose entity key is a flattened field of the same view, and a ref and a key that hold different views, or a view and a scalar, fail generation. A singular id view that is null has no edge.
+- **Stubs.** An entity declared `resolvable: false` can be keyed by an id view too. Its stub record is built from the view, without a loader.
+- **Loaders.** Edges and `_entities` lookups read the target's loader under its default name, `DataLoaders.name(Pet.class)`, and the loader is keyed by the id view record. The generated wiring passes every id through `toKey()` first. `_entities` converts the representation's key fields into the view record with Jackson, then calls `toKey()`. So a loader's map keys are view records without unknown fields or JSON extras: the ones `toKey()` returns, or records built with the builder. With Spring for GraphQL, register `BatchLoaderRegistry.forTypePair(PetId.class, Pet.class)`.
+- **The id field nests.** A ref field is a view field that is not flattened, so a repeated id view is a list of objects: `petIds: [PetId!]!` on the object type, `[PetIdInput!]` on input types, and `"petIds": [{"id": "..."}]` in JSON.
+
+A two-field id view, as in the fixtures' `graphql_views.proto` (abridged):
+
+```proto
+message TenantAnimalId {
+  option (recordbuf.view) = {};
+  string tenant_id = 1;
+  string id = 2;
+}
+
+message Animal {
+  option (recordbuf.entity) = {key: "animal_id"};
+  TenantAnimalId animal_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  string name = 2;
+}
+
+message Visit {
+  repeated TenantAnimalId animal_ids = 1 [(recordbuf.ref) = {type: "Animal", edge: "animals"}];
+}
+```
+
+```graphql
+type Animal implements TenantAnimalIdView @key(fields: "tenantId id") {
+  tenantId: String!
+  id: String!
+  name: String!
+}
+
+type Visit {
+  animalIds: [TenantAnimalId!]!
+  animals: [Animal]!
+}
+```
+
+All the edges of a request still batch into one loader call per target type.

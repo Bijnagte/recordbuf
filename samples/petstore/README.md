@@ -24,8 +24,9 @@ flowchart TB
 | Feature | Where to look |
 |---|---|
 | Records generated from one schema | `samples/proto/petstore/v1/petstore.proto` (shared by every pet store sample; this build adds `../proto` as a proto source directory) |
-| Sealed oneof (`Pet.Kind`: dog, cat or bird) | `Pet` in the proto, `SeedData` and `SchemaShapeTest` |
-| `Timestamp` as `java.time.Instant`, repeated and map fields | `Pet.addedAt`, `Pet.tags`, `Order.attributes` |
+| Views: `Pet` composed of `PetId`, `PetData` and `PetMetadata` (and `Order` of `OrderId`, `OrderData` and `OrderMetadata`), with flat accessors, view interfaces and no nullable id or timestamp | the `Views` part of the proto, [The shape](#the-shape-views), `domain/PetService`, `SchemaShapeTest` |
+| Sealed oneof (`PetData.Kind`: dog, cat or bird), flat on `Pet` | `PetData` in the proto, `SeedData` and `SchemaShapeTest` |
+| `Timestamp` as `java.time.Instant`, repeated and map fields | `PetMetadata.added_at`, `PetData.tags`, `OrderData.attributes` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | Builders instead of constructors | every `*.builder()` and `toBuilder()` call in `domain/` |
 | REST with the records as bodies, via Jackson | `rest/` |
@@ -33,15 +34,35 @@ flowchart TB
 | gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` (the other gRPC scenarios are `GrpcScenarios`) |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
 | GraphQL schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
-| A graph edge from a relationship option (`Order.pets`) | `(recordbuf.ref)` on `Order.pet_ids`, `graphql/GraphQlConfig` |
-| GraphQL mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `GraphQlMutationScenarios` |
+| A graph edge from a relationship option (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids`, `graphql/GraphQlConfig` |
+| GraphQL mutations with generated input types (`PetDataInput`, the flat `UpdatePetRequestInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `GraphQlMutationScenarios` |
 | `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
-| Apollo Federation entities (`@key` on Pet and Order) | `(recordbuf.entity)` in the proto, `GraphQlFederationScenarios` |
+| Apollo Federation entities (`@key` on Pet and Order), keyed by their id views | `(recordbuf.entity) = {key: "pet_id"}` in the proto, `GraphQlFederationScenarios` |
 | GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController`, `GraphQlSubscriptionScenarios` |
 | Validation constraints, enforced by Spring on REST and by the app on gRPC and GraphQL mutations | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService`, `graphql/GraphQlValidation` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
 | Schema evolution without lockstep upgrades | `evolution/UnknownFieldsTest`, `grpc/GrpcApiTest` |
 | One black-box test suite, shared with the other pet store samples | `../scenarios`, bound to this app by the `scenarios/Spring*ScenariosTest` classes |
+
+## The shape: views
+
+A pet is three [views](https://bijnagte.github.io/recordbuf/reference/options/#views): `PetId` (what
+identifies it), `PetData` (what a client says about it) and `PetMetadata` (what the server records).
+`Pet` flattens all three as `not_null`, so its record holds them as components (`pet.petId()`,
+`pet.data()`, `pet.metadata()`), exposes their fields as its own (`pet.id()`, `pet.name()`,
+`pet.addedAt()`), and implements `PetIdView`, `PetDataView` and `PetMetadataView`. `Order` is built the
+same way from `OrderId`, `OrderData` and `OrderMetadata`.
+
+- **Inputs carry only what the client knows.** `CreatePet` takes a `PetData`; `UpdatePet` takes an
+  `UpdatePetRequest`, which flattens `PetId` and `PetData`. The server adds the id and the metadata, so
+  `PetId.id`, `PetMetadata.added_at` and `OrderMetadata.placed_at` are `not_null`, and a stored `Pet`
+  always has them.
+- **Ids are typed.** Every request, event and ref that names a pet or an order carries `PetId` or
+  `OrderId`, including `OrderData.pet_ids` as a `repeated PetId`. `PetRepository` and `PetService`
+  take a `PetIdView`, so they accept a `PetId`, a `Pet` or a request that carries one.
+- **Flat where clients read, nested on the wire.** The REST JSON and the GraphQL types are flat
+  (`{"id": ..., "name": ..., "addedAt": ...}`), while the protobuf wire, proto3 JSON and the Avro events
+  keep each view a nested message. A list of ids is a list of objects: `"petIds": [{"id": "..."}]`.
 
 ## Run it
 
@@ -59,7 +80,7 @@ curl localhost:8080/pets
 curl -X POST localhost:8080/pets -H 'content-type: application/json' \
   -d '{"name":"Polly","bird":{"species":"Parrot","canTalk":true},"priceCents":4000}'
 curl -X POST localhost:8080/orders -H 'content-type: application/json' \
-  -d '{"petIds":["<a pet id from /pets>"]}'
+  -d '{"petIds":[{"id":"<a pet id from /pets>"}]}'
 curl localhost:8080/events        # the order event, decoded from Avro
 ```
 
@@ -72,15 +93,16 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
   -d '{"query":"{ order(id: \"<an order id>\") { status pets { name } } }"}'
 ```
 
-A mutation takes a generated input type. `PetInput` has the `kind` oneof as a `@oneOf` input, so set
-exactly one of `dog`, `cat` or `bird`. The controller reads the argument into a `Pet` record,
-validates it, and calls the same `PetService` as REST and gRPC:
+A mutation takes a generated input type. `createPet` takes a `PetDataInput`, which has the `kind` oneof
+as a `@oneOf` input, so set exactly one of `dog`, `cat` or `bird`. The controller reads the argument
+into a `PetData` record, validates it, and calls the same `PetService` as REST and gRPC. `updatePet`
+takes the flat `UpdatePetRequestInput`: the pet's `id` next to its new data.
 
 ```bash
 curl localhost:8080/graphql -H 'content-type: application/json' \
   -d '{"query":"mutation { createPet(input: {name: \"Polly\", kind: {bird: {species: \"Parrot\", canTalk: true}}, priceCents: 4000}) { id name } }"}'
 curl localhost:8080/graphql -H 'content-type: application/json' \
-  -d '{"query":"mutation { placeOrder(input: {petIds: [\"<a pet id>\"], attributes: [{key: \"gift\", value: \"yes\"}]}) { id pets { name } } }"}'
+  -d '{"query":"mutation { placeOrder(input: {petIds: [{id: \"<a pet id>\"}], attributes: [{key: \"gift\", value: \"yes\"}]}) { id pets { name } } }"}'
 ```
 
 Reading an argument enforces only `not_null`, so the controllers run the app's Jakarta `Validator`
@@ -97,11 +119,12 @@ curl -N localhost:8080/graphql -H 'content-type: application/json' -H 'accept: t
 
 `AdvanceOrder` moves an order to a new status over every transport, and each move reaches the
 watchers. Over REST, `POST /orders/{id}/status` takes the generated `AdvanceOrderRequest` as its
-body (the id in the path wins):
+body. Its flat JSON carries the order's `id`, which is required, next to the status, and the id in the
+path wins:
 
 ```bash
 curl -X POST localhost:8080/orders/<an order id>/status -H 'content-type: application/json' \
-  -d '{"status":"ORDER_STATUS_SHIPPED"}'
+  -d '{"id":"<an order id>","status":"ORDER_STATUS_SHIPPED"}'
 ```
 
 GraphQL has the `advanceOrder(input: AdvanceOrderRequestInput!)` mutation and gRPC the
@@ -121,7 +144,7 @@ In Java, the generated stubs take and return the records:
 ```java
 Pet pet = PetServiceGrpc.newBlockingStub(channel).getPet(GetPetRequest.builder().id(id).build());
 Iterator<OrderStatusUpdate> updates = OrderServiceGrpc.newBlockingStub(channel)
-    .watchOrder(WatchOrderRequest.builder().orderId(orderId).build());
+    .watchOrder(WatchOrderRequest.builder().id(orderId).build());
 ```
 
 Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting).
@@ -157,19 +180,20 @@ surface, which is on by default, because GraphQL renders values the way Jackson 
 
 **Generated from the proto:**
 
-- `graphql/io/github/bijnagte/petstore/model/petstore.graphqls`: an object type per message, enums,
-  the `PetKind` union for the oneof, and `Order.pets`. It uses the `Long`, `DateTime`, `Duration`,
+- `graphql/io/github/bijnagte/petstore/model/petstore.graphqls`: an object type per message, an
+  interface per view (`PetIdView`, `PetDataView`, ...), which `Pet` and `Order` implement with their
+  flat fields, enums, the `PetDataKind` union for the oneof, and `Order.pets`. It uses the `Long`, `DateTime`, `Duration`,
   `Bytes` and `JSON` scalars without declaring them: the runtime ships those declarations (see
   *Loading the schema*). The build copies the file into the jar's resources (`processResources` in
   `build.gradle`).
-- `PetstoreGraphQlWiring`, next to the records: the data fetchers, the union type resolver, and the
-  entity lookups. It never builds or embeds the schema.
-- The edge. `(recordbuf.ref) = {type: "Pet", edge: "pets"}` on `Order.pet_ids` adds `pets: [Pet]!`
-  next to the raw `petIds`. A ref needs the id's Java type to equal the target's key type, so both
-  `Order.pet_ids` and `PlaceOrderRequest.pet_ids` carry `java_type = "java.util.UUID"`. The wire
-  and the JSON are unchanged: they are still strings.
-- The federation keys. `(recordbuf.entity) = {key: "id"}` on `Pet` and `Order` puts `@key(fields:
-  "id")` on both types and makes the wiring answer `_entities` lookups for them.
+- `PetstoreGraphQlWiring`, next to the records: the data fetchers, the union type resolver, the
+  view interfaces and the record classes that implement them, and the entity lookups. It never builds or embeds the schema.
+- The edge. `(recordbuf.ref) = {type: "Pet", edge: "pets"}` on `OrderData.pet_ids` adds `pets: [Pet]!`
+  next to the raw `petIds`. The ids are `PetId` records, the same id view `Pet`'s key flattens, which
+  is how the ref finds its target.
+- The federation keys. `(recordbuf.entity) = {key: "pet_id"}` on `Pet` (and `{key: "order_id"}` on
+  `Order`) names the flattened id view, so both types get `@key(fields: "id")`, the view's one field,
+  and the wiring answers `_entities` lookups for them.
 
 **Written by hand:**
 
@@ -178,17 +202,18 @@ surface, which is on by default, because GraphQL renders values the way Jackson 
   `watchOrder(orderId)`, calling the same `PetService` and `OrderService` as REST and gRPC.
   `watchOrder` adapts `OrderService.watch` to a `Flux` the same way `OrderGrpcService` adapts it to
   a gRPC stream: it completes on `ORDER_STATUS_DELIVERED` and unregisters the watcher on cancel.
-- `GraphQlConfig`: applies `RecordbufGraphQl.configure` with the generated wiring, adds the
-  runtime's shared schema files, builds the schema with `RecordbufGraphQl.federated`, and registers
+- `GraphQlConfig`: applies `RecordbufGraphQl.configure` with the generated wiring (which also gives
+  each view interface its type resolver), adds the runtime's shared schema files, builds the schema with `RecordbufGraphQl.federated`, and registers
   the batch loaders.
 - `GraphQlErrorAdvice`: a missing pet or order becomes a `NOT_FOUND` error.
 
 **Batch loaders and their names.** Edges and entity lookups never touch a repository. They ask a
 DataLoader, named after the record class (`Class#getName()`, for example
 `io.github.bijnagte.petstore.model.Pet`), for a set of ids, and the app answers with the records it
-has. That name is what Spring's `BatchLoaderRegistry.forTypePair(UUID.class, Pet.class)` registers
-by default, so `GraphQlConfig` needs no recordbuf-specific glue: one mapped batch loader per type,
-reading the repository. An id the loader leaves out resolves to `null` with an error naming the
+has. The ids are id view records (`PetId`, `OrderId`), which the generated wiring passes through
+`toKey()` first, so an id that arrived with unknown fields still matches. The name is what Spring's
+`BatchLoaderRegistry.forTypePair(PetId.class, Pet.class)` registers by default, so `GraphQlConfig`
+needs no recordbuf-specific glue: one mapped batch loader per type, reading the repository. An id the loader leaves out resolves to `null` with an error naming the
 id, so an order whose pet was deleted returns the other pets and one error. All the edges of a
 request batch into a single loader call, and `_entities` lookups of `Pet` use the same loader.
 
@@ -216,15 +241,15 @@ WebSocket configuration.
 Constraints live in the proto, next to the field they guard:
 
 ```proto
-string name = 2 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
-int64 price_cents = 9 [(recordbuf.constraints) = {min: 0}];
+string name = 1 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
+int64 price_cents = 7 [(recordbuf.constraints) = {min: 0}];
 ```
 
 recordbuf puts the matching Jakarta annotations on the generated record and never runs a
 `Validator` itself. Who enforces them depends on the transport:
 
-- **REST:** `@Valid` on the `@RequestBody` of `PetController` and `OrderController`, so Spring runs
-  the Validator. A value Jackson cannot bind (`"priceCents": "abc"`) never reaches it: recordbuf's
+- **REST:** `@Valid` on the `@RequestBody` of `PetController` (a `PetData`) and `OrderController`, so
+  Spring runs the Validator. A value Jackson cannot bind (`"priceCents": "abc"`) never reaches it: recordbuf's
   JSON support raises it, and `RestExceptionHandler` turns it into the same violation through
   `JsonViolations.from`.
 - **gRPC:** `PetGrpcService` calls the injected `Validator` on create and update, and
@@ -242,9 +267,9 @@ REST answers every bad request with one shape: a 400 problem detail titled `Inva
 
 A syntax error in the body is a plain 400 `Malformed request body`.
 
-`Pet.id` is deliberately unconstrained: it is null on create because the server assigns it, so a
-`not_null` there would reject every create. Telling "assigned by the server" apart from "required"
-is a follow-on.
+`PetId.id` is `not_null`, and so is every id. A create sends only `PetData`, which has no id, so the
+id the server assigns can be required everywhere else. `UpdatePetRequest` cascades `valid` into its
+`PetData`, so an update is checked against the same constraints as a create.
 
 ## Using recordbuf in your own project
 

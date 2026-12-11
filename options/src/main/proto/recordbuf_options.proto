@@ -136,7 +136,8 @@ extend google.protobuf.FieldOptions {
     // map or oneof-member field, or a scalar, enum or well-known-type field, is a generation error.
     optional bool flatten = 50026;
 };
-// (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity with a single-field key.
+// (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity, keyed by one field: a scalar
+// or a flattened id view, whose flat leaves then form the key.
 extend google.protobuf.MessageOptions {
     optional recordbuf.EntityKey entity = 50015;
     // (recordbuf.graphql_usage) -- how the GraphQL bridge uses the message: as an output type, an
@@ -170,7 +171,9 @@ extend google.protobuf.MessageOptions {
 };
 // The members of (recordbuf.entity).
 message EntityKey {
-    // The name of the message's key field: a singular scalar (or `java_type` format) field.
+    // The name of the message's key field: a singular scalar (or `java_type` format) field, or a
+    // singular flattened field whose type is a view (an id view). The key of an id view is all of the
+    // view's flat leaves, which must be scalars, and the federation @key lists them flat.
     optional string key = 1;
     // false marks the message as a stub for an entity owned by another subgraph: it must hold
     // only its key field, and edges to it resolve to a stub built from the id without a loader.
