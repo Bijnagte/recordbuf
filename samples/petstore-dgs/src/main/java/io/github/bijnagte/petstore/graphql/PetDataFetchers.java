@@ -8,16 +8,19 @@ import com.netflix.graphql.dgs.InputArgument;
 import graphql.schema.DataFetchingEnvironment;
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
+import io.github.bijnagte.petstore.model.PetId;
+import io.github.bijnagte.petstore.model.UpdatePetRequest;
 import jakarta.validation.Validator;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * GraphQL queries and mutations for pets; the {@code Pet} and {@code PetInput} types are generated
- * from the proto. A mutation reads its {@code input} argument straight into the {@code Pet} record
- * with {@link Inputs#argument}, then validates it with the app's Jakarta {@link Validator}, since
- * reading an argument enforces only {@code not_null}. A violation becomes a GraphQL error through
- * {@link GraphQlErrors}.
+ * GraphQL queries and mutations for pets; the {@code Pet}, {@code PetDataInput} and {@code
+ * UpdatePetRequestInput} types are generated from the proto. A mutation reads its {@code input}
+ * argument straight into the record with {@link Inputs#argument}, then validates it with the app's
+ * Jakarta {@link Validator}, since reading an argument enforces only {@code not_null}. A violation
+ * becomes a GraphQL error through {@link GraphQlErrors}.
  */
 @DgsComponent
 class PetDataFetchers {
@@ -37,28 +40,30 @@ class PetDataFetchers {
 
   @DgsQuery
   Pet pet(@InputArgument UUID id) {
-    return pets.get(id);
+    return pets.get(PetId.builder().id(id).build());
   }
 
   @DgsMutation
   Pet createPet(DataFetchingEnvironment env) {
-    return pets.create(validated(Inputs.argument(env, "input", Pet.class)));
+    PetData data = Inputs.argument(env, "input", PetData.class);
+    return pets.create(GraphQlValidation.validated(validator, data));
   }
 
-  /** Like gRPC's {@code UpdatePet}, the id inside the pet picks which pet is replaced. */
+  /**
+   * Like gRPC's {@code UpdatePet}: the flat input carries the pet's id and its new data, and the
+   * request record is both a {@code PetIdView} and a {@code PetDataView}.
+   */
   @DgsMutation
   Pet updatePet(DataFetchingEnvironment env) {
-    Pet pet = validated(Inputs.argument(env, "input", Pet.class));
-    return pets.update(pet.id(), pet);
+    UpdatePetRequest request =
+        GraphQlValidation.validated(
+            validator, Inputs.argument(env, "input", UpdatePetRequest.class));
+    return pets.update(request, request.toPetData());
   }
 
   @DgsMutation
   boolean deletePet(@InputArgument UUID id) {
-    pets.delete(id);
+    pets.delete(PetId.builder().id(id).build());
     return true;
-  }
-
-  private Pet validated(Pet pet) {
-    return GraphQlValidation.validated(validator, pet);
   }
 }

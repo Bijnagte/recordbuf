@@ -6,15 +6,16 @@ import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderIdView;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import io.github.bijnagte.petstore.scenarios.SseSubscriptions;
 import io.github.bijnagte.petstore.scenarios.SubscriptionTransport;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
-import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,11 +39,11 @@ class DgsSubscriptionWatcherTest {
   private Order placeOrder() {
     Pet pet =
         pets.create(
-            Pet.builder()
+            PetData.builder()
                 .name("Watched")
                 .kind(Bird.builder().species("Parrot").canTalk(true).build())
                 .build());
-    return orders.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    return orders.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
   }
 
   private SubscriptionTransport.Subscription watch(Order order) {
@@ -58,12 +59,12 @@ class DgsSubscriptionWatcherTest {
 
     try (SubscriptionTransport.Subscription subscription = watch(order)) {
       subscription.awaitFirst(Duration.ofSeconds(10));
-      assertEquals(1, orders.watcherCount(order.id()));
+      assertEquals(1, orders.watcherCount(order));
 
-      orders.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+      orders.advance(order, OrderStatus.ORDER_STATUS_DELIVERED);
 
       assertEquals(2, subscription.awaitCompletion(Duration.ofSeconds(10)).size());
-      awaitWatchers(order.id(), 0);
+      awaitWatchers(order, 0);
     }
   }
 
@@ -78,21 +79,21 @@ class DgsSubscriptionWatcherTest {
 
     SubscriptionTransport.Subscription subscription = watch(order);
     subscription.awaitFirst(Duration.ofSeconds(10));
-    assertEquals(1, orders.watcherCount(order.id()));
+    assertEquals(1, orders.watcherCount(order));
 
     subscription.close();
     await(() -> {
-      orders.advance(order.id(), OrderStatus.ORDER_STATUS_PACKED);
-      return orders.watcherCount(order.id()) == 0;
+      orders.advance(order, OrderStatus.ORDER_STATUS_PACKED);
+      return orders.watcherCount(order) == 0;
     });
 
-    assertEquals(0, orders.watcherCount(order.id()));
+    assertEquals(0, orders.watcherCount(order));
     assertEquals(
         OrderStatus.ORDER_STATUS_SHIPPED,
-        orders.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED).status());
+        orders.advance(order, OrderStatus.ORDER_STATUS_SHIPPED).status());
   }
 
-  private void awaitWatchers(UUID orderId, int expected) throws InterruptedException {
+  private void awaitWatchers(OrderIdView orderId, int expected) throws InterruptedException {
     await(() -> orders.watcherCount(orderId) == expected);
     assertEquals(expected, orders.watcherCount(orderId));
   }

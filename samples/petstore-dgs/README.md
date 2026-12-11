@@ -29,7 +29,7 @@ and no gRPC stubs are generated, and `recordbuf-avro` and `recordbuf-grpc` are n
 | Records, codecs and the GraphQL surface generated from one schema, with the other surfaces off | `option 'graphql=on'`, `'grpc=off'` and `'avro=off'` on the recordbuf plugin in `build.gradle` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | DGS data fetchers returning the records | `graphql/PetDataFetchers`, `graphql/OrderDataFetchers` |
-| Mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Inputs.argument` in the data fetchers, `schema/schema.graphqls` |
+| Mutations with generated input types (`PetDataInput`, `UpdatePetRequestInput`, a `@oneOf` `kind`) read straight into the records | `Inputs.argument` in the data fetchers, `schema/schema.graphqls` |
 | The `Order.pets` edge, batched through DataLoaders | `graphql/PetLoader`, `graphql/OrderLoader`, `DgsWiringTest` |
 | Apollo Federation (`_entities`, `_service`, `@key` on Pet and Order) | `graphql/RecordbufDgsWiring`, `DgsWiringTest` |
 | Subscriptions (`watchOrder`) over server-sent events | `OrderDataFetchers.watchOrder`, `GraphQlSubscriptionScenarios` |
@@ -78,8 +78,9 @@ live under `recordbuf/graphql/`, outside both locations, so they are added by UR
 `federationSchemaStream()`.
 
 **The runtime wiring hook.** A `@DgsRuntimeWiring` method calls
-`RecordbufGraphQl.configure(wiring, new PetstoreGraphQlWiring())`, which adds the shared scalars and
-the generated data fetchers, union resolvers and enum values. The DGS data fetchers
+`RecordbufGraphQl.configure(wiring, new PetstoreGraphQlWiring())`, which adds the shared scalars,
+the generated data fetchers, union resolvers and enum values, and a type resolver for each view
+interface (`PetIdView`, `PetDataView`, ...) the records implement. The DGS data fetchers
 (`@DgsQuery`, `@DgsMutation`, `@DgsSubscription`) sit next to them; the generated types
 (`Pet`, `Order`, ...) need none of their own.
 
@@ -96,8 +97,10 @@ one-line overrides: `entitiesFetcher()` returns `RecordbufGraphQl.entitiesFetche
 
 **DataLoader names.** The generated edge and entity helpers look a DataLoader up under the record
 class's `Class#getName()`. `PetLoader` and `OrderLoader` are `@DgsDataLoader` classes named
-`io.github.bijnagte.petstore.model.Pet` and `...Order`, one `MappedBatchLoader<UUID, T>` each, that
-read the repositories and leave an unknown id out (it becomes `null` plus one error naming the id).
+`io.github.bijnagte.petstore.model.Pet` and `...Order`, a `MappedBatchLoader<PetId, Pet>` and a
+`MappedBatchLoader<OrderId, Order>`, keyed by the entity's id view (the generated wiring passes each
+id through `toKey()` first). They read the repositories and leave an unknown id out (it becomes
+`null` plus one error naming the id).
 The name in the annotation must be that literal string, because an annotation value cannot call
 `Class#getName()`. `{ _entities(...) { ... on Order { pets { name } } } }` for two orders runs the
 `Pet` loader once; `DgsWiringTest` counts it.

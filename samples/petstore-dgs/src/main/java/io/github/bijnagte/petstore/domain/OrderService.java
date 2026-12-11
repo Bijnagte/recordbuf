@@ -1,8 +1,11 @@
 package io.github.bijnagte.petstore.domain;
 
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderId;
+import io.github.bijnagte.petstore.model.OrderIdView;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
+import io.github.bijnagte.petstore.model.PetId;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.time.Clock;
 import java.time.Instant;
@@ -25,7 +28,7 @@ public class OrderService {
   private final OrderRepository orders;
   private final PetRepository pets;
   private final Clock clock;
-  private final ConcurrentHashMap<UUID, CopyOnWriteArrayList<Consumer<OrderStatusUpdate>>>
+  private final ConcurrentHashMap<OrderId, CopyOnWriteArrayList<Consumer<OrderStatusUpdate>>>
       listeners = new ConcurrentHashMap<>();
 
   /**
@@ -57,9 +60,9 @@ public class OrderService {
    * @throws NotFoundException when a pet does not exist; nothing is stored then
    */
   public Order place(PlaceOrderRequest request) {
-    for (UUID petId : request.petIds()) {
+    for (PetId petId : request.petIds()) {
       if (pets.findById(petId).isEmpty()) {
-        throw new NotFoundException("pet", petId.toString());
+        throw new NotFoundException("pet", String.valueOf(petId.id()));
       }
     }
     Instant now = clock.instant();
@@ -80,10 +83,10 @@ public class OrderService {
    * @return the order
    * @throws NotFoundException when there is no such order
    */
-  public Order get(UUID id) {
+  public Order get(OrderIdView id) {
     return orders
         .findById(id)
-        .orElseThrow(() -> new NotFoundException("order", String.valueOf(id)));
+        .orElseThrow(() -> new NotFoundException("order", String.valueOf(id.id())));
   }
 
   /**
@@ -95,26 +98,23 @@ public class OrderService {
    * @return the updated order
    * @throws NotFoundException when there is no such order
    */
-  public Order advance(UUID id, OrderStatus status) {
-    ReentrantLock lock = lockFor(id);
+  public Order advance(OrderIdView id, OrderStatus status) {
+    OrderId key = key(id);
+    ReentrantLock lock = lockFor(key);
     lock.lock();
     try {
-      Order updated = orders.save(get(id).toBuilder().status(status).build());
+      Order updated = orders.save(get(key).toBuilder().status(status).build());
       OrderStatusUpdate update =
-          OrderStatusUpdate.builder()
-              .orderId(id.toString())
-              .status(status)
-              .at(clock.instant())
-              .build();
+          OrderStatusUpdate.builder().orderId(key).status(status).at(clock.instant()).build();
       List<Consumer<OrderStatusUpdate>> watching =
-          List.copyOf(listeners.getOrDefault(id, new CopyOnWriteArrayList<>()));
+          List.copyOf(listeners.getOrDefault(key, new CopyOnWriteArrayList<>()));
       for (Consumer<OrderStatusUpdate> listener : watching) {
         try {
           listener.accept(update);
         } catch (RuntimeException e) {
           // A broken watcher must not fail the advance for its caller or starve the others.
-          unregister(id, listener);
-          LOG.warn("Dropping the watcher of order {}: it threw", id, e);
+          unregister(key, listener);
+          LOG.warn("Dropping the watcher of order {}: it threw", key.id(), e);
         }
       }
       return updated;
@@ -135,20 +135,21 @@ public class OrderService {
    * @return a handle that stops the watching
    * @throws NotFoundException when there is no such order
    */
-  public Runnable watch(UUID id, Consumer<OrderStatusUpdate> listener) {
-    get(id);
-    ReentrantLock lock = lockFor(id);
+  public Runnable watch(OrderIdView id, Consumer<OrderStatusUpdate> listener) {
+    OrderId key = key(id);
+    get(key);
+    ReentrantLock lock = lockFor(key);
     lock.lock();
     try {
       OrderStatusUpdate current =
           OrderStatusUpdate.builder()
-              .orderId(id.toString())
-              .status(get(id).status())
+              .orderId(key)
+              .status(get(key).status())
               .at(clock.instant())
               .build();
       listeners.compute(
-          id,
-          (key, forOrder) -> {
+          key,
+          (ignored, forOrder) -> {
             CopyOnWriteArrayList<Consumer<OrderStatusUpdate>> list =
                 forOrder == null ? new CopyOnWriteArrayList<>() : forOrder;
             list.add(listener);
@@ -157,27 +158,32 @@ public class OrderService {
       try {
         listener.accept(current);
       } catch (RuntimeException e) {
-        unregister(id, listener);
+        unregister(key, listener);
         throw e;
       }
     } finally {
       lock.unlock();
     }
-    return () -> unregister(id, listener);
+    return () -> unregister(key, listener);
   }
 
   /** Removes a listener, and the order's list once the last listener is gone. */
-  private void unregister(UUID id, Consumer<OrderStatusUpdate> listener) {
+  private void unregister(OrderId key, Consumer<OrderStatusUpdate> listener) {
     listeners.computeIfPresent(
-        id,
-        (key, forOrder) -> {
+        key,
+        (ignored, forOrder) -> {
           forOrder.remove(listener);
           return forOrder.isEmpty() ? null : forOrder;
         });
   }
 
-  private ReentrantLock lockFor(UUID id) {
-    return orderLocks[Math.floorMod(id.hashCode(), orderLocks.length)];
+  /** The id the listeners and locks are keyed by: without what a decoded id may carry. */
+  private static OrderId key(OrderIdView id) {
+    return id.toOrderId().toKey();
+  }
+
+  private ReentrantLock lockFor(OrderId key) {
+    return orderLocks[Math.floorMod(key.id().hashCode(), orderLocks.length)];
   }
 
   private static ReentrantLock[] newOrderLocks() {
@@ -194,8 +200,8 @@ public class OrderService {
    * @param id the order id
    * @return how many listeners are still registered
    */
-  public int watcherCount(UUID id) {
-    CopyOnWriteArrayList<Consumer<OrderStatusUpdate>> forOrder = listeners.get(id);
+  public int watcherCount(OrderIdView id) {
+    CopyOnWriteArrayList<Consumer<OrderStatusUpdate>> forOrder = listeners.get(key(id));
     return forOrder == null ? 0 : forOrder.size();
   }
 }

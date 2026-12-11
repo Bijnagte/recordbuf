@@ -47,7 +47,11 @@ public class RecordbufDgsWiring implements DgsFederationResolver {
     return shared;
   }
 
-  /** Registers the runtime scalars and the generated data fetchers, union resolvers and enums. */
+  /**
+   * Registers the runtime scalars and the generated data fetchers, union resolvers and enums, and a
+   * type resolver for each view interface ({@code PetIdView}, {@code PetDataView}, ...) that maps a
+   * record to its object type by class.
+   */
   @DgsRuntimeWiring
   public RuntimeWiring.Builder recordbuf(RuntimeWiring.Builder wiring) {
     return RecordbufGraphQl.configure(wiring, WIRING);
