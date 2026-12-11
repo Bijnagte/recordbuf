@@ -2,6 +2,8 @@ package io.github.bijnagte.petstore.rest;
 
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
+import io.github.bijnagte.petstore.model.PetId;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -17,7 +19,9 @@ import java.util.UUID;
 
 /**
  * REST endpoints for pets. The request and response bodies are the generated recordbuf records;
- * Jackson reads and writes them through the annotations recordbuf generated on them.
+ * Jackson reads and writes them through the annotations recordbuf generated on them. A client sends
+ * a pet's {@link PetData} and gets back the {@link Pet}, whose JSON is the same flat object with
+ * the server's {@code id} and {@code addedAt} added.
  */
 @Controller("/pets")
 class PetController {
@@ -37,23 +41,27 @@ class PetController {
 
   @Get("/{id}")
   Pet get(@PathVariable String id) {
-    return pets.get(UUID.fromString(id));
+    return pets.get(petId(id));
   }
 
   @Post
   @Status(HttpStatus.CREATED)
-  Pet create(@Body Pet pet) {
-    return pets.create(RestValidation.validated(validator, pet));
+  Pet create(@Body PetData data) {
+    return pets.create(RestValidation.validated(validator, data));
   }
 
   @Put("/{id}")
-  Pet update(@PathVariable String id, @Body Pet pet) {
-    return pets.update(UUID.fromString(id), RestValidation.validated(validator, pet));
+  Pet update(@PathVariable String id, @Body PetData data) {
+    return pets.update(petId(id), RestValidation.validated(validator, data));
   }
 
   @Delete("/{id}")
   @Status(HttpStatus.NO_CONTENT)
   void delete(@PathVariable String id) {
-    pets.delete(UUID.fromString(id));
+    pets.delete(petId(id));
+  }
+
+  private static PetId petId(String id) {
+    return PetId.builder().id(UUID.fromString(id)).build();
   }
 }

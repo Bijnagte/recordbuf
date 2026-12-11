@@ -36,7 +36,7 @@ flowchart TB
 | Server streaming, with the current status first | `WatchOrder` in `grpc/OrderGrpcService`, `domain/OrderService.watch` |
 | A `GraphQL` bean built from the generated schema and wiring, with Apollo Federation | `graphql/GraphQlConfig`, `GraphQlFederationScenarios` |
 | The `Order.pets` edge and `_entities` batched through DataLoaders | `GraphQlConfig.dataLoaderRegistry` |
-| Mutations with generated input types (`PetInput`, a `@oneOf` `kind`) read straight into the records | `Inputs.argument` in `graphql/PetDataFetchers`, `graphql/OrderDataFetchers` |
+| Mutations with generated input types (`PetDataInput`, `UpdatePetRequestInput`, a `@oneOf` `kind`) read straight into the records | `Inputs.argument` in `graphql/PetDataFetchers`, `graphql/OrderDataFetchers` |
 | Subscriptions over graphql-ws, and the watcher released on cancel | `graphql/OrderDataFetchers.watchOrder`, `graphql/CancellingGraphQlInvocation`, `graphql/GraphQlSubscriptionWatcherTest` |
 | Error classification (`BAD_REQUEST`, `NOT_FOUND`, `inputPaths`) | `graphql/GraphQlErrors` |
 | Avro bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
@@ -118,14 +118,18 @@ manages grpc-java 1.82, recordbuf-grpc builds against 1.84, and Gradle would mix
 (`RecordbufGraphQl.scalarsSchemaUrl()`, `federationSchemaUrl()`), the generated `petstore.graphqls`
 (`build.gradle` copies it into the jar's resources) and the hand-written root file, applies
 `RecordbufGraphQl.configure` with `PetstoreGraphQlWiring` plus the root data fetchers, and builds the
-schema with `RecordbufGraphQl.federated`. Unlike Spring, which scans `graphql/**`, there is no
+schema with `RecordbufGraphQl.federated`. `configure` also gives each view interface the records
+implement (`PetIdView`, `PetDataView`, ...) a type resolver that maps a record to its object type by
+class. Unlike Spring, which scans `graphql/**`, there is no
 scan: the two files are named in `schemaFiles()`. Error classification is a
 `DataFetcherExceptionHandler` set on the `GraphQL` builder (`graphql/GraphQlErrors`).
 
 **DataLoaders: a prototype registry.** `micronaut-graphql` asks for a `DataLoaderRegistry` bean for
 every request, so the one in `GraphQlConfig` is `@Prototype`: each request, and each subscription,
 gets fresh loaders. The edge and entity helpers look a loader up under `Class#getName()`, so the
-registry registers one mapped batch loader for `Pet` and one for `Order` under those names.
+registry registers one mapped batch loader for `Pet` and one for `Order` under those names. They are
+keyed by the entity's id view (`PetId`, `OrderId`), which the generated wiring passes through
+`toKey()` first.
 
 **Subscriptions: graphql-ws.** `application.properties` turns on `graphql.graphql-ws` and moves its
 path from the default `/graphql-ws` to `/graphql`, so subscriptions use the same URL as queries.

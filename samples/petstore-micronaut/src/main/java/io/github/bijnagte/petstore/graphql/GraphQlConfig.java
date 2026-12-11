@@ -9,7 +9,9 @@ import graphql.schema.idl.TypeDefinitionRegistry;
 import io.github.bijnagte.petstore.domain.OrderRepository;
 import io.github.bijnagte.petstore.domain.PetRepository;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderId;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetId;
 import io.github.bijnagte.petstore.model.PetstoreGraphQlWiring;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Prototype;
@@ -23,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import org.dataloader.DataLoaderFactory;
@@ -33,8 +34,10 @@ import org.dataloader.DataLoaderRegistry;
  * Connects the generated GraphQL wiring to Micronaut. recordbuf generates the schema file and the
  * wiring; this class is everything the app adds to make them run: the schema files, the runtime
  * wiring and federation transform, and one batch loader per entity that edges and entity lookups
- * read. {@code micronaut-graphql} serves the {@link GraphQL} bean over HTTP and, for subscriptions,
- * over graphql-ws.
+ * read. {@link RecordbufGraphQl#configure} also gives each view interface ({@code PetIdView},
+ * {@code PetDataView}, ...) a type resolver that maps a record to its object type by class. {@code
+ * micronaut-graphql} serves the {@link GraphQL} bean over HTTP and, for subscriptions, over
+ * graphql-ws.
  */
 @Factory
 class GraphQlConfig {
@@ -97,27 +100,28 @@ class GraphQlConfig {
    * A fresh registry for every call: {@code micronaut-graphql} asks for one per request (and per
    * subscription), which is what keeps a DataLoader's cache from outliving its request. The
    * generated wiring and the runtime's edge and entity helpers look a loader up by the record's
-   * class name ({@code Class#getName()}), so that is the name each is registered under. An id with
-   * no record is simply left out of the result.
+   * class name ({@code Class#getName()}), so that is the name each is registered under. Each loads
+   * by the entity's id view ({@code PetId}, {@code OrderId}), which the generated wiring has
+   * already passed through {@code toKey()}. An id with no record is simply left out of the result.
    */
   @Prototype
   DataLoaderRegistry dataLoaderRegistry(PetRepository pets, OrderRepository orders) {
     return DataLoaderRegistry.newRegistry()
         .register(
             Pet.class.getName(),
-            DataLoaderFactory.<UUID, Pet>newMappedDataLoader(
+            DataLoaderFactory.<PetId, Pet>newMappedDataLoader(
                 ids -> CompletableFuture.completedFuture(found(ids, pets::findById))))
         .register(
             Order.class.getName(),
-            DataLoaderFactory.<UUID, Order>newMappedDataLoader(
+            DataLoaderFactory.<OrderId, Order>newMappedDataLoader(
                 ids -> CompletableFuture.completedFuture(found(ids, orders::findById))))
         .build();
   }
 
   /** The records that exist for {@code ids}; an id with no record is simply left out. */
-  private static <T> Map<UUID, T> found(Set<UUID> ids, Function<UUID, Optional<T>> lookup) {
-    Map<UUID, T> records = new HashMap<>();
-    for (UUID id : ids) {
+  private static <K, T> Map<K, T> found(Set<K> ids, Function<K, Optional<T>> lookup) {
+    Map<K, T> records = new HashMap<>();
+    for (K id : ids) {
       lookup.apply(id).ifPresent(record -> records.put(id, record));
     }
     return records;

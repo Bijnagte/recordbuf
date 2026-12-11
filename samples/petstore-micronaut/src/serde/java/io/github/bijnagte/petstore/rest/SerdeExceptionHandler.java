@@ -10,6 +10,9 @@ import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Error;
 import io.micronaut.serde.exceptions.SerdeException;
+import io.micronaut.serde.exceptions.path.CollectionItemReferencePath;
+import io.micronaut.serde.exceptions.path.MapItemReferencePath;
+import io.micronaut.serde.exceptions.path.PropertyReferencePath;
 import io.micronaut.serde.exceptions.path.ReferencePath;
 import java.util.List;
 import java.util.Map;
@@ -41,11 +44,29 @@ class SerdeExceptionHandler {
     return RestExceptionHandler.malformedBody(request);
   }
 
+  /**
+   * Turns Serde's path, innermost step first, into a record path from the body's root. A list
+   * element or map entry step is followed by the step of the property that holds it, so the two
+   * become one node: {@code petIds[0].id}, not {@code petIds.petIds.id}.
+   */
   private static RecordViolationException fieldViolation(SerdeException e) {
     List<ReferencePath> path = e.getPath();
     RecordPath field = RecordPath.root();
-    for (ReferencePath step : path) {
-      field = field.under(step.getArgument().getName());
+    int i = 0;
+    while (i < path.size()) {
+      ReferencePath step = path.get(i);
+      String name = step.getArgument().getName();
+      if (step instanceof CollectionItemReferencePath item) {
+        field = field.underIndex(name, item.index());
+      } else if (step instanceof MapItemReferencePath entry) {
+        field = field.underKey(name, entry.key());
+      } else {
+        field = field.under(name);
+      }
+      boolean element = !(step instanceof PropertyReferencePath);
+      boolean ownerFollows =
+          i + 1 < path.size() && name.equals(path.get(i + 1).getArgument().getName());
+      i += element && ownerFollows ? 2 : 1;
     }
     return ViolationCollector.add(
             null,
