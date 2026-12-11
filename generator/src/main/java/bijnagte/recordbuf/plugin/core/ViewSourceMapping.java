@@ -148,9 +148,9 @@ public final class ViewSourceMapping {
   }
 
   /**
-   * The {@code toKey()} of the id view {@code view}: the same id with empty carriers, in it and in
-   * each view it flattens (each an id view too), so a decoded id equals the key a batch loader maps
-   * (KTD9). It returns {@code this} when there is nothing to drop.
+   * The {@code toKey()} of the view {@code view}, which every view gets: the same value with empty
+   * carriers, in it and in each view it flattens, so a decoded id equals the key a batch loader
+   * maps (KTD9). It returns {@code this} when there is nothing to drop.
    */
   private static Method toKey(Message view, boolean jackson) {
     List<RawExpr> clean = new ArrayList<>();
@@ -185,8 +185,8 @@ public final class ViewSourceMapping {
     return J.method("toKey")
         .javadoc(
             J.doc(
-                "Returns the same id without unknown fields or JSON extras, for use as a map or"
-                    + " loader key; returns this when both are empty."))
+                "Returns the same value without unknown fields or JSON extras, for use as a map or"
+                    + " loader key (an entity id, for example); returns this when both are empty."))
         .public_()
         .returns(view.type())
         .body(
