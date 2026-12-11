@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * <p>A view's <em>leaves</em> are the accessors its record exposes: its own fields, the leaves of
  * every view it flattens, transitively, and its oneof holders. A leaf reached through a view field
  * without {@code not_null} returns null when that view is absent, so it is {@code @Nullable} and
- * boxed.
+ * boxed. A field leaf's {@code field_java_annotation} values are on its record component, and also
+ * on its view interface method and on every composite's flat accessor of it.
  */
 public final class ViewSourceMapping {
 
@@ -312,6 +313,16 @@ public final class ViewSourceMapping {
     Leaf nullable() {
       return new Leaf(name, TypeRefs.boxed(type), true, field);
     }
+
+    /**
+     * The field's {@code field_java_annotation} values, which its view interface method and every
+     * composite's flat accessor carry too, after the generated annotations; none for a oneof.
+     */
+    List<Annotation> fieldAnnotations() {
+      return field == null
+          ? List.of()
+          : RecordSourceMapping.javaAnnotations(field.javaAnnotations());
+    }
   }
 
   /** The leaves of {@code view}, in field order, then its oneofs. */
@@ -346,13 +357,14 @@ public final class ViewSourceMapping {
     if (leaf.isNullable()) {
       accessor.annotation(Annotation.NULLABLE);
     }
+    leaf.fieldAnnotations().forEach(accessor::annotation);
     return accessor.build();
   }
 
   /**
    * The composite's accessor of {@code leaf}, read through the view component {@code component}: a
    * nullable component is null-guarded and makes the leaf nullable. It carries {@code json}, the
-   * leaf's Jackson annotations.
+   * leaf's Jackson annotations, then the leaf field's {@code field_java_annotation} values.
    */
   private static Method flatAccessor(
       String component, boolean required, Leaf leaf, boolean overrides, List<Annotation> json) {
@@ -365,6 +377,7 @@ public final class ViewSourceMapping {
     if (exposed.isNullable()) {
       accessor.annotation(Annotation.NULLABLE);
     }
+    leaf.fieldAnnotations().forEach(accessor::annotation);
     Element body =
         required
             ? J.ret("@N0.@N1()", component, leaf.name())

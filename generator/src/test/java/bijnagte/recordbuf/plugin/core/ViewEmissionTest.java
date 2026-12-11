@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.core;
 
+import static bijnagte.recordbuf.plugin.core.ViewSchemas.annotateField;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.generateShop;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.oneLine;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.shop;
@@ -25,6 +26,10 @@ class ViewEmissionTest {
   }
 
   private static String source(String path) {
+    return source(sources, path);
+  }
+
+  private static String source(Map<String, String> sources, String path) {
     String source = sources.get(path);
     assertNotNull(source, "no " + path + " in " + sources.keySet());
     return source;
@@ -95,6 +100,33 @@ class ViewEmissionTest {
     assertTrue(flat.contains(" String label();"), flat);
     assertTrue(flat.contains(" Inner toInner();"), flat);
     assertFalse(sources.containsKey("shop/InnerView.java"), sources.keySet().toString());
+  }
+
+  // --- field_java_annotation on a leaf ---
+
+  @Test
+  void aLeafsFieldAnnotationsAreOnItsInterfaceMethodInOrderAndImported() {
+    Map<String, String> annotated =
+        generateShop(
+            annotateField(shop(), "PetId", "id", "com.example.Marker", "com.example.Second"));
+    String iface = source(annotated, "shop/PetIdView.java");
+
+    assertTrue(iface.contains("import com.example.Marker;"), iface);
+    assertTrue(iface.contains("import com.example.Second;"), iface);
+    assertTrue(oneLine(iface).contains(" @Marker @Second String id();"), iface);
+  }
+
+  @Test
+  void aNullableViewLeafsFieldAnnotationFollowsNullableOnTheInterfaceMethod() {
+    Map<String, String> annotated =
+        generateShop(annotateField(shop(), "PetMetadata", "version", "com.example.Marker"));
+
+    String metadata = source(annotated, "shop/PetMetadataView.java");
+    assertTrue(oneLine(metadata).contains(" @Marker long version();"), metadata);
+    String summary = source(annotated, "shop/PetSummaryView.java");
+    assertTrue(summary.contains("import com.example.Marker;"), summary);
+    assertTrue(oneLine(summary).contains(" @Nullable @Marker Long version();"), summary);
+    assertFalse(oneLine(summary).contains("@Marker Long addedAt();"), summary);
   }
 
   // --- the view's own record ---

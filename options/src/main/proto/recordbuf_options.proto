@@ -126,6 +126,8 @@ extend google.protobuf.FieldOptions {
     // rules are those of (recordbuf.java_annotation). Java copies a component annotation to the
     // accessor, field and canonical-constructor parameter as the annotation's @Target allows. A
     // oneof member is a generation error: annotate the oneof with (recordbuf.oneof_java_annotation).
+    // On a view's field, the annotations are also copied onto its view interface method and every
+    // composite's flat accessor for it, so the annotation must allow methods.
     repeated recordbuf.JavaAnnotation field_java_annotation = 50023;
     // (recordbuf.flatten) -- flattens a view-typed field into its message (the composite): the
     // record, Jackson JSON, JSON Schema and GraphQL expose the view's fields as the composite's

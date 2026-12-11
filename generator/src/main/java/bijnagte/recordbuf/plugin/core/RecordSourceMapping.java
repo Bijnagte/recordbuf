@@ -842,7 +842,7 @@ public final class RecordSourceMapping {
   private record OneofEmission(Component component, InterfaceSpec iface) {}
 
   /** The annotations a {@code .proto} adds through a {@code *java_annotation} option. */
-  private static List<Annotation> javaAnnotations(List<JavaAnnotation> declared) {
+  static List<Annotation> javaAnnotations(List<JavaAnnotation> declared) {
     return declared.stream().map(RecordSourceMapping::javaAnnotation).toList();
   }
 

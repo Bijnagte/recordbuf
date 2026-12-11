@@ -35,6 +35,7 @@ import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 import recordbuf.EntityKey;
 import recordbuf.FieldConstraints;
+import recordbuf.JavaAnnotation;
 import recordbuf.RecordbufOptions;
 import recordbuf.Ref;
 import recordbuf.ViewOptions;
@@ -89,6 +90,30 @@ public final class ViewSchemas {
           RecordbufOptions.constraints, FieldConstraints.newBuilder().setNotNull(true).build());
     }
     return messageField(name, number, type).setOptions(options);
+  }
+
+  /**
+   * {@code file} with {@code [(recordbuf.field_java_annotation) = {type: <type>}]} for each of
+   * {@code types}, in order, on the field {@code field} of its top-level message {@code message}.
+   */
+  public static FileDescriptorProto annotateField(
+      FileDescriptorProto file, String message, String field, String... types) {
+    FileDescriptorProto.Builder out = file.toBuilder();
+    for (DescriptorProto.Builder m : out.getMessageTypeBuilderList()) {
+      for (FieldDescriptorProto.Builder f : m.getFieldBuilderList()) {
+        if (m.getName().equals(message) && f.getName().equals(field)) {
+          FieldOptions.Builder options = FieldOptions.newBuilder(f.getOptions());
+          for (String type : types) {
+            options.addExtension(
+                RecordbufOptions.fieldJavaAnnotation,
+                JavaAnnotation.newBuilder().setType(type).build());
+          }
+          f.setOptions(options);
+          return out.build();
+        }
+      }
+    }
+    throw new IllegalArgumentException("no field " + message + "." + field);
   }
 
   public static DescriptorProto.Builder message(

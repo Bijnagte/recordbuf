@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin.core;
 
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.PLAIN;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.SHOP;
+import static bijnagte.recordbuf.plugin.core.ViewSchemas.annotateField;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.compileAndRun;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.generate;
 import static bijnagte.recordbuf.plugin.core.ViewSchemas.generateShop;
@@ -14,7 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -179,6 +182,86 @@ class CompositeRecordEmissionTest {
         flat);
   }
 
+  // --- field_java_annotation on a leaf ---
+
+  @Test
+  void aLeafsFieldAnnotationFollowsTheGeneratedOnesOnTheFlatAccessor() {
+    Map<String, String> sources =
+        generateShop(
+            annotateField(shop(), "PetId", "id", "com.example.Marker", "com.example.Second"));
+
+    String pet = Objects.requireNonNull(sources.get("shop/Pet.java"));
+    assertTrue(pet.contains("import com.example.Marker;"), pet);
+    assertTrue(pet.contains("import com.example.Second;"), pet);
+    assertTrue(
+        oneLine(pet)
+            .contains(
+                "@Override @JsonProperty(\"id\") @Marker @Second public String id() {"
+                    + " return petId.id(); }"),
+        pet);
+    // the view's own record keeps it on its component only
+    String petId = record(sources, "PetId");
+    assertTrue(petId.contains("@Marker @Second String id"), petId);
+    assertEquals(1, petId.split("@Marker", -1).length - 1, petId);
+  }
+
+  @Test
+  void aNullableViewLeafsFieldAnnotationFollowsNullableOnTheFlatAccessor() {
+    String flat =
+        petSource(
+            generateShop(annotateField(shop(), "PetMetadata", "version", "com.example.Marker")));
+
+    assertTrue(
+        flat.contains(
+            "@JsonProperty(\"version\") @Nullable @Marker public Long version() {"
+                + " return metadata == null ? null : metadata.version(); }"),
+        flat);
+    assertFalse(flat.contains("@Marker public Long addedAt()"), flat);
+  }
+
+  @Test
+  void aLeafsFieldAnnotationReachesTheFlatAccessorsThroughNestedViews() {
+    Map<String, String> sources =
+        generateShop(
+            annotateField(
+                annotateField(shop(), "OrderId", "order", "com.example.Marker"),
+                "PetMetadata",
+                "version",
+                "com.example.Marker"));
+
+    assertTrue(
+        record(sources, "OrderLine")
+            .contains(
+                "@Override @JsonProperty(\"order\") @Marker public String order() {"
+                    + " return orderLineId.order(); }"),
+        record(sources, "OrderLine"));
+    assertTrue(
+        record(sources, "OrderLineId")
+            .contains(
+                "@Override @JsonProperty(\"order\") @Marker public String order() {"
+                    + " return orderId.order(); }"),
+        record(sources, "OrderLineId"));
+    assertTrue(
+        record(sources, "Listing")
+            .contains(
+                "@Override @JsonProperty(\"version\") @Nullable @Marker public Long version() {"
+                    + " return summary.version(); }"),
+        record(sources, "Listing"));
+  }
+
+  @Test
+  void aFieldAnnotationOfANonViewMessageStaysOnItsComponentOnly() {
+    Map<String, String> sources =
+        generate(
+            "avro=off",
+            List.of(annotateField(plain(), "Thing", "name", "com.example.Marker")),
+            PLAIN);
+    String thing = oneLine(Objects.requireNonNull(sources.get("plain/Thing.java")));
+
+    assertTrue(thing.contains("@Marker String name"), thing);
+    assertEquals(1, thing.split("@Marker", -1).length - 1, thing);
+  }
+
   // --- the implements clause and unchanged output ---
 
   @Test
@@ -290,6 +373,71 @@ import java.util.Objects;
         }
       }
 """;
+
+  /** A runtime annotation that may sit on a record component's field and accessor only. */
+  private static final String MARKER =
+      """
+      package e2e;
+
+      import java.lang.annotation.ElementType;
+      import java.lang.annotation.Retention;
+      import java.lang.annotation.RetentionPolicy;
+      import java.lang.annotation.Target;
+
+      @Retention(RetentionPolicy.RUNTIME)
+      @Target({ElementType.METHOD, ElementType.FIELD})
+      public @interface Marker {}
+      """;
+
+  /** Reads through reflection which view and composite accessors carry {@code e2e.Marker}. */
+  private static final String MARKER_DRIVER =
+      """
+      package e2e;
+
+      import java.util.LinkedHashMap;
+      import java.util.Map;
+
+      public final class Driver {
+        private Driver() {}
+
+        static boolean marked(String type, String method) throws ReflectiveOperationException {
+          return Class.forName(type).getMethod(method).isAnnotationPresent(Marker.class);
+        }
+
+        public static Map<String, Object> run() throws ReflectiveOperationException {
+          Map<String, Object> out = new LinkedHashMap<>();
+          out.put("PetIdView.id", marked("shop.PetIdView", "id"));
+          out.put("PetId.id", marked("shop.PetId", "id"));
+          out.put("Pet.id", marked("shop.Pet", "id"));
+          out.put("Pet.version", marked("shop.Pet", "version"));
+          out.put("Listing.version", marked("shop.Listing", "version"));
+          out.put("Pet.addedAt", marked("shop.Pet", "addedAt"));
+          return out;
+        }
+      }
+      """;
+
+  @Test
+  void aRuntimeLeafAnnotationIsOnTheCompiledViewAndCompositeMethods() throws Exception {
+    FileDescriptorProto annotated =
+        annotateField(
+            annotateField(shop(), "PetId", "id", "e2e.Marker"),
+            "PetMetadata",
+            "version",
+            "e2e.Marker");
+    Map<String, String> sources =
+        new LinkedHashMap<>(generate("avro=off", List.of(annotated), SHOP));
+    sources.put("e2e/Marker.java", MARKER);
+
+    Map<?, ?> out = compileAndRun(sources, MARKER_DRIVER);
+
+    assertEquals(true, out.get("PetIdView.id"));
+    assertEquals(true, out.get("PetId.id"));
+    assertEquals(true, out.get("Pet.id"));
+    assertEquals(true, out.get("Pet.version"));
+    assertEquals(true, out.get("Listing.version"));
+    assertEquals(false, out.get("Pet.addedAt"));
+  }
 
   @Test
   void theCompositesCompileWithoutWarningsAndReadThroughTheirViews() throws Exception {
