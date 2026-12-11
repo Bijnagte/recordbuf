@@ -7,6 +7,7 @@ import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderEvent;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,7 @@ public abstract class EventScenarios {
             .post(
                 "/pets",
                 ScenarioJson.write(
-                    Pet.builder()
+                    PetData.builder()
                         .name("Eventful")
                         .kind(Bird.builder().species("Parrot").canTalk(true).build())
                         .build()));
@@ -53,12 +54,12 @@ public abstract class EventScenarios {
         http()
             .post(
                 "/orders",
-                ScenarioJson.write(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build()));
+                ScenarioJson.write(
+                    PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build()));
     assertTrue(placed.isSuccess(), placed.body());
     Order order = placed.as(Order.class);
 
-    List<OrderEvent> forOrder =
-        events().stream().filter(e -> order.id().toString().equals(e.orderId())).toList();
+    List<OrderEvent> forOrder = events().stream().filter(e -> order.id().equals(e.id())).toList();
     assertEquals(1, forOrder.size());
     assertEquals(order, forOrder.get(0).order());
   }

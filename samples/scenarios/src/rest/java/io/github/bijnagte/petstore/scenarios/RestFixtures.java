@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
+import io.github.bijnagte.petstore.model.PetId;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.net.URI;
 import java.util.Arrays;
@@ -33,7 +35,7 @@ public final class RestFixtures implements PetStoreFixtures {
         http.post(
             "/pets",
             ScenarioJson.write(
-                Pet.builder()
+                PetData.builder()
                     .name(name)
                     .kind(Bird.builder().species("Parrot").canTalk(true).build())
                     .build()));
@@ -53,7 +55,10 @@ public final class RestFixtures implements PetStoreFixtures {
             "/orders",
             ScenarioJson.write(
                 PlaceOrderRequest.builder()
-                    .petIds(Arrays.stream(petIds).map(UUID::fromString).toList())
+                    .petIds(
+                        Arrays.stream(petIds)
+                            .map(id -> PetId.builder().id(UUID.fromString(id)).build())
+                            .toList())
                     .build()));
     assertSuccess(reply);
     return reply.as(Order.class).id().toString();
@@ -61,7 +66,19 @@ public final class RestFixtures implements PetStoreFixtures {
 
   @Override
   public void advanceOrder(String orderId, String status) {
-    assertSuccess(http.post("/orders/" + orderId + "/status", "{\"status\":\"" + status + "\"}"));
+    assertSuccess(http.post("/orders/" + orderId + "/status", advanceBody(orderId, status)));
+  }
+
+  /**
+   * The body of {@code POST /orders/{id}/status}: the flat {@code AdvanceOrderRequest} JSON, which
+   * carries the order's id next to the status.
+   *
+   * @param orderId the order's id
+   * @param status the proto enum name of the new status
+   * @return the JSON body
+   */
+  static String advanceBody(String orderId, String status) {
+    return "{\"id\":\"" + orderId + "\",\"status\":\"" + status + "\"}";
   }
 
   private static void assertSuccess(HttpCalls.Reply reply) {

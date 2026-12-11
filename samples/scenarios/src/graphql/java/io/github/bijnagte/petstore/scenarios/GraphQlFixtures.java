@@ -1,7 +1,6 @@
 package io.github.bijnagte.petstore.scenarios;
 
 import java.net.URI;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -27,7 +26,7 @@ public final class GraphQlFixtures implements PetStoreFixtures {
         Map.of("name", name, "kind", Map.of("bird", Map.of("species", "Parrot", "canTalk", true)));
     return graphQl
         .execute(
-            "mutation($input: PetInput!) { createPet(input: $input) { id } }",
+            "mutation($input: PetDataInput!) { createPet(input: $input) { id } }",
             Map.of("input", input))
         .assertNoErrors()
         .data()
@@ -47,7 +46,7 @@ public final class GraphQlFixtures implements PetStoreFixtures {
     return graphQl
         .execute(
             "mutation($input: PlaceOrderRequestInput!) { placeOrder(input: $input) { id } }",
-            Map.of("input", Map.of("petIds", List.of(petIds))))
+            Map.of("input", Map.of("petIds", GraphQlData.petIdInputs(petIds))))
         .assertNoErrors()
         .data()
         .at("/placeOrder/id")

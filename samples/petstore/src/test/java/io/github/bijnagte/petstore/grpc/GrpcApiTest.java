@@ -7,12 +7,15 @@ import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.GetPetRequest;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderIdView;
 import io.github.bijnagte.petstore.model.OrderServiceGrpc;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PetServiceGrpc;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
+import io.github.bijnagte.petstore.model.UpdatePetRequest;
 import io.github.bijnagte.petstore.model.WatchOrderRequest;
 import io.grpc.CallOptions;
 import io.grpc.ClientCall;
@@ -20,9 +23,9 @@ import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -66,7 +69,7 @@ class GrpcApiTest {
   private Pet newPet(String name) {
     return pets()
         .createPet(
-            Pet.builder()
+            PetData.builder()
                 .name(name)
                 .kind(Bird.builder().species("Parrot").canTalk(true).build())
                 .build());
@@ -76,7 +79,7 @@ class GrpcApiTest {
   void cancellingTheStreamReleasesTheWatcher() throws Exception {
     Pet pet = newPet("Quitter");
     Order order =
-        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
 
     ClientCall<WatchOrderRequest, OrderStatusUpdate> call =
         channel.newCall(OrderServiceGrpc.getWatchOrderMethod(), CallOptions.DEFAULT);
@@ -89,15 +92,15 @@ class GrpcApiTest {
           }
         },
         new Metadata());
-    call.sendMessage(WatchOrderRequest.builder().orderId(order.id().toString()).build());
+    call.sendMessage(WatchOrderRequest.builder().orderId(order.toOrderId()).build());
     call.halfClose();
     call.request(1);
     assertEquals(OrderStatus.ORDER_STATUS_PLACED, current.get(10, TimeUnit.SECONDS).status());
-    assertEquals(1, orders.watcherCount(order.id()));
+    assertEquals(1, orders.watcherCount(order));
 
     call.cancel("done", null);
 
-    awaitWatchers(order.id(), 0);
+    awaitWatchers(order, 0);
   }
 
   /**
@@ -108,24 +111,24 @@ class GrpcApiTest {
   void watchingToDeliveredReleasesTheWatcherAndALaterAdvanceSucceeds() throws Exception {
     Pet pet = newPet("Finisher");
     Order order =
-        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+        orders().placeOrder(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
 
     Iterator<OrderStatusUpdate> updates =
-        orders().watchOrder(WatchOrderRequest.builder().orderId(order.id().toString()).build());
+        orders().watchOrder(WatchOrderRequest.builder().orderId(order.toOrderId()).build());
     assertEquals(OrderStatus.ORDER_STATUS_PLACED, updates.next().status());
-    assertEquals(1, orders.watcherCount(order.id()));
+    assertEquals(1, orders.watcherCount(order));
 
-    orders.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+    orders.advance(order, OrderStatus.ORDER_STATUS_DELIVERED);
 
     assertEquals(OrderStatus.ORDER_STATUS_DELIVERED, updates.next().status());
     assertFalse(updates.hasNext());
-    awaitWatchers(order.id(), 0);
+    awaitWatchers(order, 0);
     assertEquals(
         OrderStatus.ORDER_STATUS_SHIPPED,
-        orders.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED).status());
+        orders.advance(order, OrderStatus.ORDER_STATUS_SHIPPED).status());
   }
 
-  private void awaitWatchers(UUID orderId, int expected) throws InterruptedException {
+  private void awaitWatchers(OrderIdView orderId, int expected) throws InterruptedException {
     long deadline = System.nanoTime() + 5_000_000_000L;
     while (orders.watcherCount(orderId) != expected && System.nanoTime() < deadline) {
       Thread.sleep(10);
@@ -133,22 +136,29 @@ class GrpcApiTest {
     assertEquals(expected, orders.watcherCount(orderId));
   }
 
-  /** A newer client may send fields this schema does not know; they pass through untouched. */
+  /**
+   * A newer client may send fields this schema does not know; they pass through untouched. The
+   * unknown field here is in the pet's data, which the stored pet keeps as its own view.
+   */
   @Test
   void unknownFieldsFromANewerClientSurviveTheRoundTrip() throws IOException {
     Pet pet = newPet("Evolving");
-    byte[] newer = pet.toByteArray();
-    byte[] withExtra = java.util.Arrays.copyOf(newer, newer.length + 3);
+    byte[] newer = pet.toPetData().toByteArray();
+    byte[] withExtra = Arrays.copyOf(newer, newer.length + 3);
     // field 99, varint, value 7
     withExtra[newer.length] = (byte) 0x98;
     withExtra[newer.length + 1] = 0x06;
     withExtra[newer.length + 2] = 0x07;
-    Pet fromNewerClient = Pet.fromBytes(withExtra);
+    PetData fromNewerClient = PetData.fromBytes(withExtra);
     assertFalse(fromNewerClient.unknownFields().isEmpty());
 
-    pets().updatePet(fromNewerClient);
+    pets().updatePet(UpdatePetRequest.builder().petId(pet.toPetId()).data(fromNewerClient).build());
 
-    byte[] stored = pets().getPet(GetPetRequest.builder().id(pet.id()).build()).toByteArray();
+    byte[] stored =
+        pets()
+            .getPet(GetPetRequest.builder().petId(pet.toPetId()).build())
+            .toPetData()
+            .toByteArray();
     assertEquals(0x07, stored[stored.length - 1]);
     assertEquals((byte) 0x98, stored[stored.length - 3]);
   }

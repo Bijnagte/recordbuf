@@ -9,6 +9,8 @@ import io.github.bijnagte.petstore.model.OrderEvent;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
+import io.github.bijnagte.petstore.model.PetId;
 import io.github.bijnagte.petstore.model.PetStatus;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.time.Clock;
@@ -38,40 +40,44 @@ class ServiceTest {
 
   @Test
   void petCrudLifecycle() {
-    Pet created = petService.create(Pet.builder().name("Rex").build());
+    Pet created = petService.create(PetData.builder().name("Rex").build());
 
     assertEquals(NOW, created.addedAt());
     assertEquals(PetStatus.PET_STATUS_AVAILABLE, created.status());
-    assertEquals(created, petService.get(created.id()));
+    assertEquals(created, petService.get(created));
+    assertEquals(created, petService.get(PetId.builder().id(created.id()).build()));
     assertEquals(List.of(created), petService.list());
 
-    Pet updated = petService.update(created.id(), Pet.builder().name("Max").build());
+    Pet updated = petService.update(created, PetData.builder().name("Max").build());
     assertEquals("Max", updated.name());
     assertEquals(created.id(), updated.id());
     assertEquals(NOW, updated.addedAt());
+    assertEquals(NOW, updated.updatedAt());
 
-    petService.delete(created.id());
+    petService.delete(created);
     assertEquals(List.of(), petService.list());
   }
 
   @Test
   void missingPetsAreReportedAsNotFound() {
-    assertThrows(NotFoundException.class, () -> petService.get(UUID.randomUUID()));
+    PetId unknown = PetId.builder().id(UUID.randomUUID()).build();
+    assertThrows(NotFoundException.class, () -> petService.get(unknown));
     assertThrows(
-        NotFoundException.class, () -> petService.update(UUID.randomUUID(), Pet.builder().build()));
-    assertThrows(NotFoundException.class, () -> petService.delete(UUID.randomUUID()));
+        NotFoundException.class, () -> petService.update(unknown, PetData.builder().build()));
+    assertThrows(NotFoundException.class, () -> petService.delete(unknown));
   }
 
   /** Covers AE2 at the service level: the stored Avro bytes decode to the placed order. */
   @Test
   void placingAnOrderAppendsOneDecodableAvroEvent() {
-    Pet pet = petService.create(Pet.builder().name("Rex").build());
+    Pet pet = petService.create(PetData.builder().name("Rex").build());
 
-    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    Order order =
+        orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
 
     List<OrderEvent> events = orderService.events();
     assertEquals(1, events.size());
-    assertEquals(order.id().toString(), events.get(0).orderId());
+    assertEquals(order.id(), events.get(0).id());
     assertEquals(order, events.get(0).order());
   }
 
@@ -81,21 +87,24 @@ class ServiceTest {
         NotFoundException.class,
         () ->
             orderService.place(
-                PlaceOrderRequest.builder().petIds(List.of(UUID.randomUUID())).build()));
+                PlaceOrderRequest.builder()
+                    .petIds(List.of(PetId.builder().id(UUID.randomUUID()).build()))
+                    .build()));
 
     assertTrue(orderService.events().isEmpty());
   }
 
   @Test
   void watchersSeeTheCurrentStatusThenChangesUntilTheyStop() {
-    Pet pet = petService.create(Pet.builder().name("Rex").build());
-    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    Pet pet = petService.create(PetData.builder().name("Rex").build());
+    Order order =
+        orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
     List<OrderStatusUpdate> seen = new ArrayList<>();
 
-    Runnable stop = orderService.watch(order.id(), seen::add);
-    orderService.advance(order.id(), OrderStatus.ORDER_STATUS_PACKED);
+    Runnable stop = orderService.watch(order, seen::add);
+    orderService.advance(order, OrderStatus.ORDER_STATUS_PACKED);
     stop.run();
-    orderService.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED);
+    orderService.advance(order, OrderStatus.ORDER_STATUS_SHIPPED);
 
     assertEquals(
         List.of(OrderStatus.ORDER_STATUS_PLACED, OrderStatus.ORDER_STATUS_PACKED),
@@ -104,40 +113,42 @@ class ServiceTest {
 
   @Test
   void aWatcherOfADeliveredOrderStillGetsItsCurrentStatus() {
-    Pet pet = petService.create(Pet.builder().name("Rex").build());
-    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
-    orderService.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+    Pet pet = petService.create(PetData.builder().name("Rex").build());
+    Order order =
+        orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
+    orderService.advance(order, OrderStatus.ORDER_STATUS_DELIVERED);
     List<OrderStatusUpdate> seen = new ArrayList<>();
 
-    orderService.watch(order.id(), seen::add);
+    orderService.watch(order, seen::add);
 
     assertEquals(1, seen.size());
-    assertEquals(order.id().toString(), seen.get(0).orderId());
+    assertEquals(order.id(), seen.get(0).id());
     assertEquals(OrderStatus.ORDER_STATUS_DELIVERED, seen.get(0).status());
   }
 
   @Test
   void aWatcherThatThrowsIsDroppedAndNeverFailsTheAdvance() {
-    Pet pet = petService.create(Pet.builder().name("Rex").build());
-    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    Pet pet = petService.create(PetData.builder().name("Rex").build());
+    Order order =
+        orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
     List<OrderStatusUpdate> healthy = new ArrayList<>();
     AtomicInteger broken = new AtomicInteger();
     orderService.watch(
-        order.id(),
+        order,
         update -> {
           if (broken.incrementAndGet() > 1) {
             throw new IllegalStateException("call already closed");
           }
         });
-    orderService.watch(order.id(), healthy::add);
+    orderService.watch(order, healthy::add);
 
-    Order packed = orderService.advance(order.id(), OrderStatus.ORDER_STATUS_PACKED);
-    Order shipped = orderService.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED);
+    Order packed = orderService.advance(order, OrderStatus.ORDER_STATUS_PACKED);
+    Order shipped = orderService.advance(order, OrderStatus.ORDER_STATUS_SHIPPED);
 
     assertEquals(OrderStatus.ORDER_STATUS_PACKED, packed.status());
     assertEquals(OrderStatus.ORDER_STATUS_SHIPPED, shipped.status());
     assertEquals(2, broken.get(), "the throwing watcher is not called again once dropped");
-    assertEquals(1, orderService.watcherCount(order.id()));
+    assertEquals(1, orderService.watcherCount(order));
     assertEquals(
         List.of(
             OrderStatus.ORDER_STATUS_PLACED,
@@ -148,15 +159,16 @@ class ServiceTest {
 
   @Test
   void stoppingTheLastWatcherLeavesNoWatchersAndAStopIsRepeatable() {
-    Pet pet = petService.create(Pet.builder().name("Rex").build());
-    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    Pet pet = petService.create(PetData.builder().name("Rex").build());
+    Order order =
+        orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
 
-    Runnable stop = orderService.watch(order.id(), update -> {});
-    assertEquals(1, orderService.watcherCount(order.id()));
+    Runnable stop = orderService.watch(order, update -> {});
+    assertEquals(1, orderService.watcherCount(order));
     stop.run();
     stop.run();
 
-    assertEquals(0, orderService.watcherCount(order.id()));
+    assertEquals(0, orderService.watcherCount(order));
   }
 
   /**
@@ -166,8 +178,9 @@ class ServiceTest {
    */
   @Test
   void concurrentAdvancesAndWatchesDeliverInOrderFromOneThreadAtATime() throws Exception {
-    Pet pet = petService.create(Pet.builder().name("Rex").build());
-    Order order = orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    Pet pet = petService.create(PetData.builder().name("Rex").build());
+    Order order =
+        orderService.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
     OrderStatus[] statuses = {
       OrderStatus.ORDER_STATUS_PACKED,
       OrderStatus.ORDER_STATUS_SHIPPED,
@@ -189,7 +202,7 @@ class ServiceTest {
             pool.submit(() -> {
               go.await();
               orderService.watch(
-                  order.id(),
+                  order,
                   update -> {
                     if (inFlight.incrementAndGet() > 1) {
                       overlaps.incrementAndGet();
@@ -205,7 +218,7 @@ class ServiceTest {
         work.add(
             pool.submit(() -> {
               go.await();
-              return orderService.advance(order.id(), status);
+              return orderService.advance(order, status);
             }));
       }
       go.countDown();
@@ -216,7 +229,7 @@ class ServiceTest {
 
     // The listeners of one order share the lock, so none is called while another is.
     assertEquals(0, overlaps.get());
-    OrderStatus last = orderService.get(order.id()).status();
+    OrderStatus last = orderService.get(order).status();
     for (List<OrderStatus> forWatcher : seen) {
       assertEquals(last, forWatcher.get(forWatcher.size() - 1));
     }
@@ -224,8 +237,8 @@ class ServiceTest {
 
   @Test
   void concurrentOrdersAreAllLogged() throws InterruptedException {
-    Pet pet = petService.create(Pet.builder().name("Rex").build());
-    PlaceOrderRequest request = PlaceOrderRequest.builder().petIds(List.of(pet.id())).build();
+    Pet pet = petService.create(PetData.builder().name("Rex").build());
+    PlaceOrderRequest request = PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build();
     int orders = 50;
 
     try (ExecutorService pool = Executors.newFixedThreadPool(8)) {

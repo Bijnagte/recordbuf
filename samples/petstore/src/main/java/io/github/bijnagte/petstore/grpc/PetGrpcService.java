@@ -7,14 +7,17 @@ import io.github.bijnagte.petstore.model.GetPetRequest;
 import io.github.bijnagte.petstore.model.ListPetsRequest;
 import io.github.bijnagte.petstore.model.ListPetsResponse;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PetServiceGrpc;
+import io.github.bijnagte.petstore.model.UpdatePetRequest;
 import io.grpc.stub.StreamObserver;
 import jakarta.validation.Validator;
 import org.springframework.stereotype.Component;
 
 /**
  * The gRPC pet endpoints, on the server base class recordbuf generates from {@code service
- * PetService}. They call the same {@link PetService} as the REST controller.
+ * PetService}. They call the same {@link PetService} as the REST controller. Each request that
+ * names a pet flattens a {@code PetId}, so it is a {@code PetIdView} the service takes as is.
  */
 @Component
 public class PetGrpcService extends PetServiceGrpc.PetServiceImplBase {
@@ -28,13 +31,13 @@ public class PetGrpcService extends PetServiceGrpc.PetServiceImplBase {
   }
 
   @Override
-  public void createPet(Pet request, StreamObserver<Pet> responseObserver) {
+  public void createPet(PetData request, StreamObserver<Pet> responseObserver) {
     GrpcCalls.respond(responseObserver, () -> pets.create(GrpcCalls.validated(validator, request)));
   }
 
   @Override
   public void getPet(GetPetRequest request, StreamObserver<Pet> responseObserver) {
-    GrpcCalls.respond(responseObserver, () -> pets.get(request.id()));
+    GrpcCalls.respond(responseObserver, () -> pets.get(request));
   }
 
   @Override
@@ -43,9 +46,10 @@ public class PetGrpcService extends PetServiceGrpc.PetServiceImplBase {
   }
 
   @Override
-  public void updatePet(Pet request, StreamObserver<Pet> responseObserver) {
+  public void updatePet(UpdatePetRequest request, StreamObserver<Pet> responseObserver) {
     GrpcCalls.respond(
-        responseObserver, () -> pets.update(request.id(), GrpcCalls.validated(validator, request)));
+        responseObserver,
+        () -> pets.update(request, GrpcCalls.validated(validator, request).toPetData()));
   }
 
   @Override
@@ -54,7 +58,7 @@ public class PetGrpcService extends PetServiceGrpc.PetServiceImplBase {
     GrpcCalls.respond(
         responseObserver,
         () -> {
-          pets.delete(request.id());
+          pets.delete(request);
           return DeletePetResponse.builder().build();
         });
   }

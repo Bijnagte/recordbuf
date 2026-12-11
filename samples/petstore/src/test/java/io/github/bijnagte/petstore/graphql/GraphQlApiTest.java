@@ -8,14 +8,15 @@ import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderIdView;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -50,7 +51,7 @@ class GraphQlApiTest {
 
   private Pet newPet(String name) {
     return pets.create(
-        Pet.builder()
+        PetData.builder()
             .name(name)
             .kind(Bird.builder().species("Parrot").canTalk(true).build())
             .build());
@@ -59,7 +60,7 @@ class GraphQlApiTest {
   private Order placeOrder(Pet... ordered) {
     return orders.place(
         PlaceOrderRequest.builder()
-            .petIds(List.of(ordered).stream().map(Pet::id).toList())
+            .petIds(List.of(ordered).stream().map(Pet::toPetId).toList())
             .build());
   }
 
@@ -71,12 +72,15 @@ class GraphQlApiTest {
     assertEquals(1, files.length);
     String sdl = files[0].getContentAsString(StandardCharsets.UTF_8);
 
-    assertTrue(sdl.contains("input PetInput {"), sdl);
-    assertTrue(sdl.contains("input PetKindInput @oneOf {"), sdl);
+    assertTrue(sdl.contains("input PetDataInput {"), sdl);
+    assertTrue(sdl.contains("input PetDataKindInput @oneOf {"), sdl);
+    assertTrue(sdl.contains("input UpdatePetRequestInput {"), sdl);
     assertTrue(sdl.contains("input PlaceOrderRequestInput {"), sdl);
+    assertFalse(sdl.contains("input PetInput"), sdl);
     assertFalse(sdl.contains("type GetPetRequest"), sdl);
     assertFalse(sdl.contains("type PlaceOrderRequest"), sdl);
-    assertTrue(sdl.contains("type Pet @key"), sdl);
+    assertTrue(
+        sdl.contains("type Pet implements PetIdView & PetDataView & PetMetadataView @key"), sdl);
   }
 
   /** The scenario suite checks the updates; the app must also release the watcher at the end. */
@@ -87,7 +91,7 @@ class GraphQlApiTest {
 
     CompletableFuture<List<String>> statuses =
         graphQl
-            .document(watchOrderSubscription(order.id()))
+            .document(watchOrderSubscription(order))
             .executeSubscription()
             .toFlux("watchOrder.status", String.class)
             .doOnNext(current::complete)
@@ -95,22 +99,22 @@ class GraphQlApiTest {
             .toFuture();
     assertEquals("ORDER_STATUS_PLACED", current.get(10, TimeUnit.SECONDS));
 
-    orders.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+    orders.advance(order, OrderStatus.ORDER_STATUS_DELIVERED);
 
     assertEquals(
         List.of("ORDER_STATUS_PLACED", "ORDER_STATUS_DELIVERED"),
         statuses.get(10, TimeUnit.SECONDS));
-    awaitWatchers(order.id(), 0);
+    awaitWatchers(order, 0);
   }
 
   @Test
   void watchingADeliveredOrderSendsItsStatusOnceAndCompletes() throws Exception {
     Order order = placeOrder(newPet("Delivered"));
-    orders.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+    orders.advance(order, OrderStatus.ORDER_STATUS_DELIVERED);
 
     List<String> statuses =
         graphQl
-            .document(watchOrderSubscription(order.id()))
+            .document(watchOrderSubscription(order))
             .executeSubscription()
             .toFlux("watchOrder.status", String.class)
             .collectList()
@@ -118,7 +122,7 @@ class GraphQlApiTest {
             .get(10, TimeUnit.SECONDS);
 
     assertEquals(List.of("ORDER_STATUS_DELIVERED"), statuses);
-    awaitWatchers(order.id(), 0);
+    awaitWatchers(order, 0);
   }
 
   @Test
@@ -128,24 +132,24 @@ class GraphQlApiTest {
 
     Disposable subscription =
         graphQl
-            .document(watchOrderSubscription(order.id()))
+            .document(watchOrderSubscription(order))
             .executeSubscription()
             .toFlux("watchOrder.status", String.class)
             .doOnNext(current::complete)
             .subscribe();
     assertEquals("ORDER_STATUS_PLACED", current.get(10, TimeUnit.SECONDS));
-    assertEquals(1, orders.watcherCount(order.id()));
+    assertEquals(1, orders.watcherCount(order));
 
     subscription.dispose();
 
-    awaitWatchers(order.id(), 0);
+    awaitWatchers(order, 0);
   }
 
-  private static String watchOrderSubscription(UUID orderId) {
-    return "subscription { watchOrder(orderId: \"" + orderId + "\") { status } }";
+  private static String watchOrderSubscription(OrderIdView order) {
+    return "subscription { watchOrder(orderId: \"" + order.id() + "\") { status } }";
   }
 
-  private void awaitWatchers(UUID orderId, int expected) throws InterruptedException {
+  private void awaitWatchers(OrderIdView orderId, int expected) throws InterruptedException {
     await(() -> orders.watcherCount(orderId) == expected);
     assertEquals(expected, orders.watcherCount(orderId));
   }
