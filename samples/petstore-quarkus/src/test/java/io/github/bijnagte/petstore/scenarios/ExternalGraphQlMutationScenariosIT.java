@@ -14,27 +14,27 @@ class ExternalGraphQlMutationScenariosIT extends GraphQlMutationScenarios {
     return QuarkusTarget.external();
   }
 
-  @Disabled(QuarkusGaps.PET_INPUT)
-  @Test
-  @Override
-  void createPetReadsTheInputIntoTheRecordTheServiceStores() {}
-
-  @Disabled(QuarkusGaps.PET_INPUT)
-  @Test
-  @Override
-  void updatePetChangesASeededPetAndALaterQuerySeesIt() {}
-
   @Disabled(QuarkusGaps.MAP_INPUT)
   @Test
   @Override
   void placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge() {}
 
-  @Disabled(QuarkusGaps.PET_INPUT)
+  @Disabled(QuarkusGaps.ONEOF_INPUT)
   @Test
   @Override
-  void createPetWithAMalformedIdNamesTheInputPath() {}
+  void createPetReadsTheInputIntoTheRecordTheServiceStores() {}
 
-  @Disabled(QuarkusGaps.PET_INPUT)
+  @Disabled(QuarkusGaps.ONEOF_INPUT)
+  @Test
+  @Override
+  void updatePetChangesASeededPetAndALaterQuerySeesIt() {}
+
+  @Disabled(QuarkusGaps.ONEOF_INPUT)
+  @Test
+  @Override
+  void updatePetWithAMalformedIdNamesTheInputPath() {}
+
+  @Disabled(QuarkusGaps.ONEOF_INPUT)
   @Test
   @Override
   void createPetWithTwoKindsSetIsRejectedByOneOf() {}

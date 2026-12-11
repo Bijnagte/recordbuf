@@ -1,13 +1,14 @@
 package io.github.bijnagte.petstore.domain;
 
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetIdView;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Storage for pets. The sample ships only an in-memory implementation; this interface is the seam
- * where a database would plug in. It stores and returns the generated records as they are.
+ * where a database would plug in. It stores and returns the generated records as they are. A lookup
+ * takes any {@link PetIdView}: a {@code PetId}, a {@code Pet}, or a request that carries one.
  */
 public interface PetRepository {
 
@@ -25,7 +26,7 @@ public interface PetRepository {
    * @param id the pet id
    * @return the pet, or empty when there is none
    */
-  Optional<Pet> findById(UUID id);
+  Optional<Pet> findById(PetIdView id);
 
   /**
    * Lists every pet.
@@ -40,5 +41,5 @@ public interface PetRepository {
    * @param id the pet id
    * @return whether a pet was removed
    */
-  boolean deleteById(UUID id);
+  boolean deleteById(PetIdView id);
 }

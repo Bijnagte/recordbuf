@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.bijnagte.petstore.domain.OrderService;
+import io.github.bijnagte.petstore.model.OrderId;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.scenarios.GraphQlClient;
 import io.github.bijnagte.petstore.scenarios.PetStoreFixtures;
@@ -17,7 +18,9 @@ import jakarta.inject.Inject;
 import java.net.URL;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -26,8 +29,10 @@ import tools.jackson.databind.JsonNode;
 /**
  * What the shared GraphQL scenarios do not cover on the code-first API, with its data created over
  * REST by the target's fixtures: every case of the {@code kind} union, the queries that need no
- * {@code kind}, the malformed id, the {@code Order.pets} edge over several orders, and the watcher
- * released on cancel (which needs the app's internals).
+ * {@code kind}, the view interfaces, {@code createPet} and {@code updatePet} with the flat oneof
+ * input SmallRye derives, {@code placeOrder} with {@code PetIdInput}s, the malformed id, the {@code
+ * Order.pets} edge over several orders, and the watcher released on cancel (which needs the app's
+ * internals).
  */
 @QuarkusTest
 class QuarkusGraphQlTest {
@@ -63,7 +68,9 @@ class QuarkusGraphQlTest {
     assertEquals("friendly", rex.path("tags").path(0).asString());
   }
 
-  /** The seeded pets are a dog, a cat and a bird, so each member of the {@code PetKind} union. */
+  /**
+   * The seeded pets are a dog, a cat and a bird, so each member of the {@code PetDataKind} union.
+   */
   @Test
   void kindResolvesEveryMemberOfThePetKindUnion() {
     JsonNode pets =
@@ -93,6 +100,114 @@ class QuarkusGraphQlTest {
     assertEquals("Dog", kinds.get("Rex").path("__typename").asString());
     assertEquals("Cat", kinds.get("Tom").path("__typename").asString());
     assertEquals("Bird", kinds.get("Tweety").path("__typename").asString());
+  }
+
+  /** SmallRye makes each view interface the record implements a GraphQL interface. */
+  @Test
+  void petImplementsItsViewInterfaces() {
+    JsonNode data =
+        new GraphQlClient(target())
+            .execute(
+                """
+                {
+                  __type(name: "Pet") { interfaces { name } }
+                  pets { ... on PetIdView { id } ... on PetDataView { name } }
+                }
+                """)
+            .assertNoErrors()
+            .data();
+
+    List<String> interfaces = new ArrayList<>();
+    for (JsonNode type : data.at("/__type/interfaces")) {
+      interfaces.add(type.path("name").asString());
+    }
+    assertEquals(
+        List.of("PetDataView", "PetIdView", "PetMetadataView"),
+        interfaces.stream().sorted().toList());
+    assertFalse(data.at("/pets/0/id").asString().isEmpty(), data.toString());
+    assertFalse(data.at("/pets/0/name").asString().isEmpty(), data.toString());
+  }
+
+  /**
+   * {@code createPet} takes a {@code PetDataInput} and {@code updatePet} the flat {@code
+   * UpdatePetRequestInput}. SmallRye derives the oneof flat, so the input sets the member ({@code
+   * dog}) directly; the shared scenarios send {@code kind} as a {@code @oneOf} object and stay
+   * disabled.
+   */
+  @Test
+  void createPetAndUpdatePetTakeTheFlatOneofInput() {
+    GraphQlClient graphQl = new GraphQlClient(target());
+    Map<String, Object> dog = Map.of("breed", "Beagle", "goodBoy", true);
+
+    JsonNode created =
+        graphQl
+            .execute(
+                """
+                mutation($input: PetDataInput!) {
+                  createPet(input: $input) {
+                    id name status priceCents addedAt kind { __typename ... on Dog { breed } }
+                  }
+                }
+                """,
+                Map.of("input", Map.of("name", "Flat", "dog", dog, "priceCents", 12_000)))
+            .assertNoErrors()
+            .data()
+            .path("createPet");
+    assertEquals("Flat", created.path("name").asString());
+    assertEquals("PET_STATUS_AVAILABLE", created.path("status").asString());
+    assertEquals("Beagle", created.at("/kind/breed").asString());
+
+    String id = created.path("id").asString();
+    JsonNode updated =
+        graphQl
+            .execute(
+                """
+                mutation($input: UpdatePetRequestInput!) {
+                  updatePet(input: $input) { id name addedAt updatedAt kind { __typename } }
+                }
+                """,
+                Map.of(
+                    "input",
+                    Map.of(
+                        "id",
+                        id,
+                        "name",
+                        "Flatter",
+                        "kind",
+                        "cat",
+                        "cat",
+                        Map.of("breed", "Tabby", "indoor", true))))
+            .assertNoErrors()
+            .data()
+            .path("updatePet");
+    assertEquals(id, updated.path("id").asString());
+    assertEquals("Flatter", updated.path("name").asString());
+    assertEquals("Cat", updated.at("/kind/__typename").asString());
+    assertEquals(created.path("addedAt"), updated.path("addedAt"));
+    assertTrue(updated.path("updatedAt").isString(), updated.toString());
+  }
+
+  /** {@code placeOrder} without {@code attributes}: each pet id is a {@code PetIdInput}. */
+  @Test
+  void placeOrderTakesPetIdInputs() {
+    String pet = target().fixtures().createPet("Ordered");
+
+    JsonNode order =
+        new GraphQlClient(target())
+            .execute(
+                """
+                mutation($input: PlaceOrderRequestInput!) {
+                  placeOrder(input: $input) { status petIds { id } pets { name } }
+                }
+                """,
+                Map.of("input", Map.of("petIds", List.of(Map.of("id", pet)))))
+            .assertNoErrors()
+            .data()
+            .path("placeOrder");
+
+    assertEquals("ORDER_STATUS_PLACED", order.path("status").asString());
+    assertEquals(pet, order.at("/petIds/0/id").asString());
+    assertEquals("Ordered", order.at("/pets/0/name").asString());
   }
 
   @Test
@@ -153,14 +268,14 @@ class QuarkusGraphQlTest {
   @Test
   void completingASubscriptionUnregistersTheWatcher() throws InterruptedException {
     PetStoreTarget target = target();
-    UUID order = UUID.fromString(target.fixtures().newOrder("Finished"));
+    OrderId order = orderId(target.fixtures().newOrder("Finished"));
 
     try (SubscriptionTransport.Subscription subscription =
         target
             .subscriptions()
             .open(
                 target.httpBase(),
-                "subscription { watchOrder(orderId: \"" + order + "\") { status } }")) {
+                "subscription { watchOrder(orderId: \"" + order.id() + "\") { status } }")) {
       subscription.awaitFirst(Duration.ofSeconds(30));
       assertEquals(1, orderService.watcherCount(order));
 
@@ -180,14 +295,14 @@ class QuarkusGraphQlTest {
   @Test
   void cancellingASubscriptionUnregistersTheWatcher() throws InterruptedException {
     PetStoreTarget target = target();
-    UUID order = UUID.fromString(target.fixtures().newOrder("Dropped"));
+    OrderId order = orderId(target.fixtures().newOrder("Dropped"));
 
     try (SubscriptionTransport.Subscription subscription =
         target
             .subscriptions()
             .open(
                 target.httpBase(),
-                "subscription { watchOrder(orderId: \"" + order + "\") { status } }")) {
+                "subscription { watchOrder(orderId: \"" + order.id() + "\") { status } }")) {
       subscription.awaitFirst(Duration.ofSeconds(30));
       assertEquals(1, orderService.watcherCount(order));
     }
@@ -197,5 +312,9 @@ class QuarkusGraphQlTest {
       Thread.sleep(50);
     }
     assertEquals(0, orderService.watcherCount(order));
+  }
+
+  private static OrderId orderId(String id) {
+    return OrderId.builder().id(UUID.fromString(id)).build();
   }
 }

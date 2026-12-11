@@ -1,8 +1,13 @@
 package io.github.bijnagte.petstore.graphql;
 
+import io.github.bijnagte.petstore.config.ValidationConfig.GrpcValidator;
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
+import io.github.bijnagte.petstore.model.PetId;
+import io.github.bijnagte.petstore.model.UpdatePetRequest;
 import io.smallrye.graphql.api.federation.Resolver;
+import jakarta.validation.Validator;
 import java.util.List;
 import java.util.UUID;
 import org.eclipse.microprofile.graphql.GraphQLApi;
@@ -15,17 +20,22 @@ import org.eclipse.microprofile.graphql.Source;
 
 /**
  * The pet part of the GraphQL API, written code-first: SmallRye reads the signatures below and the
- * generated {@code Pet} record (annotated from the sample's proto), and builds the schema from
- * them. There is no {@code .graphqls} file. See the README for what SmallRye cannot build from the
- * generated records (every mutation that takes a record).
+ * generated records (annotated from the sample's proto), and builds the schema from them. There is
+ * no {@code .graphqls} file. {@code Pet}'s fields are its flat accessors, which the proto marks
+ * {@code @Query}, and each view interface it implements ({@code PetIdView}, {@code PetDataView},
+ * {@code PetMetadataView}) is a GraphQL interface. The mutations take the view records as input
+ * types: {@code createPet} a {@code PetData}, {@code updatePet} an {@code UpdatePetRequest}. See
+ * the README for what SmallRye cannot build from them.
  */
 @GraphQLApi
 public class PetGraphQlApi {
 
   private final PetService pets;
+  private final Validator validator;
 
-  PetGraphQlApi(PetService pets) {
+  PetGraphQlApi(PetService pets, @GrpcValidator Validator validator) {
     this.pets = pets;
+    this.validator = validator;
   }
 
   /**
@@ -47,18 +57,18 @@ public class PetGraphQlApi {
    */
   @Query
   public Pet pet(@Name("id") @NonNull @Id String id) {
-    return pets.get(UUID.fromString(id));
+    return pets.get(petId(id));
   }
 
   /**
-   * The {@code Pet.kind} field. The record's oneof holder is not a GraphQL field (recordbuf marks
-   * it {@code @JsonIgnore}, and SmallRye drops it), so this method adds the field back, typed as
-   * the {@code @Union} on the sealed interface.
+   * The {@code Pet.kind} field. The record's oneof accessor is not a GraphQL field (it carries no
+   * {@code @Query}, and the oneof holder is {@code @JsonIgnore}), so this method adds the field
+   * back, typed as the {@code @Union} on the sealed interface.
    *
    * @param pet the pet
    * @return the set case, or {@code null} when the oneof is unset
    */
-  public Pet.Kind kind(@Source Pet pet) {
+  public PetData.Kind kind(@Source Pet pet) {
     return pet.kind();
   }
 
@@ -71,7 +81,36 @@ public class PetGraphQlApi {
    */
   @Resolver
   public Pet resolvePet(@Name("id") @NonNull @Id String id) {
-    return pets.get(UUID.fromString(id));
+    return pets.get(petId(id));
+  }
+
+  /**
+   * Adds a pet. The input is the generated {@code PetDataInput}: SmallRye reads the parameters of
+   * {@code PetData}'s public {@code @JsonCreator}. {@code PetData} carries no {@code @Key}, so it
+   * can be an input type where {@code Pet} cannot.
+   *
+   * @param input what the client says about the pet
+   * @return the stored pet
+   * @throws IllegalArgumentException when the input violates a constraint
+   */
+  @Mutation
+  public Pet createPet(@Name("input") @NonNull PetData input) {
+    return pets.create(GraphQlValidation.validated(validator, input));
+  }
+
+  /**
+   * Replaces a pet's data, like gRPC's {@code UpdatePet}: the flat {@code UpdatePetRequestInput}
+   * carries the pet's {@code id} and its new data, and the request record is both a {@code
+   * PetIdView} and a {@code PetDataView}.
+   *
+   * @param input the pet's id and its new data
+   * @return the stored pet
+   * @throws IllegalArgumentException when the input violates a constraint
+   */
+  @Mutation
+  public Pet updatePet(@Name("input") @NonNull UpdatePetRequest input) {
+    UpdatePetRequest request = GraphQlValidation.validated(validator, input);
+    return pets.update(request, request.toPetData());
   }
 
   /**
@@ -82,7 +121,11 @@ public class PetGraphQlApi {
    */
   @Mutation
   public boolean deletePet(@Name("id") @NonNull @Id String id) {
-    pets.delete(UUID.fromString(id));
+    pets.delete(petId(id));
     return true;
+  }
+
+  private static PetId petId(String id) {
+    return PetId.builder().id(UUID.fromString(id)).build();
   }
 }

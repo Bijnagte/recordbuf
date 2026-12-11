@@ -113,7 +113,9 @@ class RestExceptionHandler {
 
   /**
    * One violation as {@code {field, message}}. Validating a {@code @Valid} resource argument names
-   * the method and the parameter first ({@code create.arg0.name}); the field is what follows.
+   * the method and the parameter first ({@code create.arg0.name}); the field is what follows. A
+   * node inside a list or map carries its index or key, written before its name as {@code
+   * Path.toString} does: {@code petIds[0].id}.
    */
   private static Map<String, String> violation(ConstraintViolation<?> violation) {
     StringBuilder field = new StringBuilder();
@@ -121,10 +123,17 @@ class RestExceptionHandler {
       switch (node.getKind()) {
         case METHOD, PARAMETER -> {}
         default -> {
-          if (!field.isEmpty()) {
-            field.append('.');
+          if (node.isInIterable()) {
+            Object at = node.getIndex() != null ? node.getIndex() : node.getKey();
+            field.append('[').append(at == null ? "" : at).append(']');
           }
-          field.append(node);
+          String name = node.getName();
+          if (name != null && !name.isEmpty()) {
+            if (!field.isEmpty()) {
+              field.append('.');
+            }
+            field.append(name);
+          }
         }
       }
     }
