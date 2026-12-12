@@ -13,6 +13,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.ViewNames;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,7 +74,7 @@ public final class ViewSourceMapping {
     }
     return iface
         .method(
-            J.method(toViewName(view))
+            J.method(ViewNames.toView(view))
                 .javadoc(
                     J.doc(
                         "This value as a @T0 record: the record itself, or the component of a"
@@ -126,15 +127,13 @@ public final class ViewSourceMapping {
         Field leafField = leaf.field();
         List<Annotation> json =
             jackson && leafField != null
-                ? CompositeJsonSourceMapping.leafAnnotations(leafField, micronautSerde)
+                ? RecordSourceMapping.leafAnnotations(leafField, micronautSerde)
                 : List.of();
         out.add(flatAccessor(f.javaName(), flattened.required(), leaf, overrides, json));
       }
     }
     if (isView) {
       out.add(toView(m, J.ret("this")));
-    }
-    if (m.keyView()) {
       out.add(toKey(m, jackson));
     }
     for (Field f : m.fields()) {
@@ -150,9 +149,12 @@ public final class ViewSourceMapping {
   /**
    * The {@code toKey()} of the view {@code view}, which every view gets: the same value with empty
    * carriers, in it and in each view it flattens, so a decoded id equals the key a batch loader
-   * maps (KTD9). It returns {@code this} when there is nothing to drop.
+   * maps (KTD9). It returns {@code this} when there is nothing to drop. Each flattened view's key
+   * is bound to a local once; since {@code toKey()} returns {@code this} exactly when its view is
+   * clean, an identity test tells whether the view changed.
    */
   private static Method toKey(Message view, boolean jackson) {
+    List<Element> keys = new ArrayList<>();
     List<RawExpr> clean = new ArrayList<>();
     clean.add(J.raw("unknownFields.isEmpty()"));
     if (jackson) {
@@ -163,13 +165,18 @@ public final class ViewSourceMapping {
       FlattenedView flattened = f.flattened();
       if (flattened == null) {
         args.add(J.raw("@N0", f.javaName()));
-      } else if (RecordSourceMapping.isNullableComponent(f)) {
-        clean.add(J.raw("(@N0 == null || @N0.toKey().equals(@N0))", f.javaName()));
-        args.add(J.raw("@N0 == null ? null : @N0.toKey()", f.javaName()));
-      } else {
-        clean.add(J.raw("@N0.toKey().equals(@N0)", f.javaName()));
-        args.add(J.raw("@N0.toKey()", f.javaName()));
+        continue;
       }
+      // Proto names cannot contain '$', so the local collides with no component.
+      String key = f.javaName() + "$key";
+      TypeRef.Named type = flattened.view().type();
+      keys.add(
+          flattened.required()
+              ? J.local(type, key, "@N0.@N1()", f.javaName(), ViewNames.TO_KEY)
+              : J.local(
+                  type, key, "@N0 == null ? null : @N0.@N1()", f.javaName(), ViewNames.TO_KEY));
+      clean.add(J.raw("@N0 == @N1", key, f.javaName()));
+      args.add(J.raw("@N0", key));
     }
     for (Oneof oneof : view.oneofs()) {
       args.add(J.raw("@N0", oneof.componentName()));
@@ -182,17 +189,21 @@ public final class ViewSourceMapping {
     for (RawExpr next : clean.subList(1, clean.size())) {
       condition = J.raw("@E0 && @E1", condition, next);
     }
-    return J.method("toKey")
-        .javadoc(
-            J.doc(
-                "Returns the same value without unknown fields or JSON extras, for use as a map or"
-                    + " loader key (an entity id, for example); returns this when both are empty."))
-        .public_()
-        .returns(view.type())
-        .body(
-            J.ifThen(condition).body(J.ret("this")).build(),
-            J.ret("new @T0(@E1)", view.type(), J.commaList(args)))
-        .build();
+    List<Element> body = new ArrayList<>(keys);
+    body.add(J.ifThen(condition).body(J.ret("this")).build());
+    body.add(J.ret("new @T0(@E1)", view.type(), J.commaList(args)));
+    Method.Builder method =
+        J.method(ViewNames.TO_KEY)
+            .javadoc(
+                J.doc(
+                    "Returns the same value without unknown fields or JSON extras, for use as a map"
+                        + " or loader key (an entity id, for example); returns this when both are"
+                        + " empty."));
+    if (!keys.isEmpty()) {
+      // The identity test is deliberate: a view's toKey() returns this exactly when it is clean.
+      method.annotation(J.suppressWarnings("ReferenceEquality"));
+    }
+    return method.public_().returns(view.type()).body(body).build();
   }
 
   /**
@@ -203,7 +214,7 @@ public final class ViewSourceMapping {
     for (Field f : view.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened != null && flattened.required()) {
-        String method = toViewName(flattened.view());
+        String method = ViewNames.toView(flattened.view());
         out.add(toView(flattened.view(), J.ret("@N0.@N1()", component, method)));
         addRequiredToViews(flattened.view(), component, out);
       }
@@ -211,19 +222,11 @@ public final class ViewSourceMapping {
   }
 
   /**
-   * The name of the builder's lazy sub-builder of the view {@code f} flattens, and of the private
-   * method that creates it on first use.
-   */
-  static String subBuilderName(Field f) {
-    return f.javaName() + "Builder";
-  }
-
-  /**
    * The storage of the lazy sub-builder of the view {@code f} flattens (KTD5): null until a leaf
    * setter edits the view.
    */
   static Component subBuilderField(Field f) {
-    return J.field(subBuilderType(f), subBuilderName(f))
+    return J.field(subBuilderType(f), ViewNames.subBuilder(f))
         .annotation(Annotation.NULLABLE)
         .private_()
         .build();
@@ -234,7 +237,7 @@ public final class ViewSourceMapping {
    * first use from the view set so far, else from the view's empty builder.
    */
   static Method subBuilderAccessor(Field f) {
-    String sub = subBuilderName(f);
+    String sub = ViewNames.subBuilder(f);
     TypeRef.Named view = Objects.requireNonNull(f.flattened(), f.name()).view().type();
     return J.method(sub)
         .private_()
@@ -272,7 +275,7 @@ public final class ViewSourceMapping {
               .public_()
               .returns(builderType)
               .param(leaf)
-              .body(J.expr("@N0().@N1(@N1)", subBuilderName(f), leaf.name()), J.ret("this"))
+              .body(J.expr("@N0().@N1(@N1)", ViewNames.subBuilder(f), leaf.name()), J.ret("this"))
               .build());
     }
     return out;
@@ -387,10 +390,11 @@ public final class ViewSourceMapping {
 
   /** The record's {@code to<View>()} of {@code view}, which implements the view interface's. */
   private static Method toView(Message view, Element body) {
-    return J.method(toViewName(view)).override().public_().returns(view.type()).body(body).build();
-  }
-
-  private static String toViewName(Message view) {
-    return "to" + view.type().shortName();
+    return J.method(ViewNames.toView(view))
+        .override()
+        .public_()
+        .returns(view.type())
+        .body(body)
+        .build();
   }
 }

@@ -270,10 +270,8 @@ public final class GraphQlInputs {
 
     private void addInlinedFields(Message message, List<Field> fields, Set<String> inlining) {
       for (Field field : message.fields()) {
-        Located view =
-            field.flatten() && field.shape() instanceof FieldShape.Message(String protoFqn)
-                ? locate(protoFqn)
-                : null;
+        String target = field.flattenTarget();
+        Located view = target == null ? null : locate(target);
         // The view index has already rejected a flatten cycle; the guard only ends the walk.
         if (view != null && inlining.add(view.fqn())) {
           addInlinedFields(view.message(), fields, inlining);

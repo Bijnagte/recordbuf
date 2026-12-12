@@ -5,7 +5,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 
 /** Picks the {@link FieldCodec} of a field: the one place codec writers dispatch on its shape. */
-final class FieldCodecs {
+public final class FieldCodecs {
 
   private FieldCodecs() {}
 
@@ -25,7 +25,7 @@ final class FieldCodecs {
    * List<Element>} type, else the type itself. (A hand-built test field may omit the argument; then
    * the element is the type.)
    */
-  static TypeRef elementType(Field f) {
+  public static TypeRef elementType(Field f) {
     TypeRef element = f.type();
     if (f.isRepeated() && element instanceof TypeRef.Named n && !n.generics().isEmpty()) {
       return n.generics().get(0);

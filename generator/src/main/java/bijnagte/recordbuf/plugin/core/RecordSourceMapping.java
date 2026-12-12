@@ -39,6 +39,7 @@ import bijnagte.recordbuf.plugin.model.JavaAnnotation;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.ViewNames;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
@@ -65,6 +66,10 @@ import org.jspecify.annotations.Nullable;
  * WktCodec}).
  */
 public final class RecordSourceMapping {
+
+  /** {@code @JsonIgnore}. */
+  private static final Annotation JSON_IGNORE =
+      J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore"));
 
   private RecordSourceMapping() {}
 
@@ -186,7 +191,7 @@ public final class RecordSourceMapping {
       var comp = J.component(scalarComponentType(f), f.javaName());
       if (jackson && f.flattened() != null) {
         // A flattened view is no JSON property: its leaves are, through the flat accessors.
-        comp.annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
+        comp.annotation(JSON_IGNORE);
       } else {
         jacksonAnnotation(comp, f, jackson, micronautSerde);
       }
@@ -244,7 +249,7 @@ public final class RecordSourceMapping {
     if (jackson) {
       var extras = J.component(TypeRefs.JSON_NODE_MAP, "jsonExtras");
       if (!micronautSerde) {
-        extras.annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
+        extras.annotation(JSON_IGNORE);
       }
       extras
           .annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnyGetter")))
@@ -263,7 +268,7 @@ public final class RecordSourceMapping {
     // codec's wire job, not Jackson's.
     var carrier = J.component(TypeRefs.UNKNOWN_FIELDS, "unknownFields");
     if (jackson) {
-      carrier.annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")));
+      carrier.annotation(JSON_IGNORE);
     }
     carrier.annotations(javaAnnotations(m.carrierAnnotations()));
     Component carrierComp = carrier.build();
@@ -768,7 +773,7 @@ public final class RecordSourceMapping {
           .annotation(
               oneof.identityMembers().isEmpty() && !micronautSerde
                   ? J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped"))
-                  : J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore")))
+                  : JSON_IGNORE)
           .annotation(jsonProperty(componentName + "$"));
     }
     // Jakarta constraints sit on the wrapper records' value components; @Valid here lets the
@@ -1016,6 +1021,32 @@ public final class RecordSourceMapping {
         TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"), J.arg(null, name));
   }
 
+  /**
+   * The Jackson annotations a JSON creator parameter of {@code f} carries when no record component
+   * of the creator's record has them, as a flattened view's leaf or a oneof member: its JSON name,
+   * its aliases and its (de)serializer pair. The {@code JsonSetter} null handling of a primitive is
+   * left out: the parameter is boxed (see {@link #nullableJsonParam}).
+   */
+  static List<Annotation> leafAnnotations(Field f, boolean micronautSerde) {
+    List<Annotation> out = new ArrayList<>();
+    out.add(jsonProperty(f.jsonName()));
+    out.addAll(jsonAliases(f));
+    out.addAll(temporalAnnotations(f, !micronautSerde));
+    out.addAll(runtimeValueAnnotations(f, !micronautSerde));
+    return out;
+  }
+
+  /**
+   * The JSON creator parameter of {@code f} as a flattened view's leaf or a oneof member: boxed and
+   * {@code @Nullable}, so a missing property reads as null rather than a primitive default, with
+   * its {@link #leafAnnotations}.
+   */
+  static Param nullableJsonParam(Field f, boolean micronautSerde) {
+    List<Annotation> annotations = leafAnnotations(f, micronautSerde);
+    annotations.add(Annotation.NULLABLE);
+    return J.param(TypeRefs.boxed(f.type()), f.javaName(), annotations.toArray(new Annotation[0]));
+  }
+
   /** {@code @JsonAlias("<name>")}. */
   private static Annotation jsonAlias(String name) {
     return J.annotation(
@@ -1083,12 +1114,6 @@ public final class RecordSourceMapping {
     return getter.body(body).build();
   }
 
-  /** The oneof's discriminator: its JSON property name and the record method that renders it. */
-  private static String discriminatorProperty(Oneof oneof) {
-    String override = oneof.jsonOneof();
-    return override != null ? override : oneof.componentName();
-  }
-
   /**
    * One oneof written flat into a record's JSON object: the discriminator method and, when the
    * members are not unwrapped, one getter per member (the write half), the creator's discriminator
@@ -1113,7 +1138,7 @@ public final class RecordSourceMapping {
       boolean memberGetters,
       Set<String> javaNames,
       boolean micronautSerde) {
-    String property = discriminatorProperty(oneof);
+    String property = oneof.jsonProperty();
     String method = oneof.componentName() + "Type";
     for (int attempt = 1; javaNames.contains(method); attempt++) {
       method = oneof.componentName() + "JsonType" + (attempt == 1 ? "" : attempt);
@@ -1155,15 +1180,7 @@ public final class RecordSourceMapping {
     params.add(J.param(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE));
     paramNames.add(method);
     for (Field member : oneof.members()) {
-      List<Annotation> anns = new ArrayList<>();
-      anns.add(jsonProperty(member.jsonName()));
-      anns.addAll(jsonAliases(member));
-      anns.addAll(temporalAnnotations(member, !micronautSerde));
-      anns.addAll(runtimeValueAnnotations(member, !micronautSerde));
-      anns.add(Annotation.NULLABLE);
-      params.add(
-          J.param(
-              TypeRefs.boxed(member.type()), member.javaName(), anns.toArray(new Annotation[0])));
+      params.add(nullableJsonParam(member, micronautSerde));
       paramNames.add(member.javaName());
       names.add(J.stringLiteral(member.jsonName()));
       values.add(J.raw("@N0", member.javaName()));
@@ -1253,28 +1270,7 @@ public final class RecordSourceMapping {
         J.method("fromJson")
             .public_()
             .static_()
-            .javadoc(
-                composite
-                    ? GeneratedDocs.generated(
-                        "The JSON creator: reads the flat properties of each flattened view and"
-                            + " builds the view when any of them is present (a nullable view with"
-                            + " none is null), turns a JSON null into the proto3 default, reports"
-                            + " a null on a not_null field or view, binds each oneof from its"
-                            + " flat member property and discriminator, then delegates to the"
-                            + " canonical constructor."
-                            + carrierNote)
-                    : m.oneofs().isEmpty()
-                        ? GeneratedDocs.generated(
-                            "The JSON creator: turns a JSON null into the proto3 default, reports a"
-                                + " null on a not_null field, then delegates to the canonical"
-                                + " constructor."
-                                + carrierNote)
-                        : GeneratedDocs.generated(
-                            "The JSON creator: turns a JSON null into the proto3 default, reports a"
-                                + " null on a not_null field, binds each oneof from its flat member"
-                                + " property and discriminator, then delegates to the canonical"
-                                + " constructor."
-                                + carrierNote))
+            .javadoc(jsonCreatorDoc(composite, !m.oneofs().isEmpty(), carrierNote))
             .annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonCreator")))
             .returns(recordRef);
     List<Formattable> ctorArgs = new ArrayList<>();
@@ -1337,7 +1333,7 @@ public final class RecordSourceMapping {
     }
 
     for (Oneof oneof : m.oneofs()) {
-      String property = discriminatorProperty(oneof);
+      String property = oneof.jsonProperty();
       // Only the JSON property name is part of the JSON contract, so only a collision there fails
       // (and recordbuf.json_oneof renames it).
       if (jsonNames.contains(property)) {
@@ -1388,6 +1384,30 @@ public final class RecordSourceMapping {
     body.add(J.ret("new @T0(@E1)", recordRef, J.commaList(ctorArgs)));
     methods.add(factory.body(body).build());
     return methods;
+  }
+
+  /** The JSON creator's Javadoc, ending with {@code carrierNote}. */
+  private static Javadoc jsonCreatorDoc(boolean composite, boolean hasOneofs, String carrierNote) {
+    if (composite) {
+      return GeneratedDocs.generated(
+          "The JSON creator: reads the flat properties of each flattened view and builds the view"
+              + " when any of them is present (a nullable view with none is null), turns a JSON"
+              + " null into the proto3 default, reports a null on a not_null field or view, binds"
+              + " each oneof from its flat member property and discriminator, then delegates to"
+              + " the canonical constructor."
+              + carrierNote);
+    }
+    if (hasOneofs) {
+      return GeneratedDocs.generated(
+          "The JSON creator: turns a JSON null into the proto3 default, reports a null on a"
+              + " not_null field, binds each oneof from its flat member property and"
+              + " discriminator, then delegates to the canonical constructor."
+              + carrierNote);
+    }
+    return GeneratedDocs.generated(
+        "The JSON creator: turns a JSON null into the proto3 default, reports a null on a not_null"
+            + " field, then delegates to the canonical constructor."
+            + carrierNote);
   }
 
   /**
@@ -1500,7 +1520,7 @@ public final class RecordSourceMapping {
               .body(J.expr("this.@N0 = @N0", fieldName));
       if (f.flattened() != null) {
         // A whole view replaces any leaf edits made so far.
-        setter.body(J.expr("this.@N0 = null", ViewSourceMapping.subBuilderName(f)));
+        setter.body(J.expr("this.@N0 = null", ViewNames.subBuilder(f)));
       }
       builderClz.method(setter.body(J.ret("this")).build());
     }
@@ -1552,10 +1572,7 @@ public final class RecordSourceMapping {
       if (f.flattened() != null) {
         // The leaf edits when there are any, else the view as set (null when never set).
         ctorArgs.add(
-            J.raw(
-                "@N0 == null ? @N1 : @N0.build()",
-                ViewSourceMapping.subBuilderName(f),
-                f.javaName()));
+            J.raw("@N0 == null ? @N1 : @N0.build()", ViewNames.subBuilder(f), f.javaName()));
       } else {
         ctorArgs.add(J.raw("@N0", f.javaName()));
       }

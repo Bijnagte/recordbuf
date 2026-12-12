@@ -95,6 +95,14 @@ public record Oneof(
   }
 
   /**
+   * The oneof's JSON discriminator property, which is also its GraphQL field name: {@link
+   * #jsonOneof()} when set, else {@link #componentName()}.
+   */
+  public String jsonProperty() {
+    return jsonOneof != null ? jsonOneof : componentName();
+  }
+
+  /**
    * The simple name of a oneof member's value record, nested in {@link #ifaceName()}: the
    * UpperCamelCase form of the member's camel-cased proto name plus {@code Value}. E.g. member
    * {@code oneof_uint32} -> {@code OneofUint32Value}, member {@code name} -> {@code NameValue}. The

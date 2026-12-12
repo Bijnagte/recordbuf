@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.graphql;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.core.FieldCodecs;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
@@ -531,7 +532,7 @@ final class GraphQlModel {
       if (derived.declared()) {
         declaredUnions.add(union);
       }
-      slots.add(new UnionSlot(oneof, oneofFieldName(oneof), union));
+      slots.add(new UnionSlot(oneof, oneof.jsonProperty(), union));
     }
   }
 
@@ -580,10 +581,11 @@ final class GraphQlModel {
 
   /** The GraphQL object type name of the view a flattened field {@code f} holds. */
   private String objectNameOfView(Field f) {
-    if (!(f.shape() instanceof FieldShape.Message(String protoFqn))) {
+    String target = f.flattenTarget();
+    if (target == null) {
       throw new IllegalStateException("GraphQL: flattened field " + f.name() + " is no message");
     }
-    return GraphQlNames.typeNameOf(table, protoFqn);
+    return GraphQlNames.typeNameOf(table, target);
   }
 
   /**
@@ -614,10 +616,6 @@ final class GraphQlModel {
       }
       addRequiredInterfaces(flattened.view(), out);
     }
-  }
-
-  private static String oneofFieldName(Oneof oneof) {
-    return oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName();
   }
 
   // --- inputs ---
@@ -679,7 +677,7 @@ final class GraphQlModel {
         continue;
       }
       oneofInputs.add(decl);
-      slots.add(new InputOneofSlot(oneofFieldName(oneof), decl));
+      slots.add(new InputOneofSlot(oneof.jsonProperty(), decl));
     }
   }
 
@@ -837,14 +835,7 @@ final class GraphQlModel {
 
   /** The id view record {@code f} holds, per element; {@code null} for a scalar id. */
   private static @Nullable TypeRef idViewOf(Field f) {
-    if (!(f.shape() instanceof FieldShape.Message)) {
-      return null;
-    }
-    TypeRef type = f.type();
-    if (f.isRepeated() && type instanceof TypeRef.Named named && !named.generics().isEmpty()) {
-      return named.generics().getFirst();
-    }
-    return type;
+    return f.shape() instanceof FieldShape.Message ? FieldCodecs.elementType(f) : null;
   }
 
   private static @Nullable EntityDecl entityOf(Message m) {

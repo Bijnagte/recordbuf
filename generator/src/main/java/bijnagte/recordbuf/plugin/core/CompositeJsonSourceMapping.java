@@ -1,6 +1,5 @@
 package bijnagte.recordbuf.plugin.core;
 
-import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
@@ -9,7 +8,6 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
-import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -38,22 +36,6 @@ final class CompositeJsonSourceMapping {
   private CompositeJsonSourceMapping() {}
 
   /**
-   * The Jackson annotations a view's field {@code leaf} carries on the composite's flat accessor
-   * and creator parameter: its JSON name, its aliases and its (de)serializer pair, as the view's
-   * own component has them. The {@code JsonSetter} null handling of a primitive is left out: the
-   * creator parameter is boxed so that a missing property leaves the view absent, and a JSON null
-   * leaves the view builder's default, which is the proto3 default the null handling gives.
-   */
-  static List<Annotation> leafAnnotations(Field leaf, boolean micronautSerde) {
-    List<Annotation> out = new ArrayList<>();
-    out.add(RecordSourceMapping.jsonProperty(leaf.jsonName()));
-    out.addAll(RecordSourceMapping.jsonAliases(leaf));
-    out.addAll(RecordSourceMapping.temporalAnnotations(leaf, !micronautSerde));
-    out.addAll(RecordSourceMapping.runtimeValueAnnotations(leaf, !micronautSerde));
-    return out;
-  }
-
-  /**
    * Adds the Java names (accessors, oneof members) and JSON properties of every view {@code m}
    * flattens, transitively, so a discriminator method or property of the composite steps aside from
    * them or fails on them.
@@ -79,7 +61,7 @@ final class CompositeJsonSourceMapping {
     }
     for (Oneof oneof : view.oneofs()) {
       javaNames.add(oneof.componentName());
-      jsonNames.add(oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName());
+      jsonNames.add(oneof.jsonProperty());
       for (Field member : oneof.members()) {
         javaNames.add(member.javaName());
         jsonNames.add(member.jsonName());
@@ -147,9 +129,9 @@ final class CompositeJsonSourceMapping {
           build.add(J.expr("@N0.@N1(@N1)", builder, n));
           continue;
         }
-        List<Annotation> annotations = new ArrayList<>(leafAnnotations(leaf, micronautSerde));
-        annotations.add(Annotation.NULLABLE);
-        params.add(J.param(TypeRefs.boxed(leaf.type()), n, annotations.toArray(new Annotation[0])));
+        // Boxed, so a missing property leaves the view absent; a JSON null leaves the view
+        // builder's default, which is the proto3 default a primitive's null handling gives.
+        params.add(RecordSourceMapping.nullableJsonParam(leaf, micronautSerde));
         present.add(n);
         Element set = J.expr("@N0.@N1(@N1)", builder, n);
         if (CodecTraits.isRequired(leaf)) {

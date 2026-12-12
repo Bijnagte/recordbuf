@@ -141,6 +141,14 @@ public record Field(
     throw new IllegalStateException("field " + name + " is not a Map<K, V> field: " + type);
   }
 
+  /**
+   * The proto FQN of the message this field flattens, or {@code null} when it is not a {@link
+   * #flatten} message field.
+   */
+  public @Nullable String flattenTarget() {
+    return flatten && shape instanceof FieldShape.Message message ? message.protoFqn() : null;
+  }
+
   /** Whether this field is a map. */
   public boolean isMap() {
     return shape instanceof FieldShape.Map;

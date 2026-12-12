@@ -186,10 +186,12 @@ public final class JsonSchemaGenerator {
    * schema is built from the view's type.
    */
   private ObjectNode viewRef(Field f) {
-    if (f.shape() instanceof FieldShape.Message(String protoFqn)) {
-      return ref(protoFqn);
+    String target = f.flattenTarget();
+    if (target == null) {
+      throw new IllegalStateException(
+          "JSON Schema: flattened field " + f.name() + " is no message");
     }
-    throw new IllegalStateException("JSON Schema: flattened field " + f.name() + " is no message");
+    return ref(target);
   }
 
   /**
@@ -220,7 +222,7 @@ public final class JsonSchemaGenerator {
    */
   private void addOneof(Oneof oneof, ObjectNode properties, ArrayNode allOf) {
     List<Field> members = oneof.members();
-    String discriminator = oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName();
+    String discriminator = oneof.jsonProperty();
     ObjectNode disc = properties.putObject(discriminator);
     disc.put("type", "string");
     ArrayNode names = disc.putArray("enum");

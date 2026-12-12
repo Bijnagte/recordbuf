@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import javax.lang.model.SourceVersion;
@@ -56,18 +57,16 @@ import org.jspecify.annotations.Nullable;
  *       view's record also claims {@code toKey}.
  * </ul>
  *
- * <p>Every view is an <em>id view</em> ({@link Message#keyView()}): its record gets {@code
- * toKey()}, so an entity key or ref that holds it works whichever run or module generated the view.
+ * <p>Every view is an <em>id view</em>: its record gets {@code toKey()}, so an entity key or ref
+ * that holds it works whichever run or module generated the view.
  */
 public final class Views {
 
-  private static final Views NONE = new Views(Map.of(), Map.of(), Set.of());
+  private static final Views NONE = new Views(Map.of(), Map.of());
 
   private static final String VIEW = "recordbuf.view";
   private static final String FLATTEN = "recordbuf.flatten";
   private static final String DEFAULT_SUFFIX = "View";
-  private static final List<String> CARRIERS = List.of("unknownFields", "jsonExtras");
-  private static final String TO_KEY = "toKey";
 
   /** View proto FQN -> its view interface. */
   private final Map<String, TypeRef.Named> interfaces;
@@ -75,16 +74,9 @@ public final class Views {
   /** View proto FQN -> the model a {@link FlattenedView} holds. */
   private final Map<String, Message> viewModels;
 
-  /** The proto FQNs of the id views: the views whose records get {@code toKey()}. */
-  private final Set<String> keyViews;
-
-  private Views(
-      Map<String, TypeRef.Named> interfaces,
-      Map<String, Message> viewModels,
-      Set<String> keyViews) {
+  private Views(Map<String, TypeRef.Named> interfaces, Map<String, Message> viewModels) {
     this.interfaces = interfaces;
     this.viewModels = viewModels;
-    this.keyViews = keyViews;
   }
 
   /**
@@ -120,7 +112,6 @@ public final class Views {
   private Message apply(String fqn, Message m) {
     return MessageBuilder.builder(m)
         .viewInterface(interfaces.get(fqn))
-        .keyView(keyViews.contains(fqn))
         .fields(withFlattened(m.fields(), viewModels::get))
         .nestedMessages(
             m.nestedMessages().stream().map(n -> apply(fqn + "." + n.name(), n)).toList())
@@ -132,7 +123,7 @@ public final class Views {
       List<Field> fields, Function<String, @Nullable Message> viewModel) {
     return fields.stream()
         .map(f -> {
-          String target = flattenTarget(f);
+          String target = f.flattenTarget();
           if (target == null) {
             return f;
           }
@@ -144,13 +135,6 @@ public final class Views {
           return FieldBuilder.builder(f).flattened(new FlattenedView(view, isRequired(f))).build();
         })
         .toList();
-  }
-
-  /** The proto FQN of a flattened field's message, or {@code null} when it is not flattened. */
-  private static @Nullable String flattenTarget(Field f) {
-    return f.flatten() && f.shape() instanceof FieldShape.Message message
-        ? message.protoFqn()
-        : null;
   }
 
   /** Whether a flattened field carries {@code not_null}: its view is always present. */
@@ -198,12 +182,10 @@ public final class Views {
       if (views.isEmpty() && conflicts.isEmpty()) {
         return NONE;
       }
-      // Every view gets toKey(): whether a view is used as a key must not change its record.
-      Set<String> keyViews = new LinkedHashSet<>(views.keySet());
       for (Located located : generatedMessages) {
-        boolean keyView = keyViews.contains(located.fqn());
-        if (keyView || located.message().fields().stream().anyMatch(Field::flatten)) {
-          checkComposite(located, keyView);
+        if (views.containsKey(located.fqn())
+            || located.message().fields().stream().anyMatch(Field::flatten)) {
+          checkComposite(located);
         }
       }
       Map<String, TypeRef.Named> interfaces = resolveInterfaces();
@@ -213,9 +195,9 @@ public final class Views {
       }
       Map<String, Message> viewModels = new HashMap<>();
       for (String fqn : views.keySet()) {
-        viewModel(fqn, interfaces, keyViews, viewModels);
+        viewModel(fqn, interfaces, viewModels);
       }
-      return new Views(Map.copyOf(interfaces), Map.copyOf(viewModels), Set.copyOf(keyViews));
+      return new Views(Map.copyOf(interfaces), Map.copyOf(viewModels));
     }
 
     // --- which messages are views (R2, R3) ---
@@ -233,7 +215,7 @@ public final class Views {
           continue;
         }
         for (Field f : owner.message().fields()) {
-          String target = flattenTarget(f);
+          String target = f.flattenTarget();
           if (target == null) {
             continue;
           }
@@ -264,16 +246,16 @@ public final class Views {
 
     // --- flatten trees and flat names (R6, R31, R32, R35) ---
 
-    private void checkComposite(Located composite, boolean keyView) {
+    private void checkComposite(Located composite) {
       FlatNames names = new FlatNames(composite.fqn());
-      for (String carrier : CARRIERS) {
+      for (String carrier : ViewNames.CARRIERS) {
         names.accessor(carrier, "the carrier " + carrier);
       }
-      if (keyView) {
-        names.accessor(TO_KEY, "the " + TO_KEY + "() of id view " + composite.fqn());
-      }
+      // Every view gets toKey(): whether a view is used as a key must not change its record.
       Located self = views.get(composite.fqn());
       if (self != null) {
+        names.accessor(
+            ViewNames.TO_KEY, "the " + ViewNames.TO_KEY + "() of id view " + composite.fqn());
         addToView(names, self);
       }
       walk(composite, List.of(composite.fqn()), null, names, new HashMap<>());
@@ -291,7 +273,7 @@ public final class Views {
         Located composite, Located current, @Nullable String via, Set<String> seen) {
       TypeRef.Named record = composite.message().type();
       for (Field f : current.message().fields()) {
-        String target = flattenTarget(f);
+        String target = f.flattenTarget();
         Located view = target == null || !isRequired(f) ? null : views.get(target);
         if (view == null || !seen.add(view.fqn())) {
           continue;
@@ -342,7 +324,7 @@ public final class Views {
       Message m = current.message();
       for (Field f : m.fields()) {
         String where = current.fqn() + "." + f.name();
-        String target = flattenTarget(f);
+        String target = f.flattenTarget();
         if (target == null) {
           names.both(f.javaName(), f.jsonName(), "field " + where + through);
           continue;
@@ -350,7 +332,7 @@ public final class Views {
         names.accessor(f.javaName(), "view field " + where + through);
         // The composite builder keeps the view's lazy sub-builder under this name (KTD5).
         names.accessor(
-            f.javaName() + "Builder", "the builder's sub-builder of view field " + where + through);
+            ViewNames.subBuilder(f), "the builder's sub-builder of view field " + where + through);
         Located view = views.get(target);
         if (view == null) {
           continue;
@@ -388,8 +370,7 @@ public final class Views {
       for (Oneof oneof : m.oneofs()) {
         String owner = "oneof " + current.fqn() + "." + oneof.name() + through;
         names.accessor(oneof.componentName(), owner);
-        names.property(
-            oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName(), owner);
+        names.property(oneof.jsonProperty(), owner);
         for (Field member : oneof.members()) {
           names.both(
               member.javaName(),
@@ -401,7 +382,7 @@ public final class Views {
 
     /** Adds the {@code to<View>()} method of {@code view}. */
     private static void addToView(FlatNames names, Located view) {
-      String method = "to" + view.message().type().shortName();
+      String method = ViewNames.toView(view.message());
       names.accessor(method, "the " + method + "() of view " + view.fqn());
     }
 
@@ -497,10 +478,13 @@ public final class Views {
       } else {
         ViewNaming fileRule = view.file().viewNaming();
         String prefix =
-            firstSet(fileRule == null ? null : fileRule.prefix(), pluginRule.prefix(), "");
+            Objects.requireNonNullElse(
+                fileRule == null ? null : fileRule.prefix(),
+                Objects.requireNonNullElse(pluginRule.prefix(), ""));
         String suffix =
-            firstSet(
-                fileRule == null ? null : fileRule.suffix(), pluginRule.suffix(), DEFAULT_SUFFIX);
+            Objects.requireNonNullElse(
+                fileRule == null ? null : fileRule.suffix(),
+                Objects.requireNonNullElse(pluginRule.suffix(), DEFAULT_SUFFIX));
         name = prefix + m.type().shortName() + suffix;
       }
       String where = "the view interface name \"" + name + "\" of message " + view.fqn();
@@ -555,13 +539,6 @@ public final class Views {
       return null;
     }
 
-    private static String firstSet(@Nullable String own, @Nullable String plugin, String fallback) {
-      if (own != null) {
-        return own;
-      }
-      return plugin != null ? plugin : fallback;
-    }
-
     // --- view models ---
 
     /**
@@ -570,10 +547,7 @@ public final class Views {
      * recursion ends.
      */
     private Message viewModel(
-        String fqn,
-        Map<String, TypeRef.Named> interfaces,
-        Set<String> keyViews,
-        Map<String, Message> done) {
+        String fqn, Map<String, TypeRef.Named> interfaces, Map<String, Message> done) {
       Message existing = done.get(fqn);
       if (existing != null) {
         return existing;
@@ -585,11 +559,9 @@ public final class Views {
       Message model =
           MessageBuilder.builder(view.message())
               .viewInterface(interfaces.get(fqn))
-              .keyView(keyViews.contains(fqn))
               .fields(
                   withFlattened(
-                      view.message().fields(),
-                      target -> viewModel(target, interfaces, keyViews, done)))
+                      view.message().fields(), target -> viewModel(target, interfaces, done)))
               .build();
       done.put(fqn, model);
       return model;

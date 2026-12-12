@@ -7,7 +7,6 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -209,7 +208,7 @@ final class Relations {
               + " names key \""
               + entity.field()
               + "\", which is of type "
-              + keyField.getType().name().substring("TYPE_".length()).toLowerCase(Locale.ROOT)
+              + ModelLoader.scalarTypeName(keyField.getType())
               + "; a key must be a string, integer or bool field");
     }
     if (!entity.resolvable() && message.getFieldCount() != 1) {
@@ -298,7 +297,7 @@ final class Relations {
                 + ", whose id view leaf "
                 + leafName
                 + " is of type "
-                + leaf.getType().name().substring("TYPE_".length()).toLowerCase(Locale.ROOT)
+                + ModelLoader.scalarTypeName(leaf.getType())
                 + "; a key leaf must be a string, integer or bool field");
       }
     }

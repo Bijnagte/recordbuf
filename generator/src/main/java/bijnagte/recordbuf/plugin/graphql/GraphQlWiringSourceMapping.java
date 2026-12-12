@@ -62,7 +62,6 @@ public final class GraphQlWiringSourceMapping {
       TypeRef.named("graphql.schema.idl", "RuntimeWiring").sub("Builder");
   private static final TypeRef.Named MAP_ENTRY = TypeRefs.MAP.sub("Entry");
   private static final TypeRef ILLEGAL_STATE = TypeRef.of("java.lang.IllegalStateException");
-  private static final TypeRef.Named SET = TypeRef.named("java.util", "Set");
 
   private GraphQlWiringSourceMapping() {}
 
@@ -491,9 +490,9 @@ public final class GraphQlWiringSourceMapping {
     return J.method("interfaces")
         .override()
         .public_()
-        .returns(SET.withGenerics(TypeRef.STRING))
+        .returns(TypeRefs.SET.withGenerics(TypeRef.STRING))
         .javadoc(J.doc("Returns the view interfaces this file declares."))
-        .body(J.ret("@T0.of(@E1)", SET, J.commaList(names)))
+        .body(J.ret("@T0.of(@E1)", TypeRefs.SET, J.commaList(names)))
         .build();
   }
 
@@ -524,23 +523,7 @@ public final class GraphQlWiringSourceMapping {
         continue;
       }
       RawExpr handler =
-          entity.viewKey()
-              ? viewEntityHandler(o, entity)
-              : entity.resolvable()
-                  ? J.raw(
-                      "@T0.loaded(@T1.class, @S2, @T3.class)",
-                      ENTITY_HANDLER,
-                      o.javaType(),
-                      entity.fields(),
-                      entity.keyType())
-                  : J.raw(
-                      "@T0.stub(@T1.class, @S2, @T3.class, @E4)",
-                      ENTITY_HANDLER,
-                      o.javaType(),
-                      entity.fields(),
-                      entity.keyType(),
-                      J.lambda(
-                          "key", stubOf(o.javaType(), entity.keyBuilderMethod(), J.raw("key"))));
+          entity.viewKey() ? viewEntityHandler(o, entity) : scalarEntityHandler(o, entity);
       entries.add(J.raw("@T0.entry(@S1, @E2)", TypeRefs.MAP, o.name(), handler));
     }
     TypeRef returnType =
@@ -554,6 +537,29 @@ public final class GraphQlWiringSourceMapping {
         .javadoc(J.doc("Returns the federation entities of this file."))
         .body(J.ret("@T0.ofEntries(@E1)", TypeRefs.MAP, J.commaList(entries)))
         .build();
+  }
+
+  /**
+   * The handler of an entity keyed by a scalar field: {@code EntityHandler.loaded} (or {@code stub}
+   * for a stub) over its key field.
+   */
+  private static RawExpr scalarEntityHandler(
+      GraphQlModel.ObjectDecl o, GraphQlModel.EntityDecl entity) {
+    if (entity.resolvable()) {
+      return J.raw(
+          "@T0.loaded(@T1.class, @S2, @T3.class)",
+          ENTITY_HANDLER,
+          o.javaType(),
+          entity.fields(),
+          entity.keyType());
+    }
+    return J.raw(
+        "@T0.stub(@T1.class, @S2, @T3.class, @E4)",
+        ENTITY_HANDLER,
+        o.javaType(),
+        entity.fields(),
+        entity.keyType(),
+        J.lambda("key", stubOf(o.javaType(), entity.keyBuilderMethod(), J.raw("key"))));
   }
 
   /**
