@@ -133,7 +133,7 @@ final class CompositeJsonSourceMapping {
         }
         // Boxed, so a missing property leaves the view absent; a JSON null leaves the view
         // builder's default, which is the proto3 default a primitive's null handling gives.
-        params.add(RecordSourceMapping.nullableJsonParam(leaf, micronautSerde));
+        params.add(JacksonLeafSurface.nullableJsonParam(leaf, micronautSerde));
         present.add(n);
         Element set = J.expr("@N0.@N1(@N1)", builder, n);
         if (CodecTraits.isRequired(leaf)) {
@@ -146,8 +146,8 @@ final class CompositeJsonSourceMapping {
         }
       }
       for (Oneof oneof : view.oneofs()) {
-        RecordSourceMapping.FlatOneofJson json =
-            RecordSourceMapping.flatOneofJson(
+        JacksonLeafSurface.FlatOneofJson json =
+            JacksonLeafSurface.flatOneofJson(
                 oneof,
                 view.type(),
                 J.raw("@N0()", oneof.componentName()),

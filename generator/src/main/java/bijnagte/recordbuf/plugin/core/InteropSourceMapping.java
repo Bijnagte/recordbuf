@@ -204,7 +204,7 @@ public final class InteropSourceMapping {
           J.local(f.type(), local, "new @T0<>()", TypeRefs.ARRAY_LIST),
           J.forEachVar("_e", "x.get@N0ValueList()", cap)
               .body(
-                  J.var("_v", "@T0.forNumberOrNull(_e)", elementType(f)),
+                  J.var("_v", "@T0.forNumberOrNull(_e)", f.elementType()),
                   J.ifThen("_v != null")
                       .body(J.expr("@N0.add(_v)", local))
                       .else_(J.expr("_unknown.addVarint(@L0, _e)", f.number()))
@@ -278,7 +278,7 @@ public final class InteropSourceMapping {
       // wire.
       return formatParse(formatJavaType, src);
     }
-    return convertFrom(elementShape(f), elementType(f), src);
+    return convertFrom(elementShape(f), f.elementType(), src);
   }
 
   /**
@@ -344,7 +344,7 @@ public final class InteropSourceMapping {
   private static RawExpr singularEnumFrom(Field f) {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     // forNumberOrNull: a number no constant has reads as absent here and rides the carrier.
-    RawExpr known = J.raw("@T0.forNumberOrNull(x.get@N1Value())", elementType(f), cap);
+    RawExpr known = J.raw("@T0.forNumberOrNull(x.get@N1Value())", f.elementType(), cap);
     if (f.isNullable()) {
       return J.raw("x.has@N0() ? @E1 : null", cap, known);
     }
@@ -469,7 +469,7 @@ public final class InteropSourceMapping {
       // A format field: the named value formats to its wire string through the runtime registry.
       return formatWrite(formatJavaType, src);
     }
-    return convertTo(elementShape(f), elementType(f), src);
+    return convertTo(elementShape(f), f.elementType(), src);
   }
 
   /**
@@ -589,7 +589,7 @@ public final class InteropSourceMapping {
       if (isEnum(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =
-            J.raw("@T0.forNumberOrNull(@E1) == null ? null : @E2", elementType(f), read, member);
+            J.raw("@T0.forNumberOrNull(@E1) == null ? null : @E2", f.elementType(), read, member);
       }
       sw.caseArm(JavaNames.snakeUpper(f.name()), member);
     }
@@ -694,15 +694,6 @@ public final class InteropSourceMapping {
   /** The zero default of a structured WKT, as the record's field initializer spells it. */
   private static RawExpr zeroDefault(NativeWkt wkt) {
     return J.raw(Objects.requireNonNull(wkt.entry().zeroDefault()));
-  }
-
-  /**
-   * The record-side type of one value of a field: the field's own type, or the element type of a
-   * repeated field's {@code List}. Taken from the model, so a nested message or enum resolves to
-   * its owner.
-   */
-  private static TypeRef elementType(Field f) {
-    return f.isRepeated() ? ((TypeRef.Named) f.type()).generics().get(0) : f.type();
   }
 
   /**

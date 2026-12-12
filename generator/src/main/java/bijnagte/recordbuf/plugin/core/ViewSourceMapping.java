@@ -127,7 +127,7 @@ public final class ViewSourceMapping {
         Field leafField = leaf.field();
         List<Annotation> json =
             jackson && leafField != null
-                ? RecordSourceMapping.leafAnnotations(leafField, micronautSerde)
+                ? JacksonLeafSurface.leafAnnotations(leafField, micronautSerde)
                 : List.of();
         out.add(flatAccessor(f.javaName(), flattened.required(), leaf, overrides, json));
       }

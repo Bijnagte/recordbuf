@@ -1,15 +1,12 @@
 package bijnagte.recordbuf.plugin.graphql;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import bijnagte.recordbuf.plugin.core.FieldCodecs;
 import bijnagte.recordbuf.plugin.model.Enum;
-import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
-import bijnagte.recordbuf.plugin.model.GraphQlUsage;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
@@ -22,7 +19,6 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -327,6 +323,7 @@ final class GraphQlModel {
 
   private final Set<String> plainTypes;
   private final GraphQlInputs graphqlInputs;
+  private final GraphQlViews views;
 
   private GraphQlModel(
       ProtoFile file, FileTable table, Set<String> plainTypes, GraphQlInputs graphqlInputs) {
@@ -334,6 +331,7 @@ final class GraphQlModel {
     this.table = table;
     this.plainTypes = plainTypes;
     this.graphqlInputs = graphqlInputs;
+    this.views = new GraphQlViews(file, table, graphqlInputs);
   }
 
   /**
@@ -481,7 +479,7 @@ final class GraphQlModel {
     requireSlotNames(where, slots);
 
     objects.add(
-        new ObjectDecl(m, name, m.type(), List.copyOf(slots), entityOf(m), implementedBy(m)));
+        new ObjectDecl(m, name, m.type(), List.copyOf(slots), entityOf(m), views.implementedBy(m)));
     // The unions and entries of this message were claimed above; record them in object order
     // after the object itself so the schema lists a message before what it introduces.
     unions.addAll(declaredUnions);
@@ -512,9 +510,9 @@ final class GraphQlModel {
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened != null) {
-        String viewName = flattenedInterfaceName(f, flattened);
+        String viewName = views.flattenedInterfaceName(f, flattened);
         DerivedTypes viewDerived =
-            viewName == null ? derived : new DerivedTypes(objectNameOfView(f), false);
+            viewName == null ? derived : new DerivedTypes(views.objectNameOfView(f), false);
         addSlots(
             flattened.view(),
             where,
@@ -556,108 +554,15 @@ final class GraphQlModel {
 
   /** Adds the interface of {@code m} when it is a view that has one; {@code name} is its type. */
   private void addInterface(Message m, String name, String where) {
-    String interfaceName = interfaceName(m);
+    String interfaceName = GraphQlViews.interfaceName(m);
     if (interfaceName == null) {
       return;
     }
     typeNames.claim(interfaceName, "the view interface of " + where);
     List<Slot> slots = new ArrayList<>();
     addSlots(m, where, new DerivedTypes(name, false), List.of(), false, slots, new ArrayList<>());
-    Set<String> required = new LinkedHashSet<>();
-    addRequiredInterfaces(m, required);
-    interfaces.add(new InterfaceDecl(m, interfaceName, List.copyOf(required), List.copyOf(slots)));
-  }
-
-  /**
-   * The GraphQL interface of {@code view}, named like its Java view interface, or {@code null} when
-   * it has none: it is no view, it is declared {@link GraphQlUsage#INPUT} (it has no object type to
-   * declare the interface's union and entry types), or it has no field (an interface needs one).
-   */
-  private static @Nullable String interfaceName(Message view) {
-    TypeRef.Named iface = view.viewInterface();
-    if (iface == null || view.graphqlUsage() == GraphQlUsage.INPUT || !hasLeaves(view)) {
-      return null;
-    }
-    return GraphQlNames.typeName(append(iface.enclosing(), iface.shortName()));
-  }
-
-  /** Whether {@code m} exposes a field: its own, a oneof or one of a view it flattens. */
-  private static boolean hasLeaves(Message m) {
-    if (!m.oneofs().isEmpty()) {
-      return true;
-    }
-    for (Field f : m.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null || hasLeaves(flattened.view())) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * The GraphQL interface of the view the flattened field {@code f} holds, or {@code null} when it
-   * has none (see {@link #interfaceName(Message)}) or no schema declares it: the view's file is
-   * generated in this run with the GraphQL bridge off, or is imported and sets {@code
-   * (recordbuf.graphql) = false}. A composite then declares the view's union and entry types itself
-   * and implements no interface for it. A view of an imported file without that option keeps its
-   * interface: the view's module must generate its GraphQL schema.
-   */
-  private @Nullable String flattenedInterfaceName(Field f, FlattenedView flattened) {
-    String name = interfaceName(flattened.view());
-    String target = f.flattenTarget();
-    String fileName = target == null ? null : table.fileNameOf(target);
-    if (name == null || fileName == null || fileName.equals(file.fileName())) {
-      return name;
-    }
-    if (graphqlInputs.graphqlOff(fileName)) {
-      return null;
-    }
-    FileDescriptorProto declaring = table.byName(fileName);
-    if (declaring != null
-        && Boolean.FALSE.equals(Feature.GRAPHQL.fileOption(declaring.getOptions()))) {
-      return null;
-    }
-    return name;
-  }
-
-  /** The GraphQL object type name of the view a flattened field {@code f} holds. */
-  private String objectNameOfView(Field f) {
-    String target = f.flattenTarget();
-    if (target == null) {
-      throw new IllegalStateException("GraphQL: flattened field " + f.name() + " is no message");
-    }
-    return GraphQlNames.typeNameOf(table, target);
-  }
-
-  /**
-   * The interfaces the object type of {@code m} implements: its own when it is a view, then the
-   * interface of each view it requires, transitively, as GraphQL requires an implementing type to
-   * list the interfaces its interfaces implement.
-   */
-  private List<String> implementedBy(Message m) {
-    Set<String> out = new LinkedHashSet<>();
-    String own = interfaceName(m);
-    if (own != null) {
-      out.add(own);
-    }
-    addRequiredInterfaces(m, out);
-    return List.copyOf(out);
-  }
-
-  /** Adds the interface of each view {@code m} requires, transitively, to {@code out}. */
-  private void addRequiredInterfaces(Message m, Set<String> out) {
-    for (Field f : m.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null || !flattened.required()) {
-        continue;
-      }
-      String name = flattenedInterfaceName(f, flattened);
-      if (name != null) {
-        out.add(name);
-      }
-      addRequiredInterfaces(flattened.view(), out);
-    }
+    interfaces.add(
+        new InterfaceDecl(m, interfaceName, views.requiredInterfaces(m), List.copyOf(slots)));
   }
 
   // --- inputs ---
@@ -872,12 +777,7 @@ final class GraphQlModel {
             stubKeyMethod,
             loaderKey,
             throughNullableView,
-            idViewOf(f)));
-  }
-
-  /** The id view record {@code f} holds, per element; {@code null} for a scalar id. */
-  private static @Nullable TypeRef idViewOf(Field f) {
-    return f.shape() instanceof FieldShape.Message ? FieldCodecs.elementType(f) : null;
+            GraphQlViews.idViewOf(f)));
   }
 
   private static @Nullable EntityDecl entityOf(Message m) {
@@ -887,10 +787,8 @@ final class GraphQlModel {
     Field key = fieldByProtoName(m, m.entity().field());
     FlattenedView flattened = key.flattened();
     if (flattened != null) {
-      List<String> leaves = new ArrayList<>();
-      addKeyLeaves(flattened.view(), leaves);
       return new EntityDecl(
-          List.copyOf(leaves),
+          GraphQlViews.keyLeaves(flattened.view()),
           m.entity().resolvable(),
           flattened.view().type(),
           key.javaName(),
@@ -902,21 +800,6 @@ final class GraphQlModel {
         TypeRefs.boxed(key.type()),
         key.javaName(),
         false);
-  }
-
-  /**
-   * Adds the flat GraphQL names of the id view {@code view}'s leaves, transitively, in the order
-   * its composite's object type lists them. Relations has checked they are all singular scalars.
-   */
-  private static void addKeyLeaves(Message view, List<String> out) {
-    for (Field f : view.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null) {
-        out.add(f.jsonName());
-      } else {
-        addKeyLeaves(flattened.view(), out);
-      }
-    }
   }
 
   private static Field fieldByProtoName(Message m, String protoName) {

@@ -132,6 +132,18 @@ public record Field(
     return mapTypeArgument(1);
   }
 
+  /**
+   * The Java type of one value of this field: for a repeated field the generic argument of its
+   * {@code List<Element>} type, else the type itself. (A hand-built test field may omit the
+   * argument; then the element is the type.)
+   */
+  public TypeRef elementType() {
+    if (isRepeated() && type instanceof TypeRef.Named n && !n.generics().isEmpty()) {
+      return n.generics().get(0);
+    }
+    return type;
+  }
+
   private TypeRef mapTypeArgument(int index) {
     if (shape instanceof FieldShape.Map
         && type instanceof TypeRef.Named named

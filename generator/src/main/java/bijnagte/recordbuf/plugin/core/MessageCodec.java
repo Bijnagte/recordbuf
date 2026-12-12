@@ -126,7 +126,7 @@ final class MessageCodec implements FieldCodec {
    * collision, in-scope drop); no name string is built here.
    */
   static TypeRef codecRef(Field f) {
-    TypeRef element = FieldCodecs.elementType(f);
+    TypeRef element = f.elementType();
     if (element instanceof TypeRef.Named n) {
       // The codec is nested inside the element's own type: <Element>.<Element>Codec.
       return n.sub(n.shortName() + "Codec");
