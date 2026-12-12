@@ -172,8 +172,8 @@ final class Relations {
 
   /**
    * Fails generation when {@code entity}'s key is not a singular, always-present string, integer or
-   * bool field (or format field) of {@code message}, nor a flattened id view whose leaves all are,
-   * or when a non-resolvable entity holds more than its key field.
+   * bool field (or format field) of {@code message}, nor a {@code not_null} flattened id view whose
+   * leaves all are, or when a non-resolvable entity holds more than its key field.
    */
   void requireValidEntity(DescriptorProto message, EntityKey entity) {
     String where = "recordbuf.entity on message \"" + message.getName() + "\"";
@@ -201,6 +201,14 @@ final class Relations {
               + "\", which is a oneof member; a key must be a field that is always present");
     }
     if (viewKey) {
+      if (!isNotNull(keyField)) {
+        throw new IllegalStateException(
+            where
+                + " names key \""
+                + entity.field()
+                + "\", a flattened id view that is not required; mark it (recordbuf.constraints) ="
+                + " {not_null: true}, as an entity always has its key");
+      }
       requireKeyableLeaves(where + " names key \"" + entity.field() + "\"", keyField);
     } else if (UNKEYABLE_TYPES.contains(keyField.getType())) {
       throw new IllegalStateException(
@@ -309,6 +317,12 @@ final class Relations {
     return f.getType() == FieldDescriptorProto.Type.TYPE_MESSAGE
         && f.getLabel() != FieldDescriptorProto.Label.LABEL_REPEATED
         && ProtoOptions.flatten(f.getOptions());
+  }
+
+  /** Whether {@code f} carries {@code (recordbuf.constraints).not_null}. */
+  private static boolean isNotNull(FieldDescriptorProto f) {
+    Constraints constraints = ProtoOptions.constraints(f.getOptions());
+    return constraints != null && constraints.notNull();
   }
 
   /** The proto FQN of a message field's type, without the leading dot. */

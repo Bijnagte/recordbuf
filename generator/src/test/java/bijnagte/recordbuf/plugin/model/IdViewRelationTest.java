@@ -112,6 +112,16 @@ class IdViewRelationTest {
   }
 
   @Test
+  void aViewKeyThatIsNotNotNullFails() {
+    DescriptorProto.Builder pet =
+        withEntity(message("Pet", flat("pet_id", 1, "PetId", false)), "pet_id", true);
+
+    String m = failureOf(shop(petId(), pet));
+
+    assertTrue(m.contains("\"pet_id\"") && m.contains("not_null"), m);
+  }
+
+  @Test
   void aKeyNamingANonFlattenedMessageFieldFails() {
     DescriptorProto.Builder pet =
         withEntity(message("Pet", messageField("pet_id", 1, "PetId")), "pet_id", true);

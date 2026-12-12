@@ -32,6 +32,7 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo.Location;
 import graphql.language.AstPrinter;
@@ -53,10 +54,12 @@ import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import recordbuf.RecordbufOptions;
 
 /**
  * U3 of the GraphQL bridge plan: the {@code .graphqls} emitted for a file parses with graphql-java,
@@ -1162,6 +1165,60 @@ class GraphQlSchemaGeneratorTest {
     assertNull(registry.getTypeOrNull("PetDataView"), "an input-only view has no interface");
     assertNull(registry.getTypeOrNull("PetData"), "nor an object type");
     assertDoesNotThrow(() -> build(sdl, "pets: [Pet!]!"));
+  }
+
+  /** The view shop with {@code option (recordbuf.graphql) = false}. */
+  private static FileDescriptorProto shopWithGraphQlOff() {
+    FileDescriptorProto shop = ViewSchemas.shop();
+    return shop.toBuilder()
+        .setOptions(
+            FileOptions.newBuilder(shop.getOptions()).setExtension(RecordbufOptions.graphql, false))
+        .build();
+  }
+
+  /**
+   * Asserts {@code zoo} declares the derived types of the shop's views on {@code Animal} itself,
+   * implements none of their interfaces, and builds into an executable schema on its own.
+   */
+  private static void assertSelfContainedAnimal(String zoo) {
+    TypeDefinitionRegistry registry = parse(zoo);
+    ObjectTypeDefinition animal = object(registry, "Animal");
+
+    assertEquals(List.of(), implemented(animal));
+    assertEquals(List.of("id", "name", "legs", "kind", "habitat"), fieldNames(animal));
+    assertEquals("AnimalKind", fieldType(animal, "kind"));
+    assertTrue(zoo.contains("union AnimalKind"), zoo);
+    assertDoesNotThrow(() -> build(zoo, "animals: [Animal!]!"));
+  }
+
+  @Test
+  void aCompositeOfAViewWhoseFileHasGraphQlOffDeclaresTheViewsTypesItself() throws Exception {
+    List<FileDescriptorProto> files = List.of(shopWithGraphQlOff(), GraphQlFixtures.viewZoo());
+    Map<String, String> sources =
+        GraphQlFixtures.generateViews(files, ViewSchemas.SHOP, GraphQlFixtures.ZOO_FILE);
+
+    assertFalse(sources.containsKey(SHOP_SDL), "the shop has GraphQL off");
+    assertSelfContainedAnimal(Objects.requireNonNull(sources.get(ZOO_SDL), ZOO_SDL));
+    // The composite's wiring resolves the union it now declares.
+    ViewSchemas.compileAndRun(
+        sources,
+        "package e2e; public final class Driver { private Driver() {}"
+            + " public static java.util.Map<String, Object> run() { return java.util.Map.of(); } }");
+  }
+
+  @Test
+  void aCompositeOfAnImportedViewWhoseFileHasGraphQlOffDeclaresTheViewsTypesItself() {
+    List<FileDescriptorProto> files = List.of(shopWithGraphQlOff(), GraphQlFixtures.viewZoo());
+
+    assertSelfContainedAnimal(viewSdl(ZOO_SDL, files, GraphQlFixtures.ZOO_FILE));
+  }
+
+  @Test
+  void aCompositeOfAnImportedViewWithoutAGraphQlOptionImplementsItsInterfaces() {
+    List<FileDescriptorProto> files = List.of(ViewSchemas.shop(), GraphQlFixtures.viewZoo());
+    String zoo = viewSdl(ZOO_SDL, files, GraphQlFixtures.ZOO_FILE);
+
+    assertTrue(zoo.contains("type Animal implements PetIdView & PetDataView {"), zoo);
   }
 
   @Test

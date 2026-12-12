@@ -636,6 +636,7 @@ class GraphQlWiringExecutionTest {
           out.put(
               "labelled",
               execute(schema, "{ labelled { __typename tags rank } }"));
+          out.put("grades", execute(schema, "{ boxes { grade } labelled { grade } }"));
           return out;
         }
 
@@ -783,6 +784,16 @@ class GraphQlWiringExecutionTest {
       empty.put(field, null);
     }
     assertEquals(empty, at(data, "boxes", 1));
+  }
+
+  @Test
+  void anUnsetEnumOfAPresentNullableViewIsItsZeroValueAndOfAnAbsentOneNull() throws Exception {
+    Object data = viewData("grades");
+
+    assertEquals("GRADE_UNSPECIFIED", at(data, "boxes", 0, "grade"));
+    assertEquals(null, at(data, "boxes", 1, "grade"), "the view is absent");
+    assertEquals("GRADE_UNSPECIFIED", at(data, "labelled", 0, "grade"), "the view's own type");
+    assertEquals("GRADE_UNSPECIFIED", at(data, "labelled", 1, "grade"), "a required view");
   }
 
   @Test

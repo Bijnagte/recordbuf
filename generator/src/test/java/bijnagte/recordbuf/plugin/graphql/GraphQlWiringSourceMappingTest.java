@@ -584,6 +584,19 @@ class GraphQlWiringSourceMappingTest {
   }
 
   @Test
+  void anEnumOfANullableViewIsNullOnlyWhenTheViewIsAbsent() {
+    List<FileDescriptorProto> files = List.of(GraphQlFixtures.viewTags());
+    String source = viewWiring("shop/TagsGraphQlWiring.java", files, GraphQlFixtures.TAGS_FILE);
+
+    assertTrue(
+        source.contains(
+            "Labels view = Sources.source(env, Box.class).labels(); if (view == null) { return"
+                + " null; } Grade value = view.grade(); return value == null ? Grade.forNumber(0)"
+                + " : value;"),
+        source);
+  }
+
+  @Test
   void aFileWithoutViewsHasNoInterfaceMethods() {
     String source = shopWiring();
 

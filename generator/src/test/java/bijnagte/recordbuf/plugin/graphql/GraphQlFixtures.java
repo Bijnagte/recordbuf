@@ -386,8 +386,8 @@ public final class GraphQlFixtures {
 
   /**
    * A second file of package {@code shop}: the view {@code Labels} (a list, a map, a to-one and a
-   * to-many edge to {@code Owner}, and a primitive), flattened as a nullable field by {@code Box}
-   * and as a required one by {@code Crate}.
+   * to-many edge to {@code Owner}, a primitive and the enum {@code Grade}), flattened as a nullable
+   * field by {@code Box} and as a required one by {@code Crate}.
    */
   public static FileDescriptorProto viewTags() {
     DescriptorProto.Builder labels =
@@ -396,12 +396,14 @@ public final class GraphQlFixtures {
             repeatedStringField("tags", 1),
             withRef(stringField("owner_id", 3), "Owner", "owner", null),
             withRef(repeatedStringField("friend_ids", 4), "Owner", "friends", null),
-            ViewSchemas.field("rank", 5, Type.TYPE_INT32));
+            ViewSchemas.field("rank", 5, Type.TYPE_INT32),
+            enumField("grade", 6, ".shop.Grade"));
     withMap(labels, "attrs", 2, Type.TYPE_STRING, Type.TYPE_STRING, null);
     return FileDescriptorProto.newBuilder()
         .setName(TAGS_FILE)
         .setPackage("shop")
         .setSyntax("proto3")
+        .addEnumType(enumType("Grade", "GRADE_UNSPECIFIED", "GRADE_A"))
         .addMessageType(message("Owner", stringField("id", 1)))
         .addMessageType(labels)
         .addMessageType(ViewSchemas.message("Box", ViewSchemas.flat("labels", 1, "Labels", false)))

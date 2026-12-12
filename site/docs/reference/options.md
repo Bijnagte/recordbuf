@@ -21,7 +21,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `key_java_type = "<FQCN>"` / `value_java_type = "<FQCN>"` | field (map) | The map's keys / values become that Java type instead of `String` (a `string` key / value only; set either or both). Same string-on-every-surface rule and registry as `java_type`. See [Format fields](#format-fields) |
 | `constraints = {...}` | field | Jakarta Bean Validation constraints: the record component carries the matching `jakarta.validation` annotations, and `not_null` is enforced at construction and decode. See [Validation](#validation) |
 | `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. The id field is a scalar id, or an [id view](graphql.md#id-views) field, singular or repeated. See [GraphQL bridge](graphql.md) |
-| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`, a scalar field or a flattened [id view](graphql.md#id-views) field; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
+| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`, a scalar field or a `not_null` flattened [id view](graphql.md#id-views) field; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
 | `view = {}` / `view = {name: "<Interface>"}` | message | Declares the message a [view](#views): other messages can flatten it, and it gets a generated view interface (`<Message>View` by default, or `name`) |
 | `flatten = true` | field | Flattens a singular view-typed field into its message (a composite). See [Views](#views) |
 | `view_naming = {prefix, suffix}` | file | The file's rule for naming the view interfaces it declares: `<prefix><Message><suffix>`. See [Naming the view interface](#naming-the-view-interface) |
@@ -116,8 +116,13 @@ and the [pet store samples](../guides/petstore.md) use views for every id, input
   accessors then return null. A present but empty view is kept, and re-encodes as present.
 - With `(recordbuf.constraints) = {not_null: true}` the view is required: its component is never null,
   an absent view is a violation on decode and at construction, and the composite implements the view's
-  interface. A composite implements the interfaces of its `not_null` views only.
+  interface. A composite implements the interfaces of its `not_null` views only. Flat Jackson JSON
+  cannot tell an absent required view from an empty one, so it reads one without any of its
+  properties as the empty view.
 - A composite may mix flattened views with fields of its own.
+- **Breaking.** Flattening an existing field keeps its protobuf wire, proto3 JSON and Avro shape,
+  but changes its Jackson JSON, JSON Schema and GraphQL to the flat shape. Jackson input in the old
+  nested shape is ignored, not rejected: a nullable view reads back null (a `not_null` one empty).
 
 ### Naming the view interface
 

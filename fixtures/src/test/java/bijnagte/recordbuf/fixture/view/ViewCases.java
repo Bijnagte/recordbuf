@@ -32,6 +32,9 @@ import java.util.UUID;
  *   <li>{@code item-metadata-empty}: the nullable view present but empty, which protobuf binary,
  *       proto3 JSON and Avro keep present. Its leaves have no presence, so Jackson writes their
  *       defaults flat and reads the view back present too;
+ *   <li>{@code item-id-empty}: the required id view present but empty. Its UUID leaf has presence,
+ *       so Jackson writes no property for it; a required view is always built on read, so the
+ *       Jackson golden reads back the empty view;
  *   <li>{@code item-unknown-in-view}: an item decoded from bytes with an unknown field inside its
  *       {@code data} view and one on the item itself. Each record keeps its own; protobuf binary
  *       and Avro carry both, while Jackson and proto3 JSON drop them;
@@ -42,6 +45,8 @@ import java.util.UUID;
  *       proto3 JSON and Avro keep it present. Its leaves have presence, so Jackson writes none of
  *       them, and a view with no flat property reads back as absent: the Jackson golden
  *       deserializes to the line without it;
+ *   <li>{@code line-item-id-empty}: the required {@link ItemId} inside the required nested view
+ *       {@link LineId} present but empty, which Jackson likewise reads back empty;
  *   <li>{@code line-id} and {@code audit}: the nested view and the cross-file view records alone.
  * </ul>
  */
@@ -66,6 +71,7 @@ public final class ViewCases extends JacksonGoldenCases {
         build(jacksonLossless(FAMILY, "item-full", itemFull())),
         build(jacksonLossless(FAMILY, "item-metadata-absent", itemMetadataAbsent())),
         build(jacksonLossless(FAMILY, "item-metadata-empty", itemMetadataEmpty())),
+        build(jacksonLossless(FAMILY, "item-id-empty", itemIdEmpty())),
         build(
             jacksonExpectedAfterTrip(FAMILY, "item-unknown-in-view", unknownInView, itemKnownPart())
                 .expectedAfterTrip(proto3Json, itemKnownPart())),
@@ -79,6 +85,7 @@ public final class ViewCases extends JacksonGoldenCases {
                 "line-audit-empty",
                 lineAuditEmpty(),
                 lineFull().toBuilder().audit(null).build())),
+        build(jacksonLossless(FAMILY, "line-item-id-empty", lineItemIdEmpty())),
         build(jacksonLossless(FAMILY, "line-id", lineId())),
         build(jacksonLossless(FAMILY, "audit", audit())));
   }
@@ -137,6 +144,14 @@ public final class ViewCases extends JacksonGoldenCases {
         .build();
   }
 
+  /** The required id view present with its UUID leaf unset. */
+  public static Item itemIdEmpty() {
+    return Item.builder()
+        .itemId(ItemId.builder().build())
+        .data(ItemData.builder().name("pin").build())
+        .build();
+  }
+
   /** The known part of {@code item-unknown-in-view}: what the formats without carriers keep. */
   public static Item itemKnownPart() {
     return Item.builder()
@@ -184,6 +199,13 @@ public final class ViewCases extends JacksonGoldenCases {
   /** {@link #lineFull()} with the cross-file view present but empty. */
   public static Line lineAuditEmpty() {
     return lineFull().toBuilder().audit(Audit.builder().build()).build();
+  }
+
+  /** {@link #lineFull()} with the id view inside its nested view present but empty. */
+  public static Line lineItemIdEmpty() {
+    return lineFull().toBuilder()
+        .lineId(LineId.builder().itemId(ItemId.builder().build()).line(3).build())
+        .build();
   }
 
   /** A line over the nested view, with a direct field and the cross-file view. */

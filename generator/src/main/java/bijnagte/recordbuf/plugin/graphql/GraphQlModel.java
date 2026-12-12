@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.graphql;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.FieldCodecs;
 import bijnagte.recordbuf.plugin.model.Enum;
+import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
@@ -130,15 +131,28 @@ final class GraphQlModel {
   /**
    * A scalar, enum or message field.
    *
-   * @param throughNullableView whether the field is reached through a flattened view that is not
-   *     {@code not_null}: its flat accessor returns null when that view is absent
+   * @param viewPath the flattened fields from the object type's record to the view that declares
+   *     the field, outermost first; empty for the record's own field
    */
-  record PlainSlot(Field field, String name, Leaf leaf, boolean throughNullableView)
-      implements Slot {
+  record PlainSlot(Field field, String name, Leaf leaf, List<Field> viewPath) implements Slot {
     @Override
     public @Nullable String comment() {
       return field.comment();
     }
+
+    /**
+     * Whether the field is reached through a flattened view that is not {@code not_null}: its flat
+     * accessor returns null when that view is absent.
+     */
+    boolean throughNullableView() {
+      return viewPath.stream().anyMatch(GraphQlModel::isNullableView);
+    }
+  }
+
+  /** Whether the flattened field {@code f} holds a view that is not {@code not_null}. */
+  static boolean isNullableView(Field f) {
+    FlattenedView flattened = f.flattened();
+    return flattened != null && !flattened.required();
   }
 
   /**
@@ -460,7 +474,7 @@ final class GraphQlModel {
 
     List<Slot> slots = new ArrayList<>();
     List<UnionDecl> declaredUnions = new ArrayList<>();
-    addSlots(m, where, new DerivedTypes(name, true), false, true, slots, declaredUnions);
+    addSlots(m, where, new DerivedTypes(name, true), List.of(), true, slots, declaredUnions);
     if (slots.isEmpty()) {
       slots.add(new PlaceholderSlot());
     }
@@ -482,28 +496,30 @@ final class GraphQlModel {
 
   /**
    * Adds the slots of {@code m}: its fields, each followed by its edge when {@code edges}, then its
-   * oneof unions. A flattened field adds the slots of its view instead, transitively. The unions
-   * this model declares are added to {@code declaredUnions}.
+   * oneof unions. A flattened field adds the slots of its view instead, transitively. {@code
+   * viewPath} holds the flattened fields that lead to {@code m}, outermost first. The unions this
+   * model declares are added to {@code declaredUnions}.
    */
   private void addSlots(
       Message m,
       String where,
       DerivedTypes derived,
-      boolean throughNullableView,
+      List<Field> viewPath,
       boolean edges,
       List<Slot> slots,
       List<UnionDecl> declaredUnions) {
+    boolean throughNullableView = viewPath.stream().anyMatch(GraphQlModel::isNullableView);
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened != null) {
-        String viewName = interfaceName(flattened.view());
+        String viewName = flattenedInterfaceName(f, flattened);
         DerivedTypes viewDerived =
             viewName == null ? derived : new DerivedTypes(objectNameOfView(f), false);
         addSlots(
             flattened.view(),
             where,
             viewDerived,
-            throughNullableView || !flattened.required(),
+            append(viewPath, f),
             edges,
             slots,
             declaredUnions);
@@ -518,7 +534,7 @@ final class GraphQlModel {
         }
         slots.add(new MapSlot(f, f.jsonName(), entry, throughNullableView));
       } else {
-        slots.add(new PlainSlot(f, f.jsonName(), leafOf(shape), throughNullableView));
+        slots.add(new PlainSlot(f, f.jsonName(), leafOf(shape), viewPath));
       }
       if (edges) {
         addEdge(f, throughNullableView, slots);
@@ -546,7 +562,7 @@ final class GraphQlModel {
     }
     typeNames.claim(interfaceName, "the view interface of " + where);
     List<Slot> slots = new ArrayList<>();
-    addSlots(m, where, new DerivedTypes(name, false), false, false, slots, new ArrayList<>());
+    addSlots(m, where, new DerivedTypes(name, false), List.of(), false, slots, new ArrayList<>());
     Set<String> required = new LinkedHashSet<>();
     addRequiredInterfaces(m, required);
     interfaces.add(new InterfaceDecl(m, interfaceName, List.copyOf(required), List.copyOf(slots)));
@@ -579,6 +595,32 @@ final class GraphQlModel {
     return false;
   }
 
+  /**
+   * The GraphQL interface of the view the flattened field {@code f} holds, or {@code null} when it
+   * has none (see {@link #interfaceName(Message)}) or no schema declares it: the view's file is
+   * generated in this run with the GraphQL bridge off, or is imported and sets {@code
+   * (recordbuf.graphql) = false}. A composite then declares the view's union and entry types itself
+   * and implements no interface for it. A view of an imported file without that option keeps its
+   * interface: the view's module must generate its GraphQL schema.
+   */
+  private @Nullable String flattenedInterfaceName(Field f, FlattenedView flattened) {
+    String name = interfaceName(flattened.view());
+    String target = f.flattenTarget();
+    String fileName = target == null ? null : table.fileNameOf(target);
+    if (name == null || fileName == null || fileName.equals(file.fileName())) {
+      return name;
+    }
+    if (graphqlInputs.graphqlOff(fileName)) {
+      return null;
+    }
+    FileDescriptorProto declaring = table.byName(fileName);
+    if (declaring != null
+        && Boolean.FALSE.equals(Feature.GRAPHQL.fileOption(declaring.getOptions()))) {
+      return null;
+    }
+    return name;
+  }
+
   /** The GraphQL object type name of the view a flattened field {@code f} holds. */
   private String objectNameOfView(Field f) {
     String target = f.flattenTarget();
@@ -593,7 +635,7 @@ final class GraphQlModel {
    * interface of each view it requires, transitively, as GraphQL requires an implementing type to
    * list the interfaces its interfaces implement.
    */
-  private static List<String> implementedBy(Message m) {
+  private List<String> implementedBy(Message m) {
     Set<String> out = new LinkedHashSet<>();
     String own = interfaceName(m);
     if (own != null) {
@@ -604,13 +646,13 @@ final class GraphQlModel {
   }
 
   /** Adds the interface of each view {@code m} requires, transitively, to {@code out}. */
-  private static void addRequiredInterfaces(Message m, Set<String> out) {
+  private void addRequiredInterfaces(Message m, Set<String> out) {
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened == null || !flattened.required()) {
         continue;
       }
-      String name = interfaceName(flattened.view());
+      String name = flattenedInterfaceName(f, flattened);
       if (name != null) {
         out.add(name);
       }
@@ -730,9 +772,9 @@ final class GraphQlModel {
     return leafOf(shape);
   }
 
-  private static List<String> append(List<String> path, String name) {
-    List<String> out = new ArrayList<>(path);
-    out.add(name);
+  private static <T> List<T> append(List<T> path, T element) {
+    List<T> out = new ArrayList<>(path);
+    out.add(element);
     return out;
   }
 

@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
+import com.google.protobuf.DescriptorProtos.EnumValueDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
@@ -128,6 +130,42 @@ class ViewOptionTest {
 
     assertFlattenMisuse(m, "name");
     assertTrue(m.contains("singular message field") && m.contains("string"), m);
+  }
+
+  @Test
+  void flattenOnAnEnumFieldFails() {
+    DescriptorProto.Builder pet =
+        message(
+            "Pet",
+            flattened(
+                field("kind", 1, Type.TYPE_ENUM, Label.LABEL_OPTIONAL).setTypeName(".shop.Kind")));
+    FileDescriptorProto shop =
+        file("shop.proto", null, pet).toBuilder()
+            .addEnumType(
+                EnumDescriptorProto.newBuilder()
+                    .setName("Kind")
+                    .addValue(
+                        EnumValueDescriptorProto.newBuilder().setName("KIND_UNSET").setNumber(0)))
+            .build();
+
+    String m = failureOf(shop);
+
+    assertFlattenMisuse(m, "kind");
+    assertTrue(m.contains("(the field is enum)"), m);
+  }
+
+  @Test
+  void flattenOnAWellKnownTypeFieldFails() {
+    DescriptorProto.Builder pet =
+        message(
+            "Pet",
+            flattened(
+                messageField("born_at", 1, Label.LABEL_OPTIONAL, ".google.protobuf.Timestamp")));
+
+    String m = failureOf(file("shop.proto", null, pet));
+
+    assertFlattenMisuse(m, "born_at");
+    assertTrue(m.contains("(the field is google.protobuf.Timestamp)"), m);
   }
 
   @Test

@@ -78,12 +78,14 @@ final class CompositeJsonSourceMapping {
       List<Param> params, List<Method> methods, List<Element> statements, boolean passesNull) {}
 
   /**
-   * The {@link ViewRead} of the flattened field {@code f}. Its view is built when any of its
-   * properties is present, nested views likewise, and is null otherwise. So a present but empty
-   * nullable view, which writes no property, reads back as null: it does not survive a Jackson
-   * round trip, as it does on the wire. A {@code not_null} leaf of a present view goes to the
-   * view's builder even when null, and the view's constructor reports it. Discriminator method
-   * names are allocated in {@code javaNames}.
+   * The {@link ViewRead} of the flattened field {@code f}. A required ({@code not_null}) view is
+   * always built: flat JSON cannot tell an absent required view from an empty one, so missing
+   * leaves keep the view builder's defaults. A nullable view is built when any of its properties is
+   * present, and is null otherwise, nested views likewise. So a present but empty nullable view,
+   * which writes no property, reads back as null: it does not survive a Jackson round trip, as it
+   * does on the wire. A {@code not_null} leaf of a built view goes to the view's builder even when
+   * null, and the view's constructor reports it. Discriminator method names are allocated in {@code
+   * javaNames}.
    */
   static ViewRead readView(Field f, Set<String> javaNames, boolean micronautSerde) {
     ViewReader reader = new ViewReader(javaNames, micronautSerde);
@@ -117,8 +119,8 @@ final class CompositeJsonSourceMapping {
       String builder = local + "$";
       List<String> present = new ArrayList<>();
       List<Element> build = new ArrayList<>();
-      // The unguarded set of a nullable leaf and its index in build: when that leaf is the view's
-      // only property, the presence check already guards it.
+      // The unguarded set of a nullable leaf and its index in build: when that leaf is a nullable
+      // view's only property, the presence check already guards it.
       Element unguardedSet = null;
       int guardedSetIndex = -1;
       build.add(J.local(view.type().sub("Builder"), builder, "@T0.builder()", view.type()));
@@ -157,18 +159,22 @@ final class CompositeJsonSourceMapping {
         present.addAll(json.paramNames());
         build.add(J.expr("@N0.@N1(@E2)", builder, oneof.componentName(), json.select()));
       }
-      if (present.size() == 1 && unguardedSet != null) {
-        build.set(guardedSetIndex, unguardedSet);
+      if (flattened.required()) {
+        // Flat JSON cannot express an absent required view, so it is always built; its own
+        // not_null leaves report through its constructor.
+        out.addAll(build);
+        out.add(J.local(view.type(), local, "@N0.build()", builder));
+        return present;
       }
-      build.add(J.expr("@N0 = @N1.build()", local, builder));
       // NullAway infers the local's nullness: an annotated local would need the type-use
       // annotation placed inside a qualified (nested) view type.
       out.add(J.local(view.type(), local, "null"));
       if (!present.isEmpty()) {
+        if (present.size() == 1 && unguardedSet != null) {
+          build.set(guardedSetIndex, unguardedSet);
+        }
+        build.add(J.expr("@N0 = @N1.build()", local, builder));
         out.add(J.ifThen(presence(present), present.toArray()).body(build).build());
-      } else if (flattened.required()) {
-        // A view without properties is always present when required.
-        out.addAll(build);
       }
       return present;
     }

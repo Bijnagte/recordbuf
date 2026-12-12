@@ -31,9 +31,9 @@ import recordbuf.RecordbufOptions;
  * U5 of the message view composition plan: a composite's Jackson JSON is flat (R16, KTD6). Every
  * leaf of its view tree is a property of the composite, written through the flat accessor with the
  * leaf's own Jackson annotations, and read back by the composite's creator, which builds each view
- * through its builder when any of the view's properties is present. A view oneof is written through
- * its discriminator and per-member getters (R35, AE8). Only the composite keeps unknown properties
- * (R34).
+ * through its builder: a not_null view always, a nullable one when any of its properties is
+ * present. A view oneof is written through its discriminator and per-member getters (R35, AE8).
+ * Only the composite keeps unknown properties (R34).
  */
 @SuppressWarnings("BadImport")
 class CompositeJsonTest {
@@ -45,7 +45,9 @@ class CompositeJsonTest {
    * {@code kind { Dog dog; Cat cat; }}, {@code Adoption} (requires {@code PetId} and {@code
    * Animal}), the view {@code Stamp} (a {@code java.util.UUID} leaf and a {@code Timestamp} leaf)
    * with {@code Stamped}, and the view {@code Badge} (a {@code not_null} leaf) with {@code Badged},
-   * which flattens it as a nullable field.
+   * which flattens it as a nullable field, and {@code Certified}, which requires it, and the view
+   * {@code Token} (one nullable UUID leaf), required by the view {@code TokenRef}, required by
+   * {@code Tokened}.
    */
   private static FileDescriptorProto zoo() {
     DescriptorProto.Builder animal =
@@ -85,6 +87,20 @@ class CompositeJsonTest {
         .addMessageType(
             message(
                 "Badged", flat("badge", 1, "Badge", false), field("other", 2, Type.TYPE_STRING)))
+        .addMessageType(message("Certified", flat("badge", 1, "Badge", true)))
+        .addMessageType(
+            view(
+                "Token",
+                field("ref", 1, Type.TYPE_STRING)
+                    .setOptions(
+                        FieldOptions.newBuilder()
+                            .setExtension(RecordbufOptions.javaType, "java.util.UUID"))))
+        .addMessageType(view("TokenRef", flat("token", 1, "Token", true)))
+        .addMessageType(
+            message(
+                "Tokened",
+                flat("token_ref", 1, "TokenRef", true),
+                field("note", 2, Type.TYPE_STRING)))
         .build();
   }
 
@@ -204,15 +220,21 @@ class CompositeJsonTest {
       import shop.Adoption;
       import shop.Animal;
       import shop.Badged;
+      import shop.Certified;
       import shop.Dog;
       import shop.Listing;
+      import shop.OrderId;
       import shop.OrderLine;
+      import shop.OrderLineId;
       import shop.Pet;
       import shop.PetData;
       import shop.PetId;
       import shop.PetMetadata;
       import shop.Stamp;
       import shop.Stamped;
+      import shop.Token;
+      import shop.TokenRef;
+      import shop.Tokened;
       import tools.jackson.databind.json.JsonMapper;
 
       public final class Driver {
@@ -260,7 +282,9 @@ class CompositeJsonTest {
 
           out.put(
               "missingPetId",
-              failure(() -> JSON.readValue("{\\"name\\":\\"Rex\\"}", Pet.class)));
+              JSON.readValue("{\\"name\\":\\"Rex\\"}", Pet.class)
+                  .petId()
+                  .equals(PetId.builder().build()));
 
           Pet unknown =
               JSON.readValue("{\\"id\\":\\"p1\\",\\"extra\\":42,\\"name\\":\\"Rex\\"}", Pet.class);
@@ -288,12 +312,25 @@ class CompositeJsonTest {
           out.put("stampJson", JSON.writeValueAsString(stamp));
           out.put("stampedJson", stampedJson);
           out.put("stampedRoundTrips", JSON.readValue(stampedJson, Stamped.class).equals(stamped));
+          Tokened emptyToken =
+              Tokened.builder()
+                  .tokenRef(TokenRef.builder().token(Token.builder().build()).build())
+                  .note("n")
+                  .build();
+          String emptyTokenJson = JSON.writeValueAsString(emptyToken);
+          out.put("emptyTokenJson", emptyTokenJson);
+          out.put(
+              "emptyTokenRoundTrips",
+              JSON.readValue(emptyTokenJson, Tokened.class).equals(emptyToken));
 
           Badged noBadge = JSON.readValue("{\\"other\\":\\"x\\"}", Badged.class);
           out.put("noBadge", String.valueOf(noBadge.badge()));
           out.put(
               "badgeWithoutCode",
               failure(() -> JSON.readValue("{\\"level\\":3}", Badged.class)));
+          out.put(
+              "certifiedWithoutCode",
+              failure(() -> JSON.readValue("{}", Certified.class)));
           out.put(
               "badgeLevel",
               JSON.readValue("{\\"code\\":\\"c\\",\\"level\\":3}", Badged.class).badge().level());
@@ -307,9 +344,16 @@ class CompositeJsonTest {
           String lineJson = JSON.writeValueAsString(line);
           out.put("lineJson", lineJson);
           out.put("lineRoundTrips", JSON.readValue(lineJson, OrderLine.class).equals(line));
+          OrderLine lineWithoutOrder =
+              JSON.readValue("{\\"line\\":2,\\"quantity\\":5}", OrderLine.class);
           out.put(
               "lineWithoutOrder",
-              failure(() -> JSON.readValue("{\\"line\\":2,\\"quantity\\":5}", OrderLine.class)));
+              lineWithoutOrder.equals(
+                  OrderLine.builder()
+                      .orderLineId(
+                          OrderLineId.builder().orderId(OrderId.builder().build()).line(2).build())
+                      .quantity(5)
+                      .build()));
           return out;
         }
       }
@@ -354,10 +398,8 @@ class CompositeJsonTest {
         "{\"id\":\"p1\",\"name\":\"Rex\",\"legs\":4,\"kind\":\"sku\",\"sku\":\"S-1\","
             + "\"addedAt\":0,\"version\":0}",
         out.get("emptyMetadataJson"));
-    // A not_null view with none of its properties present is a violation.
-    String missingPetId = text(out, "missingPetId");
-    assertTrue(missingPetId.startsWith("RecordViolationException"), missingPetId);
-    assertTrue(missingPetId.contains("petId"), missingPetId);
+    // A not_null view is always built: with none of its properties present it reads as empty.
+    assertEquals(true, out.get("missingPetId"));
     // R34: only the composite keeps an unknown property, and writes it back.
     assertEquals("{extra=42}", out.get("unknownExtras"));
     assertEquals(0, out.get("unknownPetIdExtras"));
@@ -375,19 +417,25 @@ class CompositeJsonTest {
         stampJson.substring(0, stampJson.length() - 1) + ",\"note\":\"n\"}",
         out.get("stampedJson"));
     assertEquals(true, out.get("stampedRoundTrips"));
+    // Empty not_null views, nested, write no property and read back present and empty.
+    assertEquals("{\"note\":\"n\"}", out.get("emptyTokenJson"));
+    assertEquals(true, out.get("emptyTokenRoundTrips"));
     // A nullable view with none of its properties reads as null; a present one checks its leaves.
     assertEquals("null", out.get("noBadge"));
     String badgeWithoutCode = text(out, "badgeWithoutCode");
     assertTrue(badgeWithoutCode.startsWith("RecordViolationException"), badgeWithoutCode);
     assertTrue(badgeWithoutCode.contains("code"), badgeWithoutCode);
     assertEquals(3, out.get("badgeLevel"));
+    // An empty not_null view reports its own missing not_null leaf.
+    String certifiedWithoutCode = text(out, "certifiedWithoutCode");
+    assertTrue(certifiedWithoutCode.startsWith("RecordViolationException"), certifiedWithoutCode);
+    assertTrue(certifiedWithoutCode.contains("code"), certifiedWithoutCode);
     // A view of a view: the inner nullable view is present only when one of its leaves is.
     assertEquals("null", out.get("listingMetadata"));
     assertEquals(5L, out.get("listingAddedAt"));
     assertEquals("{\"order\":\"o1\",\"line\":2,\"quantity\":5}", out.get("lineJson"));
     assertEquals(true, out.get("lineRoundTrips"));
-    String lineWithoutOrder = text(out, "lineWithoutOrder");
-    assertTrue(lineWithoutOrder.startsWith("RecordViolationException"), lineWithoutOrder);
-    assertTrue(lineWithoutOrder.contains("orderId"), lineWithoutOrder);
+    // A nested not_null view with none of its properties reads as empty too.
+    assertEquals(true, out.get("lineWithoutOrder"));
   }
 }

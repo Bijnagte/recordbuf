@@ -247,11 +247,11 @@ public final class GraphQlWiringSourceMapping {
     RawExpr read = accessor(source, f);
     GraphQlModel.Leaf leaf = p.leaf();
     boolean throughNullableView = p.throughNullableView();
-    if (f.shape() instanceof FieldShape.Enum
-        && !f.isRepeated()
-        && !f.isNullable()
-        && !throughNullableView) {
+    if (f.shape() instanceof FieldShape.Enum && !f.isRepeated() && !f.isNullable()) {
       // An unset proto3 enum is a null component; the schema promises the zero value.
+      if (throughNullableView) {
+        return enumThroughNullableView(p, source);
+      }
       return fetcherOf(
           J.local(f.type(), "value", read),
           J.ret("value == null ? @T0.forNumber(0) : value", f.type()));
@@ -271,6 +271,32 @@ public final class GraphQlWiringSourceMapping {
     return fetcherOf(
         J.local(leaf.fieldMask() ? TypeRefs.FIELD_MASK : formatType(leaf), "value", read),
         J.ret("value == null ? null : @E0", convert(leaf, J.raw("value"))));
+  }
+
+  /**
+   * The fetcher of a proto3 enum reached through a nullable view: null when a nullable view on the
+   * way is absent, else the enum with an unset value as its zero value, as on the view's own type.
+   * It walks the view components, one local per nullable view, as the flat accessor cannot tell an
+   * absent view from an unset enum.
+   */
+  private static Formattable enumThroughNullableView(GraphQlModel.PlainSlot p, RawExpr source) {
+    List<Element> body = new ArrayList<>();
+    RawExpr read = source;
+    int nullableViews = 0;
+    for (Field view : p.viewPath()) {
+      read = accessor(read, view);
+      if (GraphQlModel.isNullableView(view)) {
+        nullableViews++;
+        String local = nullableViews == 1 ? "view" : "view" + nullableViews;
+        body.add(J.local(view.type(), local, read));
+        body.add(J.ifThen("@N0 == null", local).body(J.ret("null")).build());
+        read = J.raw("@N0", local);
+      }
+    }
+    Field f = p.field();
+    body.add(J.local(f.type(), "value", accessor(read, f)));
+    body.add(J.ret("value == null ? @T0.forNumber(0) : value", f.type()));
+    return fetcherOf(body.toArray(Element[]::new));
   }
 
   private static TypeRef formatType(GraphQlModel.Leaf leaf) {

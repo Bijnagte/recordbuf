@@ -1390,9 +1390,10 @@ public final class RecordSourceMapping {
   private static Javadoc jsonCreatorDoc(boolean composite, boolean hasOneofs, String carrierNote) {
     if (composite) {
       return GeneratedDocs.generated(
-          "The JSON creator: reads the flat properties of each flattened view and builds the view"
-              + " when any of them is present (a nullable view with none is null), turns a JSON"
-              + " null into the proto3 default, reports a null on a not_null field or view, binds"
+          "The JSON creator: reads the flat properties of each flattened view, builds every"
+              + " not_null view and each nullable view with any of them present (a nullable view"
+              + " with none is null), turns a JSON null into the proto3 default, reports a null"
+              + " on a not_null field, binds"
               + " each oneof from its flat member property and discriminator, then delegates to"
               + " the canonical constructor."
               + carrierNote);

@@ -234,7 +234,7 @@ class RelationOptionTest {
   }
 
   @Test
-  void idFieldMustBeAScalar() {
+  void aNonViewMessageRefToAScalarKeyFails() {
     DescriptorProto.Builder order =
         message(
             "Order",
@@ -246,7 +246,31 @@ class RelationOptionTest {
 
     String m = failureOf(file("shop.proto", null, petWithUuidId(), order));
 
-    assertTrue(m.contains("pet") && m.contains("scalar"), m);
+    assertTrue(m.contains("\"pet\"") && m.contains("is the scalar"), m);
+    assertTrue(m.contains("same id view"), m);
+  }
+
+  @Test
+  void aRefOnAnEnumFieldFails() {
+    DescriptorProto.Builder order =
+        message(
+            "Order",
+            withRef(
+                field("kind", 1, Type.TYPE_ENUM, Label.LABEL_OPTIONAL).setTypeName(".shop.Kind"),
+                "Pet",
+                "pet",
+                null));
+    FileDescriptorProto withEnum =
+        file("shop.proto", null, petWithUuidId(), order).toBuilder()
+            .addEnumType(
+                EnumDescriptorProto.newBuilder()
+                    .setName("Kind")
+                    .addValue(EnumValueDescriptorProto.newBuilder().setName("A").setNumber(0)))
+            .build();
+
+    String m = failureOf(withEnum);
+
+    assertTrue(m.contains("\"kind\"") && m.contains("field is not a scalar"), m);
   }
 
   @Test

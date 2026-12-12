@@ -14,7 +14,7 @@ class EntityHandlerTest {
   record Holder(Object id) {}
 
   private static Object parse(Class<?> keyType, Object value) {
-    return EntityHandler.loaded(Holder.class, "id", keyType).parseKey(value);
+    return EntityHandler.loaded(Holder.class, "id", keyType).readKey(Map.of("id", value));
   }
 
   @Test
@@ -70,7 +70,7 @@ class EntityHandlerTest {
     EntityHandler<Holder> handler =
         EntityHandler.loadedByView(Holder.class, List.of("id"), PetId.class, key -> normalized);
 
-    assertEquals(normalized, handler.parseKey("p1"));
+    assertEquals(normalized, handler.readKey(Map.of("id", "p1")));
   }
 
   @Test
@@ -78,7 +78,21 @@ class EntityHandlerTest {
     EntityHandler<Holder> handler =
         EntityHandler.loadedByView(Holder.class, List.of("id"), PetId.class, key -> key);
 
-    assertEquals(new PetId("p1"), handler.parseKey("p1"));
-    assertThrows(RuntimeException.class, () -> handler.parseKey(Map.of("nested", 1)));
+    assertEquals(new PetId("p1"), handler.readKey(Map.of("id", "p1")));
+    assertThrows(RuntimeException.class, () -> handler.readKey(Map.of("id", Map.of("nested", 1))));
+  }
+
+  record AnimalId(String tenantId, String id) {}
+
+  @Test
+  void aViewHandlerReadsEveryKeyFieldOfARepresentationAndIgnoresTheRest() {
+    EntityHandler<Holder> handler =
+        EntityHandler.loadedByView(
+            Holder.class, List.of("tenantId", "id"), AnimalId.class, key -> key);
+
+    assertEquals("tenantId id", handler.keyField());
+    assertEquals(
+        new AnimalId("t1", "a1"),
+        handler.readKey(Map.of("__typename", "Animal", "tenantId", "t1", "id", "a1")));
   }
 }

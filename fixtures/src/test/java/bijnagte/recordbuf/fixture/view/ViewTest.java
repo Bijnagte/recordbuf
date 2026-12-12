@@ -114,6 +114,19 @@ class ViewTest {
     assertEquals(List.of("lineId"), paths(e));
   }
 
+  @Test
+  void anAbsentNotNullViewIsAnInteropViolation() {
+    bijnagte.recordbuf.fixture.view.Item reference =
+        bijnagte.recordbuf.fixture.view.Item.newBuilder()
+            .setData(bijnagte.recordbuf.fixture.view.ItemData.newBuilder().setName("nut"))
+            .build();
+
+    ConstraintViolationException e =
+        assertThrows(ConstraintViolationException.class, () -> Item.Interop.from(reference));
+
+    assertEquals(List.of("itemId"), paths(e));
+  }
+
   private static List<String> paths(ConstraintViolationException e) {
     List<String> out = new ArrayList<>();
     for (ConstraintViolation<?> v : e.getConstraintViolations()) {

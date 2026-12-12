@@ -105,8 +105,11 @@ PetId key = pet.toPetId().toKey();  // the id without unknown fields or JSON ext
 - **Formats.** The codec, the `Interop` converter, the Avro converter and the gRPC marshallers treat a
   view field as the nested message it is on the wire. The Jackson surface is flat: every field of the
   tree is a property of the composite's JSON object, and the composite's JSON creator builds each view
-  from them. A nullable view is present in JSON when any of its properties is, so a view that is
-  present but writes no property (all its fields unset, and all with presence) reads back as null.
+  from them. A `not_null` view is always built on read: flat JSON cannot tell an absent one from an
+  empty one, so a JSON object without any of its properties reads as the empty view, and its own
+  `not_null` fields report a missing value. A nullable view is present in JSON when any of its
+  properties is, so a view that is present but writes no property (all its fields unset, and all with
+  presence) reads back as null.
   Only the composite's `jsonExtras` keeps unknown JSON properties. `micronaut_serde=on` generates the
   same shape.
 - **A view field that is not flattened is nested everywhere.** A `repeated PetId pet_ids` is

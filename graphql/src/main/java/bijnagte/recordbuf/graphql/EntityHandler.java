@@ -152,7 +152,8 @@ public final class EntityHandler<T> {
 
   /**
    * Returns the GraphQL name of the key field. For a handler keyed by an id view it is the names of
-   * the view's leaves joined by spaces, as in the entity's {@code @key(fields:)}.
+   * the view's leaves joined by spaces, as in the entity's {@code @key(fields:)}: a key selection,
+   * not a representation member. A reader of a representation must use {@link #keyFields()}.
    *
    * @return the key field's name
    */
@@ -170,14 +171,15 @@ public final class EntityHandler<T> {
   }
 
   /**
-   * Parses the key value of a representation into the key's Java type.
+   * Reads the key of a representation into the key's Java type: the one key field parsed, or the id
+   * view's leaves converted into the view and normalized.
    *
-   * @param value the representation's key value: a string or a number
-   * @return the parsed key
-   * @throws IllegalArgumentException when the value is not a valid key
+   * @param representation the representation, holding every one of {@link #keyFields()}
+   * @return the key
+   * @throws RuntimeException when a key field is missing or not a valid key value
    */
-  Object parseKey(Object value) {
-    return keyReader.read(Map.of(keyField(), value));
+  Object readKey(Map<String, Object> representation) {
+    return keyReader.read(representation);
   }
 
   /** Resolves one representation: a record, or null plus an error at {@code path}. */
@@ -193,7 +195,7 @@ public final class EntityHandler<T> {
     }
     Object key;
     try {
-      key = keyReader.read(representation);
+      key = readKey(representation);
     } catch (RuntimeException e) {
       return failed(
           env,

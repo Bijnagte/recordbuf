@@ -74,10 +74,13 @@ idea that compiled.
   accessor may return null, which a non-null interface method cannot allow. A view's interface extends
   the interfaces of the views it requires and declares the leaves of its nullable views as nullable
   methods instead.
-- Flat Jackson can only tell a view is present from its properties (KTD6): a view is present when any of
+- Flat Jackson can only tell a view is present from its properties (KTD6). A `not_null` view cannot be
+  absent, so the creator always builds it, keeping the per-leaf null guards: an empty one round-trips
+  (goldens `view/item-id-empty` and `view/line-item-id-empty`), and a JSON object without its leaves
+  reads as the empty view, whose own `not_null` leaves report. A nullable view is present when any of
   its properties is. So a present-but-empty nullable view whose leaves all have presence writes nothing
-  and reads back as null from Jackson (golden `view/line-audit-empty.jackson.json`). That loss is Jackson-only;
-  the wire and Avro keep it.
+  and reads back as null from Jackson (golden `view/line-audit-empty.jackson.json`). That loss is
+  Jackson-only; the wire and Avro keep it.
 - The builder keeps a lazy sub-builder per view (seeded from the view already set); `build()` leaves an
   untouched view null, so an unset `not_null` view still reports its construction violation (KTD5).
 
@@ -86,8 +89,8 @@ idea that compiled.
   its builder. View components are `@JsonIgnore`; flat accessors carry the leaf's `@JsonProperty`,
   aliases and (de)serializers as the view's own component has them. View oneofs reuse the per-member
   getter path identity oneofs and `micronaut_serde=on` use.
-- Creator parameters for view leaves are boxed, so a missing property leaves the view absent instead of
-  defaulting it.
+- Creator parameters for view leaves are boxed, so a missing property leaves a nullable view absent
+  instead of defaulting it (a `not_null` view's builder keeps its default).
 
 **5. Two collision namespaces, one error.**
 - `Views` claims every name a composite would expose in two namespaces: Java accessors (own fields and
@@ -120,6 +123,14 @@ idea that compiled.
 **8. GraphQL interfaces need a merged, class-based type resolver.**
 - A view's SDL interface is declared in the view's own file only. An object type lists every interface it
   requires transitively, as GraphQL requires.
+- When no schema declares a view's interface (its file is generated in the run with GraphQL off, or is
+  imported with `(recordbuf.graphql) = false`), a composite in another file skips that interface and
+  declares the view's unions and entry types itself, as for an input-only view (`GraphQlModel
+  .flattenedInterfaceName`). An imported view without that option keeps its interface, so its module must
+  generate its schema.
+- An enum reached through a nullable view resolves to null only when a nullable view on the way is absent;
+  an unset enum of a present view is its zero value, as on the view's own type. The fetcher walks the view
+  components, since the flat accessor cannot tell the two apart.
 - An interface is open: its implementing types can live in other files' schemas, so no single file wiring
   can resolve it. The plan's per-file `instanceof` chain was replaced by a merge: each `GraphQlFileWiring`
   reports `interfaces()` and `interfaceImplementations()` (record class → object type), and
@@ -131,7 +142,8 @@ idea that compiled.
 
 **9. Id views key loaders by the view record, normalized with `toKey()`.**
 - `entity {key: "pet_id"}` may name a flattened view field: the key is all its leaves, and `@key(fields:)`
-  joins them with spaces (`"tenantId id"`). A `ref` may sit on an unflattened field typed as the same view,
+  joins them with spaces (`"tenantId id"`). The key field must be `not_null` (`Relations` fails generation
+  otherwise): an entity always has its key, and a nullable view would leave its flat key leaves null. A `ref` may sit on an unflattened field typed as the same view,
   singular or repeated; repeated refs therefore nest (`"petIds": [{"id": ...}]`). The single-field forms
   are unchanged.
 - A record's `equals` includes `unknownFields` and `jsonExtras`, so an id decoded with unknown data would

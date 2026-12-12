@@ -25,6 +25,9 @@ import org.jspecify.annotations.Nullable;
  * walk. A flattened field is inlined: the fields of its view are walked as the composite's own, and
  * the view is not reached through it, because the composite's GraphQL types are flat.
  *
+ * <p>It also records which generated files have their GraphQL bridge off, so a composite in another
+ * file knows no schema of this run declares the view interfaces of those files.
+ *
  * <p>Building the index fails with one {@link IllegalStateException} that lists every conflict:
  *
  * <ul>
@@ -41,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GraphQlInputs {
 
-  private static final GraphQlInputs NONE = new GraphQlInputs(Set.of(), Set.of());
+  private static final GraphQlInputs NONE = new GraphQlInputs(Set.of(), Set.of(), Set.of());
 
   /** Proto FQNs of the messages that emit an input type. */
   private final Set<String> inputTypes;
@@ -49,9 +52,14 @@ public final class GraphQlInputs {
   /** Proto FQNs of the messages declared {@link GraphQlUsage#INPUT}, which emit no regular type. */
   private final Set<String> inputOnly;
 
-  private GraphQlInputs(Set<String> inputTypes, Set<String> inputOnly) {
+  /** Names of the generated files whose GraphQL bridge is off. */
+  private final Set<String> graphqlOffFiles;
+
+  private GraphQlInputs(
+      Set<String> inputTypes, Set<String> inputOnly, Set<String> graphqlOffFiles) {
     this.inputTypes = inputTypes;
     this.inputOnly = inputOnly;
+    this.graphqlOffFiles = graphqlOffFiles;
   }
 
   /** An index with no input types: every message emits only its regular type, as without inputs. */
@@ -82,6 +90,14 @@ public final class GraphQlInputs {
     return !inputOnly.contains(protoFqn);
   }
 
+  /**
+   * Whether {@code fileName} is generated in this request with its GraphQL bridge off, so no schema
+   * of this run declares its types.
+   */
+  public boolean graphqlOff(String fileName) {
+    return graphqlOffFiles.contains(fileName);
+  }
+
   /** A message with its proto FQN and the file that declares it. */
   private record Located(String fqn, String fileName, Message message) {}
 
@@ -107,6 +123,7 @@ public final class GraphQlInputs {
     GraphQlInputs build() {
       Set<String> inputTypes = new LinkedHashSet<>();
       Set<String> inputOnly = new LinkedHashSet<>();
+      Set<String> graphqlOffFiles = new LinkedHashSet<>();
       List<Located> roots = new ArrayList<>();
       for (ProtoFile file : generated.values()) {
         for (Located declared : declaredIn(file.fileName())) {
@@ -115,6 +132,7 @@ public final class GraphQlInputs {
           }
         }
         if (!graphqlEnabled.test(file)) {
+          graphqlOffFiles.add(file.fileName());
           continue;
         }
         for (Located declared : declaredIn(file.fileName())) {
@@ -152,7 +170,8 @@ public final class GraphQlInputs {
         throw new IllegalStateException(
             "GraphQL input types have conflicts:\n  - " + String.join("\n  - ", conflicts));
       }
-      return new GraphQlInputs(Set.copyOf(inputTypes), Set.copyOf(inputOnly));
+      return new GraphQlInputs(
+          Set.copyOf(inputTypes), Set.copyOf(inputOnly), Set.copyOf(graphqlOffFiles));
     }
 
     /** A message that emits a regular type must not reference an input-only message. */
