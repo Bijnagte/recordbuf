@@ -109,7 +109,7 @@ For the opt-in GraphQL bridge also add `recordbuf-graphql`. To get output that d
 
 ## The plugin (protoc)
 
-`protoc` runs the generator as an executable. It is not on Maven Central: each [GitHub release]({{ release_url }}) has one zip per platform, with a bundled Java runtime, so it runs without a JDK installed.
+`protoc` runs the generator as an executable, so it needs more than a jar: each [GitHub release]({{ release_url }}) has one zip per platform, with a bundled Java runtime, so it runs without a JDK installed. The same zip is the [command line](setup/cli.md). The [Gradle plugin](setup/gradle.md) does not use it: it resolves the plain `recordbuf-generator` jar from Maven Central.
 
 | Download | Platform |
 |---|---|
@@ -118,7 +118,7 @@ For the opt-in GraphQL bridge also add `recordbuf-graphql`. To get output that d
 {% endfor %}
 SHA-256 sums for every zip: [`checksums_sha256.txt`]({{ checksums_url }}).{% if has_windows %} On Windows the launcher is `bin\protoc-gen-recordbuf.bat`.{% else %} This release has no Windows build; on Windows use WSL.{% endif %}
 
-The [Gradle](setup/gradle.md) and [Maven](setup/maven.md) recipes download and unpack the right zip for you. To run `protoc` yourself:
+The [Maven](setup/maven.md) recipe, and the [Gradle](setup/gradle.md) one for projects on the protobuf plugin, download and unpack the right zip for you. To run `protoc` yourself:
 
 ```bash
 unzip protoc-gen-recordbuf-{{ release_version }}-osx-aarch_64.zip

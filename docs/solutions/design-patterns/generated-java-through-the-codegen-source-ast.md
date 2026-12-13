@@ -91,13 +91,13 @@ No other Javadoc site mentions `GeneratedFiles.MARKER`. The constant stays publi
 **9. Prove byte-identity by diffing the generated trees.** A refactor that should not change output compares the generated sources before and after, from clean builds:
 
 ```bash
-./gradlew clean :recordbuf-generator:installDist :recordbuf-fixtures:generateProto :recordbuf-fixtures:generateTestProto
-(cd samples/petstore && ./gradlew clean generateProto generateTestProto)
-cp -R fixtures/build/generated/sources/proto /tmp/before-fixtures
-cp -R samples/petstore/build/generated/sources/proto /tmp/before-petstore
+./gradlew clean :recordbuf-fixtures:generateRecordbuf :recordbuf-fixtures:generateTestRecordbuf
+(cd samples/petstore && ./gradlew clean generateRecordbuf generateTestRecordbuf)
+cp -R fixtures/build/generated/sources/recordbuf /tmp/before-fixtures
+cp -R samples/petstore/build/generated/sources/recordbuf /tmp/before-petstore
 # ...make the change, regenerate the same way, then:
-diff -r /tmp/before-fixtures fixtures/build/generated/sources/proto
-diff -r /tmp/before-petstore samples/petstore/build/generated/sources/proto
+diff -r /tmp/before-fixtures fixtures/build/generated/sources/recordbuf
+diff -r /tmp/before-petstore samples/petstore/build/generated/sources/recordbuf
 ```
 
 No output means byte-identical. When a change is meant to alter text (for example Javadoc wording), record each shape as `docs/plans/2026-12-05-001-javadoc-diff-shapes.md` does, and fold it with a `sed` normalization of both sides before diffing, so any line left over is unexplained. The comparison covers only what the fixtures and the petstore sample generate; a branch that neither reaches is not proven by an empty diff.

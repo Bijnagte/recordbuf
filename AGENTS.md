@@ -11,11 +11,11 @@ that turns `.proto` files into Java records + protobuf codecs.
   `0.0.1-SNAPSHOT`, set from the release tag). Co-versioned from a single `subprojects {}` block in the root `build.gradle.kts`.
 - **Multi-module (flat role-named dirs under the repo root; see
   `settings.gradle.kts` — KTD1):**
-  - `:recordbuf-generator` → `generator/` — the plugin itself. Its graphql-java dependency is `implementation`: the GraphQL bridge builds each `.graphqls` as graphql-java's SDL AST, and the generated `.rec` code never references it.
+  - `:recordbuf-generator` → `generator/` — the plugin itself, published to Maven Central as the thin jar (its libraries are POM dependencies, no bundled protoc, the Shadow variant kept out of the component) for build plugins to resolve; the fat jar and the jlink zips (CLI, protoc plugin) stay GitHub-release-only. It also has an embedded entry point (logger-free, no `System.exit`) the Gradle plugin's worker calls, and the CLI's `generate` takes `--resources-out` and `--protobuf-java-out`. Its graphql-java dependency is `implementation`: the GraphQL bridge builds each `.graphqls` as graphql-java's SDL AST, and the generated `.rec` code never references it.
   - `:recordbuf-runtime` → `runtime/` — the codec helpers generated code calls
     into (`bijnagte.recordbuf.runtime`).
   - `:recordbuf-options` → `options/` — the `recordbuf_options.proto`. Its view options are `(recordbuf.view)` (message, 50025: declares a view, optional interface `name`), `(recordbuf.flatten)` (field, 50026, a `FlattenOptions` message: flattens a singular view-typed field; `{}` makes it required, i.e. implied `not_null` via `ProtoOptions.fieldConstraints`, and `{nullable: true}` keeps it optional) and `(recordbuf.view_naming)` (file, 50027: interface `prefix`/`suffix`), with the `view_prefix`/`view_suffix` plugin parameters below the file rule. `(recordbuf.entity)` keys and `(recordbuf.ref)` fields may be id views (no new members). Next free extension tag: 50028.
-  - `:recordbuf-codegen` → `codegen/` — the generator-only Java source AST + renderer.
+  - `:recordbuf-codegen` → `codegen/` — the Java source AST + renderer; generation-time only, published to Maven Central because the generator's POM depends on it.
   - `:recordbuf-avro` → `avro/` — Avro runtime support (WKT ↔ Avro conversions).
   - `:recordbuf-json` → `json/` — Jackson support generated records use (temporal /
     bytes / `FieldMask` / `Empty` (de)serializers, `RecordbufJsonModule`, `JsonOneof`,
@@ -25,9 +25,10 @@ that turns `.proto` files into Java records + protobuf codecs.
   - `:recordbuf-benchmarks` → `benchmarks/` — JMH benchmarks (recordbuf vs protobuf-java; local
     tool, never published, results in `benchmarks/results/`).
   - `:recordbuf-fixtures` → `fixtures/` — the compatibility suite (golden matrix and conformance
-    mirror, see *Fixtures: golden matrix* below) plus the `.proto` fixtures it generates from. Both `generateProto` and `generateTestProto` pass `graphql=on`, so every fixture file gets its `.graphqls` and wiring; `jackson_off.proto` opts out with `recordbuf.graphql = false`. Both tasks also pass `jsonschema=on`, so every fixture file gets a `.schema.json` (opt-out: `recordbuf.json_schema = false`), and the module's tests validate the Jackson output and the schemas themselves against it with networknt (test scope only).
+    mirror, see *Fixtures: golden matrix* below) plus the `.proto` fixtures it generates from. Its recordbuf output comes from the recordbuf Gradle plugin (`gradle-plugin/`, below), which runs the in-repo `:recordbuf-generator` (`recordbufGenerator project(...)`); the `recordbuf { }` block sets `graphql = true`, `jsonSchema = true` and `nativeImage = true` for every source set, so every fixture file gets its `.graphqls`, wiring and `.schema.json` (`jackson_off.proto` opts out of GraphQL with `recordbuf.graphql = false`; JSON Schema opt-out: `recordbuf.json_schema = false`). The protobuf Gradle plugin stays only for the reference outputs: protobuf-java, protoc-gen-grpc-java, and a `parityReference` source set (the test protos through the `installDist` launcher) that `CliParityTest` and `GradlePluginParityTest` compare against. The module's `build.gradle` is Groovy for that plugin's DSL. And the module's tests validate the Jackson output and the schemas themselves against it with networknt (test scope only).
     - **`site/`** — the adopter docs site (MkDocs + Material, published to GitHub Pages by `.github/workflows/docs.yml`). It is not a Gradle module. Pages use Jinja macros from `site/main.py` for the Maven version and download links, which are read from Maven Central and the latest GitHub release at build time: never hard-code a version in a page. User-facing reference lives here, not in the README. The setup recipes and the tutorial are verified against a released version; re-run them when you change one. `docs/` stays internal (plans and solutions).
-  - `samples/` — the pet store samples (Spring in `petstore/`; Netflix DGS, GraphQL only, in `petstore-dgs/`; Micronaut 5, full parity, in `petstore-micronaut/`; Quarkus 4, full parity with SmallRye code-first GraphQL (the oneof-input and map-input mutation scenarios are disabled and logged in `docs/known-findings.md`), in `petstore-quarkus/`), one shared `samples/proto/petstore/v1/petstore.proto` (the Quarkus sample generates from its own copy in `src/main/recordbuf-proto`, with SmallRye annotation options; `PetStoreProtoShapeTest` keeps the two shapes identical), and the shared black-box scenario suite in `samples/scenarios/` (shared test source each sample compiles; see its README). Root `check` builds every sample in sequence through one `<name>Sample` Exec task each.
+  - `gradle-plugin/` — the recordbuf Gradle plugin (`io.github.bijnagte.recordbuf`, package `bijnagte.recordbuf.gradle`), an **included build** (`pluginManagement { includeBuild("gradle-plugin") }` in the root `settings.gradle.kts`), not a subproject, so fixtures and benchmarks apply it by id with no release. It replaces the protobuf Gradle plugin for recordbuf output: a `recordbuf` extension with a `sourceSets` container (typed properties, `option("k=v")`, `protobufJava`, `protocVersion`), a `generate<SourceSet>Recordbuf` task that runs the generator CLI's `generate` in a process-isolated Java 25 worker (with `META-INF/recordbuf/jvm.args` from the generator jar), and the `recordbufGenerator`, `recordbufProtoc` and `<sourceSet>RecordbufImport` configurations. Outputs: `build/generated/sources/recordbuf/<sourceSet>/java` (and `/protobuf-java` with `protobufJava`) as Java sources, `build/generated/resources/recordbuf/<sourceSet>` as resources. **Documented Java 17 exception:** the plugin runs in Gradle's JVM, so it compiles with `--release 17`; the root `subprojects {}` gates do not reach an included build, so its `build.gradle.kts` wires Spotless, Checkstyle (the shared config), Error Prone + NullAway and `-Werror` itself. Minimum Gradle 9.0. Published to Maven Central (plugin jar and marker `io.github.bijnagte.recordbuf.gradle.plugin`) in the same deployment; not on the Plugin Portal yet, so adopters add `mavenCentral()` to `pluginManagement`. `gradle-plugin/smoke/` is an adopter-style build that applies it and checks the jar, run on Linux, macOS and Windows in CI.
+  - `samples/` — the pet store samples (Spring in `petstore/`; Netflix DGS, GraphQL only, in `petstore-dgs/`; Micronaut 5, full parity, in `petstore-micronaut/`; Quarkus 4, full parity with SmallRye code-first GraphQL (the oneof-input and map-input mutation scenarios are disabled and logged in `docs/known-findings.md`), in `petstore-quarkus/`), one shared `samples/proto/petstore/v1/petstore.proto` (the Quarkus sample generates from its own copy in `src/main/recordbuf-proto`, with SmallRye annotation options; `PetStoreProtoShapeTest` keeps the two shapes identical), and the shared black-box scenario suite in `samples/scenarios/` (shared test source each sample compiles; see its README). Each sample is a standalone Kotlin DSL build that applies the recordbuf Gradle plugin (`pluginManagement { includeBuild("../../gradle-plugin") }` and `includeBuild("../..")`, which substitutes the in-repo generator, runtime and libraries), with no protobuf plugin and no `processResources` copy blocks. Root `check` builds every sample in sequence through one `<name>Sample` Exec task each.
   There is **no top-level `src/`**; each module has its own `src/`.
 - Main class: `bijnagte.recordbuf.plugin.Main` (in `:recordbuf-generator`);
   application name `protoc-gen-recordbuf`. **The one executable is both the protoc plugin and a CLI**
@@ -86,7 +87,8 @@ consult it when orienting to the codebase or discussing domain concepts.
   (`toolchain { languageVersion = JavaLanguageVersion.of(25) }` in both
   `:recordbuf-generator` and `:recordbuf-runtime`), **NOT**
   `sourceCompatibility`/`targetCompatibility` or `java.release`. The user's active JDK is
-  Temurin 25 (LTS); we don't artificially down-level. Use **Java 25 language
+  Temurin 25 (LTS); we don't artificially down-level. The one exception is `gradle-plugin/`, which
+  runs in the adopter's Gradle JVM and so compiles with `--release 17` (see its module entry above). Use **Java 25 language
   features** when building on the project's toolchain — but generated code
   that goes into *user's* classpaths should stay close to a wider baseline
   (e.g. 17+) unless asked — discuss before changing the target. Don't bump the
@@ -185,10 +187,10 @@ consult it when orienting to the codebase or discussing domain concepts.
   - **Scope is first-party `src/` plus the recordbuf-generated `.rec` output.** The wiring sets
     each task's `source` to its own source set (`src/main`/`src/test`) **plus** the `.rec` output
     that set produces — `project.fileTree(dir="…", include=["src/${seg}/**/*.java",
-    "build/generated/sources/proto/${seg}/recordbuf/**/rec/**/*.java"], exclude=["**/com/google/
+    "build/generated/sources/recordbuf/${seg}/java/**/rec/**/*.java"], exclude=["**/com/google/
     protobuf/compiler/**"])` with `seg` = `main`/`test` per task — so `checkstyleMain`/`checkstyleTest`
     each read only their own generated output (no cross-task dependency on the other set's
-    `generateProto`). A source-root-relative `exclude("**/build/generated/**")` cannot see that
+    generate task). A source-root-relative `exclude("**/build/generated/**")` cannot see that
     prefix (Gradle adds the generated dir as its own source root), so the `.rec` dir is listed
     explicitly. The protobuf-java/Avro reference output (the natural, un-suffixed package) and the
     `com.google.protobuf.compiler` shim stay out: they are not the project's own generated code.
@@ -340,7 +342,9 @@ details. Rules:
   where its `lib/` sits; invoked in place its `APP_HOME` resolves to `generator/build` and looks
   for a `generator/build/lib` that does not exist, so `protoc` must be pointed at the `install/.../bin/`
   launcher.
-- Generate code from a `.proto` (after `installDist`):
+- `installDist` is for protoc-launched use only: the Gradle plugin, the fixtures' recordbuf output, the benchmarks and the samples generate through the in-repo generator project and do not need it. The fixtures' `parityReference` and the CLI/plugin parity tests do use it.
+- Gradle plugin: `./gradlew -p gradle-plugin check` (unit and TestKit functional tests, gates; also run by root `check`), and `./gradlew -p gradle-plugin/smoke check` (the adopter-style smoke build that runs the real generator).
+- Generate code from a `.proto` by hand (after `installDist`):
   ```bash
   protoc --plugin=protoc-gen-recordbuf=$PWD/generator/build/install/protoc-gen-recordbuf/bin/protoc-gen-recordbuf \
          --recordbuf_out=src/main/java <some>/hello.proto
@@ -370,12 +374,13 @@ details. Rules:
 
 1. `./gradlew build` is green (compile + `./gradlew test`).
 2. If codegen was touched: `./gradlew :recordbuf-generator:installDist`, re-generate a sample
-   `.proto`, and confirm the generated output compiles + round-trips.
+   `.proto`, and confirm the generated output compiles + round-trips. If the Gradle plugin was touched:
+   `./gradlew -p gradle-plugin check` and `./gradlew -p gradle-plugin/smoke check`.
 3. No manual reformatting that the project doesn't otherwise enforce.
 
 ## Publishing (Maven Central)
 
-- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `grpc`, `options`, plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules and the aligned third-party versions, so a new published module must be added to its constraints too). `fixtures`, `generator` and `codegen` are never published: the plugin is only run by protoc, so it ships as the GitHub release zips, which keeps its large jars (the fat jar is ~20 MB) under Central's size limit.
+- **Published modules:** `runtime`, `json`, `avro`, `graphql`, `grpc`, `options`, `codegen` and `generator` (the thin generator jar, with the Shadow variant kept out of the `java` component; `codegen` because the generator's POM depends on it), plus the `bom` platform (`recordbuf-bom`, a POM with no jars; it lists the modules, including generator and codegen, and the aligned third-party versions, so a new published module must be added to its constraints too). The Gradle plugin (`recordbuf-gradle-plugin` and its marker) publishes from the included `gradle-plugin` build into the root staging repository, reached by the root's `publishAllPublicationsToStagingRepository`. `fixtures` and `benchmarks` are never published. The fat jar and the jlink zips (the CLI and protoc plugin) ship only as GitHub release assets, which keeps their large jars (the fat jar is ~20 MB) under Central's size limit.
   Coordinates are `io.github.bijnagte.recordbuf:<module>:<version>`.
 - **Version comes from one place:** the `releaseVersion` Gradle property, read in the root `build.gradle.kts` and
   inherited by every subproject. Do not hard-code a version in a module's build file.

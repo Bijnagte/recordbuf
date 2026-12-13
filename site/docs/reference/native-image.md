@@ -2,7 +2,7 @@
 
 The generated records, their Jackson annotations and the Avro twins are found by name at run time: Jackson reads a record's components and creators by reflection, Bean Validation reads its fields, and Avro's `SpecificData` instantiates a twin from its class name. A GraalVM native image only keeps what it is told about, so every project that builds one has to register these classes. recordbuf writes that metadata for you.
 
-It is opt-in. Pass the plugin parameter `native_image=on` (or `--native-image` on the [command line](../setup/cli.md)); there is no file option, because building a native image is a decision of the build, not of a proto file.
+It is opt-in. Set `nativeImage = true` in the `recordbuf` block of the [Gradle plugin](../setup/gradle.md), pass the plugin parameter `native_image=on` (or `--native-image` on the [command line](../setup/cli.md)); there is no file option, because building a native image is a decision of the build, not of a proto file.
 
 ## What is written
 
@@ -25,9 +25,13 @@ When the Avro bridge is on for the file, it also registers each generated Avro t
 
 `native-image.properties` is written only when the Avro bridge is on. Each twin builds an Avro `SpecificDatumReader` in its static initializer, and GraalVM would run that initializer while it builds the image, which fails on the reader's build-time thread. The file therefore carries `--initialize-at-run-time` for each twin, by its class name (not its package, which would also reach every subpackage and every other class in it).
 
-## Copy it into your resources
+## Getting it onto the class path
 
-The files are written next to the generated sources, not into any resource directory. native-image reads them from the class path, so your build has to copy `META-INF/native-image/**` from the plugin output into the resources, the way it already copies a GraphQL schema or a JSON Schema. In Gradle:
+native-image reads the files from the class path, so they must end up in your resources.
+
+With the [Gradle plugin](../setup/gradle.md) there is nothing to do: every file that is not Java, `META-INF/native-image/**` included, is written to `build/generated/resources/recordbuf/<sourceSet>`, which is registered as a resource directory of its source set.
+
+With any other build, the files are written next to the generated sources, not into a resource directory, so copy `META-INF/native-image/**` from the plugin output into the resources, the way you would a GraphQL schema or a JSON Schema. For example, with the protobuf Gradle plugin:
 
 ```groovy
 tasks.named('processResources') {

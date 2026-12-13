@@ -78,6 +78,23 @@ def _central_version():
     return release
 
 
+def _has_gradle_plugin(maven_version):
+    """Whether the Gradle plugin is on Central at ``maven_version`` (it first ships after 0.x releases did)."""
+    override = os.environ.get("RECORDBUF_GRADLE_PLUGIN")
+    if override:
+        return override.lower() == "true"
+    if os.environ.get("RECORDBUF_VERSION"):
+        return True
+    try:
+        xml = _get(f"{CENTRAL}/recordbuf-gradle-plugin/maven-metadata.xml")
+    except RuntimeError as error:
+        if "HTTP Error 404" in str(error):
+            return False
+        raise
+    versions = [v.text for v in ET.fromstring(xml).findall("./versioning/versions/version")]
+    return maven_version in versions
+
+
 def _latest_release():
     headers = {"Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN")
@@ -122,6 +139,8 @@ def define_env(env):
     env.variables["has_windows"] = any(d["platform"].startswith("windows") for d in downloads)
     env.variables["checksums_url"] = f"{download_base}/checksums_sha256.txt"
     env.variables["modules"] = MODULES
+    # Whether the latest Central version includes the Gradle plugin: until it does, the Gradle page says so.
+    env.variables["has_gradle_plugin"] = _has_gradle_plugin(maven_version)
 
     @env.macro
     def javadoc(module):

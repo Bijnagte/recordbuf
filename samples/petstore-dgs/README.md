@@ -7,7 +7,7 @@ annotations and schema loading take the schema and the wiring recordbuf generate
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto (shared)"] -->|"protoc + recordbuf<br/>graphql=on, grpc=off, avro=off"| rec["Records, codecs, JSON support"]
+  proto["petstore.proto (shared)"] -->|"recordbuf Gradle plugin<br/>graphql, no grpc, no avro"| rec["Records, codecs, JSON support"]
   proto --> sdl["petstore.graphqls + PetstoreGraphQlWiring"]
   root["schema/schema.graphqls<br/>(Query, Mutation, Subscription)"] --> dgs["DGS schema provider"]
   sdl --> dgs
@@ -26,7 +26,7 @@ and no gRPC stubs are generated, and `recordbuf-avro` and `recordbuf-grpc` are n
 
 | Feature | Where to look |
 |---|---|
-| Records, codecs and the GraphQL surface generated from one schema, with the other surfaces off | `option 'graphql=on'`, `'grpc=off'` and `'avro=off'` on the recordbuf plugin in `build.gradle` |
+| Records, codecs and the GraphQL surface generated from one schema, with the other surfaces off | `graphql = true`, `grpc = false` and `avro = false` in the `recordbuf` block of `build.gradle.kts` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | DGS data fetchers returning the records | `graphql/PetDataFetchers`, `graphql/OrderDataFetchers` |
 | Mutations with generated input types (`PetDataInput`, `UpdatePetRequestInput`, a `@oneOf` `kind`) read straight into the records | `Inputs.argument` in the data fetchers, `schema/schema.graphqls` |
@@ -71,7 +71,7 @@ instead. All of it is `graphql/RecordbufDgsWiring`, plus `application.properties
 
 **Loading the schema.** `dgs.graphql.schema-locations` lists the hand-written root file
 (`classpath*:schema/**/*.graphqls`, which is DGS's default) and the generated file
-(`classpath*:graphql/**/*.graphqls`; `build.gradle` copies it into the jar's resources, as in the
+(`classpath*:graphql/**/*.graphqls`; the recordbuf plugin puts it in the jar's resources, as in the
 Spring sample). The runtime's two shared files, the scalar declarations and the federation `@link`,
 live under `recordbuf/graphql/`, outside both locations, so they are added by URL from a
 `@DgsTypeDefinitionRegistry` method: `RecordbufGraphQl.scalarsSchemaStream()` and
@@ -132,7 +132,6 @@ unregisters the watcher on cancel.
 ## Using recordbuf with DGS in your own project
 
 This build is the template; see the [Spring sample](../petstore/README.md#using-recordbuf-in-your-own-project)
-for the two differences (depend on the released `io.github.bijnagte.recordbuf` artifacts instead of
-including this repository, and point the protobuf Gradle plugin at the released
-`protoc-gen-recordbuf` launcher). Versions: Netflix DGS 12.2, on Spring Boot 4.2, managed by the DGS
-platform BOM (`libs.dgs.platform.dependencies` in `build.gradle`).
+for the two differences (depend on the released `io.github.bijnagte.recordbuf` artifacts and plugin
+instead of including this repository, and let the plugin resolve the released generator). Versions: Netflix DGS 12.2, on Spring Boot 4.2, managed by the DGS
+platform BOM (`libs.dgs.platform.dependencies` in `build.gradle.kts`).

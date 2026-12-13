@@ -76,7 +76,7 @@ The proto splits a pet into three [views](../reference/options.md#views): `PetId
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | **REST** with the records as request and response bodies | `rest/` |
 | **gRPC** stubs generated from the proto's services, with the records as the messages | `grpc/` extends the generated `PetServiceGrpc` and `OrderServiceGrpc`; `WatchOrder` for server streaming; reflection for grpcurl |
-| **GraphQL** schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
+| **GraphQL** schema and wiring generated from the same proto | `graphql = true` in the `recordbuf` block of `build.gradle.kts`, `graphql/` |
 | A graph edge from a relationship (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids` |
 | Apollo Federation entities keyed by an id view | `(recordbuf.entity) = {key: "pet_id"}` in the proto |
 | Validation constraints on every transport | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService` |

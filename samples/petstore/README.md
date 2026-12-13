@@ -6,12 +6,12 @@ and no mappers between the transports.
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto"] -->|"protoc + recordbuf"| rec["Records, Avro twins, converters"]
+  proto["petstore.proto"] -->|"recordbuf Gradle plugin"| rec["Records, Avro twins, converters"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
   svc --> gql["GraphQL controllers (/graphql)"]
-  proto -->|"graphql=on parameter"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
+  proto -->|"graphql = true"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
   sdl --> gql
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
@@ -31,9 +31,9 @@ flowchart TB
 | Builders instead of constructors | every `*.builder()` and `toBuilder()` call in `domain/` |
 | REST with the records as bodies, via Jackson | `rest/` |
 | gRPC stubs generated from the proto's `service`s, with the records as the messages | `PetServiceGrpc` and `OrderServiceGrpc` (generated), extended in `grpc/` |
-| gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle`, `grpc/GrpcReflectionTest` (the other gRPC scenarios are `GrpcScenarios`) |
+| gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle.kts`, `grpc/GrpcReflectionTest` (the other gRPC scenarios are `GrpcScenarios`) |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
-| GraphQL schema and wiring generated from the same proto | `option 'graphql=on'` on the recordbuf plugin in `build.gradle`, `graphql/` |
+| GraphQL schema and wiring generated from the same proto | `graphql = true` in the `recordbuf` block of `build.gradle.kts`, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids`, `graphql/GraphQlConfig` |
 | GraphQL mutations with generated input types (`PetDataInput`, the flat `UpdatePetRequestInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `GraphQlMutationScenarios` |
 | `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
@@ -150,7 +150,7 @@ Iterator<OrderStatusUpdate> updates = OrderServiceGrpc.newBlockingStub(channel)
 Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting).
 
 Most tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): black-box REST,
-gRPC and GraphQL scenarios that call the app over the network. `build.gradle` compiles the suite's
+gRPC and GraphQL scenarios that call the app over the network. `build.gradle.kts` compiles the suite's
 four source directories into the test source set, and `src/test/.../scenarios/Spring*ScenariosTest`
 start the app on random ports and bind each scenario class to it. The tests that stay in this sample
 need the app's internals: `grpc/GrpcApiTest` and `graphql/GraphQlApiTest` (watcher counts after a
@@ -172,10 +172,10 @@ The application decides its own error policy. `grpc/GrpcCalls` maps a `NotFoundE
 
 ## How the GraphQL side works
 
-GraphQL is opt-in. Here `build.gradle` turns it on with the plugin parameter `graphql=on` for every
+GraphQL is opt-in. Here `build.gradle.kts` turns it on with `graphql = true` in the `recordbuf` block for every
 file; the proto itself carries no GraphQL option, because it is shared with samples that do not
 serve GraphQL (the file option `option (recordbuf.graphql) = true;` would turn it on for one file
-and wins over the parameter). It needs the Jackson
+and wins over the setting). It needs the Jackson
 surface, which is on by default, because GraphQL renders values the way Jackson does.
 
 **Generated from the proto:**
@@ -184,8 +184,7 @@ surface, which is on by default, because GraphQL renders values the way Jackson 
   interface per view (`PetIdView`, `PetDataView`, ...), which `Pet` and `Order` implement with their
   flat fields, enums, the `PetDataKind` union for the oneof, and `Order.pets`. It uses the `Long`, `DateTime`, `Duration`,
   `Bytes` and `JSON` scalars without declaring them: the runtime ships those declarations (see
-  *Loading the schema*). The build copies the file into the jar's resources (`processResources` in
-  `build.gradle`).
+  *Loading the schema*). The recordbuf Gradle plugin puts it in the resources, so it is in the jar with no copy step.
 - `PetstoreGraphQlWiring`, next to the records: the data fetchers, the union type resolver, the
   view interfaces and the record classes that implement them, and the entity lookups. It never builds or embeds the schema.
 - The edge. `(recordbuf.ref) = {type: "Pet", edge: "pets"}` on `OrderData.pet_ids` adds `pets: [Pet]!`
@@ -228,7 +227,7 @@ declarations, shared by every generated file) and
 
 **Federation and the extra dependency.** `{ _service { sdl } }` and `_entities` come from Apollo's
 `federation-graphql-java-support`, which is the one dependency a federated app adds itself
-(`libs.federation.graphql.java.support` in `build.gradle`; Spring Boot does not manage its
+(`libs.federation.graphql.java.support` in `build.gradle.kts`; Spring Boot does not manage its
 version). recordbuf's runtime only compiles against it, so an app that does not serve entities
 leaves it out and skips `federationSchemaUrl()` and `RecordbufGraphQl.federated`.
 
@@ -275,18 +274,20 @@ id the server assigns can be required everywhere else. `UpdatePetRequest` cascad
 
 This build is the template, with two differences:
 
-- **Dependencies.** `settings.gradle.kts` includes the repository so the `io.github.bijnagte.recordbuf`
-  artifacts resolve to local projects. In your project, drop that block and depend on the released
-  versions.
-- **The protoc plugin.** `protoc-gen-recordbuf` is an executable, not a Gradle plugin, so the
-  protobuf Gradle plugin is pointed at it by path. Here the path is the launcher built from the
-  repository. Yours would be the unzipped release launcher; see the
-  root [README](../../README.md#install).
+- **Dependencies.** `settings.gradle.kts` includes the repository (`includeBuild`) so the plugin and
+  the `io.github.bijnagte.recordbuf` artifacts resolve to local projects, and the plugin is applied
+  without a version. In your project, drop that block, add `mavenCentral()` to `pluginManagement`
+  repositories, give the plugin a version, and depend on the released versions. See the
+  [Gradle setup](https://bijnagte.github.io/recordbuf/setup/gradle/).
+- **The generator.** The plugin resolves `recordbuf-generator` and `protoc` itself. Here the
+  `includeBuild` substitutes the in-repo generator, so the sample always runs the current one. Yours
+  resolves the released generator from Maven Central.
 
-The `build.gradle` here is Groovy because the protobuf Gradle plugin's per-task settings are easier
-to drive from Groovy. Two things to know when you read it:
+`build.gradle.kts` is the Kotlin DSL. The `recordbuf` block holds the generator settings
+(`srcDir`, `graphql`), and generation runs before `compileJava` with no other wiring. Two things to
+know when you read it:
 
-- It removes protoc's `java` builtin, because nothing here uses protobuf-java message classes.
+- It does not turn on `protobufJava`, because nothing here uses protobuf-java message classes.
 - It trusts Avro's generated package at runtime (`domain/AvroEventLog`): Avro 1.11+ refuses to
   instantiate classes it was not told about.
 
