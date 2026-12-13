@@ -3,11 +3,9 @@ package bijnagte.recordbuf.fixture.avro;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import bijnagte.recordbuf.fixture.graphqledges.DuoAvro;
+import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
 import bijnagte.recordbuf.fixture.graphqledges.parts.rec.Badge;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Duo;
-import bijnagte.recordbuf.fixture.graphqledges.rec.DuoAvroConverter;
-import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -17,9 +15,13 @@ import org.junit.jupiter.api.Test;
  */
 class DuplicateOneofMessageTest {
 
+  /**
+   * Encodes through the generated converter and specific record and back. The golden Avro binary
+   * adapter does the trust setup Avro's class validator needs, without replacing other tests'.
+   */
   private static Duo roundTrip(Duo record) throws Exception {
-    ByteBuffer bytes = DuoAvroConverter.fromRecord(record).toByteBuffer();
-    return DuoAvroConverter.toRecord(DuoAvro.fromByteBuffer(bytes));
+    AvroBinaryFormat avro = new AvroBinaryFormat();
+    return (Duo) avro.deserialize(avro.serialize(record), Duo.class);
   }
 
   private static Badge badge(String label) {
