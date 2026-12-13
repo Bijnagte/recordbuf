@@ -166,9 +166,9 @@ consult it when orienting to the codebase or discussing domain concepts.
   of `./gradlew build`; run `./gradlew spotlessApply` before committing and match the
   Google Java Format style. Excluded from formatting: the `com.google.protobuf.compiler`
   protocol shim and the protobuf-java reference output under `build/`. `options/` applies the java plugin but
-  has no Java sources, so nothing in it is formatted. The `:recordbuf-fixtures` module additionally pulls its
-  recordbuf-generated `.rec` output into the formatted set, so generated records are
-  expected to be format-clean.
+  has no Java sources, so nothing in it is formatted. Generated `.rec` output is NOT in the Spotless target (only
+  `src/**`); the generator formats its own output with google-java-format, and checkstyle and Error Prone still read
+  the `.rec` output.
   `googleJavaFormat` is configured with `.cleanup(false)`: Spotless 8.11 resolves GJF 2.0.0's
   cleanup machinery (`CleanupPass`) through the provisioned-jar classloader, and a daemon whose
   classloader state for that jar is stale surfaces that as `NoClassDefFoundError` on every file
