@@ -696,6 +696,17 @@ class WrapperWireTest {
   }
 
   @Test
+  void fieldMaskOrEmptyReadsTheNullBranchAsTheEmptyMask() throws IOException {
+    Schema union = nullable("\"string\"");
+    byte[] absent = helperBinary(out -> WrapperWire.writeNullableFieldMask(out, null));
+    assertEquals(
+        FieldMask.empty(), readBinary(union, union, absent, WrapperWire::readFieldMaskOrEmpty));
+    FieldMask mask = FieldMask.of("a");
+    byte[] present = helperBinary(out -> WrapperWire.writeNullableFieldMask(out, mask));
+    assertEquals(mask, readBinary(union, union, present, WrapperWire::readFieldMaskOrEmpty));
+  }
+
+  @Test
   void fieldMaskReadsABlankStringAsTheEmptyMask() throws IOException {
     Schema union = nullable("\"string\"");
     byte[] blank = helperBinary(out -> WrapperWire.writeNullableString(out, ""));

@@ -603,6 +603,19 @@ public final class WrapperWire {
         : null;
   }
 
+  /**
+   * Reads a {@code FieldMask} under its {@code [null, string]} union as an element of a repeated
+   * field: the null branch is the empty mask, as the record keeps it.
+   *
+   * @param in the decoder
+   * @return the mask, empty for the null branch
+   * @throws IOException when the decoder fails
+   */
+  public static FieldMask readFieldMaskOrEmpty(ResolvingDecoder in) throws IOException {
+    FieldMask mask = readNullableFieldMask(in);
+    return mask != null ? mask : FieldMask.empty();
+  }
+
   // ---- bytes and the nullable wrapper unions ----
 
   /**
