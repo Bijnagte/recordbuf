@@ -17,9 +17,10 @@ import recordbuf.RecordbufOptions;
 
 /**
  * {@link InteropSourceMapping}: the generated {@code Interop.from} of a message whose not_null
- * message field may be absent on the protobuf-java reference. The local is null then and the
- * record's constructor reports it, so {@code from} suppresses NullAway as the codec's decode does;
- * a message without such a field keeps an unannotated {@code from}.
+ * message field may be absent on the protobuf-java reference. {@code from} reports the absence up
+ * front, with the violation the record's constructor would report, and then reads the field
+ * unguarded, so it needs no NullAway suppression. A nullable message field keeps its presence
+ * guard.
  */
 class InteropSourceMappingTest {
 
@@ -83,13 +84,17 @@ class InteropSourceMappingTest {
   }
 
   @Test
-  void fromSuppressesNullAwayForANotNullMessageField() {
+  void fromReportsAnAbsentNotNullMessageFieldUpFront() {
     String source = generatedSource("Required").replaceAll("\\s+", " ");
 
+    assertTrue(source.contains("public static Required from(holder.ref.Required x)"), source);
+    assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Required from("));
     assertTrue(
         source.contains(
-            "@SuppressWarnings(\"NullAway\") public static Required from(holder.ref.Required x)"),
+            "if (!x.hasPart()) { violations$ = ViolationCollector.notNull(violations$,"
+                + " Required.class, \"part\"); } ViolationCollector.throwIfAny(violations$);"),
         source);
+    assertTrue(source.contains("var _part = Part.Interop.from(x.getPart());"), source);
   }
 
   @Test
@@ -98,5 +103,8 @@ class InteropSourceMappingTest {
 
     assertTrue(source.contains("public static Optional from(holder.ref.Optional x)"), source);
     assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Optional from("));
+    assertTrue(
+        source.contains("var _part = x.hasPart() ? Part.Interop.from(x.getPart()) : null;"),
+        source);
   }
 }

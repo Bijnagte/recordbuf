@@ -96,10 +96,29 @@ public final class InteropSourceMapping {
 
   private static Method emitFrom(Message m, TypeRef ref, TypeRef rec, boolean jackson) {
     var method = J.method("from").public_().static_().returns(rec).param(ref, "x");
-    if (hasRequiredMessageField(m)) {
-      // An absent not_null message reaches its @NonNull component as null; the constructor reports
-      // it at runtime, as the codec's decode does.
-      method.annotation(J.suppressWarnings("NullAway"));
+    List<Field> required = m.fields().stream().filter(InteropSourceMapping::isRequired).toList();
+    if (!required.isEmpty()) {
+      // A reference without a not_null message is reported here, with the violations the record's
+      // constructor would report, before any local is built. The locals of those fields then never
+      // hold null, so the method needs no NullAway suppression.
+      method.body(
+          J.local(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS, "null")
+              .annotation(Annotation.NULLABLE));
+      for (Field f : required) {
+        String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
+        method.body(
+            J.ifThen("!x.has@N0()", cap)
+                .body(
+                    J.expr(
+                        "@N0 = @T1.notNull(@N0, @T2.class, @S3)",
+                        CodecTraits.VIOLATIONS,
+                        TypeRefs.VIOLATION_COLLECTOR,
+                        rec,
+                        f.javaName()))
+                .build());
+      }
+      method.body(
+          J.expr("@T0.throwIfAny(@N1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS));
     }
     if (hasEnumField(m)) {
       method.body(J.var("_unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
@@ -157,12 +176,11 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * Whether a singular field of {@code m} holding a generated message carries {@code not_null}: its
-   * {@code from} local is null when the reference does not have it.
+   * Whether {@code f} is a singular field holding a generated message that carries {@code
+   * not_null}: {@code from} reports its absence up front and reads it unguarded.
    */
-  private static boolean hasRequiredMessageField(Message m) {
-    return m.fields().stream()
-        .anyMatch(f -> f.shape() instanceof FieldShape.Message && CodecTraits.isRequired(f));
+  private static boolean isRequired(Field f) {
+    return f.shape() instanceof FieldShape.Message && CodecTraits.isRequired(f);
   }
 
   private static List<Element> fromLocal(Field f) {
@@ -195,7 +213,13 @@ public final class InteropSourceMapping {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
     if (f.isMessage()) {
-      out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, valueFrom(f, J.raw("x.get@N0()", cap))));
+      RawExpr value = valueFrom(f, J.raw("x.get@N0()", cap));
+      if (isRequired(f)) {
+        // Its presence was checked at the top of from(): the reference holds it.
+        out.add(J.var(local, "@E0", value));
+      } else {
+        out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, value));
+      }
       return out;
     }
     if (isEnum(f) && f.isRepeated()) {
