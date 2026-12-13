@@ -60,7 +60,8 @@ The previous spike needed two simulated recordbuf edits for 41 of 41 and got 40 
 
 The pet store is built on views (`Pet` flattens `PetId`, `PetData` and `PetMetadata`), so this run
 is also the first of a flat composite under Serde. Serde reads a flat `Pet`, `UpdatePetRequest` or
-`AdvanceOrderRequest` through the generated `fromJson` creator, which takes every view's fields flat
+`OrderStatusChange` (the advance endpoint's body, from which the controller builds the
+`AdvanceOrderRequest` with the path id) through the generated `fromJson` creator, which takes every view's fields flat
 and the JSON extras as an `@JsonAnySetter` creator parameter, and writes it through the flat
 accessors, the same way it reads and writes a message without views. Nothing in the generator or the
 glue had to change for it. Probed against the running app in both modes (create, `PUT`, `GET`, place,

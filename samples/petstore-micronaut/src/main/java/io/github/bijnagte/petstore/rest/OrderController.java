@@ -4,6 +4,7 @@ import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderId;
+import io.github.bijnagte.petstore.model.OrderStatusChange;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
@@ -39,13 +40,15 @@ class OrderController {
   }
 
   /**
-   * Moves an order to the status in the body. The body is the generated {@code
-   * AdvanceOrderRequest}, whose flat JSON carries the order's {@code id} (required) and the {@code
-   * status}; the id in the path wins over the one in the body.
+   * Moves an order to the status in the body. The body is the {@code OrderStatusChange} view, just
+   * {@code {"status": ...}}; the endpoint composes the {@code AdvanceOrderRequest} the gRPC and
+   * GraphQL callers send from it and the order id in the path.
    */
   @Post("/{id}/status")
-  Order advance(@PathVariable String id, @Body AdvanceOrderRequest request) {
-    return orders.advance(orderId(id), request.status());
+  Order advance(@PathVariable String id, @Body OrderStatusChange change) {
+    AdvanceOrderRequest request =
+        AdvanceOrderRequest.builder().orderId(orderId(id)).change(change).build();
+    return orders.advance(request, request.status());
   }
 
   private static OrderId orderId(String id) {

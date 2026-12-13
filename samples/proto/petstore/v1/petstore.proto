@@ -116,6 +116,14 @@ message OrderMetadata {
   google.protobuf.Timestamp placed_at = 1 [(recordbuf.constraints) = {not_null: true}];
 }
 
+// What a client says to move an order: the body of REST's POST /orders/{id}/status, whose id is
+// in the path. AdvanceOrderRequest pairs it with the order's id for gRPC and GraphQL.
+message OrderStatusChange {
+  option (recordbuf.view) = {};
+
+  OrderStatus status = 1;
+}
+
 // ---- Entities -------------------------------------------------------------
 
 message Pet {
@@ -197,7 +205,7 @@ message WatchOrderRequest {
 message AdvanceOrderRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
   OrderId order_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
-  OrderStatus status = 2;
+  OrderStatusChange change = 2 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
 }
 
 message OrderStatusUpdate {

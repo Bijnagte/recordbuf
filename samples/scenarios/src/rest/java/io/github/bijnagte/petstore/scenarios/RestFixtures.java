@@ -66,19 +66,18 @@ public final class RestFixtures implements PetStoreFixtures {
 
   @Override
   public void advanceOrder(String orderId, String status) {
-    assertSuccess(http.post("/orders/" + orderId + "/status", advanceBody(orderId, status)));
+    assertSuccess(http.post("/orders/" + orderId + "/status", advanceBody(status)));
   }
 
   /**
-   * The body of {@code POST /orders/{id}/status}: the flat {@code AdvanceOrderRequest} JSON, which
-   * carries the order's id next to the status.
+   * The body of {@code POST /orders/{id}/status}: the {@code OrderStatusChange} JSON, just the
+   * status. The order's id is the one in the path.
    *
-   * @param orderId the order's id
    * @param status the proto enum name of the new status
    * @return the JSON body
    */
-  static String advanceBody(String orderId, String status) {
-    return "{\"id\":\"" + orderId + "\",\"status\":\"" + status + "\"}";
+  static String advanceBody(String status) {
+    return "{\"status\":\"" + status + "\"}";
   }
 
   private static void assertSuccess(HttpCalls.Reply reply) {

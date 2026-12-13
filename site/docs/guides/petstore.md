@@ -59,6 +59,7 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
 The proto splits a pet into three [views](../reference/options.md#views): `PetId` (what identifies it), `PetData` (what a client says about it) and `PetMetadata` (what the server records). `Pet` flattens all three as `not_null`, so a `Pet` read from any rpc has a non-null `id()` and `addedAt()`, and its record implements `PetIdView`, `PetDataView` and `PetMetadataView`. `Order` is built the same way from `OrderId`, `OrderData` and `OrderMetadata`.
 
 - `CreatePet` takes a `PetData`, so a client never sends an id or a timestamp. `UpdatePet` takes an `UpdatePetRequest`, which flattens `PetId` and `PetData`.
+- `AdvanceOrder` takes an `AdvanceOrderRequest`, which flattens `OrderId` and the `OrderStatusChange` view. Over REST, `POST /orders/{id}/status` takes only the `OrderStatusChange` (`{"status": ...}`) and builds the request with the id from the path.
 - Every request, event and ref that names a pet or an order carries the id view: `GetPetRequest`, `AdvanceOrderRequest`, `OrderStatusUpdate`, and `OrderData.pet_ids` as a `repeated PetId`.
 - The repositories and services take a `PetIdView`, so they accept a `PetId`, a `Pet` or a request that carries one.
 - Jackson JSON and GraphQL are flat (`{"id": ..., "name": ..., "addedAt": ...}`), while the protobuf wire, proto3 JSON and the Avro events keep each view a nested message.

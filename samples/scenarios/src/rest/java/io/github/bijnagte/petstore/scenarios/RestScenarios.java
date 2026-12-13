@@ -142,6 +142,10 @@ public abstract class RestScenarios {
     assertViolationOn(http().post("/orders", "{\"petIds\":[{\"id\":\"nope\"}]}"), "petIds[0].id");
   }
 
+  /**
+   * The body is just the {@code OrderStatusChange}, with no id: the order is the one the path
+   * names, and a later {@code GET} of that id sees the new status.
+   */
   @Test
   void advancingAnOrderReturnsItWithTheNewStatus() {
     Order order = placeOrder(createCat());
@@ -150,7 +154,7 @@ public abstract class RestScenarios {
         http()
             .post(
                 "/orders/" + order.id() + "/status",
-                RestFixtures.advanceBody(order.id().toString(), "ORDER_STATUS_SHIPPED"));
+                RestFixtures.advanceBody("ORDER_STATUS_SHIPPED"));
     assertEquals(200, reply.status(), reply.body());
     Order advanced = reply.as(Order.class);
 
@@ -166,8 +170,7 @@ public abstract class RestScenarios {
         404,
         http()
             .post(
-                "/orders/" + unknown + "/status",
-                RestFixtures.advanceBody(unknown, "ORDER_STATUS_SHIPPED"))
+                "/orders/" + unknown + "/status", RestFixtures.advanceBody("ORDER_STATUS_SHIPPED"))
             .status());
   }
 

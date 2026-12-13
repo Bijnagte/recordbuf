@@ -118,13 +118,13 @@ curl -N localhost:8080/graphql -H 'content-type: application/json' -H 'accept: t
 ```
 
 `AdvanceOrder` moves an order to a new status over every transport, and each move reaches the
-watchers. Over REST, `POST /orders/{id}/status` takes the generated `AdvanceOrderRequest` as its
-body. Its flat JSON carries the order's `id`, which is required, next to the status, and the id in the
-path wins:
+watchers. `AdvanceOrderRequest` flattens two views, `OrderId` and `OrderStatusChange`. Over REST,
+`POST /orders/{id}/status` takes only the `OrderStatusChange` as its body, and the controller builds
+the request from it and the id in the path:
 
 ```bash
 curl -X POST localhost:8080/orders/<an order id>/status -H 'content-type: application/json' \
-  -d '{"id":"<an order id>","status":"ORDER_STATUS_SHIPPED"}'
+  -d '{"status":"ORDER_STATUS_SHIPPED"}'
 ```
 
 GraphQL has the `advanceOrder(input: AdvanceOrderRequestInput!)` mutation and gRPC the
