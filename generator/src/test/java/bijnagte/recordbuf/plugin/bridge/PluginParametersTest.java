@@ -107,7 +107,7 @@ class PluginParametersTest {
   void everyKnownKeyIsAccepted() {
     PluginParameters params =
         PluginParameters.parse(
-            "avro=on,avro_logical_types=on,graphql=on,graphql_plain_types=UUID,grpc=on,"
+            "avro=on,avro_logical_types=on,avro_native=on,graphql=on,graphql_plain_types=UUID,grpc=on,"
                 + "jsonschema=on,jsonschema_version=latest,micronaut_serde=on,native_image=on,package_suffix=rec,"
                 + "view_prefix=I,view_suffix=Shape");
     assertEquals(Set.of(), params.unknownKeys());
@@ -115,6 +115,7 @@ class PluginParametersTest {
         Set.of(
             "avro",
             "avro_logical_types",
+            "avro_native",
             "graphql",
             "graphql_plain_types",
             "grpc",
