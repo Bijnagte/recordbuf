@@ -50,10 +50,12 @@ subprojects {
 //     as a single deployment (`jreleaserDeploy`). Credentials and the GPG key are read there from
 //     JRELEASER_* environment variables; see the README's Publishing section.
 //
-// Only the modules a consumer puts on a classpath or a protoc include path are published. `fixtures` (the
-// compatibility suite) is never released, and neither are `generator` and `codegen`: the plugin is only run by
-// protoc, so it ships as the per-platform zips of the GitHub release (see generator/build.gradle.kts), which keeps
-// its large jars off Maven Central. `options` ships recordbuf_options.proto as a resource in a plain jar (see
+// Only the modules a consumer puts on a classpath, a protoc include path or a build tool's plugin classpath are
+// published. `fixtures` (the compatibility suite) is never released. `generator` is published as its thin jar
+// (its libraries are POM dependencies; the Shadow variant is kept out of the published component, see
+// generator/build.gradle.kts) together with `codegen`, which it depends on. The fat jar and the per-platform jlink
+// zips stay GitHub-release-only (see generator/build.gradle.kts), which keeps its large jars off Maven Central.
+// `options` ships recordbuf_options.proto as a resource in a plain jar (see
 // options/build.gradle.kts). `bom` is a java-platform (pom packaging, no jars of its own). Coordinates are
 // the inherited group/version above, i.e. io.github.bijnagte.recordbuf:<module>:<version>.
 val publishedModules =
@@ -64,6 +66,8 @@ val publishedModules =
         ":recordbuf-graphql",
         ":recordbuf-grpc",
         ":recordbuf-options",
+        ":recordbuf-codegen",
+        ":recordbuf-generator",
         ":recordbuf-bom",
     )
 

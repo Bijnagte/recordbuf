@@ -15,13 +15,15 @@ plugins {
 
 dependencies {
     constraints {
-        // Every published recordbuf module, co-versioned with this BOM (the generator is not one: it ships as a GitHub release zip).
+        // Every published recordbuf module, co-versioned with this BOM. The generator is the thin jar; its fat jar and jlink zips ship only as GitHub release assets.
         api(project(":recordbuf-runtime"))
         api(project(":recordbuf-json"))
         api(project(":recordbuf-avro"))
         api(project(":recordbuf-graphql"))
         api(project(":recordbuf-grpc"))
         api(project(":recordbuf-options"))
+        api(project(":recordbuf-codegen"))
+        api(project(":recordbuf-generator"))
 
         // Libraries the recordbuf modules depend on at compile or run time.
         api(libs.protobuf)
