@@ -1,3 +1,9 @@
+// The recordbuf Gradle plugin is an included build (KTD5), so the repository's own builds apply it by id
+// with no release. This block must be first in the file.
+pluginManagement {
+    includeBuild("gradle-plugin")
+}
+
 rootProject.name = "recordbuf"
 
 // Co-versioned subprojects; flat role-named dirs under the repo root

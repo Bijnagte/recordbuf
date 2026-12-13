@@ -311,6 +311,20 @@ sampleDirs.forEachIndexed { index, dir ->
     }
 }
 
+// The Gradle plugin is an included build (settings.gradle.kts, KTD5), so none of the `subprojects {}` gates
+// above reach it; it wires its own. Root `check` runs its `check`, and the root publish task name below
+// stages its jar and marker into this build's staging-deploy directory (KTD11).
+val gradlePluginBuild = gradle.includedBuild("gradle-plugin")
+
 tasks.named("check") {
     dependsOn(sampleDirs.map { sampleTaskName(it) })
+    dependsOn(gradlePluginBuild.task(":check"))
+}
+
+// The root has no `maven-publish` of its own, so `./gradlew publishAllPublicationsToStagingRepository` (the
+// publish workflow) reaches only the published subprojects. This root task of the same name adds the plugin build.
+tasks.register("publishAllPublicationsToStagingRepository") {
+    group = "publishing"
+    description = "Stages the Gradle plugin build's publications; the published modules stage through their own task of this name."
+    dependsOn(gradlePluginBuild.task(":publishAllPublicationsToStagingRepository"))
 }
