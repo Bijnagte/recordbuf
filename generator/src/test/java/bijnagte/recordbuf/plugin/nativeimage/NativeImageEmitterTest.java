@@ -167,7 +167,7 @@ class NativeImageEmitterTest {
     assertTrue(types.contains("bijnagte.recordbuf.avro.wkt.Duration"), types.toString());
     assertFalse(types.contains("shop.OrderAvroConverter"), "a converter is not an Avro twin");
     // The records come first, then the twins, each group sorted.
-    int firstTwin = types.indexOf("shop.BirdAvro");
+    int firstTwin = types.indexOf("bijnagte.recordbuf.avro.wkt.Duration");
     assertTrue(types.subList(0, firstTwin).stream().noneMatch(t -> t.endsWith("Avro")));
     assertEquals(
         types.subList(firstTwin, types.size()),

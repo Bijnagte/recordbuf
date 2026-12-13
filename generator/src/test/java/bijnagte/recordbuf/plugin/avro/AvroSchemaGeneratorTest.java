@@ -17,6 +17,7 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.ArrayList;
@@ -416,6 +417,242 @@ class AvroSchemaGeneratorTest {
     int idx = typeNameIndex(doc.get("types"), "ThingAvro");
     assertTrue(idx >= 0, "the imported type appears in types");
     assertEquals("b", doc.get("types").get(idx).get("namespace").asString());
+  }
+
+  /** A {@code Holder} in package {@code a} whose oneof reaches {@code b.Far} through a table. */
+  private static Message holderWithForeignOneofMember() {
+    Oneof item =
+        Oneof.builder()
+            .name("item")
+            .iface(TypeRef.named("a", "Item"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("item").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Holder").build())
+            .members(List.of(field("label", 1, "string"), field("far", 2, "b.Far")))
+            .build();
+    return Message.builder()
+        .name("Holder")
+        .type(TypeRef.named("a", "Holder"))
+        .oneofs(List.of(item))
+        .build();
+  }
+
+  @Test
+  void foreignRecordsReferenceTheirOwnNamespacesUnknownFieldEntry() throws Exception {
+    Message root = holderWithForeignOneofMember();
+    FileTable table = tableOf(fdp("b.proto", "b", "Far"));
+
+    JsonNode doc = tree(file("a.proto", "a", root), root, table);
+
+    // The document parses with the Avro parser: the foreign copy is what makes it resolve.
+    Schema parsed = AvroBridge.parseDocument(doc);
+    assertEquals("a.HolderAvro", parsed.getFullName());
+    JsonNode types = doc.get("types");
+    assertEquals(
+        2,
+        entryDefinitionCount(types),
+        "the unknown-field entry is defined once in each namespace whose records use it");
+    JsonNode far = types.get(typeNameIndex(types, "FarAvro"));
+    assertEquals("b", far.get("namespace").asString());
+    // A record refers to the copy in its own namespace by short name.
+    assertEquals("RecordbufUnknownField", unknownFieldsItems(far));
+    assertEquals("RecordbufUnknownField", unknownFieldsItems(doc.get("message")));
+    assertEquals(
+        "b.RecordbufUnknownField",
+        parsed.getField("item").schema().getTypes().stream()
+            .filter(branch -> branch.getName().equals("FarAvro"))
+            .findFirst()
+            .orElseThrow()
+            .getField("unknownFields")
+            .schema()
+            .getElementType()
+            .getFullName());
+  }
+
+  @Test
+  void aSingleNamespaceDocumentDefinesEachSharedRecordOnce() throws Exception {
+    Message root = message("Sample", "p", field("n", 1, "int32"));
+
+    JsonNode doc = tree(file("a.proto", "p", root), root, null);
+
+    assertEquals(1, entryDefinitionCount(doc.get("types")));
+    assertEquals("RecordbufUnknownField", unknownFieldsItems(doc.get("message")));
+  }
+
+  private static FileDescriptorProto farFile() {
+    return FileDescriptorProto.newBuilder()
+        .setName("b.proto")
+        .setPackage("b")
+        .addMessageType(
+            DescriptorProto.newBuilder()
+                .setName("Far")
+                .addField(
+                    FieldDescriptorProto.newBuilder()
+                        .setName("text")
+                        .setNumber(1)
+                        .setType(FieldDescriptorProto.Type.TYPE_STRING)
+                        .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)))
+        .build();
+  }
+
+  @Test
+  void aForeignRecordHasTheSameSchemaFromEveryDocumentThatReachesIt() throws Exception {
+    Message holder = holderWithForeignOneofMember();
+    Message far = message("Far", "b", field("text", 1, "string"));
+
+    JsonNode fromHolder = tree(file("a.proto", "a", holder), holder, tableOf(farFile()));
+    JsonNode fromOwnFile = tree(file("b.proto", "b", far), far, null);
+
+    JsonNode foreign =
+        fromHolder.get("types").get(typeNameIndex(fromHolder.get("types"), "FarAvro"));
+    assertEquals(fromOwnFile.get("message"), foreign);
+    // Each document defines the shared entry once per namespace it reaches.
+    assertEquals(1, entryDefinitionCount(fromOwnFile.get("types")));
+    assertEquals(2, entryDefinitionCount(fromHolder.get("types")));
+  }
+
+  @Test
+  void aForeignNamespaceThatNeedsTheOneofValueWrapperGetsItsOwnCopy() throws Exception {
+    FileDescriptorProto thingFile =
+        FileDescriptorProto.newBuilder()
+            .setName("b.proto")
+            .setPackage("b")
+            .addMessageType(
+                DescriptorProto.newBuilder()
+                    .setName("Thing")
+                    .addOneofDecl(OneofDescriptorProto.newBuilder().setName("pick"))
+                    .addField(
+                        FieldDescriptorProto.newBuilder()
+                            .setName("label")
+                            .setNumber(1)
+                            .setType(FieldDescriptorProto.Type.TYPE_STRING)
+                            .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)
+                            .setOneofIndex(0)))
+            .build();
+    Message root = message("Sample", "a", field("thing", 1, "b.Thing"));
+
+    JsonNode doc = tree(file("a.proto", "a", root), root, tableOf(thingFile));
+
+    JsonNode types = doc.get("types");
+    int wrapper = typeNameIndex(types, AvroRegistry.ONEOF_VALUE_ENTRY);
+    assertTrue(wrapper >= 0, "the foreign namespace defines the wrapper its record rides");
+    assertEquals("b", types.get(wrapper).get("namespace").asString());
+    assertEquals(
+        1,
+        types
+            .valueStream()
+            .filter(t -> t.get("name").asString().equals("RecordbufOneofValue"))
+            .count(),
+        "the document namespace has no oneof of its own, so it defines none");
+    assertEquals(
+        "b.RecordbufOneofValue",
+        AvroBridge.parseDocument(doc)
+            .getField("thing")
+            .schema()
+            .getTypes()
+            .get(1)
+            .getField("pick")
+            .schema()
+            .getTypes()
+            .get(1)
+            .getFullName());
+  }
+
+  @Test
+  void aOneofWithTwoCasesOfOneMessageGetsADedicatedWrapperAndTheOtherCasesKeepTheirBranch()
+      throws Exception {
+    Message part = message("Part", "a", field("name", 1, "string"));
+    Oneof pair =
+        Oneof.builder()
+            .name("pair")
+            .iface(TypeRef.named("a", "Pair"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("pair").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Duo").build())
+            .members(
+                List.of(
+                    field("left", 1, "b.Far"),
+                    field("solo", 2, "a.Part"),
+                    field("right", 3, "b.Far"),
+                    field("label", 4, "string")))
+            .build();
+    Message root =
+        Message.builder().name("Duo").type(TypeRef.named("a", "Duo")).oneofs(List.of(pair)).build();
+
+    JsonNode doc = tree(file("a.proto", "a", root, part), root, tableOf(farFile()));
+
+    // One dedicated wrapper branch for the Far cases and the string case, Part's own record.
+    assertEquals(
+        "[\"null\",\"DuoPairValueAvro\",\"PartAvro\"]",
+        rootField(doc, "pair").get("type").toString());
+    JsonNode types = doc.get("types");
+    assertEquals(-1, typeNameIndex(types, AvroRegistry.ONEOF_VALUE_ENTRY), "no shared wrapper");
+    JsonNode wrapper = types.get(typeNameIndex(types, "DuoPairValueAvro"));
+    assertEquals(
+        "{\"type\":\"record\",\"name\":\"DuoPairValueAvro\","
+            + "\"fields\":[{\"name\":\"tag\",\"type\":\"int\"},{\"name\":\"value\","
+            + "\"type\":[\"null\",\"string\",\"int\",\"long\",\"double\",\"float\",\"boolean\","
+            + "\"bytes\",\"b.FarAvro\"]}],\"namespace\":\"a\"}",
+        wrapper.toString());
+    AvroBridge.parseDocument(doc);
+  }
+
+  @Test
+  void aSharedMessageOneofDoesNotWidenTheSharedWrapperOfItsNeighbours() throws Exception {
+    Oneof pair =
+        Oneof.builder()
+            .name("pair")
+            .iface(TypeRef.named("a", "Pair"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("pair").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Duo").build())
+            .members(List.of(field("left", 1, "b.Far"), field("right", 2, "b.Far")))
+            .build();
+    Oneof plain =
+        Oneof.builder()
+            .name("plain")
+            .iface(TypeRef.named("a", "Plain"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("plain").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Duo").build())
+            .members(List.of(field("text", 3, "string")))
+            .build();
+    Message root =
+        Message.builder()
+            .name("Duo")
+            .type(TypeRef.named("a", "Duo"))
+            .oneofs(List.of(pair, plain))
+            .build();
+
+    JsonNode doc = tree(file("a.proto", "a", root), root, tableOf(farFile()));
+
+    JsonNode types = doc.get("types");
+    assertEquals(
+        "[\"null\",\"string\",\"int\",\"long\",\"double\",\"float\",\"boolean\",\"bytes\"]",
+        types
+            .get(typeNameIndex(types, AvroRegistry.ONEOF_VALUE_ENTRY))
+            .get("fields")
+            .get(1)
+            .get("type")
+            .toString());
+    assertEquals(
+        "[\"null\",\"RecordbufOneofValue\"]", rootField(doc, "plain").get("type").toString());
+  }
+
+  private static int entryDefinitionCount(JsonNode types) {
+    int count = 0;
+    for (JsonNode type : types) {
+      if (type.get("name").asString().equals(AvroRegistry.UNKNOWN_FIELDS_ENTRY)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** The {@code items} reference of a record's trailing {@code unknownFields} array. */
+  private static String unknownFieldsItems(JsonNode record) {
+    for (JsonNode f : record.get("fields")) {
+      if (f.get("name").asString().equals("unknownFields")) {
+        return f.get("type").get("items").asString();
+      }
+    }
+    throw new AssertionError("no unknownFields field in " + record.get("name"));
   }
 
   @Test

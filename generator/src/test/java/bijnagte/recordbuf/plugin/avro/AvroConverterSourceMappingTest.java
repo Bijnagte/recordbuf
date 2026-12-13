@@ -9,9 +9,14 @@ import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
+import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
+import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -512,5 +517,94 @@ class AvroConverterSourceMappingTest {
         out.contains(
             "s.setChild(r.child() == null ? null : NodeAvroConverter.fromRecord(r.child()))"),
         out);
+  }
+
+  /** A message with a oneof of two cases that hold the same message of another package. */
+  private static Message duo() {
+    Field left = messageMember("left", 1, "other.Badge");
+    Field right = messageMember("right", 2, "other.Badge");
+    Oneof pair =
+        Oneof.builder()
+            .name("pair")
+            .iface(TypeRef.named("bijnagte.recordbuf.fixture", "Duo").sub("Pair"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("pair").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Duo").build())
+            .members(List.of(left, right))
+            .build();
+    return Message.builder()
+        .name("Duo")
+        .type(TypeRef.named("bijnagte.recordbuf.fixture", "Duo"))
+        .oneofs(List.of(pair))
+        .build();
+  }
+
+  private static Field messageMember(String name, int number, String typeUrl) {
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(number)
+        .label(FieldLabel.OPTIONAL)
+        .shape(FieldTestShapes.message(typeUrl))
+        .type(TypeRef.named("other", "Badge"))
+        .jsonName(name)
+        .build();
+  }
+
+  private static String duoConverter() {
+    Message duo = duo();
+    FileTable table = new FileTable();
+    table.addAll(
+        List.of(
+            FileDescriptorProto.newBuilder()
+                .setName("other.proto")
+                .setPackage("other")
+                .addMessageType(DescriptorProto.newBuilder().setName("Badge"))
+                .build()));
+    ProtoFile file =
+        ProtoFile.builder()
+            .fileName("duo.proto")
+            .protoPackage("sample")
+            .javaPackage("bijnagte.recordbuf.fixture")
+            .messages(List.of(duo))
+            .featureOptions(Map.of(Feature.AVRO, true))
+            .build();
+    return AvroConverterSourceMapping.generate(
+        "Duo",
+        "duo.proto",
+        duo,
+        "DuoAvro",
+        "sample",
+        "bijnagte.recordbuf.fixture",
+        AvroRegistry.build(file, duo, table),
+        Formatter.IDENTITY);
+  }
+
+  @Test
+  void aOneofOfTwoCasesOfOneMessageDispatchesOnTheDedicatedWrapperTag() {
+    String out = duoConverter();
+
+    // Decode: the tag picks the case, so each case keeps its own value record.
+    assertTrue(out.contains("DuoPairValueAvro env = s.getPair()"), out);
+    assertTrue(out.contains("env.getTag() == 1"), out);
+    assertTrue(out.contains("env.getTag() == 2"), out);
+    assertTrue(
+        out.contains(
+            "b.pair(new Duo.Pair.LeftValue(BadgeAvroConverter.toRecord((BadgeAvro) env.getValue())))"),
+        out);
+    assertTrue(
+        out.contains(
+            "b.pair(new Duo.Pair.RightValue(BadgeAvroConverter.toRecord((BadgeAvro) env.getValue())))"),
+        out);
+    // Encode: each case writes its own tag, never an instanceof test on a union branch.
+    assertTrue(
+        out.contains(
+            "s.setPair(new DuoPairValueAvro(1, BadgeAvroConverter.fromRecord(w.value())))"),
+        out);
+    assertTrue(
+        out.contains(
+            "s.setPair(new DuoPairValueAvro(2, BadgeAvroConverter.fromRecord(w.value())))"),
+        out);
+    assertFalse(out.contains("instanceof BadgeAvro"), out);
+    assertFalse(out.contains("RecordbufOneofValue"), out);
   }
 }

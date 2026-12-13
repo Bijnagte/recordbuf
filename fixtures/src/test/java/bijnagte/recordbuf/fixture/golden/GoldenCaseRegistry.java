@@ -17,6 +17,7 @@ import bijnagte.recordbuf.fixture.edgenames.EdgeNamesCases;
 import bijnagte.recordbuf.fixture.enumalias.EnumAliasCases;
 import bijnagte.recordbuf.fixture.fixed.FixedCases;
 import bijnagte.recordbuf.fixture.i32.IntCases;
+import bijnagte.recordbuf.fixture.identity.IdentityCases;
 import bijnagte.recordbuf.fixture.interopbytes.InteropBytesCases;
 import bijnagte.recordbuf.fixture.interopdynamic.InteropDynamicCases;
 import bijnagte.recordbuf.fixture.interopenum.InteropEnumCases;
@@ -44,6 +45,7 @@ import bijnagte.recordbuf.fixture.packed.PackedCases;
 import bijnagte.recordbuf.fixture.repeated.RepeatedCases;
 import bijnagte.recordbuf.fixture.string.StringCases;
 import bijnagte.recordbuf.fixture.view.ViewCases;
+import bijnagte.recordbuf.fixture.viewcross.ViewCrossCases;
 import bijnagte.recordbuf.fixture.wellknown.WktCases;
 import java.util.List;
 
@@ -103,6 +105,8 @@ public final class GoldenCaseRegistry {
         new AvroRecursiveCases(),
         new FormatCases(),
         new AvroLogicalCases(),
-        new ViewCases());
+        new ViewCases(),
+        new ViewCrossCases(),
+        new IdentityCases());
   }
 }
