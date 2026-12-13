@@ -1,0 +1,15 @@
+{
+  "label" : "fragile",
+  "origin" : {
+    "bijnagte.recordbuf.fixture.viewremote.OriginAvro" : {
+      "city" : {
+        "string" : "Ghent"
+      },
+      "country" : {
+        "string" : "BE"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

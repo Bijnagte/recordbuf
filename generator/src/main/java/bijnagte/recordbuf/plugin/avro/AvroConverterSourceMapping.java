@@ -598,23 +598,15 @@ public final class AvroConverterSourceMapping {
     // Message members each ride their own specific-record subtype in the Avro union; the
     // scalar/enum members ride one shared {tag, value} wrapper, dispatched by the member's tag.
     boolean hasScalar =
-        oneof.members().stream().anyMatch(m -> AvroSchemaGenerator.ridesValueWrapper(m, registry));
+        oneof.members().stream()
+            .anyMatch(m -> AvroSchemaGenerator.ridesValueWrapper(m, oneof, registry));
     for (Field member : oneof.members()) {
-      if (AvroSchemaGenerator.ridesValueWrapper(member, registry)) {
+      if (AvroSchemaGenerator.ridesValueWrapper(member, oneof, registry)) {
         continue;
       }
-      String fqn = AvroSchemaGenerator.referencedFqn(member);
-      String refName = registry.nameOf(fqn);
-      String refNs = registry.namespaceOf(fqn);
-      String refRecPkg = registry.recordPackageOf(fqn);
-      Message ref = registry.messageOf(fqn);
-      if (ref == null || refName == null || refNs == null || refRecPkg == null) {
-        throw new AvroUnsupportedException(fqn, "unresolvable oneof message member");
-      }
-      TypeRef memberAvro = TypeRef.named(refNs, refName);
-      TypeRef refConverter =
-          TypeRef.named(
-              refRecPkg, AvroSchemaGenerator.specificRecordName(ref.name()) + "Converter");
+      MemberRecord record = memberRecord(member, registry);
+      TypeRef memberAvro = record.avro();
+      TypeRef refConverter = record.converter();
       b.elseIf(
           J.raw("@E0 instanceof @T1 m", getter, memberAvro),
           oneof.isIdentity(member)
@@ -628,16 +620,20 @@ public final class AvroConverterSourceMapping {
     if (hasScalar) {
       boolean onlyWrapper =
           oneof.members().stream()
-              .allMatch(m -> AvroSchemaGenerator.ridesValueWrapper(m, registry));
+              .allMatch(m -> AvroSchemaGenerator.ridesValueWrapper(m, oneof, registry));
       if (onlyWrapper) {
         // Every member rides the wrapper, so the Avro field IS the wrapper type: no instanceof
         // (Error Prone's BadInstanceof), just a typed local.
         b.else_(
-            J.local(oneofValueRecord(specificRecordPkg), "env", getter),
+            J.local(
+                oneofValueRecord(specificRecordPkg, registry.oneofValueName(oneof)), "env", getter),
             oneofValueToRecord(oneof, var, "env", registry));
       } else {
         b.elseIf(
-            J.raw("@E0 instanceof @T1 env", getter, oneofValueRecord(specificRecordPkg)),
+            J.raw(
+                "@E0 instanceof @T1 env",
+                getter,
+                oneofValueRecord(specificRecordPkg, registry.oneofValueName(oneof))),
             oneofValueToRecord(oneof, var, "env", registry));
       }
     }
@@ -648,7 +644,7 @@ public final class AvroConverterSourceMapping {
       Oneof oneof, String var, String local, AvroRegistry registry) {
     List<Field> scalarMembers =
         oneof.members().stream()
-            .filter(m -> AvroSchemaGenerator.ridesValueWrapper(m, registry))
+            .filter(m -> AvroSchemaGenerator.ridesValueWrapper(m, oneof, registry))
             .toList();
     if (scalarMembers.isEmpty()) {
       return J.blank(); // no wrapper-riding members; the envelope branch is unused
@@ -716,7 +712,12 @@ public final class AvroConverterSourceMapping {
         };
       }
       case FieldShape.Wkt(WellKnownType wkt) -> wktFromWrapperValue(member, wkt, value, registry);
-      case FieldShape.Message _, FieldShape.Map _ ->
+      // A message that two members of the oneof share: the value is the message's Avro record.
+      case FieldShape.Message _ -> {
+        MemberRecord record = memberRecord(member, registry);
+        yield J.raw("@T0.toRecord((@T1) @E2)", record.converter(), record.avro(), value);
+      }
+      case FieldShape.Map _ ->
           throw new AvroUnsupportedException(
               member.name(), "a oneof member of this shape does not ride the value wrapper");
     };
@@ -726,7 +727,7 @@ public final class AvroConverterSourceMapping {
       Field member, WellKnownType wkt, RawExpr value, AvroRegistry registry) {
     if (registry.isEnvelopeField(member)) {
       TypeRef envelope =
-          TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName());
+          TypeRef.named(registry.namespaceOfField(member), registry.dynamicWktEntryName(member));
       TypeRef nodeType = Objects.requireNonNull(wkt.nodeType());
       RawExpr parse =
           J.raw(
@@ -785,7 +786,9 @@ public final class AvroConverterSourceMapping {
             : value;
       }
       case FieldShape.Wkt(WellKnownType wkt) -> wktToWrapperValue(member, wkt, value, registry);
-      case FieldShape.Message _, FieldShape.Map _ ->
+      case FieldShape.Message _ ->
+          J.raw("@T0.fromRecord(@E1)", memberRecord(member, registry).converter(), value);
+      case FieldShape.Map _ ->
           throw new AvroUnsupportedException(
               member.name(), "a oneof member of this shape does not ride the value wrapper");
     };
@@ -796,7 +799,7 @@ public final class AvroConverterSourceMapping {
     if (registry.isEnvelopeField(member)) {
       return J.raw(
           "new @T0(@S1, @T2.contentType(@S3, @E4), @T2.payload(@E4).jsonText())",
-          TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName()),
+          TypeRef.named(registry.namespaceOfField(member), registry.dynamicWktEntryName(member)),
           "json",
           TypeRefs.DYNAMIC_WKT,
           wkt.fqn(),
@@ -884,7 +887,9 @@ public final class AvroConverterSourceMapping {
       method.body(oneofFromRecord(oneof, "s", "r", registry, specificRecordPkg));
     }
     // The unknown-field carrier: each captured field becomes one entry record of the array.
-    TypeRef entry = TypeRef.named(specificRecordPkg, registry.entryRecordName());
+    TypeRef entry =
+        TypeRef.named(
+            specificRecordPkg, registry.entryRecordName(registry.requireNamespaceOf(message)));
     return method
         .body(
             J.expr(
@@ -1034,7 +1039,7 @@ public final class AvroConverterSourceMapping {
    */
   private static Element envelopeArm(
       String target, RawExpr source, Field f, boolean toRecord, AvroRegistry registry) {
-    TypeRef envelope = TypeRef.named(registry.documentNamespace(), registry.dynamicWktEntryName());
+    TypeRef envelope = TypeRef.named(registry.namespaceOfField(f), registry.dynamicWktEntryName(f));
     WellKnownType entry = envelopeWkt(f);
     TypeRef nodeType = Objects.requireNonNull(entry.nodeType(), "dynamic WKT node type");
     // The per-value operand: the lambda parameter for a repeated field (mapped per element), or
@@ -1196,18 +1201,8 @@ public final class AvroConverterSourceMapping {
     If.Builder b = J.ifThen("@E0 == null", accessor).body(J.expr("@N0(null)", setter));
     for (Field member : oneof.members()) {
       TypeRef valueRec = memberValueRef(oneof, member);
-      if (!AvroSchemaGenerator.ridesValueWrapper(member, registry)) {
-        String fqn = AvroSchemaGenerator.referencedFqn(member);
-        String refName = registry.nameOf(fqn);
-        String refNs = registry.namespaceOf(fqn);
-        String refRecPkg = registry.recordPackageOf(fqn);
-        Message ref = registry.messageOf(fqn);
-        if (ref == null || refName == null || refNs == null || refRecPkg == null) {
-          throw new AvroUnsupportedException(fqn, "unresolvable oneof message member");
-        }
-        TypeRef refConverter =
-            TypeRef.named(
-                refRecPkg, AvroSchemaGenerator.specificRecordName(ref.name()) + "Converter");
+      if (!AvroSchemaGenerator.ridesValueWrapper(member, oneof, registry)) {
+        TypeRef refConverter = memberRecord(member, registry).converter();
         b.elseIf(
             J.raw("@E0 instanceof @T1 w", accessor, valueRec),
             oneof.isIdentity(member)
@@ -1227,12 +1222,29 @@ public final class AvroConverterSourceMapping {
             J.expr(
                 "@N0(new @T1(@L2, @E3))",
                 setter,
-                oneofValueRecord(specificRecordPkg),
+                oneofValueRecord(specificRecordPkg, registry.oneofValueName(oneof)),
                 member.number(),
                 wrapperValue));
       }
     }
     return b.build();
+  }
+
+  /** The Avro record and the converter of a oneof member that holds a user message. */
+  private record MemberRecord(TypeRef avro, TypeRef converter) {}
+
+  private static MemberRecord memberRecord(Field member, AvroRegistry registry) {
+    String fqn = AvroSchemaGenerator.referencedFqn(member);
+    String refName = registry.nameOf(fqn);
+    String refNs = registry.namespaceOf(fqn);
+    String refRecPkg = registry.recordPackageOf(fqn);
+    Message ref = registry.messageOf(fqn);
+    if (ref == null || refName == null || refNs == null || refRecPkg == null) {
+      throw new AvroUnsupportedException(fqn, "unresolvable oneof message member");
+    }
+    return new MemberRecord(
+        TypeRef.named(refNs, refName),
+        TypeRef.named(refRecPkg, AvroSchemaGenerator.specificRecordName(ref.name()) + "Converter"));
   }
 
   /** Whether {@code expr} is, or has among its nested arguments, {@code operand}. */
@@ -1262,8 +1274,11 @@ public final class AvroConverterSourceMapping {
     return J.raw("@N0", name);
   }
 
-  private static TypeRef oneofValueRecord(String specificRecordPkg) {
-    return TypeRef.named(specificRecordPkg, AvroRegistry.ONEOF_VALUE_ENTRY);
+  /**
+   * The wrapper record a oneof's wrapper-riding members ride: the shared one or a dedicated one.
+   */
+  private static TypeRef oneofValueRecord(String specificRecordPkg, String wrapperName) {
+    return TypeRef.named(specificRecordPkg, wrapperName);
   }
 
   /**

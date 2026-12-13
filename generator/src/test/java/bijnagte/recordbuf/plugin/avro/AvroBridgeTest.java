@@ -1,8 +1,38 @@
 package bijnagte.recordbuf.plugin.avro;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.bridge.BridgeContext;
+import bijnagte.recordbuf.plugin.model.Feature;
+import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
+import bijnagte.recordbuf.plugin.model.FieldTestShapes;
+import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.GraphQlInputs;
+import bijnagte.recordbuf.plugin.model.JavaNames;
+import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.ModelLoader;
+import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
+import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
+import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.apache.avro.AvroTypeException;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** {@link AvroBridge} tests: the normalization of Avro's generated specific-record source. */
 class AvroBridgeTest {
@@ -62,5 +92,242 @@ class AvroBridgeTest {
         """;
     String once = AvroBridge.stableConversionOrder(source);
     assertEquals(once, AvroBridge.stableConversionOrder(once));
+  }
+
+  // ---- whole-graph emission ----
+
+  private static Field field(String name, int number, String typeUrl) {
+    FieldShape.ElementShape shape =
+        typeUrl.contains(".") ? FieldTestShapes.message(typeUrl) : FieldTestShapes.scalar(typeUrl);
+    return Field.builder()
+        .name(name)
+        .javaName(name)
+        .number(number)
+        .label(FieldLabel.OPTIONAL)
+        .shape(shape)
+        .type(TypeRef.of(typeUrl))
+        .jsonName(name)
+        .build();
+  }
+
+  private static Message message(String name, String pkg, List<Field> fields, List<Oneof> oneofs) {
+    return Message.builder()
+        .name(name)
+        .type(TypeRef.named(pkg, name))
+        .fields(fields)
+        .oneofs(oneofs)
+        .build();
+  }
+
+  private static Oneof oneof(String name, String pkg, String parent, Field... members) {
+    return Oneof.builder()
+        .name(name)
+        .iface(TypeRef.named(pkg, JavaNames.cap(name)))
+        .descriptor(OneofDescriptorProto.newBuilder().setName(name).build())
+        .parentDescriptor(DescriptorProto.newBuilder().setName(parent).build())
+        .members(List.of(members))
+        .build();
+  }
+
+  private static ProtoFile file(String fileName, String pkg, Message... messages) {
+    return ProtoFile.builder()
+        .fileName(fileName)
+        .protoPackage(pkg)
+        .javaPackage("")
+        .messages(List.of(messages))
+        .featureOptions(Map.of(Feature.AVRO, true))
+        .build();
+  }
+
+  /** {@code b.Far}: one message with a oneof of a single string member. */
+  private static FileDescriptorProto farFile() {
+    return FileDescriptorProto.newBuilder()
+        .setName("b.proto")
+        .setPackage("b")
+        .addMessageType(
+            DescriptorProto.newBuilder()
+                .setName("Far")
+                .addOneofDecl(OneofDescriptorProto.newBuilder().setName("pick"))
+                .addField(
+                    FieldDescriptorProto.newBuilder()
+                        .setName("label")
+                        .setNumber(1)
+                        .setType(FieldDescriptorProto.Type.TYPE_STRING)
+                        .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)
+                        .setOneofIndex(0)))
+        .build();
+  }
+
+  private static BridgeContext context() {
+    BridgeContext empty = BridgeContext.empty();
+    FileTable table = new FileTable(empty.params().packageSuffix());
+    table.addAll(List.of(farFile()));
+    return new BridgeContext(empty.params(), table, Formatter.IDENTITY, GraphQlInputs.none());
+  }
+
+  private static ProtoFile holderFile() {
+    Message holder = message("Holder", "a", List.of(field("far", 1, "b.Far")), List.of());
+    return file("a.proto", "a", holder);
+  }
+
+  @Test
+  void aGraphAcrossPackagesEmitsClassesAndConvertersForEveryPackage() {
+    List<String> names =
+        new AvroBridge()
+            .emit(holderFile(), context()).stream()
+                .map(CodeGeneratorResponse.File::getName)
+                .toList();
+
+    assertTrue(names.contains("a/HolderAvro.java"), names.toString());
+    assertTrue(names.contains("b/FarAvro.java"), names.toString());
+    assertTrue(names.contains("b/RecordbufUnknownField.java"), names.toString());
+    assertTrue(names.contains("a/HolderAvroConverter.java"), names.toString());
+    assertTrue(names.contains("a/RecordbufUnknownField.java"), names.toString());
+    assertTrue(names.contains("b/FarAvroConverter.java"), names.toString());
+  }
+
+  @Test
+  void aFailedSpecificGenerationFailsTheRunNamingTheFileAndMessage() {
+    AvroBridge bridge =
+        new AvroBridge(avsc -> {
+          throw new IOException("compiler exploded");
+        });
+
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> bridge.emit(holderFile(), context()));
+
+    String text = Objects.requireNonNull(e.getMessage());
+    assertTrue(text.contains("a.proto"), text);
+    assertTrue(text.contains("Holder"), text);
+    assertTrue(text.contains("compiler exploded"), text);
+  }
+
+  @Test
+  void aSchemaTheAvroParserRejectsFailsTheRunInsteadOfSkippingTheClasses() {
+    AvroBridge bridge =
+        new AvroBridge(avsc -> {
+          throw new AvroTypeException("Undefined schema: a.Nothing");
+        });
+
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> bridge.emit(holderFile(), context()));
+
+    assertTrue(Objects.requireNonNull(e.getMessage()).contains("Undefined schema: a.Nothing"));
+  }
+
+  @Test
+  void twoDocumentsThatDefineOneNameDifferentlyFailTheRunNamingBothFilesAndTheType() {
+    // Both roots reach b.Far, whose oneof rides the shared wrapper in namespace b. The second
+    // document also reaches a Duration oneof member, which widens the wrapper's value union, so
+    // b.RecordbufOneofValue is defined differently by the two documents.
+    Message holder = message("Holder", "a", List.of(field("far", 1, "b.Far")), List.of());
+    Message other =
+        message(
+            "Other",
+            "c",
+            List.of(field("far", 1, "b.Far")),
+            List.of(oneof("pick", "c", "Other", field("span", 2, "google.protobuf.Duration"))));
+    AvroBridge bridge = new AvroBridge();
+    BridgeContext context = context();
+    bridge.emit(file("a.proto", "a", holder), context);
+
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class, () -> bridge.emit(file("c.proto", "c", other), context));
+
+    String text = Objects.requireNonNull(e.getMessage());
+    assertTrue(text.contains("b.RecordbufOneofValue"), text);
+    assertTrue(text.contains("a.proto"), text);
+    assertTrue(text.contains("c.proto"), text);
+  }
+
+  @Test
+  void twoDocumentsThatDefineANameTheSameWayEmitCleanly() {
+    Message holder = message("Holder", "a", List.of(field("far", 1, "b.Far")), List.of());
+    Message again = message("Again", "a", List.of(field("far", 1, "b.Far")), List.of());
+    AvroBridge bridge = new AvroBridge();
+    BridgeContext context = context();
+
+    bridge.emit(file("a.proto", "a", holder), context);
+
+    assertFalse(bridge.emit(file("again.proto", "a", again), context).isEmpty());
+  }
+
+  private static FileDescriptorProto duoFile() {
+    FieldDescriptorProto.Builder left =
+        FieldDescriptorProto.newBuilder()
+            .setName("left")
+            .setNumber(1)
+            .setType(FieldDescriptorProto.Type.TYPE_MESSAGE)
+            .setTypeName(".b.Far")
+            .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)
+            .setOneofIndex(0);
+    return FileDescriptorProto.newBuilder()
+        .setName("a.proto")
+        .setPackage("a")
+        .addMessageType(
+            DescriptorProto.newBuilder()
+                .setName("Duo")
+                .addOneofDecl(OneofDescriptorProto.newBuilder().setName("pair"))
+                .addField(left)
+                .addField(left.clone().setName("right").setNumber(2)))
+        .build();
+  }
+
+  private static FileDescriptorProto holderOfDuoFile() {
+    return FileDescriptorProto.newBuilder()
+        .setName("c.proto")
+        .setPackage("c")
+        .addMessageType(
+            DescriptorProto.newBuilder()
+                .setName("Holder")
+                .addField(
+                    FieldDescriptorProto.newBuilder()
+                        .setName("duo")
+                        .setNumber(1)
+                        .setType(FieldDescriptorProto.Type.TYPE_MESSAGE)
+                        .setTypeName(".a.Duo")
+                        .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)))
+        .build();
+  }
+
+  private static JsonNode avsc(List<CodeGeneratorResponse.File> files, String name) {
+    return new ObjectMapper()
+        .readTree(
+            files.stream()
+                .filter(f -> f.getName().equals(name))
+                .findFirst()
+                .orElseThrow()
+                .getContent());
+  }
+
+  private static JsonNode typeNamed(JsonNode document, String name) {
+    for (JsonNode type : document.get("types")) {
+      if (type.get("name").asString().equals(name)) {
+        return type;
+      }
+    }
+    throw new AssertionError("no type " + name + " in " + document);
+  }
+
+  @Test
+  void aOneofWithTwoCasesOfOneMessageIsDefinedTheSameWayFromEveryRoot() {
+    FileTable table = new FileTable();
+    table.addAll(List.of(duoFile(), farFile(), holderOfDuoFile()));
+    BridgeContext context =
+        new BridgeContext(
+            BridgeContext.empty().params(), table, Formatter.IDENTITY, GraphQlInputs.none());
+    ProtoFile duo = new ModelLoader(table, "a").load(duoFile());
+    ProtoFile holder = new ModelLoader(table, "c").load(holderOfDuoFile());
+    AvroBridge bridge = new AvroBridge();
+
+    List<CodeGeneratorResponse.File> fromDuo = bridge.emit(duo, context);
+    // The second document reaches Duo through c.Holder: a different root, the same wrapper.
+    List<CodeGeneratorResponse.File> fromHolder = bridge.emit(holder, context);
+
+    JsonNode own = typeNamed(avsc(fromDuo, "a/DuoAvroSchema.avsc"), "DuoPairValueAvro");
+    JsonNode reached = typeNamed(avsc(fromHolder, "c/HolderAvroSchema.avsc"), "DuoPairValueAvro");
+    assertEquals(own, reached);
+    assertTrue(own.toString().contains("\"b.FarAvro\""), own.toString());
   }
 }

@@ -20,10 +20,12 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -132,8 +134,91 @@ class AvroRegistryTest {
     assertEquals("p.Sample", registry.fqnOf(root));
     assertEquals("p", registry.namespaceOfMessage(root));
     assertEquals("p", registry.documentNamespace());
-    assertEquals(AvroRegistry.UNKNOWN_FIELDS_ENTRY, registry.entryRecordName());
+    assertEquals(AvroRegistry.UNKNOWN_FIELDS_ENTRY, registry.entryRecordName("p"));
+    assertEquals(List.of("p"), List.copyOf(registry.namespaces()));
     assertEquals(List.of("p.Sample"), List.copyOf(registry.protoFqns()));
+  }
+
+  @Test
+  void everyReachableNamespaceGetsItsOwnUnknownFieldEntry() throws Exception {
+    Message root = message("Sample", "p", field("thing", 1, "b.Thing"));
+    FileTable table = tableOf(fdp("b.proto", "b", "Thing"));
+
+    AvroRegistry registry = AvroRegistry.build(file("a.proto", "p", root), root, table);
+
+    assertEquals(List.of("p", "b"), List.copyOf(registry.namespaces()));
+    assertEquals(AvroRegistry.UNKNOWN_FIELDS_ENTRY, registry.entryRecordName("p"));
+    assertEquals(AvroRegistry.UNKNOWN_FIELDS_ENTRY, registry.entryRecordName("b"));
+    assertThrows(IllegalArgumentException.class, () -> registry.entryRecordName("elsewhere"));
+  }
+
+  @Test
+  void aFieldKnowsTheNamespaceOfItsDeclaringMessage() throws Exception {
+    Message root = message("Sample", "p", field("thing", 1, "b.Thing"));
+    Field stray = field("stray", 1, "int32");
+    AvroRegistry registry =
+        AvroRegistry.build(file("a.proto", "p", root), root, tableOf(fdp("b.proto", "b", "Thing")));
+
+    assertEquals("p", registry.namespaceOfField(root.fields().get(0)));
+    assertThrows(AvroUnsupportedException.class, () -> registry.namespaceOfField(stray));
+  }
+
+  @Test
+  void aNamespaceDefinesTheOneofValueWrapperOnlyWhenItsRecordsRideIt() throws Exception {
+    FileDescriptorProto thingFile =
+        FileDescriptorProto.newBuilder()
+            .setName("b.proto")
+            .setPackage("b")
+            .addMessageType(
+                DescriptorProto.newBuilder()
+                    .setName("Thing")
+                    .addOneofDecl(OneofDescriptorProto.newBuilder().setName("pick"))
+                    .addField(
+                        FieldDescriptorProto.newBuilder()
+                            .setName("label")
+                            .setNumber(1)
+                            .setType(FieldDescriptorProto.Type.TYPE_STRING)
+                            .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)
+                            .setOneofIndex(0)))
+            .build();
+    Message root = message("Sample", "p", field("thing", 1, "b.Thing"));
+
+    AvroRegistry registry =
+        AvroRegistry.build(file("a.proto", "p", root), root, tableOf(thingFile));
+
+    assertFalse(registry.hasOneofValueIn("p"));
+    assertTrue(registry.hasOneofValueIn("b"));
+  }
+
+  @Test
+  void aDedicatedOneofWrapperThatCollidesWithAReachableRecordFailsLoud() throws Exception {
+    Oneof pair =
+        Oneof.builder()
+            .name("pair")
+            .iface(TypeRef.named("p", "Duo").sub("Pair"))
+            .descriptor(OneofDescriptorProto.newBuilder().setName("pair").build())
+            .parentDescriptor(DescriptorProto.newBuilder().setName("Duo").build())
+            .members(List.of(field("left", 1, "b.Thing"), field("right", 2, "b.Thing")))
+            .build();
+    Message root =
+        Message.builder()
+            .name("Duo")
+            .type(TypeRef.named("p", "Duo"))
+            .fields(List.of(field("clash", 3, "p.DuoPairValue")))
+            .oneofs(List.of(pair))
+            .build();
+    // This message's record is DuoPairValueAvro, the name Duo.pair's wrapper would take.
+    Message clash = message("DuoPairValue", "p", field("n", 1, "int32"));
+    FileTable table = tableOf(fdp("b.proto", "b", "Thing"));
+
+    AvroUnsupportedException e =
+        assertThrows(
+            AvroUnsupportedException.class,
+            () -> AvroRegistry.build(file("a.proto", "p", root, clash), root, table));
+
+    String text = Objects.requireNonNull(e.getMessage());
+    assertTrue(text.contains("DuoPairValueAvro"), text);
+    assertTrue(text.contains("oneof pair of message Duo"), text);
   }
 
   @Test
@@ -232,8 +317,10 @@ class AvroRegistryTest {
 
     AvroRegistry registry = AvroRegistry.build(jacksonFile("a.proto", "p", root), root, null);
 
-    assertTrue(registry.hasEnvelopeField());
-    assertEquals(AvroRegistry.DYNAMIC_WKT_ENTRY, registry.dynamicWktEntryName());
+    assertTrue(registry.hasEnvelopeIn("p"));
+    assertEquals(AvroRegistry.DYNAMIC_WKT_ENTRY, registry.dynamicWktEntryName("p"));
+    assertEquals(
+        AvroRegistry.DYNAMIC_WKT_ENTRY, registry.dynamicWktEntryName(root.fields().get(0)));
     assertTrue(registry.isEnvelopeField(root.fields().get(0)));
     // Only the root record is emitted (the envelope contributes a shared definition, not a walk).
     assertEquals(List.of("p.Sample"), List.copyOf(registry.protoFqns()));

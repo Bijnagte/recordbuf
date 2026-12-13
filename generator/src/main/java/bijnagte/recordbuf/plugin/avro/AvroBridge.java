@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,6 +51,35 @@ public final class AvroBridge implements FormatBridge {
 
   /** The binary names of the record twins emitted for each proto file of this request so far. */
   private final Map<String, SortedSet<String>> twinsByFile = new HashMap<>();
+
+  /**
+   * Every named type a document of this request has defined, by Avro full name. A class is emitted
+   * once per request, so a second document must define the name the same way.
+   */
+  private final Map<String, Definition> definitionsByFullName = new HashMap<>();
+
+  /** Generates the specific classes of one {@code .avsc} document. */
+  private final SpecificGenerator specificGenerator;
+
+  /** Where a named type was first defined in this request, and how. */
+  private record Definition(String fileName, String canonicalJson) {}
+
+  /** The seam for the specific-class generation step. */
+  @FunctionalInterface
+  interface SpecificGenerator {
+    /** Generate the specific classes of the document, as {@link SpecificFile}s. */
+    List<SpecificFile> generate(String avscJson) throws IOException;
+  }
+
+  /** An Avro bridge whose specific classes come from Avro's own {@code SpecificCompiler}. */
+  public AvroBridge() {
+    this(AvroBridge::generateSpecifics);
+  }
+
+  /** An Avro bridge with its own specific-class generation step, for tests. */
+  AvroBridge(SpecificGenerator specificGenerator) {
+    this.specificGenerator = specificGenerator;
+  }
 
   @Override
   public boolean enabledFor(ProtoFile file, BridgeContext ctx) {
@@ -96,7 +126,7 @@ public final class AvroBridge implements FormatBridge {
    * @param reached receives the fqns of every message in this root's graph
    * @param alreadyEmitted the fqns earlier roots covered
    */
-  private static void emitRoot(
+  private void emitRoot(
       ProtoFile file,
       Message root,
       FileTable table,
@@ -133,6 +163,7 @@ public final class AvroBridge implements FormatBridge {
     if (alreadyEmitted.contains(registry.fqnOf(root))) {
       return;
     }
+    recordDefinitions(file, root, schema);
 
     // Every reachable message gets the complete .avsc (the whole reachable graph in one document),
     // named after its specific record.
@@ -155,25 +186,33 @@ public final class AvroBridge implements FormatBridge {
     }
     // Generate the specific records in-process with Avro's SpecificCompiler over the just-emitted
     // .avsc, and emit each as a response file: same output dir, same protoc invocation, no
-    // build-system task.
+    // build-system task. The document's every named record compiles to a specific class (the root
+    // record, every reachable record, and the shared records); each is emitted as a response file
+    // at its declared package. A generation failure fails the run: a graph that compiles to
+    // nothing would otherwise leave its converters pointing at classes that do not exist.
+    final List<SpecificFile> specifics;
     try {
-      // The document's every named record compiles to a specific class (the root record,
-      // every reachable record, and the shared unknown-field entry record). Each is emitted as a
-      // response file at its declared package; a generation failure skips the specific records
-      // (the .avsc still emits) so an Avro/IO issue never aborts the rest of the generation.
-      for (SpecificFile specific : generateSpecifics(schema)) {
-        // The recordbuf output router keeps a response file's dotted name dotted (it does NOT
-        // split dotted segments into subdirs), so route as a SLASHED package path.
-        out.add(
-            GeneratedFiles.file(
-                GeneratedFiles.javaPath(specific.packageName(), specific.className()),
-                specific.source()));
-        if (specific.isRecord()) {
-          twinNames.add(specific.binaryName());
-        }
+      specifics = specificGenerator.generate(schema);
+    } catch (IOException | RuntimeException generationFailed) {
+      throw new IllegalStateException(
+          file.fileName()
+              + ": message "
+              + root.name()
+              + " failed Avro specific-class generation ("
+              + generationFailed.getMessage()
+              + ")",
+          generationFailed);
+    }
+    for (SpecificFile specific : specifics) {
+      // The recordbuf output router keeps a response file's dotted name dotted (it does NOT
+      // split dotted segments into subdirs), so route as a SLASHED package path.
+      out.add(
+          GeneratedFiles.file(
+              GeneratedFiles.javaPath(specific.packageName(), specific.className()),
+              specific.source()));
+      if (specific.isRecord()) {
+        twinNames.add(specific.binaryName());
       }
-    } catch (Exception generationFailed) {
-      return;
     }
     // Each bridged record gets its <Record>AvroConverter in its own .rec package. It refers to the
     // sibling specific records, and to the converters of message-typed fields, by FQN. The root
@@ -195,6 +234,38 @@ public final class AvroBridge implements FormatBridge {
               m.name(), file.fileName(), m, name, specPkg, mRecordPkg, registry, formatter);
       out.add(
           GeneratedFiles.file(GeneratedFiles.javaPath(mRecordPkg, converterName), converterSource));
+    }
+  }
+
+  /**
+   * Record every named type {@code schema} defines and fail when an earlier document of this
+   * request defined the same full name differently: the class is emitted once, so the later
+   * document would silently compile against the earlier schema.
+   */
+  private void recordDefinitions(ProtoFile file, Message root, String schema) {
+    JsonNode document = new ObjectMapper().readTree(schema);
+    List<JsonNode> definitions = new ArrayList<>();
+    document.get("types").forEach(definitions::add);
+    definitions.add(document.get("message"));
+    for (JsonNode definition : definitions) {
+      String namespace = definition.path("namespace").asString("");
+      String name = definition.get("name").asString();
+      String fullName = namespace.isEmpty() ? name : namespace + "." + name;
+      Definition current = new Definition(file.fileName(), definition.toString());
+      Definition first = definitionsByFullName.putIfAbsent(fullName, current);
+      if (first != null && !first.canonicalJson().equals(current.canonicalJson())) {
+        throw new IllegalStateException(
+            "Avro type "
+                + fullName
+                + " is defined differently by "
+                + first.fileName()
+                + " and "
+                + file.fileName()
+                + " (message "
+                + root.name()
+                + "); a class is generated once per request, so the two definitions cannot"
+                + " both be honored");
+      }
     }
   }
 
@@ -250,10 +321,10 @@ public final class AvroBridge implements FormatBridge {
     try {
       Path avscPath = tmp.resolve("document.avsc");
       Files.writeString(avscPath, avscJson);
-      Schema parsed = parseDocument(new ObjectMapper().readTree(avscJson));
+      Collection<Schema> documentTypes = documentSchemas(new ObjectMapper().readTree(avscJson));
       Path outDir = tmp.resolve("generated");
       Files.createDirectories(outDir);
-      new SpecificCompiler(parsed).compileToDestination(avscPath.toFile(), outDir.toFile());
+      new SpecificCompiler(documentTypes).compileToDestination(avscPath.toFile(), outDir.toFile());
       // SpecificCompiler writes every named record in the document as a top-level class
       // (<namespace-as-path>/<Name>.java) -- the root, every reachable record, and the shared
       // unknown-field entry record. Collect ALL of them: the records reference each other (a
@@ -339,11 +410,30 @@ public final class AvroBridge implements FormatBridge {
    * @return the parsed root schema
    */
   public static Schema parseDocument(JsonNode doc) {
+    return parseWith(doc).parse(doc.get("message").toString());
+  }
+
+  /**
+   * Every named type a {@code .avsc} document defines, parsed as {@link #parseDocument} does. A
+   * type that no field of the root reaches (a nested message that is declared but never used) is
+   * still a record of the graph with a converter, so its class is generated too.
+   *
+   * @param doc the parsed document
+   * @return the document's named schemas, the root among them
+   */
+  static Collection<Schema> documentSchemas(JsonNode doc) {
+    Schema.Parser parser = parseWith(doc);
+    parser.parse(doc.get("message").toString());
+    return parser.getTypes().values();
+  }
+
+  /** A parser with every type of {@code doc}'s {@code types} array registered. */
+  private static Schema.Parser parseWith(JsonNode doc) {
     Schema.Parser parser = new Schema.Parser();
     for (JsonNode type : doc.get("types")) {
       parser.parseInternal(type.toString());
     }
-    return parser.parse(doc.get("message").toString());
+    return parser;
   }
 
   /** The package a generated specific class declares (its first {@code package <ns>;} line). */
