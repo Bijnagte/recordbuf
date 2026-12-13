@@ -194,6 +194,21 @@ application {
     applicationDefaultJvmArgs = gjfJvmArgs
 }
 
+// `META-INF/recordbuf/jvm.args`: the `--add-exports` set as a classpath resource, one argument per line, written
+// from `gjfJvmArgs`. Build-tool plugins read it from the generator's classpath to start the JVM that runs the
+// generator, so their list cannot drift from this one. It lands in the plain jar and so in the fat jar.
+val stageJvmArgsResource by tasks.registering(Sync::class) {
+    into(layout.buildDirectory.dir("generated/jvm-args-resources"))
+    from(resources.text.fromString(gjfJvmArgs.joinToString("\n", postfix = "\n"))) {
+        into("META-INF/recordbuf")
+        rename { "jvm.args" }
+    }
+}
+
+sourceSets.main {
+    resources.srcDir(stageJvmArgsResource)
+}
+
 tasks.test {
     useJUnitPlatform()
     testLogging {
@@ -204,6 +219,8 @@ tasks.test {
     // plugin (the launched plugin's set lives in the `application` block above) so GJF can run here
     // too. Both reference the same `gjfJvmArgs` fact, so they cannot drift.
     jvmArgs(gjfJvmArgs)
+    // JvmArgsResourceTest compares the META-INF/recordbuf/jvm.args resource with this same list.
+    systemProperty("recordbuf.test.gjfJvmArgs", gjfJvmArgs.joinToString(","))
 }
 
 // Coverage over this module's own unit tests. Scope = the hand-written plugin classes. Two sets of
