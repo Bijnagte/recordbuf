@@ -86,7 +86,9 @@ gradlePlugin {
 }
 
 // Unit tests (JUnit 5) and the functional tests (Gradle TestKit), which `check` runs. The functional
-// test source set stays empty until the plugin has behavior to exercise.
+// tests run the plugin against a stub generator compiled at test time from `src/functionalTest/stub-generator`,
+// and resolve the real protoc from Maven Central.
+val stubGeneratorSource = layout.projectDirectory.dir("src/functionalTest/stub-generator")
 testing {
     suites {
         register<JvmTestSuite>("functionalTest") {
@@ -94,10 +96,20 @@ testing {
             dependencies {
                 runtimeOnly(libs.junit.platform.launcher)
             }
+            targets.configureEach {
+                testTask.configure {
+                    inputs.dir(stubGeneratorSource).withPathSensitivity(PathSensitivity.RELATIVE)
+                    systemProperty("recordbuf.stubGeneratorSource", stubGeneratorSource.asFile.absolutePath)
+                    systemProperty("recordbuf.pluginVersion", project.version.toString())
+                    systemProperty("recordbuf.protocVersion", libs.versions.protobuf.get())
+                }
+            }
         }
         named<JvmTestSuite>("test") {
             useJUnitJupiter(libs.versions.junit.jupiter.get())
             dependencies {
+                // The unit tests apply the plugin with ProjectBuilder, which needs the Gradle API at runtime.
+                implementation(gradleApi())
                 runtimeOnly(libs.junit.platform.launcher)
             }
         }
@@ -110,12 +122,13 @@ tasks.named("check") {
     dependsOn(testing.suites.named("functionalTest"))
 }
 
-// The plugin version, for the generator dependency's default coordinates (KTD6): written at build time
-// into a resource on the plugin classpath.
+// The plugin version, for the generator dependency's default coordinates (KTD6), and the catalog's protobuf
+// version, for the default protoc: written at build time into a resource on the plugin classpath.
 val generatePluginProperties =
     tasks.register<WriteProperties>("generatePluginProperties") {
         destinationFile = layout.buildDirectory.file("generated/recordbuf/plugin.properties")
         property("version", project.version.toString())
+        property("protocVersion", libs.versions.protobuf.get())
     }
 
 tasks.processResources {
