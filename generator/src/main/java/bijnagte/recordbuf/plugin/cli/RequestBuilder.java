@@ -83,7 +83,9 @@ final class RequestBuilder {
       for (Path root : inputs.roots()) {
         Path file = root.resolve(name);
         if (Files.isRegularFile(file)
-            && OPTIONS_IMPORT.matcher(Files.readString(file, StandardCharsets.UTF_8)).find()) {
+            && OPTIONS_IMPORT
+                .matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8))
+                .find()) {
           return true;
         }
       }

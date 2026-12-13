@@ -324,7 +324,7 @@ class RecordbufPluginFunctionalTest {
   }
 
   @Test
-  void theConfigurationCacheIsReused() throws IOException {
+  void theConfigurationCacheIsReusedAndTheTaskRunsFromIt() throws IOException {
     TestProject p =
         project("recordbuf { graphql = true }\n")
             .file("src/main/proto/demo/pet.proto", PET_PROTO)
@@ -333,25 +333,104 @@ class RecordbufPluginFunctionalTest {
     BuildResult first = p.build("jar", "generateTestRecordbuf", "--configuration-cache");
     assertTrue(first.getOutput().contains("Configuration cache entry stored."), first.getOutput());
 
-    Files.delete(p.path("build/libs/demo.jar"));
+    // A changed proto is no configuration input, so the entry is reused and the task runs from it.
+    p.file("src/main/proto/demo/pet.proto", PET_PROTO + "message Toy {}\n");
     BuildResult second = p.build("jar", "generateTestRecordbuf", "--configuration-cache");
+
     assertTrue(second.getOutput().contains("Reusing configuration cache."), second.getOutput());
-    assertTrue(p.exists("build/libs/demo.jar"));
+    assertEquals(TaskOutcome.SUCCESS, second.task(":generateRecordbuf").getOutcome());
+    assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateTestRecordbuf").getOutcome());
+  }
+
+  // The generator, protoc and the Java 25 toolchain must resolve only when a task runs: this
+  // project has none of them available, and no protos, so every generate task is NO-SOURCE.
+  @Test
+  void aProjectWithoutProtosNeverResolvesTheGeneratorProtocOrToolchain() throws IOException {
+    TestProject p = new TestProject(projectDir);
+    p.file("settings.gradle.kts", "rootProject.name = \"demo\"\n")
+        .file(
+            "build.gradle.kts",
+            """
+            plugins {
+                java
+                id("io.github.bijnagte.recordbuf")
+            }
+            dependencies { recordbufGenerator("does.not:exist:1.0") }
+            """)
+        .file(
+            "gradle.properties",
+            """
+            org.gradle.java.installations.auto-detect=false
+            org.gradle.java.installations.auto-download=false
+            """)
+        .file("src/main/java/demo/Plain.java", "package demo;\npublic class Plain {}\n");
+
+    BuildResult first = p.build("build", "--configuration-cache");
+    BuildResult second = p.build("build", "--configuration-cache");
+
+    assertEquals(TaskOutcome.NO_SOURCE, first.task(":generateRecordbuf").getOutcome());
+    assertEquals(TaskOutcome.NO_SOURCE, first.task(":generateTestRecordbuf").getOutcome());
+    assertTrue(first.getOutput().contains("Configuration cache entry stored."), first.getOutput());
+    assertTrue(second.getOutput().contains("Reusing configuration cache."), second.getOutput());
   }
 
   @Test
-  void outputsComeFromTheBuildCache() throws IOException {
+  void outputsComeFromTheBuildCacheInARelocatedCopyOfTheProject(
+      @TempDir Path cacheDir, @TempDir Path copyDir) throws IOException {
     TestProject p =
         project("recordbuf { graphql = true }\n").file("src/main/proto/demo/pet.proto", PET_PROTO);
     p.file(
         "settings.gradle.kts",
-        "rootProject.name = \"demo\"\nbuildCache { local { directory = file(\"cache\") } }\n");
+        "rootProject.name = \"demo\"\nbuildCache { local { directory = file(\"%s\") } }\n"
+            .formatted(TestProject.slashes(cacheDir)));
     String task = ":generateRecordbuf";
 
     assertEquals(TaskOutcome.SUCCESS, p.build(task, "--build-cache").task(task).getOutcome());
-    p.build("clean");
-    assertEquals(TaskOutcome.FROM_CACHE, p.build(task, "--build-cache").task(task).getOutcome());
-    assertTrue(p.exists("build/generated/resources/recordbuf/main/graphql/stub/pet.graphqls"));
+    TestProject copy = p.copyTo(copyDir);
+
+    assertEquals(TaskOutcome.FROM_CACHE, copy.build(task, "--build-cache").task(task).getOutcome());
+    assertTrue(copy.exists("build/generated/resources/recordbuf/main/graphql/stub/pet.graphqls"));
+  }
+
+  @Test
+  void importJarsWithTheSameProtoPathDoNotFailAndTheFirstWins() throws IOException {
+    Path first = projectDir.resolve("libs/first.jar");
+    Path second = projectDir.resolve("libs/second.jar");
+    StubGenerator.jar(
+        first, List.of("shared/common.proto", "a/only_a.proto"), proto("shared", "message A {}"));
+    StubGenerator.jar(
+        second, List.of("shared/common.proto", "b/only_b.proto"), proto("shared", "message B {}"));
+    TestProject p =
+        project(
+                """
+                dependencies {
+                    recordbufImport(files("libs/first.jar"))
+                    recordbufImport(files("libs/second.jar"))
+                }
+                """)
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    BuildResult result = p.build("extractRecordbufImports", "generateRecordbuf");
+
+    assertEquals(TaskOutcome.SUCCESS, result.task(":extractRecordbufImports").getOutcome());
+    assertTrue(p.read("build/recordbuf/imports/main/shared/common.proto").contains("message A"));
+    assertTrue(p.exists("build/recordbuf/imports/main/a/only_a.proto"));
+    assertTrue(p.exists("build/recordbuf/imports/main/b/only_b.proto"));
+  }
+
+  @Test
+  void aProtoFileAsASourceDirectoryFailsTheTaskWithAClearMessage() throws IOException {
+    TestProject p =
+        project("recordbuf { sourceSets { named(\"main\") { srcDir(\"one.proto\") } } }\n")
+            .file("one.proto", PET_PROTO);
+
+    BuildResult result = p.buildAndFail("generateRecordbuf");
+
+    assertTrue(
+        result
+            .getOutput()
+            .contains("recordbuf proto sources must be directories: " + p.path("one.proto")),
+        result.getOutput());
   }
 
   private static final String PRINT_REQUESTED =

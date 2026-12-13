@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import javax.inject.Inject;
 import org.gradle.api.DefaultTask;
+import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileSystemOperations;
@@ -59,7 +60,7 @@ public abstract class RecordbufGenerate extends DefaultTask {
 
   /**
    * The proto source directories. Each is its own import root; one that does not exist or holds no
-   * {@code .proto} file is skipped.
+   * {@code .proto} file is skipped. A regular file is an error when the task runs.
    */
   @Internal
   public abstract ConfigurableFileCollection getProtoSourceDirs();
@@ -92,7 +93,7 @@ public abstract class RecordbufGenerate extends DefaultTask {
   @Classpath
   public abstract ConfigurableFileCollection getGeneratorClasspath();
 
-  /** The Java 25 (or newer) runtime the generator runs on. */
+  /** The Java 25 runtime the generator runs on (an exact toolchain match, not "25 or newer"). */
   @Nested
   public abstract Property<JavaLauncher> getJavaLauncher();
 
@@ -136,6 +137,22 @@ public abstract class RecordbufGenerate extends DefaultTask {
       Files.createDirectories(output.toPath());
     }
 
+    if (getProtoc().getFiles().size() != 1) {
+      throw new GradleException(
+          "recordbuf: the recordbufProtoc configuration must resolve to exactly one file but was "
+              + getProtoc().getFiles()
+              + "; check that its protoc dependency can be resolved from the project's"
+              + " repositories (`gradle dependencies --configuration recordbufProtoc` shows the"
+              + " resolution error)");
+    }
+    if (getGeneratorClasspath().isEmpty()) {
+      throw new GradleException(
+          "recordbuf: the recordbufGenerator configuration resolved to no files; check that its"
+              + " dependency (by default io.github.bijnagte.recordbuf:recordbuf-generator:"
+              + getPluginVersion().get()
+              + ") can be resolved from the project's repositories (`gradle dependencies"
+              + " --configuration recordbufGenerator` shows the resolution error)");
+    }
     // Files in Gradle's caches are not executable, so protoc runs from a copy.
     Path protoc = copyExecutable(getProtoc().getSingleFile().toPath(), getTemporaryDir().toPath());
     Path cacheDir = getRecordbufCacheDir().get().getAsFile().toPath();
@@ -171,8 +188,17 @@ public abstract class RecordbufGenerate extends DefaultTask {
         });
   }
 
-  /** The directories that exist and hold at least one {@code .proto} file, in order. */
+  /**
+   * The directories that exist and hold at least one {@code .proto} file, in order.
+   *
+   * @throws GradleException when an entry is a regular file: proto sources are directories
+   */
   static List<File> protoRoots(Collection<File> sourceDirs) throws IOException {
+    for (File source : sourceDirs) {
+      if (source.isFile()) {
+        throw new GradleException("recordbuf proto sources must be directories: " + source);
+      }
+    }
     List<File> roots = new ArrayList<>();
     for (File dir : existingDirectories(sourceDirs)) {
       try (Stream<Path> walk = Files.walk(dir.toPath())) {

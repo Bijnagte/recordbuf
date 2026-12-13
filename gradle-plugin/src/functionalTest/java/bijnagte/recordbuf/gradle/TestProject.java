@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 
@@ -50,6 +51,28 @@ final class TestProject {
         """
                 .formatted(slashes(generatorJar))
             + rest);
+  }
+
+  /**
+   * Copies this project, without its {@code build} and {@code .gradle} directories, to {@code
+   * target}.
+   */
+  TestProject copyTo(Path target) throws IOException {
+    try (Stream<Path> walk = Files.walk(dir)) {
+      for (Path from : (Iterable<Path>) walk::iterator) {
+        Path relative = dir.relativize(from);
+        if (relative.startsWith("build") || relative.startsWith(".gradle")) {
+          continue;
+        }
+        Path to = target.resolve(relative.toString());
+        if (Files.isDirectory(from)) {
+          Files.createDirectories(to);
+        } else {
+          Files.copy(from, to);
+        }
+      }
+    }
+    return new TestProject(target);
   }
 
   /** The path with forward slashes, for a build script string on any OS. */

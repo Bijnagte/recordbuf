@@ -23,6 +23,8 @@ import org.gradle.api.attributes.Usage;
 import org.gradle.api.file.ArchiveOperations;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.DuplicatesStrategy;
+import org.gradle.api.file.FileCollection;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.ListProperty;
@@ -54,7 +56,10 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
   /** The plugin's own version and protobuf version, written into a resource when it is built. */
   private static final String PLUGIN_PROPERTIES = "/META-INF/recordbuf/plugin.properties";
 
-  /** The lowest Java version the generator runs on. */
+  /**
+   * The Java version the generator runs on, matched exactly: a Gradle toolchain spec has no "this
+   * version or newer".
+   */
   private static final int GENERATOR_JAVA_VERSION = 25;
 
   /** Creates the plugin; Gradle instantiates it. */
@@ -190,6 +195,9 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
                                   })
                                   .collect(Collectors.toList())));
                   t.include("**/*.proto");
+                  // Two import jars may hold the same path; the first one on the configuration
+                  // wins.
+                  t.setDuplicatesStrategy(DuplicatesStrategy.EXCLUDE);
                   t.setIncludeEmptyDirs(false);
                   t.into(buildDir.dir("recordbuf/imports/" + name));
                 });
@@ -207,8 +215,8 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
                   t.getProtoSourceDirs().from(settings.getSrcDirs());
                   t.getIncludeDirs().from(settings.getIncludeDirs(), extractImports);
                   generatorFlags(t.getGeneratorFlags(), settings, extension.getOptions());
-                  t.getProtoc().from(protoc);
-                  t.getGeneratorClasspath().from(generator);
+                  t.getProtoc().from(resolvedLeniently(protoc));
+                  t.getGeneratorClasspath().from(resolvedLeniently(generator));
                   t.getJavaLauncher().convention(launcher);
                   t.getRecordbufCacheDir().set(new File(userHome, "caches/recordbuf"));
                   t.getPluginVersion().set(version);
@@ -235,6 +243,18 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
                 : List.of();
     sourceSet.getJava().srcDir(protobufJavaSources);
     sourceSet.getResources().srcDir(generate.flatMap(RecordbufGenerate::getResourcesOutputDir));
+  }
+
+  /**
+   * The files of a configuration, with a dependency that cannot be resolved left out instead of
+   * failing the resolution. The configuration cache resolves every task's file collections when it
+   * stores the task graph, also those of a task that is skipped for having no protos; failing there
+   * would break a build that never needs the generator. {@link RecordbufGenerate} checks the files
+   * when it runs.
+   */
+  private static Provider<FileCollection> resolvedLeniently(
+      NamedDomainObjectProvider<Configuration> configuration) {
+    return configuration.map(c -> c.getIncoming().artifactView(v -> v.setLenient(true)).getFiles());
   }
 
   /** A source set's typed settings default to the project-wide ones. */

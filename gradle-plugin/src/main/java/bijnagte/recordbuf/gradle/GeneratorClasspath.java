@@ -5,9 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.DirectoryNotEmptyException;
-import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -58,14 +56,16 @@ final class GeneratorClasspath {
         // Copy beside the target and move it into place, so a concurrent build never sees half
         // a copy; when another build wins the move, its copy is the same content.
         Path staging = cacheDir.resolve("staging-" + UUID.randomUUID());
-        copyTree(source, staging.resolve(source.getFileName().toString()));
         try {
-          Files.move(staging, hashDir, StandardCopyOption.ATOMIC_MOVE);
-        } catch (FileAlreadyExistsException
-            | DirectoryNotEmptyException
-            | AtomicMoveNotSupportedException e) {
-          if (!Files.exists(copy)) {
-            throw e;
+          copyTree(source, staging.resolve(source.getFileName().toString()));
+          try {
+            Files.move(staging, hashDir, StandardCopyOption.ATOMIC_MOVE);
+          } catch (FileSystemException e) {
+            // Losing the race surfaces as FileAlreadyExists, DirectoryNotEmpty or, on Windows,
+            // AccessDenied; any of them is fine when the winner's copy is there.
+            if (!Files.exists(copy)) {
+              throw e;
+            }
           }
         } finally {
           deleteTree(staging);
