@@ -67,7 +67,8 @@ class ViewEmissionTest {
 
     assertTrue(flat.contains(" String name();"), flat);
     assertTrue(flat.contains(" int legs();"), flat);
-    assertTrue(flat.contains(" PetData.@Nullable Kind kind();"), flat);
+    assertTrue(flat.contains("import shop.PetData.Kind;"), flat);
+    assertTrue(flat.contains(" @Nullable Kind kind();"), flat);
     assertTrue(flat.contains(" PetData toPetData();"), flat);
   }
 

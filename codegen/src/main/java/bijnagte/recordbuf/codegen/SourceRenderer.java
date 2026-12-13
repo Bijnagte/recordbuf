@@ -37,6 +37,7 @@ import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.codegen.source.While;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -54,6 +55,11 @@ import org.jspecify.annotations.Nullable;
  * Formatter)}. This is why a generated surface is fed through a GJF formatter -- the renderer owns
  * structure, the formatter owns layout. When no formatter is applied (the no-arg / identity path,
  * used by unit tests) the output is a compact-but-valid source the compiler accepts as-is.
+ *
+ * <p>A {@code @Nullable} declaration (record component, field, method return, parameter) of a
+ * nested type renders {@code @Nullable Inner} with the nested type imported itself when its simple
+ * name is free in the file (see {@link TypeCollector}), and {@code Outer.@Nullable Inner}
+ * otherwise.
  *
  * <p>The renderer dispatches on the concrete {@link Type} variant and renders that variant's own
  * typed component lists directly -- a record's {@code components}, an enum's {@code enumConstants},
@@ -78,9 +84,11 @@ public final class SourceRenderer {
   public static String render(JavaFile file, Formatter formatter) {
     Pass p = Pass.forFile(file.ci());
     p.collect(file.top());
-    p.accumulated.addAll(file.externalRefs());
+    p.collectRendered(file.externalRefs());
     declareAll(file.top(), file.ci());
     file.ci().accumulate(p.accumulated);
+    file.ci().markRenderedThroughContext(p.renderedThroughContext);
+    p.nullableDeclared.forEach(file.ci()::preferNestedImport);
     file.ci().finalizeResolution();
 
     StringBuilder out = new StringBuilder(8192);
@@ -136,6 +144,18 @@ public final class SourceRenderer {
 
     /** The type refs aggregated by the collect phase; resolved once via {@code ci.accumulate}. */
     private final Set<TypeRef> accumulated = new LinkedHashSet<>();
+
+    /**
+     * The collected type refs rendered through a {@link ResolutionContext} rather than {@code
+     * ci.use} (expressions, Javadoc, annotation values): a subset of {@link #accumulated}.
+     */
+    private final Set<TypeRef> renderedThroughContext = new LinkedHashSet<>();
+
+    /**
+     * The types of the {@code @Nullable} declarations (see {@link #declaredType}): each asks the
+     * collector to import a nested type itself ({@link TypeCollector#preferNestedImport(TypeRef)}).
+     */
+    private final Set<TypeRef> nullableDeclared = new LinkedHashSet<>();
 
     /**
      * {@code fixedContext} is set for a standalone pass over a body inside an expression (a block
@@ -203,18 +223,18 @@ public final class SourceRenderer {
      * FQNs are not resolved here (only an interface's are), matching the emitted form.
      */
     void collect(Type t) {
-      accumulated.addAll(t.javadoc().referencedTypes());
+      collectRendered(t.javadoc().referencedTypes());
       switch (t) {
         case RecordSpec r -> {
           r.implementsFqns().forEach(accumulated::add);
           r.annotations().forEach(this::collectAnnotation);
           r.components()
               .forEach(c -> {
-                accumulated.add(c.type());
-                accumulated.addAll(c.javadoc().referencedTypes());
+                collectDeclared(c.annotations(), c.type());
+                collectRendered(c.javadoc().referencedTypes());
                 c.annotations().forEach(this::collectAnnotation);
                 if (c.initializer() != null) {
-                  accumulated.addAll(c.initializer().referencedTypes());
+                  collectRendered(c.initializer().referencedTypes());
                 }
               });
           r.constructors().forEach(this::collectConstructor);
@@ -226,11 +246,11 @@ public final class SourceRenderer {
           c.annotations().forEach(this::collectAnnotation);
           c.fields()
               .forEach(f -> {
-                accumulated.add(f.type());
-                accumulated.addAll(f.javadoc().referencedTypes());
+                collectDeclared(f.annotations(), f.type());
+                collectRendered(f.javadoc().referencedTypes());
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) {
-                  accumulated.addAll(f.initializer().referencedTypes());
+                  collectRendered(f.initializer().referencedTypes());
                 }
               });
           c.constructors().forEach(this::collectConstructor);
@@ -241,16 +261,16 @@ public final class SourceRenderer {
           e.annotations().forEach(this::collectAnnotation);
           e.fields()
               .forEach(f -> {
-                accumulated.add(f.type());
-                accumulated.addAll(f.javadoc().referencedTypes());
+                collectDeclared(f.annotations(), f.type());
+                collectRendered(f.javadoc().referencedTypes());
                 f.annotations().forEach(this::collectAnnotation);
                 if (f.initializer() != null) {
-                  accumulated.addAll(f.initializer().referencedTypes());
+                  collectRendered(f.initializer().referencedTypes());
                 }
               });
           e.enumConstants()
               .forEach(x -> {
-                accumulated.addAll(x.javadoc().referencedTypes());
+                collectRendered(x.javadoc().referencedTypes());
                 x.annotations().forEach(this::collectAnnotation);
                 x.ctorArgs().forEach(this::collectExpr);
               });
@@ -275,27 +295,27 @@ public final class SourceRenderer {
      */
     private void collectAnnotation(Annotation a) {
       accumulated.add(a.type());
-      a.args().forEach(arg -> accumulated.addAll(arg.referencedTypes()));
+      a.args().forEach(arg -> collectRendered(arg.referencedTypes()));
     }
 
     /** A constructor's parameter types and body references, like a method's. */
     private void collectConstructor(Constructor c) {
-      accumulated.addAll(c.javadoc().referencedTypes());
+      collectRendered(c.javadoc().referencedTypes());
       c.params()
           .forEach(p -> {
-            accumulated.add(p.type());
+            collectDeclared(p.annotations(), p.type());
             p.annotations().forEach(this::collectAnnotation);
           });
       c.body().forEach(this::collectBody);
     }
 
     private void collectMethod(Method m) {
-      accumulated.addAll(m.javadoc().referencedTypes());
+      collectRendered(m.javadoc().referencedTypes());
       m.annotations().forEach(this::collectAnnotation);
-      accumulated.add(m.returnType());
+      collectDeclared(m.annotations(), m.returnType());
       m.params()
           .forEach(p -> {
-            accumulated.add(p.type());
+            collectDeclared(p.annotations(), p.type());
             p.annotations().forEach(this::collectAnnotation);
           });
       m.thrown().forEach(accumulated::add);
@@ -315,7 +335,7 @@ public final class SourceRenderer {
           }
           lv.annotations().forEach(this::collectAnnotation);
           if (lv.init() != null) {
-            accumulated.addAll(lv.init().referencedTypes());
+            collectRendered(lv.init().referencedTypes());
           }
         }
         case ExprStatement es -> collectExpr(es.expr());
@@ -326,17 +346,17 @@ public final class SourceRenderer {
         }
         case Throw t -> collectExpr(t.expr());
         case If i -> {
-          accumulated.addAll(i.condition().referencedTypes());
+          collectRendered(i.condition().referencedTypes());
           i.body().forEach(this::collectBody);
           i.elseIf()
               .forEach(ei -> {
-                accumulated.addAll(ei.condition().referencedTypes());
+                collectRendered(ei.condition().referencedTypes());
                 ei.body().forEach(this::collectBody);
               });
           i.elseBody().forEach(this::collectBody);
         }
         case While w -> {
-          accumulated.addAll(w.condition().referencedTypes());
+          collectRendered(w.condition().referencedTypes());
           w.body().forEach(this::collectBody);
         }
         case Try t -> {
@@ -348,11 +368,11 @@ public final class SourceRenderer {
           if (f.type() != null) {
             accumulated.add(f.type());
           }
-          accumulated.addAll(f.iterable().referencedTypes());
+          collectRendered(f.iterable().referencedTypes());
           f.body().forEach(this::collectBody);
         }
         case Switch sw -> {
-          accumulated.addAll(sw.subject().referencedTypes());
+          collectRendered(sw.subject().referencedTypes());
           sw.cases().forEach(c -> c.body().forEach(this::collectBody));
           sw.defaultBody().forEach(this::collectBody);
         }
@@ -364,7 +384,21 @@ public final class SourceRenderer {
      * Aggregate any type references a {@link Formattable} contributes into {@link #accumulated}.
      */
     private void collectExpr(Formattable f) {
-      accumulated.addAll(f.referencedTypes());
+      collectRendered(f.referencedTypes());
+    }
+
+    /** A declaration's type, rendered by {@link #declaredType}. */
+    private void collectDeclared(List<Annotation> annotations, TypeRef type) {
+      accumulated.add(type);
+      if (annotations.contains(Annotation.NULLABLE)) {
+        nullableDeclared.add(type);
+      }
+    }
+
+    /** Type refs a {@link ResolutionContext} renders (see {@link #renderedThroughContext}). */
+    private void collectRendered(Collection<TypeRef> refs) {
+      accumulated.addAll(refs);
+      renderedThroughContext.addAll(refs);
     }
 
     /* ---- render dispatch & per-variant renderers ------------------------ */
@@ -1046,7 +1080,12 @@ public final class SourceRenderer {
      * The resolved type of a declaration annotated with {@code annotations}, and the annotations to
      * render before the declaration. JSpecify's {@code @Nullable} is a type-use annotation, and
      * javac rejects one in front of a qualified type ({@code Outer.Inner}, or a fully-qualified
-     * name): it moves onto the simple name, {@code Outer.@Nullable Inner}.
+     * name). The collect pass asks the collector to import the nested type of a {@code @Nullable}
+     * declaration itself ({@link TypeCollector#preferNestedImport(TypeRef)}), so it usually
+     * resolves to its simple name and the annotation stays in front: {@code @Nullable Inner}. When
+     * the type still resolves qualified (its simple name is taken in the file, or it is a
+     * fully-qualified top-level type) the annotation moves onto the simple name, {@code
+     * Outer.@Nullable Inner}.
      */
     private DeclaredType declaredType(List<Annotation> annotations, TypeRef type) {
       String resolved = ci.use(type, scope());

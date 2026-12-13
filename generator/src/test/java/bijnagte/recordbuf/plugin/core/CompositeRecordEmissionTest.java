@@ -105,8 +105,7 @@ class CompositeRecordEmissionTest {
     String flat = petSource(generateShop(shop()));
 
     assertTrue(
-        flat.contains("@Override public PetData.@Nullable Kind kind() { return data.kind(); }"),
-        flat);
+        flat.contains("@Override @Nullable public Kind kind() { return data.kind(); }"), flat);
     assertFalse(flat.contains("interface Kind"), "the oneof types stay in PetData: " + flat);
   }
 
@@ -152,7 +151,9 @@ class CompositeRecordEmissionTest {
   void aNullableNestedViewOfAnotherRecordIsAnnotatedOnItsSimpleName() {
     String flat = record(generateShop(shop()), "Holder");
 
-    assertTrue(flat.contains("Outer.@Nullable Inner badge"), flat);
+    assertTrue(flat.contains("import shop.Outer.Inner;"), flat);
+    assertTrue(flat.contains("@Nullable Inner badge"), flat);
+    assertFalse(flat.contains("Outer.@Nullable Inner"), flat);
     assertTrue(
         flat.contains(
             "@Nullable public String label() { return badge == null ? null : badge.label(); }"),

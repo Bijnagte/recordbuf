@@ -82,7 +82,7 @@ class CompositeBuilderTest {
         flat);
     assertTrue(
         flat.contains(
-            "public Builder kind(PetData.@Nullable Kind kind) { dataBuilder().kind(kind);"
+            "public Builder kind(@Nullable Kind kind) { dataBuilder().kind(kind);"
                 + " return this; }"),
         flat);
   }
