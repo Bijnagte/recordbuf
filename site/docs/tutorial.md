@@ -1,6 +1,6 @@
 # Tutorial
 
-This takes about ten minutes. You write one `.proto`, generate Java records from it with the released plugin, and check a protobuf round trip, a JSON round trip, and schema evolution. It uses release `{{ maven_version }}` (libraries from Maven Central, the plugin zip from the GitHub release) and needs a JDK 25 and Gradle (the wrapper is fine).{% if not has_windows %} There is no Windows plugin zip in this release, so on Windows use WSL.{% endif %}
+This takes about ten minutes. You write one `.proto`, generate Java records from it with the released plugin, and check a protobuf round trip, a JSON round trip, and schema evolution. It uses release `{{ maven_version }}` (the plugin and the libraries come from Maven Central) and needs Gradle 9 or newer (the wrapper is fine) and a Java 25 toolchain for the generator and for compiling.
 
 ## 1. Create the project
 
@@ -12,79 +12,40 @@ greeting/
   src/main/java/app/Main.java
 ```
 
-`settings.gradle.kts`:
+`settings.gradle.kts` adds Maven Central to the plugin repositories, because the plugin is not on the Gradle Plugin Portal yet:
 
 ```kotlin
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
 rootProject.name = "greeting"
 ```
 
 `build.gradle.kts` is the [Gradle recipe](setup/gradle.md) (Kotlin DSL) plus a task to run the example:
 
 ```kotlin
-import com.google.protobuf.gradle.remove
-
 plugins {
     java
-    id("com.google.protobuf") version "0.10.1"
+    id("{{ group }}") version "{{ maven_version }}"
 }
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
 }
 
-val recordbuf = "{{ maven_version }}"
-
 repositories {
     mavenCentral()
-    // The generator is a per-platform zip on the GitHub release, not on Maven Central.
-    exclusiveContent {
-        forRepository {
-            ivy {
-                name = "recordbuf releases"
-                url = uri("https://github.com/Bijnagte/recordbuf/releases/download")
-                patternLayout { artifact("v[revision]/[module]-[revision]-[classifier].[ext]") }
-                metadataSources { artifact() }
-            }
-        }
-        filter { includeModule("{{ group }}", "protoc-gen-recordbuf") }
-    }
-}
-
-// The zip for the build machine's platform (the protobuf plugin provides `osdetector`).
-val recordbufPlugin by configurations.creating
-dependencies {
-    recordbufPlugin("{{ group }}:protoc-gen-recordbuf:$recordbuf:${osdetector.classifier}@zip")
-}
-
-val unpackRecordbuf by tasks.registering(Sync::class) {
-    from(recordbufPlugin.elements.map { files -> files.map { zipTree(it) } })
-    into(layout.buildDirectory.dir("recordbuf"))
 }
 
 dependencies {
-    implementation("{{ group }}:recordbuf-runtime:$recordbuf")
-    implementation("{{ group }}:recordbuf-json:$recordbuf")
-    implementation("{{ group }}:recordbuf-avro:$recordbuf")
+    implementation("{{ group }}:recordbuf-runtime:{{ maven_version }}")
+    implementation("{{ group }}:recordbuf-json:{{ maven_version }}")
+    implementation("{{ group }}:recordbuf-avro:{{ maven_version }}")
     implementation("org.jspecify:jspecify:1.0.0")
-    protobuf("{{ group }}:recordbuf-options:$recordbuf")
-}
-
-protobuf {
-    protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
-    plugins {
-        create("recordbuf") {
-            path = layout.buildDirectory
-                .file("recordbuf/protoc-gen-recordbuf-$recordbuf-${osdetector.classifier}/bin/protoc-gen-recordbuf")
-                .get().asFile.path
-        }
-    }
-    generateProtoTasks {
-        all().configureEach {
-            dependsOn(unpackRecordbuf)
-            builtins { remove("java") }
-            plugins { create("recordbuf") }
-        }
-    }
 }
 
 tasks.register<JavaExec>("run") {
@@ -122,10 +83,10 @@ Nothing here is recordbuf-specific. Any existing `.proto` works the same way.
 ## 3. Generate
 
 ```bash
-./gradlew generateProto
+./gradlew generateRecordbuf
 ```
 
-The records are written to `build/generated/sources/proto/main/recordbuf`. `Greeting` is a Java `record` with a builder. `sent_at` is a `java.time.Instant`, `tags` is a `List<String>`, and the oneof is a sealed interface, `Greeting.Audience`, with a case per member.
+The records are written to `build/generated/sources/recordbuf/main/java`. `Greeting` is a Java `record` with a builder. `sent_at` is a `java.time.Instant`, `tags` is a `List<String>`, and the oneof is a sealed interface, `Greeting.Audience`, with a case per member.
 
 ## 4. Use the records
 

@@ -46,7 +46,16 @@ dependencies {
 
 The `recordbuf-bom` platform aligns the versions of the recordbuf modules and of the third-party libraries they share (protobuf-java, Jackson, Avro, graphql-java, and others), so you declare each jar without a version. Without it, pin every recordbuf module to the same version yourself.
 
-The plugin is not on Maven Central. It comes as a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux, macOS and Windows). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
+With Gradle, the recordbuf plugin generates the records and gets `protoc` and the generator from Maven Central. It is on Maven Central, not yet on the Gradle Plugin Portal, so add `mavenCentral()` to the `pluginManagement` repositories in `settings.gradle.kts`:
+
+```kotlin
+plugins {
+    java
+    id("io.github.bijnagte.recordbuf") version "<version>"
+}
+```
+
+For `protoc`, Maven and the command line, the generator is a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux, macOS and Windows). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
 
 ### Try it from the command line
 
@@ -115,9 +124,9 @@ protoc --plugin=protoc-gen-recordbuf="$PWD/generator/build/install/protoc-gen-re
 
 Use the launcher under `generator/build/install/protoc-gen-recordbuf/bin/`. `installDist` also writes a staging script to `generator/build/scripts/`, but that one cannot find its `lib/` when run in place. `./gradlew :recordbuf-generator:shadowJar` builds the executable jar, `generator/build/libs/recordbuf-generator-<version>-all.jar`.
 
-[`fixtures/build.gradle`](./fixtures/build.gradle) shows the in-repo wiring with `com.google.protobuf` (protobuf-gradle-plugin). For a project outside this repository use the released artifacts, as the [build setup](https://bijnagte.github.io/recordbuf/setup/) pages show.
+The fixtures and benchmarks generate through the recordbuf Gradle plugin built from this repository ([`gradle-plugin/`](./gradle-plugin), an included build), so no build here needs a release. [`fixtures/build.gradle`](./fixtures/build.gradle) also applies `com.google.protobuf` (protobuf-gradle-plugin) for the protobuf-java, grpc-java and parity reference outputs. For a project outside this repository use the released artifacts, as the [build setup](https://bijnagte.github.io/recordbuf/setup/) pages show.
 
-There are four pet store samples under [`samples/`](./samples): [Spring Boot](./samples/petstore/README.md), [Netflix DGS](./samples/petstore-dgs/README.md), [Micronaut](./samples/petstore-micronaut/README.md) and [Quarkus](./samples/petstore-quarkus/README.md). Each is a standalone build that includes this repository, and `./gradlew build` runs them all (one `<name>Sample` task each, such as `petstoreSample`). They share one proto and one black-box [scenario suite](./samples/scenarios/README.md); the [site guide](https://bijnagte.github.io/recordbuf/guides/petstore/) compares them.
+There are four pet store samples under [`samples/`](./samples): [Spring Boot](./samples/petstore/README.md), [Netflix DGS](./samples/petstore-dgs/README.md), [Micronaut](./samples/petstore-micronaut/README.md) and [Quarkus](./samples/petstore-quarkus/README.md). Each is a standalone Kotlin DSL build that applies the recordbuf Gradle plugin and includes this repository, and `./gradlew build` runs them all (one `<name>Sample` task each, such as `petstoreSample`). They share one proto and one black-box [scenario suite](./samples/scenarios/README.md); the [site guide](https://bijnagte.github.io/recordbuf/guides/petstore/) compares them.
 
 ## Docs site
 
@@ -297,7 +306,7 @@ branch 0.7 (raised from the pre-restructure baseline). Those minimums do not go 
 ## Project layout
 
 Ten co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
-repo root. The root `build.gradle.kts` is an aggregator that also applies the shared quality gates.
+repo root, next to the `gradle-plugin/` included build. The root `build.gradle.kts` is an aggregator that also applies the shared quality gates.
 
 | Dir | Project | Role |
 |---|---|---|
@@ -308,9 +317,10 @@ repo root. The root `build.gradle.kts` is an aggregator that also applies the sh
 | `grpc/` | `:recordbuf-grpc` | gRPC runtime for the generated `<Service>Grpc` stubs: grpc-java marshallers for records and well-known types, method and service descriptors, and the embedded file descriptors server reflection reads. |
 | `graphql/` | `:recordbuf-graphql` | GraphQL runtime for the generated wiring: the shared scalars and the federation `@link` schema, edge and entity lookups over DataLoaders, and `RecordbufGraphQl`. |
 | `avro/` | `:recordbuf-avro` | Avro runtime support: WKT ↔ Avro conversions (`WktAvroBridge`). |
-| `options/` | `:recordbuf-options` | `recordbuf_options.proto`, consumed as a protoc `-I` include, not as a Gradle dependency. |
+| `options/` | `:recordbuf-options` | `recordbuf_options.proto`, consumed as a protoc `-I` include, not as a Gradle dependency. The Gradle plugin provides the file itself. |
 | `benchmarks/` | `:recordbuf-benchmarks` | JMH throughput and allocation benchmarks comparing recordbuf codecs and interop against protobuf-java (`./gradlew :recordbuf-benchmarks:jmh`), plus a one-command profiler (`./gradlew :recordbuf-benchmarks:profile -Pbench=<regex>`, see [Profiling](#profiling)). Not published; baselines are kept in `benchmarks/results/`. |
-| `fixtures/` | `:recordbuf-fixtures` | Per-feature `.proto` fixtures generated through the real launcher, and the [compatibility suite](#compatibility-suite): a golden matrix over five formats, checked against protobuf-java 4.36.2 and Avro, plus a protobuf conformance mirror. Its Gradle script is Groovy because of the protobuf-gradle-plugin's DSL. |
+| `fixtures/` | `:recordbuf-fixtures` | Per-feature `.proto` fixtures generated through the recordbuf Gradle plugin (with the real launcher as the parity reference), and the [compatibility suite](#compatibility-suite): a golden matrix over five formats, checked against protobuf-java 4.36.2 and Avro, plus a protobuf conformance mirror. Its Gradle script is Groovy because of the protobuf-gradle-plugin's DSL, which stays for the reference outputs. |
+| `gradle-plugin/` | included build, not a subproject | The `io.github.bijnagte.recordbuf` Gradle plugin (`bijnagte.recordbuf.gradle`): the `recordbuf` extension, the per-source-set generate task and the worker that runs the generator in a Java 25 process. It runs in Gradle's JVM, so it targets Java 17, the one exception to the Java 25 rule, and carries its own Spotless, Checkstyle, Error Prone and `-Werror` gates. Check it with `./gradlew -p gradle-plugin check`; `gradle-plugin/smoke` is an adopter-style build that applies it (`./gradlew -p gradle-plugin/smoke check`). |
 
 `samples/` holds the four pet store samples, standalone builds outside this table's subprojects. `site/` is the MkDocs source of the [docs site](#docs-site), also outside the Gradle build.
 
@@ -344,16 +354,17 @@ the generated fixture output:
 - **`-Werror`.** Every javac warning, including deprecation, fails the build.
 - **JaCoCo (fixtures only).** The coverage minimums in `fixtures/build.gradle` are part of `check`. See [Compatibility suite](#compatibility-suite).
 
-Generation is cached. Changing the generator re-runs fixture generation automatically, because
-`installDist` is a tracked input. Use `--rerun-tasks` only to bypass the cache. To see the
+Generation is cached. Changing the generator re-runs fixture generation automatically, because the generator
+jar is an input of the plugin's generate task. Use `--rerun-tasks` only to bypass the cache. To see the
 plugin's debug logs, set `-Dorg.slf4j.simpleLogger.defaultLogLevel=debug` (they go to stderr only).
 
 ## Publishing
 
 The modules a consumer puts on a classpath publish to Maven Central through the Central Portal under `io.github.bijnagte.recordbuf`:
-`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-grpc` and `recordbuf-options`,
+`recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-grpc`, `recordbuf-options`,
+the thin `recordbuf-generator` and its `recordbuf-codegen` dependency, and the Gradle plugin (`recordbuf-gradle-plugin` and its plugin marker),
 plus the `recordbuf-bom` platform (a POM that lists the modules and the aligned third-party versions, with no jars of its own).
-`fixtures/` is never published. Neither are `recordbuf-generator` and `recordbuf-codegen`: the plugin is only run by `protoc`, so it ships as the per-platform zips of the GitHub release, which keeps its large jars (the executable fat jar alone is about 20 MB) off Central.
+`fixtures/` is never published. The executable fat jar and the per-platform zips of the CLI and protoc plugin stay on the GitHub release, which keeps their large jars (the fat jar alone is about 20 MB) off Central.
 `recordbuf-options` is a jar whose only content is `recordbuf_options.proto` at its root. Consumers who import
 `recordbuf_options.proto` get it by adding the jar's contents to their `protoc -I` path (for example, unzip it into
 a directory and pass that directory with `-I`). It imports `google/protobuf/descriptor.proto`, which protoc provides itself.
@@ -370,7 +381,7 @@ git push origin v0.0.2
 ```
 
 The `publish` workflow (`.github/workflows/publish.yml`) runs on every `v*` tag. It rejects tags that are not
-`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads all six artifacts to the Central Portal as one
+`v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads every artifact to the Central Portal as one
 deployment. Then, in the [Central Portal](https://central.sonatype.com/publishing/deployments), open the new deployment,
 check it, and click **Publish**. Nothing reaches Central until you do (the deployer runs with `stage = UPLOAD`).
 Central never overwrites a version, so a tag that published something wrong needs a new version, not a re-push of the

@@ -70,6 +70,11 @@ abstract class ProtoCommand implements Callable<Integer> {
    */
   abstract CodeGenerator generator();
 
+  /** Where protoc should also write protobuf-java's classes; none unless the command asks. */
+  Optional<Path> protobufJavaOut() {
+    return Optional.empty();
+  }
+
   /** Handles a successful response; returns the exit code. */
   abstract int onSuccess(CodeGeneratorResponse response, ProtoInputs inputs) throws IOException;
 
@@ -87,7 +92,7 @@ abstract class ProtoCommand implements Callable<Integer> {
       Path exe = ProtocLocator.standard().locate(Optional.ofNullable(protoc));
       request =
           new RequestBuilder(exe, ProtocLocator.standardIncludeDir())
-              .build(in, options.toParameter());
+              .build(in, options.toParameter(), protobufJavaOut());
     } catch (ProtocNotFoundException | ProtocFailedException e) {
       err.println(e.getMessage());
       return 1;

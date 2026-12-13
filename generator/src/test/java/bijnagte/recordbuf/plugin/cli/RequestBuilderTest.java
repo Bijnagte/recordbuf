@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -120,5 +121,34 @@ class RequestBuilderTest {
             ProtocFailedException.class,
             () -> builder().build(ProtoInputs.discover(List.of(tmp), List.of()), ""));
     assertTrue(e.getMessage().contains("nope.proto"), e.getMessage());
+  }
+
+  @Test
+  void javaOutRunsInTheSameProtocInvocationAndAddsTheOptionsProtoOnlyWhenImported(@TempDir Path tmp)
+      throws IOException {
+    write(tmp.resolve("protos/plain.proto"), "syntax = \"proto3\";\nmessage P { string v = 1; }\n");
+    write(
+        tmp.resolve("protos/o.proto"),
+        "syntax = \"proto3\";\nimport public \"recordbuf_options.proto\";\nmessage O { string v = 1; }\n");
+    Path javaOut = tmp.resolve("java");
+
+    CodeGeneratorRequest plain =
+        builder()
+            .build(
+                ProtoInputs.discover(List.of(tmp.resolve("protos/plain.proto")), List.of()),
+                "",
+                Optional.of(javaOut));
+    assertTrue(Files.exists(javaOut.resolve("Plain.java")));
+    assertFalse(Files.exists(javaOut.resolve("recordbuf")));
+    assertEquals(List.of("plain.proto"), plain.getFileToGenerateList());
+
+    CodeGeneratorRequest withOptions =
+        builder()
+            .build(
+                ProtoInputs.discover(List.of(tmp.resolve("protos/o.proto")), List.of()),
+                "",
+                Optional.of(javaOut));
+    assertTrue(Files.exists(javaOut.resolve("recordbuf/RecordbufOptions.java")));
+    assertEquals(List.of("o.proto"), withOptions.getFileToGenerateList());
   }
 }

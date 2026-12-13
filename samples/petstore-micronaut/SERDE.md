@@ -34,13 +34,13 @@ runs there. A `-Pserde` test run fails like any other when a scenario fails, and
 (`build/reports/tests/test/index.html`) lists it. Without `-Pserde` nothing changes:
 `./gradlew spotlessApply build` is the default Jackson build, 50 tests, green.
 
-What `-Pserde` switches (all in `build.gradle`, plus `src/serde/java`):
+What `-Pserde` switches (all in `build.gradle.kts`, plus `src/serde/java`):
 
 | | default | `-Pserde` |
 |---|---|---|
 | JSON codec | `micronaut-jackson-databind` (Jackson 3) | `micronaut-serde-jackson` + `micronaut-serde-processor` |
 | `RecordbufJsonModule` bean (`config/JsonConfig`) | registered | left out (`@Requires(notEnv = "serde")`; tests and `run` get `micronaut.environments=serde`) |
-| generated records | as generated | generated with the plugin parameter `micronaut_serde=on` (see "The `micronaut_serde=on` switch") |
+| generated records | as generated | generated with `micronautSerde = true` (see "The `micronaut_serde=on` switch") |
 | extra sources | none | `src/serde/java` (enum and `JsonNode` Serdes, the exception handler) |
 
 The scenario *client* is unaffected: `ScenarioJson` in the test JVM is its own Jackson mapper with
@@ -124,7 +124,7 @@ rows marked "differs" matter; the rest were identical.
 
 ## Glue
 
-All of it is sample code: `build.gradle` (it passes `micronaut_serde=on` to protoc) and `src/serde/java`.
+All of it is sample code: `build.gradle.kts` (it sets `micronautSerde = true`) and `src/serde/java`.
 
 1. **Introspection metadata: nothing to write.** The earlier spike listed a `@SerdeImport` per
    generated type. The generated `@JsonClassDescription` makes Serde's annotation processor

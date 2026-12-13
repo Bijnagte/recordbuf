@@ -12,7 +12,9 @@ Generated code never depends on the generator. Your application needs only the l
 | [`recordbuf-graphql`](#recordbuf-graphql) | the GraphQL bridge is on (opt-in) | [API]({{ javadoc("recordbuf-graphql") }}) |
 | [`recordbuf-grpc`](#recordbuf-grpc) | a generated `.proto` declares a `service` (gRPC stubs are on by default) | [API]({{ javadoc("recordbuf-grpc") }}) |
 | [`recordbuf-options`](#recordbuf-options) | your `.proto` imports `recordbuf_options.proto` | none |
-| [`recordbuf-generator`](#recordbuf-generator) | at build time, to run the plugin (a GitHub release zip, not on Central) | n/a |
+| [`recordbuf-gradle-plugin`](#recordbuf-gradle-plugin) | you build with Gradle and want recordbuf to generate the records | n/a |
+| [`recordbuf-generator`](#recordbuf-generator) | at build time; the Gradle plugin resolves it for you (the protoc plugin and CLI are GitHub release zips) | n/a |
+| [`recordbuf-codegen`](#recordbuf-codegen) | never directly: the generator depends on it | n/a |
 | [`recordbuf-bom`](#recordbuf-bom) | you want every recordbuf jar and its shared libraries on one version (recommended) | n/a |
 
 The [bill of materials](#recordbuf-bom) (`recordbuf-bom`) has no code. Import it as a platform and the modules above, plus the third-party libraries they share, resolve to matching versions.
@@ -153,7 +155,7 @@ The gRPC runtime that generated `<Service>Grpc` classes call: a grpc-java marsha
 
 A resource-only jar. Its single content is `recordbuf_options.proto` at the jar root, the definition of every `recordbuf.*` option.
 
-**Needed:** only when your `.proto` files `import "recordbuf_options.proto"`. It is not a runtime dependency. Put it on protoc's include path instead, as the [Gradle](../setup/gradle.md) and [Maven](../setup/maven.md) recipes do, or unzip it and pass the directory with `-I` ([protoc directly](../setup/protoc.md#using-recordbuf-options)).
+**Needed:** only when your `.proto` files `import "recordbuf_options.proto"`. It is not a runtime dependency, and the [Gradle plugin](../setup/gradle.md) already provides the file, so you do not need this jar with it. Otherwise put it on protoc's include path, as the [Maven](../setup/maven.md) recipe does, or unzip it and pass the directory with `-I` ([protoc directly](../setup/protoc.md#using-recordbuf-options)).
 
 === "Gradle (Kotlin)"
 
@@ -175,13 +177,22 @@ A resource-only jar. Its single content is `recordbuf_options.proto` at the jar 
 
 [Options reference](../reference/options.md)
 
+## recordbuf-gradle-plugin
+
+The Gradle plugin, with the plugin id `{{ group }}`. It generates the records for each source set, resolving `protoc` and `recordbuf-generator` from Maven Central. It is a build-time tool, applied in the `plugins` block rather than declared as a dependency, and it is published to Maven Central, not the Gradle Plugin Portal. Setup and settings are on the [Gradle](../setup/gradle.md) page.
+
 ## recordbuf-generator
 
-The protoc plugin itself, `protoc-gen-recordbuf`. It reads a `CodeGeneratorRequest` from standard input and writes a `CodeGeneratorResponse` to standard output, like any protoc plugin. It is a build-time tool and never goes on your application's classpath.
+The generator itself. It is a build-time tool and never goes on your application's classpath. It comes in two forms:
 
-It is not published to Maven Central. Get it as a platform zip with a bundled Java runtime, from the [GitHub release]({{ release_url }}). The [Gradle](../setup/gradle.md) and [Maven](../setup/maven.md) recipes download and unpack it for you, and all downloads are listed on [Install and downloads](../install.md).
+- **The thin jar, on Maven Central.** A plain library jar with its dependencies, which build plugins resolve and run. The [Gradle plugin](../setup/gradle.md) resolves the one that matches its own version on its own; you only name it to override the default. It does not include `protoc`.
+- **The protoc plugin and command line, as a GitHub release zip.** `protoc-gen-recordbuf` reads a `CodeGeneratorRequest` from standard input and writes a `CodeGeneratorResponse` to standard output, like any protoc plugin, and the same executable is the [command line](../setup/cli.md). The zip has a bundled Java runtime and `protoc` for its platform. Get it from the [GitHub release]({{ release_url }}); the [Maven](../setup/maven.md) recipe downloads and unpacks it for you, and all downloads are listed on [Install and downloads](../install.md).
 
 Plugin parameters are in [Plugin parameters](../reference/plugin-parameters.md).
+
+## recordbuf-codegen
+
+The Java source model and renderer the generator builds its output with. It is a dependency of `recordbuf-generator` and is published so the generator's POM resolves. Nothing else uses it: you never declare it.
 
 ## recordbuf-bom
 
@@ -191,7 +202,7 @@ The bill of materials for recordbuf. It is a platform with no code: importing it
 
 ### What it manages
 
-- **Every recordbuf module** at the release version: `recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, and `recordbuf-options`. The generator is not on Central, so it is not in the BOM.
+- **Every recordbuf module** at the release version: `recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-grpc`, `recordbuf-options`, `recordbuf-generator` and `recordbuf-codegen`.
 - **The third-party libraries** the modules depend on, at the versions the release is built and tested with: `protobuf-java`, `jakarta.validation-api`, `jspecify`, the Jackson 3 `jackson-databind` and `jackson-core`, `jackson-annotations`, `avro`, `graphql-java` and `federation-graphql-java-support`.
 
 `jackson-annotations` is aligned to 2.22 rather than the 2.21 that Jackson 3 uses on its own. Avro brings Jackson 2 (`com.fasterxml.jackson`) with it, and that Jackson 2 databind needs annotations 2.22. Pinning 2.21 would downgrade the annotations under it, so the BOM takes the higher version.
@@ -224,7 +235,7 @@ The BOM only sets versions. It adds no dependencies, so the modules you declare 
     }
     ```
 
-If you generate code with the protobuf Gradle plugin, the generator zip is resolved in its own configuration, so the BOM does not reach it. Keep its version equal to `{{ maven_version }}`, as in the [Gradle setup](../setup/gradle.md).
+The recordbuf Gradle plugin resolves the generator in its own configuration, so the BOM does not reach it: the generator version is the plugin's. If you generate code with the protobuf Gradle plugin, the generator zip is also resolved in its own configuration, so keep its version equal to `{{ maven_version }}`, as in the [Gradle setup](../setup/gradle.md#already-using-comgoogleprotobuf).
 
 ### Maven
 

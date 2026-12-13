@@ -36,7 +36,7 @@ class DocCommentsDoclintTest {
         Path.of(System.getProperty(GapLedger.PROTO_DIR_PROPERTY, GapLedger.DEFAULT_PROTO_DIR));
     return protoDir
         .toAbsolutePath()
-        .resolve("../../../build/generated/sources/proto/main/recordbuf")
+        .resolve("../../../build/generated/sources/recordbuf/main/java")
         .resolve("bijnagte/recordbuf/fixture/doccomments/rec")
         .normalize();
   }

@@ -31,8 +31,8 @@ class NativeImageMetadataTest {
   private static final String METADATA_ROOT = "META-INF/native-image/recordbuf-generated";
   private static final List<Path> GENERATED_ROOTS =
       List.of(
-          Path.of("build/generated/sources/proto/main/recordbuf"),
-          Path.of("build/generated/sources/proto/test/recordbuf"));
+          Path.of("build/generated/sources/recordbuf/main/java"),
+          Path.of("build/generated/sources/recordbuf/test/java"));
 
   /** What the metadata files of the class path register. */
   private record Registered(Set<String> records, Set<String> constructorOnly, Set<String> args) {}

@@ -4,6 +4,7 @@ import bijnagte.recordbuf.plugin.CodeGenerator;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -24,6 +25,28 @@ final class GenerateCommand extends ProtoCommand {
       description = "Directory to write the generated sources into (created if missing).")
   Path out;
 
+  @Option(
+      names = "--resources-out",
+      paramLabel = "<dir>",
+      description =
+          "Write every generated file that is not a .java file (.graphqls, .schema.json,"
+              + " META-INF/native-image/**) here instead of into --out (created if missing).")
+  Path resourcesOut;
+
+  @Option(
+      names = "--protobuf-java-out",
+      paramLabel = "<dir>",
+      description =
+          "Also write protobuf-java's classes for the inputs here (protoc's --java_out), including"
+              + " recordbuf.RecordbufOptions when an input imports recordbuf_options.proto"
+              + " (created if missing).")
+  Path protobufJavaOut;
+
+  @Override
+  Optional<Path> protobufJavaOut() {
+    return Optional.ofNullable(protobufJavaOut);
+  }
+
   @Override
   CodeGenerator generator() {
     return new CodeGenerator();
@@ -31,7 +54,15 @@ final class GenerateCommand extends ProtoCommand {
 
   @Override
   int onSuccess(CodeGeneratorResponse response, ProtoInputs inputs) throws IOException {
-    int written = OutputWriter.write(out, response.getFileList());
+    int written =
+        OutputWriter.write(out, Optional.ofNullable(resourcesOut), response.getFileList());
+    String into = " into " + out;
+    if (resourcesOut != null) {
+      into += " (sources) and " + resourcesOut + " (resources)";
+    }
+    if (protobufJavaOut != null) {
+      into += "; protobuf-java classes into " + protobufJavaOut;
+    }
     spec.commandLine()
         .getOut()
         .println(
@@ -39,8 +70,8 @@ final class GenerateCommand extends ProtoCommand {
                 + written
                 + " files from "
                 + inputs.files().size()
-                + " .proto files into "
-                + out);
+                + " .proto files"
+                + into);
     return 0;
   }
 }

@@ -1,19 +1,21 @@
 # Build setup
 
-Pick the recipe for your build tool. Each one gets the libraries from Maven Central and the plugin from the GitHub release, with no clone of this repository, and was run against release `{{ maven_version }}`.
+Pick the way to run recordbuf that fits your build. Each recipe gets the libraries from Maven Central, with no clone of this repository.
 
-- [Gradle](gradle.md), Kotlin or Groovy DSL, with the protobuf Gradle plugin.
-- [Maven](maven.md), with `protobuf-maven-plugin`.
-- [protoc directly](protoc.md), for scripts and other build tools.
-- [Command line](cli.md), to try recordbuf with no `protoc` and no build at all.
+- [Gradle](gradle.md), Kotlin or Groovy DSL, with the recordbuf Gradle plugin. The plugin gets `protoc` and the generator from Maven Central, so it is the shortest setup. A recipe for projects that already use the protobuf Gradle plugin is on the same page.
+- [Maven](maven.md), with `protobuf-maven-plugin`. The generator is a zip from the GitHub release.
+- [protoc directly](protoc.md), for scripts and other build tools. The generator is a zip from the GitHub release.
+- [Command line](cli.md), to try recordbuf with no `protoc` and no build at all. It is in the same zip.
+
+Use the Gradle plugin when you build with Gradle. Use the command line to try recordbuf, to check protos in CI with `verify`, or from a build tool with no plugin yet. Use `protoc` directly when something else already drives it.
 
 ## What every setup needs
 
 1. **protoc** itself, ideally the managed one the build plugin downloads (the recipes pin `4.36.2`).
-2. **The recordbuf plugin**, run by protoc as an executable: the per-platform zip from the GitHub release (not on Maven Central).
+2. **The recordbuf generator.** The Gradle plugin resolves it from Maven Central (`recordbuf-generator`, the thin jar). Every other setup runs it as an executable, which protoc needs: the per-platform zip from the GitHub release, with a bundled Java runtime.
 3. **The runtime libraries** on the compile classpath. See the table below.
 4. **Optionally `recordbuf_options.proto`** on protoc's include path, if your `.proto` files use `recordbuf.*` options. The [`recordbuf-options`](../modules/index.md#recordbuf-options) jar contains it.
-5. **A JDK 25 to compile the generated records.** The plugin zip bundles its own Java runtime, so the plugin itself needs no JDK.
+5. **A JDK 25 to compile the generated records.** The plugin zip bundles its own Java runtime, so the generator itself needs no JDK there. The Gradle plugin runs the generator on a Java 25 toolchain.
 
 ## Which libraries do I need?
 
@@ -29,4 +31,4 @@ Generated code never depends on the generator. What it needs depends on the bind
 
 ## Plugin parameters
 
-Pass parameters as comma-separated `key=value` pairs on the plugin, for example `package_suffix=.rec,avro=off`. The full list is in [Plugin parameters](../reference/plugin-parameters.md).
+Pass parameters as comma-separated `key=value` pairs on the plugin, for example `package_suffix=.rec,avro=off`. The Gradle plugin has a typed property for most of them instead. The full list is in [Plugin parameters](../reference/plugin-parameters.md).

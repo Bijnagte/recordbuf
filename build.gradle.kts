@@ -50,10 +50,12 @@ subprojects {
 //     as a single deployment (`jreleaserDeploy`). Credentials and the GPG key are read there from
 //     JRELEASER_* environment variables; see the README's Publishing section.
 //
-// Only the modules a consumer puts on a classpath or a protoc include path are published. `fixtures` (the
-// compatibility suite) is never released, and neither are `generator` and `codegen`: the plugin is only run by
-// protoc, so it ships as the per-platform zips of the GitHub release (see generator/build.gradle.kts), which keeps
-// its large jars off Maven Central. `options` ships recordbuf_options.proto as a resource in a plain jar (see
+// Only the modules a consumer puts on a classpath, a protoc include path or a build tool's plugin classpath are
+// published. `fixtures` (the compatibility suite) is never released. `generator` is published as its thin jar
+// (its libraries are POM dependencies; the Shadow variant is kept out of the published component, see
+// generator/build.gradle.kts) together with `codegen`, which it depends on. The fat jar and the per-platform jlink
+// zips stay GitHub-release-only (see generator/build.gradle.kts), which keeps its large jars off Maven Central.
+// `options` ships recordbuf_options.proto as a resource in a plain jar (see
 // options/build.gradle.kts). `bom` is a java-platform (pom packaging, no jars of its own). Coordinates are
 // the inherited group/version above, i.e. io.github.bijnagte.recordbuf:<module>:<version>.
 val publishedModules =
@@ -64,6 +66,8 @@ val publishedModules =
         ":recordbuf-graphql",
         ":recordbuf-grpc",
         ":recordbuf-options",
+        ":recordbuf-codegen",
+        ":recordbuf-generator",
         ":recordbuf-bom",
     )
 
@@ -201,7 +205,7 @@ subprojects {
 // to the catalog's `checkstyle` pin (14.4.0, JDK 21+; our Java 25 toolchain satisfies it).
 //
 // Task source is first-party `src/` plus the recordbuf-generated `.rec` output under
-// build/generated/**/recordbuf/**/rec/ (only :recordbuf-fixtures carries generated dirs). The
+// build/generated/sources/**/recordbuf/**/rec/ (only fixtures and benchmarks carry it). The
 // recordbuf output now emits a minimal Javadoc on every generated type, so it is checkstyle-clean
 // and is brought into scope -- closing the last gap that left MissingJavadocType un-enforced on
 // generated code. The protobuf-java/Avro reference output (the natural, un-suffixed package) and
@@ -240,7 +244,8 @@ subprojects {
                             "include" to
                                 arrayOf(
                                     "src/${seg}/**/*.java",
-                                    "build/generated/sources/proto/${seg}/recordbuf/**/rec/**/*.java",
+                                    // The recordbuf Gradle plugin's output (fixtures, benchmarks).
+                                    "build/generated/sources/recordbuf/${seg}/java/**/rec/**/*.java",
                                 ),
                             "exclude" to arrayOf("**/com/google/protobuf/compiler/**"),
                         )
@@ -270,7 +275,7 @@ subprojects {
 // the reverse include as well, so the samples are not part of this build; `check` runs each one as a
 // separate Gradle invocation instead. A change here that breaks a sample fails the build. The nested
 // builds run one after another, not in parallel: each substitutes the same recordbuf projects, so
-// concurrent runs would race on the same jars and launcher.
+// concurrent runs would race on the same jars.
 val sampleDirs = listOf("petstore", "petstore-dgs", "petstore-micronaut", "petstore-quarkus")
 
 // Task name for a sample directory: petstore -> petstoreSample, petstore-dgs -> petstoreDgsSample.
@@ -284,19 +289,24 @@ sampleDirs.forEachIndexed { index, dir ->
         description = "Builds and tests samples/$dir against the generator and runtime in this repo."
         // The sample's own build compiles these projects too. Build them here first, so the nested
         // Gradle finds them up to date instead of racing this build for the same output directories.
+        // The samples generate through the recordbuf Gradle plugin (the gradle-plugin build), which runs
+        // the generator jar with its codegen and options jars, so those are built here as well.
         dependsOn(
-            ":recordbuf-generator:installDist",
+            gradle.includedBuild("gradle-plugin").task(":jar"),
+            ":recordbuf-generator:jar",
+            ":recordbuf-codegen:jar",
+            ":recordbuf-options:jar",
             ":recordbuf-runtime:jar",
             ":recordbuf-json:jar",
             ":recordbuf-avro:jar",
             ":recordbuf-graphql:jar",
             ":recordbuf-grpc:jar",
         )
-        // The nested build keeps its own task history, so it re-runs those jars and the launcher install
-        // and rewrites them. Run it after every other module finished, so it cannot do that while a
-        // module's protoc is executing the launcher.
+        // The nested build keeps its own task history, so it re-runs those jars and rewrites them. Run it
+        // after every other module finished, so it cannot do that while a module's generation is
+        // reading them.
         // `build` only exists in the task graph when `build` is the entry point; under `check` the
-        // modules' `check` and `test` tasks are what run the launcher, so order after those too.
+        // modules' `check` and `test` tasks are what run the generator, so order after those too.
         mustRunAfter(
             listOf("generator", "runtime", "json", "avro", "graphql", "grpc", "codegen", "options", "fixtures", "benchmarks")
                 .flatMap { listOf(":recordbuf-$it:build", ":recordbuf-$it:check", ":recordbuf-$it:test") }
@@ -307,6 +317,20 @@ sampleDirs.forEachIndexed { index, dir ->
     }
 }
 
+// The Gradle plugin is an included build (settings.gradle.kts, KTD5), so none of the `subprojects {}` gates
+// above reach it; it wires its own. Root `check` runs its `check`, and the root publish task name below
+// stages its jar and marker into this build's staging-deploy directory (KTD11).
+val gradlePluginBuild = gradle.includedBuild("gradle-plugin")
+
 tasks.named("check") {
     dependsOn(sampleDirs.map { sampleTaskName(it) })
+    dependsOn(gradlePluginBuild.task(":check"))
+}
+
+// The root has no `maven-publish` of its own, so `./gradlew publishAllPublicationsToStagingRepository` (the
+// publish workflow) reaches only the published subprojects. This root task of the same name adds the plugin build.
+tasks.register("publishAllPublicationsToStagingRepository") {
+    group = "publishing"
+    description = "Stages the Gradle plugin build's publications; the published modules stage through their own task of this name."
+    dependsOn(gradlePluginBuild.task(":publishAllPublicationsToStagingRepository"))
 }

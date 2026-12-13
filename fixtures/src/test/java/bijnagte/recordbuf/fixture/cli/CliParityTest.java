@@ -17,7 +17,8 @@ import org.junit.jupiter.api.io.TempDir;
  * The standalone CLI must produce exactly what protoc plus the plugin produces. The real fat jar is
  * run as a subprocess (so its bundled protoc and include extraction are exercised too) over the
  * fixtures' test protos with the options the build passes protoc, and its output tree is compared
- * byte for byte with the tree {@code generateTestProto} wrote through the real protoc and launcher.
+ * byte for byte with the tree {@code generateParityReferenceProto} wrote through the real protoc
+ * and launcher.
  */
 class CliParityTest {
 

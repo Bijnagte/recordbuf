@@ -19,7 +19,7 @@ The emitted `$schema` names the version used.
 
 `pet.proto` gives `jsonschema/<java package path>/pet.schema.json`, under the plugin's output directory. Each message and enum is a named entry under `$defs`, named by its proto path inside the file (`Pet`, `Order.Line`). A message in another file is a relative `$ref` to that file's schema, so the referenced file must have the bridge on too, or generation fails.
 
-A build copies the files into classpath resources, as [fixtures/build.gradle](https://github.com/Bijnagte/recordbuf/blob/main/fixtures/build.gradle) does. Two enabled files that would write the same path (the same file name in the same Java package) fail generation.
+With the [Gradle plugin](../setup/gradle.md) the files are in the generated resources (`build/generated/resources/recordbuf/<sourceSet>`) and so on the classpath and in the jar, with no copy step. Other builds copy them into classpath resources. Two enabled files that would write the same path (the same file name in the same Java package) fail generation.
 
 ## What the schema says
 

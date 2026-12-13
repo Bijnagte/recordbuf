@@ -8,12 +8,12 @@ take the code and the wiring recordbuf generates.
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto (shared)"] -->|"protoc + recordbuf<br/>graphql=on"| rec["Records, Avro twins, converters"]
+  proto["petstore.proto (shared)"] -->|"recordbuf Gradle plugin<br/>graphql = true"| rec["Records, Avro twins, converters"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST controllers<br/>(Jackson databind + RecordbufJsonModule)"]
   svc --> grpc["gRPC services (micronaut-grpc binds the ImplBase beans)"]
   svc --> gql["GraphQL data fetchers"]
-  proto -->|"graphql=on parameter"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
+  proto -->|"graphql = true"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
   sdl --> bean["GraphQL bean (GraphQlConfig)"]
   gql --> bean
   bean --> http["POST /graphql (micronaut-graphql)"]
@@ -27,7 +27,7 @@ flowchart TB
 
 | Feature | Where to look |
 |---|---|
-| Records generated from one schema, with the GraphQL surface switched on by a plugin parameter | `samples/proto/petstore/v1/petstore.proto` (shared; this build adds `../proto` as a proto source directory), `option 'graphql=on'` in `build.gradle` |
+| Records generated from one schema, with the GraphQL surface switched on by a plugin setting | `samples/proto/petstore/v1/petstore.proto` (shared; this build adds `../proto` as a proto source directory), `graphql = true` in `build.gradle.kts` |
 | REST with the records as bodies, through Jackson databind (not Micronaut Serde) | `rest/`, `config/JsonConfig` |
 | The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
 | Validation with Hibernate Validator used directly, on every transport | `config/ValidationConfig`, `rest/RestValidation`, `grpc/GrpcCalls`, `graphql/GraphQlValidation` |
@@ -67,7 +67,7 @@ websocat -E --protocol graphql-transport-ws ws://localhost:8080/graphql   # then
 ```
 
 Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting). It runs on the JVM only; [Native](#native) covers the executable. Most
-tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): `build.gradle`
+tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): `build.gradle.kts`
 compiles its four source directories into the test source set, and the
 `scenarios/Micronaut*ScenariosTest` classes start the app on random HTTP and gRPC ports
 (`src/test/resources/application-test.properties`) and bind each scenario class to it, with the
@@ -111,12 +111,12 @@ bean. `PetGrpcService` and `OrderGrpcService` extend the generated `ImplBase` cl
 `@Singleton`s, so there is nothing else to register. Reflection is one more `BindableService` bean
 (`grpc/GrpcReflection`, `ProtoReflectionServiceV1` from `grpc-services`). The Micronaut platform
 manages grpc-java 1.82, recordbuf-grpc builds against 1.84, and Gradle would mix the two, so
-`build.gradle` imports the `grpc-bom` at the version in the catalog.
+`build.gradle.kts` imports the `grpc-bom` at the version in the catalog.
 
 **GraphQL: a `GraphQL` bean.** `micronaut-graphql` serves whichever `GraphQL` bean the app defines.
 `graphql/GraphQlConfig` builds it: it parses the runtime's scalar and federation files by URL
 (`RecordbufGraphQl.scalarsSchemaUrl()`, `federationSchemaUrl()`), the generated `petstore.graphqls`
-(`build.gradle` copies it into the jar's resources) and the hand-written root file, applies
+(the recordbuf plugin puts it in the jar's resources) and the hand-written root file, applies
 `RecordbufGraphQl.configure` with `PetstoreGraphQlWiring` plus the root data fetchers, and builds the
 schema with `RecordbufGraphQl.federated`. `configure` also gives each view interface the records
 implement (`PetIdView`, `PetDataView`, ...) a type resolver that maps a record to its object type by
@@ -182,7 +182,7 @@ piece lives follows who owns the class:
 | Metadata | Where | What it is for |
 |---|---|---|
 | The 20 Jackson serializer, deserializer and key classes that generated records name in `@JsonSerialize`/`@JsonDeserialize` (`FormatSerializer`, `JsonBytes.B64Serializer`, `JavaTimeTemporal.*`, ...): their no-argument constructors | `recordbuf-json` jar, `META-INF/native-image/io.github.bijnagte.recordbuf/recordbuf-json/reachability-metadata.json` | Jackson creates them by reflection. Without the entry, serializing a record fails with "has no default (no arg) constructor". |
-| The generated records (and the nested record of a map field, and the value records of oneof cases): constructors, methods and fields. The Avro twins (`OrderEventAvro`, `OrderAvro`, `RecordbufUnknownField`, ...): constructors | Written by the generator (`native_image=on` in `build.gradle`) to `META-INF/native-image/recordbuf-generated/**` next to the generated sources; `processResources` copies it into the jar's resources | Jackson reads the record components, annotations and creators of every record, and the sample's Hibernate Validator reads its fields. Avro's `SpecificData` finds a twin by name and instantiates it: without the entry `AvroEventLog` decodes a `GenericData.Record` and the cast to the twin fails. The same generated `native-image.properties` initializes the Avro package at run time. See [Native image](https://bijnagte.github.io/recordbuf/reference/native-image/). |
+| The generated records (and the nested record of a map field, and the value records of oneof cases): constructors, methods and fields. The Avro twins (`OrderEventAvro`, `OrderAvro`, `RecordbufUnknownField`, ...): constructors | Written by the generator (`nativeImage = true` in `build.gradle.kts`) to `META-INF/native-image/recordbuf-generated/**` in the generated resources, which the recordbuf plugin puts in the jar | Jackson reads the record components, annotations and creators of every record, and the sample's Hibernate Validator reads its fields. Avro's `SpecificData` finds a twin by name and instantiates it: without the entry `AvroEventLog` decodes a `GenericData.Record` and the cast to the twin fails. The same generated `native-image.properties` initializes the Avro package at run time. See [Native image](https://bijnagte.github.io/recordbuf/reference/native-image/). |
 | The `io.micronaut.configuration.graphql.ws` message classes | This sample, `src/main/resources/META-INF/native-image/io.github.bijnagte.petstore/petstore-micronaut/reachability-metadata.json` | `micronaut-graphql` 5.1.0 reads and writes graphql-ws messages with Jackson and ships metadata only for its HTTP bodies. Without them the `connection_init` message cannot be read and no `connection_ack` is sent. |
 | The graphql-java message bundles (`i18n.Execution`, `General`, `Parsing`, `Scalars`, `Validation`) | `recordbuf-graphql` jar, `META-INF/native-image/io.github.bijnagte.recordbuf/recordbuf-graphql/reachability-metadata.json` | graphql-java looks them up when it reports an input error (the `@oneOf` scenario). |
 | `config/ValidationConfig` builds the validator with Hibernate Validator's reflection accessors and a direct access context when it runs as a native image | The sample's code | Hibernate Validator 9's default accessors define classes at runtime, which a native image cannot do, and its lookup-based access calls a caller-sensitive JDK method reflectively. The JVM run keeps the default accessors. |
@@ -195,7 +195,6 @@ runtime change that breaks reflection.
 ## Using recordbuf with Micronaut in your own project
 
 This build is the template; see the [Spring sample](../petstore/README.md#using-recordbuf-in-your-own-project)
-for the two differences (depend on the released `io.github.bijnagte.recordbuf` artifacts instead of
-including this repository, and point the protobuf Gradle plugin at the released
-`protoc-gen-recordbuf` launcher). Versions: Micronaut platform 5.2.9, Micronaut Gradle plugin 5.1.0,
+for the two differences (depend on the released `io.github.bijnagte.recordbuf` artifacts and plugin
+instead of including this repository, and let the plugin resolve the released generator). Versions: Micronaut platform 5.2.9, Micronaut Gradle plugin 5.1.0,
 Gradle 9.9.1; the Micronaut platform BOM is applied by the plugin (`micronaut { version = ... }`).
