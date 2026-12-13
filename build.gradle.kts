@@ -244,11 +244,8 @@ subprojects {
                             "include" to
                                 arrayOf(
                                     "src/${seg}/**/*.java",
-                                    // The recordbuf Gradle plugin's output (fixtures).
+                                    // The recordbuf Gradle plugin's output (fixtures, benchmarks).
                                     "build/generated/sources/recordbuf/${seg}/java/**/rec/**/*.java",
-                                    // The protobuf plugin's recordbuf output (benchmarks, until they
-                                    // move to the recordbuf Gradle plugin).
-                                    "build/generated/sources/proto/${seg}/recordbuf/**/rec/**/*.java",
                                 ),
                             "exclude" to arrayOf("**/com/google/protobuf/compiler/**"),
                         )
