@@ -11,11 +11,12 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * GraphQL mutations that read the generated input types into the records: {@code createPet}, {@code
- * updatePet}, {@code deletePet}, {@code placeOrder} and {@code advanceOrder}, the {@code not_empty}
- * violation, a malformed id and the {@code @oneOf} {@code kind} input. A framework that does not
- * bind these inputs can leave this class out. Each scenario sends its subject mutation itself; the
- * data it needs first comes from {@link PetStoreFixtures}.
+ * GraphQL mutations that read the generated input types into the records: {@code createPet} (a
+ * {@code PetDataInput}), {@code updatePet} (the flat {@code UpdatePetRequestInput}), {@code
+ * deletePet}, {@code placeOrder} (its pet ids a list of {@code PetIdInput}) and {@code
+ * advanceOrder}, the {@code not_empty} violation, a malformed id and the {@code @oneOf} {@code
+ * kind} input. A framework that does not bind these inputs can leave this class out. Each scenario
+ * sends its subject mutation itself; the data it needs first comes from {@link PetStoreFixtures}.
  */
 public abstract class GraphQlMutationScenarios {
 
@@ -79,14 +80,16 @@ public abstract class GraphQlMutationScenarios {
         graphQl
             .execute(
                 """
-                mutation($input: PetInput!) {
-                  updatePet(input: $input) { id name kind { __typename } }
+                mutation($input: UpdatePetRequestInput!) {
+                  updatePet(input: $input) { id name addedAt updatedAt kind { __typename } }
                 }
                 """,
                 Map.of("input", input))
             .assertNoErrors();
     assertEquals("After", updated.data().at("/updatePet/name").asString());
     assertEquals("Dog", updated.data().at("/updatePet/kind/__typename").asString());
+    assertEquals(id, updated.data().at("/updatePet/id").asString());
+    assertTrue(updated.data().at("/updatePet/updatedAt").isString(), updated.body().toString());
 
     GraphQlClient.Response later =
         graphQl
@@ -139,7 +142,7 @@ public abstract class GraphQlMutationScenarios {
                     "input",
                     Map.of(
                         "petIds",
-                        List.of(first, second),
+                        GraphQlData.petIdInputs(first, second),
                         "attributes",
                         List.of(Map.of("key", "gift", "value", "yes")))))
             .assertNoErrors();
@@ -200,13 +203,21 @@ public abstract class GraphQlMutationScenarios {
     assertTrue(response.message(0).contains("petIds"), response.message(0));
   }
 
+  /** The id is flat in {@code UpdatePetRequestInput}, so its input path is {@code input.id}. */
   @Test
-  void createPetWithAMalformedIdNamesTheInputPath() {
+  void updatePetWithAMalformedIdNamesTheInputPath() {
     Map<String, Object> input = new HashMap<>(GraphQlData.dogInput("Broken"));
     input.put("id", "not-a-uuid");
 
     GraphQlClient.Response response =
-        graphQl().execute(GraphQlData.CREATE_PET, Map.of("input", input));
+        graphQl()
+            .execute(
+                """
+                mutation($input: UpdatePetRequestInput!) {
+                  updatePet(input: $input) { id }
+                }
+                """,
+                Map.of("input", input));
 
     assertEquals(1, response.errors().size(), response.body().toString());
     assertEquals("BAD_REQUEST", response.classification(0));

@@ -35,7 +35,7 @@ public abstract class GraphQlSubscriptionScenarios {
             .subscriptions()
             .open(
                 target.httpBase(),
-                "subscription { watchOrder(orderId: \"" + order + "\") { orderId status } }")) {
+                "subscription { watchOrder(orderId: \"" + order + "\") { id status } }")) {
       JsonNode first = subscription.awaitFirst(Duration.ofSeconds(30));
       assertEquals("ORDER_STATUS_PLACED", first.at("/data/watchOrder/status").asString());
       for (String status :
@@ -52,7 +52,7 @@ public abstract class GraphQlSubscriptionScenarios {
               "ORDER_STATUS_SHIPPED",
               "ORDER_STATUS_DELIVERED"),
           updates.stream().map(u -> u.at("/data/watchOrder/status").asString()).toList());
-      assertEquals(order, updates.get(0).at("/data/watchOrder/orderId").asString());
+      assertEquals(order, updates.get(0).at("/data/watchOrder/id").asString());
     }
   }
 }

@@ -11,7 +11,6 @@ import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import io.github.bijnagte.petstore.model.WatchOrderRequest;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.stereotype.Component;
@@ -36,12 +35,12 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
 
   @Override
   public void getOrder(GetOrderRequest request, StreamObserver<Order> responseObserver) {
-    GrpcCalls.respond(responseObserver, () -> orders.get(request.id()));
+    GrpcCalls.respond(responseObserver, () -> orders.get(request));
   }
 
   @Override
   public void advanceOrder(AdvanceOrderRequest request, StreamObserver<Order> responseObserver) {
-    GrpcCalls.respond(responseObserver, () -> orders.advance(request.orderId(), request.status()));
+    GrpcCalls.respond(responseObserver, () -> orders.advance(request, request.status()));
   }
 
   /**
@@ -57,7 +56,7 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     try {
       handle =
           orders.watch(
-              UUID.fromString(request.orderId()),
+              request,
               update -> {
                 responseObserver.onNext(update);
                 if (update.status() == OrderStatus.ORDER_STATUS_DELIVERED) {

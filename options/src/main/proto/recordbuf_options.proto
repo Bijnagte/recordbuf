@@ -69,6 +69,12 @@ extend google.protobuf.FileOptions {
     // fields, so a framework that builds a schema from the canonical constructor needs to be told
     // to skip them. The value form and the import rules are those of (recordbuf.java_annotation).
     repeated recordbuf.JavaAnnotation carrier_java_annotation = 50024;
+    // (recordbuf.view_naming) -- the file's rule for naming the view interface of each view it
+    // declares (see (recordbuf.view)): the interface is <prefix><Message><suffix>. A member set
+    // here, even to "", overrides the `view_prefix` / `view_suffix` plugin parameters, which sit
+    // above the default (no prefix, suffix "View"). A view's own `name` overrides both. See the
+    // ViewNaming message below.
+    optional recordbuf.ViewNaming view_naming = 50027;
 };
 // (recordbuf.jackson_format) -- per-field rendering for a temporal WKT field
 // (google.protobuf.Timestamp / Duration) on a jackson-enabled file: "json" (ISO-8601 text,
@@ -120,9 +126,21 @@ extend google.protobuf.FieldOptions {
     // rules are those of (recordbuf.java_annotation). Java copies a component annotation to the
     // accessor, field and canonical-constructor parameter as the annotation's @Target allows. A
     // oneof member is a generation error: annotate the oneof with (recordbuf.oneof_java_annotation).
+    // On a view's field, the annotations are also copied onto its view interface method and every
+    // composite's flat accessor for it, so the annotation must allow methods.
     repeated recordbuf.JavaAnnotation field_java_annotation = 50023;
+    // (recordbuf.flatten) -- flattens a view-typed field into its message (the composite): the
+    // record, Jackson JSON, JSON Schema and GraphQL expose the view's fields as the composite's
+    // own, while protobuf binary, proto3 JSON and Avro keep the view nested. The field's type must
+    // be a view (see (recordbuf.view)). Only a singular message field can be flattened: a repeated,
+    // map or oneof-member field, or a scalar, enum or well-known-type field, is a generation error.
+    // A flattened view is required: `{}` makes the field (recordbuf.constraints).not_null, so the
+    // composite implements the view's interface and an absent view is a decode or construction
+    // violation. `{nullable: true}` keeps it optional. See the FlattenOptions message below.
+    optional recordbuf.FlattenOptions flatten = 50026;
 };
-// (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity with a single-field key.
+// (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity, keyed by one field: a scalar
+// or a flattened id view, whose flat leaves then form the key.
 extend google.protobuf.MessageOptions {
     optional recordbuf.EntityKey entity = 50015;
     // (recordbuf.graphql_usage) -- how the GraphQL bridge uses the message: as an output type, an
@@ -146,14 +164,41 @@ extend google.protobuf.MessageOptions {
     // invalid value (see JavaAnnotation) fails generation. Only the message's own record is
     // annotated, not its map-entry or oneof value records.
     repeated recordbuf.JavaAnnotation java_annotation = 50021;
+    // (recordbuf.view) -- declares the message a view: a message other messages can flatten (see
+    // (recordbuf.flatten)). Its record and every composite that requires it implement its
+    // generated view interface. An empty `{}` names the interface by the naming rules
+    // ((recordbuf.view_naming), then the `view_prefix` / `view_suffix` plugin parameters, then
+    // <Message>View). Declaring is the only way to flatten a view generated in another module. See
+    // the ViewOptions message below.
+    optional recordbuf.ViewOptions view = 50025;
 };
 // The members of (recordbuf.entity).
 message EntityKey {
-    // The name of the message's key field: a singular scalar (or `java_type` format) field.
+    // The name of the message's key field: a singular scalar (or `java_type` format) field, or a
+    // singular flattened field whose type is a view (an id view). The key of an id view is all of the
+    // view's flat leaves, which must be scalars, and the federation @key lists them flat.
     optional string key = 1;
     // false marks the message as a stub for an entity owned by another subgraph: it must hold
     // only its key field, and edges to it resolve to a stub built from the id without a loader.
     optional bool resolvable = 2 [default = true];
+}
+// The members of (recordbuf.view).
+message ViewOptions {
+    // The view interface's simple name; it overrides every naming rule.
+    optional string name = 1;
+}
+// The members of (recordbuf.flatten).
+message FlattenOptions {
+    // true keeps the view optional: its component and flat accessors are @Nullable, an absent view
+    // is null, and the composite does not implement the view's interface. Contradicts
+    // (recordbuf.constraints).not_null on the same field, which is a generation error.
+    optional bool nullable = 1;
+}
+// The members of (recordbuf.view_naming). An absent member leaves that part to the plugin
+// parameter or the default; a member set to "" means no prefix or no suffix.
+message ViewNaming {
+    optional string prefix = 1;
+    optional string suffix = 2;
 }
 // The value of the *_java_annotation options: one Java annotation. Generation fails when a type
 // name is not a canonical fully-qualified Java name (a nested type is Outer.Inner, never

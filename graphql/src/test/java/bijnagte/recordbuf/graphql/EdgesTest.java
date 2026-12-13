@@ -281,4 +281,72 @@ class EdgesTest {
     String message = result.getErrors().get(0).getMessage();
     assertTrue(message.contains("\"" + Pet.class.getName() + "\""), message);
   }
+
+  // --- composite id view keys (U9 of the view composition plan) ---
+
+  /** A two-leaf id view key, as a generated edge passes it after {@code toKey()}. */
+  record AnimalId(String tenantId, String id) {}
+
+  record Animal(AnimalId animalId, String name) {}
+
+  record Zoo(List<AnimalId> animalIds) {}
+
+  @Test
+  void toManyOverCompositeIdViewsBatchesOnceAndKeepsOrder() {
+    List<Set<AnimalId>> batches = new ArrayList<>();
+    MappedBatchLoader<AnimalId, Animal> loader =
+        keys -> {
+          batches.add(keys);
+          Map<AnimalId, Animal> found = new HashMap<>();
+          keys.forEach(key -> {
+            if (!key.id().equals("gone")) {
+              found.put(key, new Animal(key, key.tenantId() + "/" + key.id()));
+            }
+          });
+          return CompletableFuture.completedFuture(found);
+        };
+    List<AnimalId> ids =
+        List.of(new AnimalId("t1", "a"), new AnimalId("t1", "gone"), new AnimalId("t2", "a"));
+    GraphQlFileWiring wiring =
+        builder ->
+            builder
+                .type("Query", type -> type.dataFetcher("zoos", env -> List.of(new Zoo(ids))))
+                .type(
+                    "Zoo",
+                    type ->
+                        type.dataFetcher(
+                            "animals",
+                            env ->
+                                Edges.loadMany(
+                                    env, Animal.class, Sources.source(env, Zoo.class).animalIds())))
+                .type(
+                    "Animal",
+                    type ->
+                        type.dataFetcher("name", env -> Sources.source(env, Animal.class).name()));
+    GraphQLSchema schema =
+        TestGraphQl.schema(
+            """
+            type Query { zoos: [Zoo!]! }
+            type Zoo { animals: [Animal]! }
+            type Animal { name: String! }
+            """,
+            wiring);
+
+    ExecutionResult result =
+        TestGraphQl.execute(
+            schema,
+            DataLoaders.register(new DataLoaderRegistry(), Animal.class, loader),
+            "{ zoos { animals { name } } }");
+
+    JsonNode data = TestGraphQl.data(result);
+    assertEquals("t1/a", data.at("/zoos/0/animals/0/name").stringValue());
+    assertTrue(data.at("/zoos/0/animals/1").isNull());
+    assertEquals("t2/a", data.at("/zoos/0/animals/2/name").stringValue());
+    assertEquals(1, batches.size());
+    assertEquals(Set.copyOf(ids), batches.get(0));
+    assertEquals(1, result.getErrors().size());
+    assertTrue(
+        result.getErrors().get(0).getMessage().contains("gone"),
+        result.getErrors().get(0).getMessage());
+  }
 }

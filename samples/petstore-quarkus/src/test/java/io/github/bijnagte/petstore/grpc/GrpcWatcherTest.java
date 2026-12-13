@@ -7,10 +7,12 @@ import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderIdView;
 import io.github.bijnagte.petstore.model.OrderServiceGrpc;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import io.github.bijnagte.petstore.model.WatchOrderRequest;
 import io.grpc.ManagedChannel;
@@ -21,7 +23,6 @@ import jakarta.inject.Inject;
 import java.net.URL;
 import java.util.Iterator;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
@@ -47,34 +48,34 @@ class GrpcWatcherTest {
   void watchingToDeliveredReleasesTheWatcherAndALaterAdvanceSucceeds() throws Exception {
     Pet pet =
         pets.create(
-            Pet.builder()
+            PetData.builder()
                 .name("Finisher")
                 .kind(Bird.builder().species("Parrot").canTalk(true).build())
                 .build());
-    Order order = orders.place(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build());
+    Order order = orders.place(PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build());
     ManagedChannel channel =
         ManagedChannelBuilder.forAddress("localhost", http.getPort()).usePlaintext().build();
     try {
       Iterator<OrderStatusUpdate> updates =
           OrderServiceGrpc.newBlockingStub(channel)
-              .watchOrder(WatchOrderRequest.builder().orderId(order.id().toString()).build());
+              .watchOrder(WatchOrderRequest.builder().orderId(order.toOrderId()).build());
       assertEquals(OrderStatus.ORDER_STATUS_PLACED, updates.next().status());
-      assertEquals(1, orders.watcherCount(order.id()));
+      assertEquals(1, orders.watcherCount(order));
 
-      orders.advance(order.id(), OrderStatus.ORDER_STATUS_DELIVERED);
+      orders.advance(order, OrderStatus.ORDER_STATUS_DELIVERED);
 
       assertEquals(OrderStatus.ORDER_STATUS_DELIVERED, updates.next().status());
       assertFalse(updates.hasNext());
-      awaitWatchers(order.id(), 0);
+      awaitWatchers(order, 0);
       assertEquals(
           OrderStatus.ORDER_STATUS_SHIPPED,
-          orders.advance(order.id(), OrderStatus.ORDER_STATUS_SHIPPED).status());
+          orders.advance(order, OrderStatus.ORDER_STATUS_SHIPPED).status());
     } finally {
       channel.shutdownNow();
     }
   }
 
-  private void awaitWatchers(UUID orderId, int expected) throws InterruptedException {
+  private void awaitWatchers(OrderIdView orderId, int expected) throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
     while (orders.watcherCount(orderId) != expected && System.nanoTime() < deadline) {
       Thread.sleep(10);

@@ -32,11 +32,17 @@ public final class RecordbufGraphQl {
   private RecordbufGraphQl() {}
 
   /**
-   * Adds the shared scalars to {@code wiring} and applies each file wiring to it.
+   * Adds the shared scalars to {@code wiring}, applies each file wiring to it, and gives each
+   * interface the file wirings declare a type resolver that maps a record to its object type by
+   * class, over the implementing types of all {@code fileWirings}. An interface's implementing
+   * types can be declared in other files, so pass the wirings of every file of the schema in one
+   * call.
    *
    * @param wiring the runtime wiring under construction
    * @param fileWirings the generated wirings of the schema's files
    * @return {@code wiring}, for chaining
+   * @throws IllegalArgumentException when two file wirings map one record class to different object
+   *     types
    */
   public static RuntimeWiring.Builder configure(
       RuntimeWiring.Builder wiring, GraphQlFileWiring... fileWirings) {
@@ -44,6 +50,7 @@ public final class RecordbufGraphQl {
     for (GraphQlFileWiring fileWiring : fileWirings) {
       fileWiring.configure(wiring);
     }
+    Interfaces.register(wiring, fileWirings);
     return wiring;
   }
 

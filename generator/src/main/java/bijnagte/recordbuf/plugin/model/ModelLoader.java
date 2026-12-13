@@ -72,6 +72,7 @@ public final class ModelLoader {
   private static final String ONEOF_JAVA_ANNOTATION = "recordbuf.oneof_java_annotation";
   private static final String FIELD_JAVA_ANNOTATION = "recordbuf.field_java_annotation";
   private static final String CARRIER_JAVA_ANNOTATION = "recordbuf.carrier_java_annotation";
+  private static final String FLATTEN = "recordbuf.flatten";
 
   public ModelLoader(FileTable table, String javaPackageForThisFile) {
     this.table = table;
@@ -113,6 +114,7 @@ public final class ModelLoader {
         .featureOptions(featureOptions(options))
         .serviceRequestTypes(serviceRequestTypes(fdp))
         .services(loadServices(fdp))
+        .viewNaming(ProtoOptions.viewNaming(options))
         .build();
   }
 
@@ -271,6 +273,9 @@ public final class ModelLoader {
                   + "\" but the option does not apply to a oneof member; annotate the oneof with "
                   + ONEOF_JAVA_ANNOTATION);
         }
+        if (f.flatten()) {
+          throw flattenMisuse(f, "a oneof member cannot be flattened");
+        }
         // Group by oneofIndex. Top-level fields stay in declaration order in the flat list.
         oneofMembersByIndex.computeIfAbsent(raw.getOneofIndex(), k -> new ArrayList<>()).add(f);
       } else {
@@ -281,6 +286,7 @@ public final class ModelLoader {
     // Constraint applicability needs the final field shape, so it runs once maps are expanded (a
     // map is a repeated message field until then). Oneof members are checked alongside.
     fields.forEach(ModelLoader::requireApplicableConstraints);
+    fields.forEach(ModelLoader::requireApplicableFlatten);
     oneofMembersByIndex
         .values()
         .forEach(ms -> ms.forEach(ModelLoader::requireApplicableConstraints));
@@ -387,6 +393,7 @@ public final class ModelLoader {
                 "message \"" + m.getName() + "\"",
                 ProtoOptions.javaAnnotations(m.getOptions())))
         .carrierAnnotations(carrierAnnotations)
+        .view(ProtoOptions.view(m.getOptions()))
         .build();
   }
 
@@ -581,6 +588,7 @@ public final class ModelLoader {
         .jsonName(synthetic.jsonName())
         .constraints(synthetic.constraints())
         .javaAnnotations(synthetic.javaAnnotations())
+        .flatten(synthetic.flatten())
         .build();
   }
 
@@ -812,13 +820,14 @@ public final class ModelLoader {
             label == FieldLabel.REPEATED
                 && f.getOptions().hasPacked()
                 && !f.getOptions().getPacked())
-        .constraints(ProtoOptions.constraints(f.getOptions()))
+        .constraints(ProtoOptions.fieldConstraints(f))
         .ref(ref)
         .javaAnnotations(
             javaAnnotations(
                 FIELD_JAVA_ANNOTATION,
                 "field \"" + owner.getName() + "." + f.getName() + "\"",
                 ProtoOptions.javaAnnotations(f.getOptions())))
+        .flatten(ProtoOptions.flatten(f.getOptions()))
         .build();
   }
 
@@ -978,6 +987,37 @@ public final class ModelLoader {
   private static IllegalStateException constraintMisuse(Field f, String constraint, String why) {
     return new IllegalStateException(
         CONSTRAINTS + " " + constraint + " is set on field \"" + f.name() + "\" but " + why);
+  }
+
+  /**
+   * Fails generation when {@code recordbuf.flatten} is set on a field that is not a singular
+   * generated message: a repeated or map field, or a scalar, enum or well-known-type field. A oneof
+   * member is rejected where the members are routed.
+   */
+  private static void requireApplicableFlatten(Field f) {
+    if (!f.flatten()) {
+      return;
+    }
+    switch (f.shape()) {
+      case FieldShape.Map _ -> throw flattenMisuse(f, "a map field cannot be flattened");
+      case FieldShape.Message _ -> {
+        if (f.isRepeated()) {
+          throw flattenMisuse(f, "a repeated field cannot be flattened");
+        }
+      }
+      case FieldShape.Scalar scalar -> throw flattenNonMessage(f, scalar.proto().protoName());
+      case FieldShape.Enum _ -> throw flattenNonMessage(f, "enum");
+      case FieldShape.Wkt wkt -> throw flattenNonMessage(f, wkt.wkt().fqn());
+    }
+  }
+
+  private static IllegalStateException flattenNonMessage(Field f, String kind) {
+    return flattenMisuse(
+        f, "it applies only to a singular message field (the field is " + kind + ")");
+  }
+
+  private static IllegalStateException flattenMisuse(Field f, String why) {
+    return new IllegalStateException(FLATTEN + " is set on field \"" + f.name() + "\" but " + why);
   }
 
   private static void requireNonEmptyMapJavaType(

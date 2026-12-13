@@ -8,6 +8,7 @@ import io.github.bijnagte.petstore.model.Cat;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +18,9 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The REST surface: CRUD with the records as JSON, the {@code Invalid request} problem body, and
- * {@code AdvanceOrder} as {@code POST /orders/{id}/status}. Every scenario creates its own data.
+ * {@code AdvanceOrder} as {@code POST /orders/{id}/status}. Every scenario creates its own data. A
+ * client sends a pet's {@code PetData} and gets back the {@code Pet}: the same flat JSON object
+ * with the server's {@code id} and {@code addedAt}.
  */
 public abstract class RestScenarios {
 
@@ -33,8 +36,8 @@ public abstract class RestScenarios {
   }
 
   private Pet createCat() {
-    Pet cat =
-        Pet.builder()
+    PetData cat =
+        PetData.builder()
             .name("Felix")
             .kind(Cat.builder().breed("Siamese").indoor(true).build())
             .build();
@@ -48,7 +51,8 @@ public abstract class RestScenarios {
         http()
             .post(
                 "/orders",
-                ScenarioJson.write(PlaceOrderRequest.builder().petIds(List.of(pet.id())).build()));
+                ScenarioJson.write(
+                    PlaceOrderRequest.builder().petIds(List.of(pet.toPetId())).build()));
     assertEquals(201, reply.status(), reply.body());
     return reply.as(Order.class);
   }
@@ -58,6 +62,7 @@ public abstract class RestScenarios {
     Pet created = createCat();
 
     assertNotNull(created.id());
+    assertNotNull(created.addedAt());
     HttpCalls.Reply reply = http().get("/pets/" + created.id());
     assertEquals(200, reply.status(), reply.body());
     assertTrue(reply.body().contains("\"cat\""), reply.body());
@@ -76,9 +81,13 @@ public abstract class RestScenarios {
         http()
             .put(
                 "/pets/" + created.id(),
-                ScenarioJson.write(created.toBuilder().name("Garfield").build()));
+                ScenarioJson.write(created.toPetData().toBuilder().name("Garfield").build()));
     assertEquals(200, updated.status(), updated.body());
-    assertEquals("Garfield", updated.as(Pet.class).name());
+    Pet garfield = updated.as(Pet.class);
+    assertEquals("Garfield", garfield.name());
+    assertEquals(created.id(), garfield.id());
+    assertEquals(created.addedAt(), garfield.addedAt());
+    assertNotNull(garfield.updatedAt());
 
     HttpCalls.Reply deleted = http().delete("/pets/" + created.id());
     assertEquals(204, deleted.status(), deleted.body());
@@ -94,14 +103,16 @@ public abstract class RestScenarios {
   @Test
   void blankNameIsRejectedWithItsFieldName() {
     assertViolationOn(
-        http().post("/pets", ScenarioJson.write(Pet.builder().name(" ").build())), "name");
+        http().post("/pets", ScenarioJson.write(PetData.builder().name(" ").build())), "name");
   }
 
   @Test
   void negativePriceIsRejectedWithItsFieldName() {
     assertViolationOn(
         http()
-            .post("/pets", ScenarioJson.write(Pet.builder().name("Cheap").priceCents(-1).build())),
+            .post(
+                "/pets",
+                ScenarioJson.write(PetData.builder().name("Cheap").priceCents(-1).build())),
         "priceCents");
   }
 
@@ -122,18 +133,28 @@ public abstract class RestScenarios {
         "petIds");
   }
 
-  /** Pet ids are UUIDs in the record, so a string that is not one is rejected by the decode. */
+  /**
+   * Pet ids are UUIDs in the record, so a string that is not one is rejected by the decode, which
+   * names the id inside the list.
+   */
   @Test
   void orderWithAPetIdThatIsNotAUuidIsRejectedWithItsFieldName() {
-    assertViolationOn(http().post("/orders", "{\"petIds\":[\"nope\"]}"), "petIds");
+    assertViolationOn(http().post("/orders", "{\"petIds\":[{\"id\":\"nope\"}]}"), "petIds[0].id");
   }
 
+  /**
+   * The body is just the {@code OrderStatusChange}, with no id: the order is the one the path
+   * names, and a later {@code GET} of that id sees the new status.
+   */
   @Test
   void advancingAnOrderReturnsItWithTheNewStatus() {
     Order order = placeOrder(createCat());
 
     HttpCalls.Reply reply =
-        http().post("/orders/" + order.id() + "/status", "{\"status\":\"ORDER_STATUS_SHIPPED\"}");
+        http()
+            .post(
+                "/orders/" + order.id() + "/status",
+                RestFixtures.advanceBody("ORDER_STATUS_SHIPPED"));
     assertEquals(200, reply.status(), reply.body());
     Order advanced = reply.as(Order.class);
 
@@ -144,30 +165,37 @@ public abstract class RestScenarios {
 
   @Test
   void advancingAnUnknownOrderIsNotFound() {
+    String unknown = UUID.randomUUID().toString();
     assertEquals(
         404,
         http()
             .post(
-                "/orders/" + UUID.randomUUID() + "/status", "{\"status\":\"ORDER_STATUS_SHIPPED\"}")
+                "/orders/" + unknown + "/status", RestFixtures.advanceBody("ORDER_STATUS_SHIPPED"))
             .status());
   }
 
-  /** The ids are UUIDs in the record; on the wire and in JSON they stay plain strings. */
+  /**
+   * An order's own id is flat in its JSON, but each pet id is a {@code PetId}, so the list holds
+   * one object per pet. In the record and on the wire too, each is a {@code PetId}.
+   */
   @Test
-  void orderPetIdsAreStringsInJson() {
+  void orderPetIdsAreIdObjectsInJson() {
     Pet pet = createCat();
 
-    HttpCalls.Reply reply = http().post("/orders", "{\"petIds\":[\"" + pet.id() + "\"]}");
+    HttpCalls.Reply reply = http().post("/orders", "{\"petIds\":[{\"id\":\"" + pet.id() + "\"}]}");
 
     assertEquals(201, reply.status(), reply.body());
-    assertTrue(reply.body().contains("\"petIds\":[\"" + pet.id() + "\"]"), reply.body());
+    assertTrue(reply.body().contains("\"petIds\":[{\"id\":\"" + pet.id() + "\"}]"), reply.body());
+    Order order = reply.as(Order.class);
+    assertTrue(reply.body().contains("\"id\":\"" + order.id() + "\""), reply.body());
+    assertEquals(List.of(pet.toPetId()), order.petIds());
   }
 
   @Test
   void unknownJsonPropertiesAreAcceptedAndKept() {
-    Pet pet = ScenarioJson.read("{\"name\":\"Odd\",\"mystery\":42}", Pet.class);
-    assertEquals("Odd", pet.name());
-    assertEquals(42, pet.jsonExtras().get("mystery").asInt());
+    PetData data = ScenarioJson.read("{\"name\":\"Odd\",\"mystery\":42}", PetData.class);
+    assertEquals("Odd", data.name());
+    assertEquals(42, data.jsonExtras().get("mystery").asInt());
 
     HttpCalls.Reply created = http().post("/pets", "{\"name\":\"Odd\",\"mystery\":42}");
     assertEquals(201, created.status(), created.body());

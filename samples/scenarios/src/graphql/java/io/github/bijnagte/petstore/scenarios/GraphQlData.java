@@ -1,5 +1,6 @@
 package io.github.bijnagte.petstore.scenarios;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -10,7 +11,7 @@ final class GraphQlData {
 
   static final String CREATE_PET =
       """
-      mutation($input: PetInput!) {
+      mutation($input: PetDataInput!) {
         createPet(input: $input) {
           id
           name
@@ -43,7 +44,15 @@ final class GraphQlData {
           advanceOrder(input: $input) { id status }
         }
         """,
-        Map.of("input", Map.of("orderId", orderId, "status", status)));
+        Map.of("input", Map.of("id", orderId, "status", status)));
+  }
+
+  /**
+   * Pet ids as a {@code [PetIdInput!]}: each id is a {@code PetId}, so in a list it stays an object
+   * (a singular id view is flat, as in {@code AdvanceOrderRequestInput.id}).
+   */
+  static List<Map<String, Object>> petIdInputs(String... petIds) {
+    return Arrays.stream(petIds).map(id -> Map.<String, Object>of("id", id)).toList();
   }
 
   static int petCount(GraphQlClient graphQl) {

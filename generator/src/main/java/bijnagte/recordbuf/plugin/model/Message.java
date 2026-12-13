@@ -39,6 +39,13 @@ import org.jspecify.annotations.Nullable;
  *     record's oneof holder components, {@code jsonExtras} and {@code unknownFields} carry them
  * @param graphqlUsage the declared {@code recordbuf.graphql_usage} option (never {@code null});
  *     {@link GraphQlUsage#DEFAULT} when the message does not declare one
+ * @param view the resolved {@code recordbuf.view} option — this message is a view other messages
+ *     can flatten — or {@code null} when absent
+ * @param viewInterface the Java type of this message's view interface, set by {@link Views} when
+ *     the message is a view, declared or inferred within the run, and {@code null} otherwise. It is
+ *     a sibling of the record: top-level in the record's package, or nested in the same enclosing
+ *     record. Every view's record gets {@code toKey()}, so the method exists wherever a key or ref
+ *     uses the view; it drops the carriers so a decoded id matches a loader key
  */
 @RecordBuilder
 public record Message(
@@ -55,7 +62,9 @@ public record Message(
     @Nullable EntityKey entity,
     GraphQlUsage graphqlUsage,
     List<JavaAnnotation> javaAnnotations,
-    List<JavaAnnotation> carrierAnnotations) {
+    List<JavaAnnotation> carrierAnnotations,
+    @Nullable ViewDeclaration view,
+    TypeRef.@Nullable Named viewInterface) {
   /**
    * Returns a new {@code MessageBuilder} for {@code Message}; set each component on it, then call
    * {@code build()}.

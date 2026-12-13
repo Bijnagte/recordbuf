@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.graphql.EntityHandler;
 import bijnagte.recordbuf.graphql.GraphQlFileWiring;
 import bijnagte.recordbuf.plugin.CodeGenerator;
+import bijnagte.recordbuf.plugin.core.ViewSchemas;
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.io.File;
 import java.io.IOException;
@@ -19,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -475,5 +478,332 @@ class GraphQlWiringExecutionTest {
     assertEquals(
         "shop.Customer", Objects.requireNonNull(entities.get("Customer")).recordClass().getName());
     assertTrue(other.entities().isEmpty());
+  }
+
+  // --- views (U7 of the view composition plan) ---
+
+  /** Builds view records and runs queries over the view schemas; see {@link #viewResults()}. */
+  private static final String VIEW_DRIVER =
+      """
+      package e2e;
+
+      import bijnagte.recordbuf.graphql.DataLoaders;
+      import bijnagte.recordbuf.graphql.Inputs;
+      import bijnagte.recordbuf.graphql.RecordbufGraphQl;
+      import graphql.ExecutionInput;
+      import graphql.GraphQL;
+      import graphql.schema.GraphQLSchema;
+      import graphql.schema.idl.RuntimeWiring;
+      import graphql.schema.idl.SchemaGenerator;
+      import graphql.schema.idl.SchemaParser;
+      import graphql.schema.idl.TypeDefinitionRegistry;
+      import java.util.LinkedHashMap;
+      import java.util.List;
+      import java.util.Map;
+      import java.util.concurrent.CompletableFuture;
+      import org.dataloader.DataLoaderRegistry;
+      import shop.Box;
+      import shop.Crate;
+      import shop.Labels;
+      import shop.OrderLine;
+      import shop.OrderLineId;
+      import shop.Owner;
+      import shop.Pet;
+      import shop.PetData;
+      import shop.PetId;
+      import shop.ShopGraphQlWiring;
+      import shop.TagsGraphQlWiring;
+      import zoo.Animal;
+      import zoo.ZooGraphQlWiring;
+
+      public final class Driver {
+        private static final String ROOT_SDL =
+            \"""
+            type Query {
+              pets: [Pet!]! identified: [PetIdView!]! data: [PetDataView!]!
+              lines: [OrderLineIdView!]! boxes: [Box!]! labelled: [LabelsView!]!
+            }
+            type Mutation { createPet(input: PetInput!): Pet }
+            \""";
+
+        static Pet rex() {
+          return Pet.builder()
+              .id("p1")
+              .name("Rex")
+              .legs(4)
+              .kind(new PetData.Kind.SkuValue("S-1"))
+              .addedAt(5L)
+              .version(2L)
+              .build();
+        }
+
+        static Pet tom() {
+          return Pet.builder().id("p2").name("Tom").legs(3).build();
+        }
+
+        static Animal leo() {
+          return Animal.builder().id("a1").name("Leo").legs(4).habitat("savanna").build();
+        }
+
+        static Labels labels() {
+          return Labels.builder()
+              .tags(List.of("a"))
+              .attrs(Map.of("k", "v"))
+              .ownerId("o1")
+              .friendIds(List.of("o1"))
+              .rank(7)
+              .build();
+        }
+
+        public static Map<String, Object> run() {
+          TypeDefinitionRegistry registry = new SchemaParser().parse(ROOT_SDL);
+          try (var scalars = new java.io.InputStreamReader(RecordbufGraphQl.scalarsSchemaStream())) {
+            registry.merge(new SchemaParser().parse(scalars));
+          } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+          }
+          for (String sdl : Schemas.ALL) {
+            registry.merge(new SchemaParser().parse(sdl));
+          }
+          RuntimeWiring wiring =
+              RecordbufGraphQl.configure(
+                      RuntimeWiring.newRuntimeWiring(),
+                      new ShopGraphQlWiring(),
+                      new ZooGraphQlWiring(),
+                      new TagsGraphQlWiring())
+                  .type(
+                      "Query",
+                      type ->
+                          type.dataFetcher("pets", env -> List.of(rex(), tom()))
+                              .dataFetcher(
+                                  "identified",
+                                  env -> List.of(PetId.builder().id("i1").build(), rex(), leo()))
+                              .dataFetcher(
+                                  "data",
+                                  env ->
+                                      List.of(PetData.builder().name("Bare").build(), rex(), leo()))
+                              .dataFetcher(
+                                  "lines",
+                                  env ->
+                                      List.of(
+                                          OrderLineId.builder().order("o2").line(1).build(),
+                                          OrderLine.builder().order("o1").line(2).quantity(3).build()))
+                              .dataFetcher(
+                                  "boxes",
+                                  env ->
+                                      List.of(
+                                          Box.builder().labels(labels()).build(),
+                                          Box.builder().build()))
+                              .dataFetcher(
+                                  "labelled",
+                                  env -> List.of(labels(), Crate.builder().labels(labels()).build())))
+                  .type(
+                      "Mutation",
+                      type ->
+                          type.dataFetcher(
+                              "createPet", env -> Inputs.argument(env, "input", Pet.class)))
+                  .build();
+          GraphQLSchema schema = new SchemaGenerator().makeExecutableSchema(registry, wiring);
+          Map<String, Object> out = new LinkedHashMap<>();
+          out.put(
+              "pets",
+              execute(
+                  schema,
+                  "{ pets { __typename id name legs addedAt version"
+                      + " kind { __typename ... on PetDataKindSku { value } } } }"));
+          out.put(
+              "identified",
+              execute(schema, "{ identified { __typename ... on PetIdView { id } } }"));
+          out.put(
+              "data",
+              execute(schema, "{ data { __typename name ... on Animal { habitat } } }"));
+          out.put(
+              "lines",
+              execute(
+                  schema, "{ lines { __typename order line ... on OrderLine { quantity } } }"));
+          out.put(
+              "createPet",
+              execute(
+                  schema,
+                  "mutation { createPet(input: {id: \\"p9\\", name: \\"Max\\", legs: 2,"
+                      + " kind: {sku: \\"S-9\\"}, addedAt: 11}) { id name legs addedAt version"
+                      + " kind { ... on PetDataKindSku { value } } } }"));
+          out.put(
+              "boxes",
+              execute(
+                  schema,
+                  "{ boxes { tags attrs { key value } ownerId owner { id } friends { id } rank } }"));
+          out.put(
+              "labelled",
+              execute(schema, "{ labelled { __typename tags rank } }"));
+          out.put("grades", execute(schema, "{ boxes { grade } labelled { grade } }"));
+          return out;
+        }
+
+        private static Map<String, Object> execute(GraphQLSchema schema, String query) {
+          DataLoaderRegistry loaders = new DataLoaderRegistry();
+          DataLoaders.<String, Owner>register(
+              loaders,
+              Owner.class,
+              ids -> {
+                Map<String, Owner> found = new LinkedHashMap<>();
+                ids.forEach(id -> found.put(id, Owner.builder().id(id).build()));
+                return CompletableFuture.completedFuture(found);
+              });
+          return GraphQL.newGraphQL(schema)
+              .build()
+              .execute(
+                  ExecutionInput.newExecutionInput().query(query).dataLoaderRegistry(loaders).build())
+              .toSpecification();
+        }
+      }
+      """;
+
+  private static @Nullable Map<?, ?> viewResults;
+
+  /**
+   * Generates the view shop (with {@code Pet} also an input), the zoo (a composite of the shop's
+   * views in another file) and the tags file, compiles them with {@link #VIEW_DRIVER} and returns
+   * its query results by name; computed once.
+   */
+  private static synchronized Map<?, ?> viewResults() throws Exception {
+    if (viewResults == null) {
+      List<FileDescriptorProto> files =
+          List.of(
+              GraphQlFixtures.withMessageUsage(ViewSchemas.shop(), "Pet", 3),
+              GraphQlFixtures.viewZoo(),
+              GraphQlFixtures.viewTags());
+      Map<String, String> sources =
+          new LinkedHashMap<>(
+              GraphQlFixtures.generateViews(
+                  files, ViewSchemas.SHOP, GraphQlFixtures.ZOO_FILE, GraphQlFixtures.TAGS_FILE));
+      List<String> literals = new ArrayList<>();
+      sources.forEach((path, content) -> {
+        if (path.endsWith(".graphqls")) {
+          literals.add(javaString(content));
+        }
+      });
+      sources.put(
+          "e2e/Schemas.java",
+          "package e2e;\nfinal class Schemas {\n  static final java.util.List<String> ALL ="
+              + " java.util.List.of(\n"
+              + String.join(",\n", literals)
+              + ");\n  private Schemas() {}\n}\n");
+      viewResults = ViewSchemas.compileAndRun(sources, VIEW_DRIVER);
+    }
+    return viewResults;
+  }
+
+  private static String javaString(String text) {
+    return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
+  }
+
+  /** The {@code data} of the view query {@code name}, asserting it has no errors. */
+  private static @Nullable Object viewData(String name) throws Exception {
+    Map<?, ?> result = (Map<?, ?>) Objects.requireNonNull(viewResults().get(name), name);
+    assertEquals(null, result.get("errors"), String.valueOf(result));
+    return result.get("data");
+  }
+
+  @Test
+  void aCompositeServesItsViewsLeavesFlatAndTheViewsUnion() throws Exception {
+    Object data = viewData("pets");
+
+    Map<String, Object> rex = new LinkedHashMap<>();
+    rex.put("__typename", "Pet");
+    rex.put("id", "p1");
+    rex.put("name", "Rex");
+    rex.put("legs", 4);
+    rex.put("addedAt", 5L);
+    rex.put("version", 2L);
+    rex.put("kind", Map.of("__typename", "PetDataKindSku", "value", "S-1"));
+    assertEquals(rex, at(data, "pets", 0));
+    assertEquals(null, at(data, "pets", 1, "addedAt"), "a leaf of an absent nullable view");
+    assertEquals(null, at(data, "pets", 1, "kind"));
+  }
+
+  @Test
+  void aFragmentOnAViewInterfaceResolvesEveryImplementingTypeAcrossFiles() throws Exception {
+    Object data = viewData("identified");
+
+    assertEquals(
+        List.of(
+            Map.of("__typename", "PetId", "id", "i1"),
+            Map.of("__typename", "Pet", "id", "p1"),
+            Map.of("__typename", "Animal", "id", "a1")),
+        at(data, "identified"));
+  }
+
+  @Test
+  void aViewsOwnRecordResolvesAsItsOwnTypeThroughTheInterface() throws Exception {
+    Object data = viewData("data");
+
+    assertEquals(Map.of("__typename", "PetData", "name", "Bare"), at(data, "data", 0));
+    assertEquals(Map.of("__typename", "Pet", "name", "Rex"), at(data, "data", 1));
+    assertEquals(
+        Map.of("__typename", "Animal", "name", "Leo", "habitat", "savanna"), at(data, "data", 2));
+  }
+
+  @Test
+  void aNestedViewsInterfaceResolvesBothTheViewAndTheComposite() throws Exception {
+    Object data = viewData("lines");
+
+    assertEquals(
+        Map.of("__typename", "OrderLineId", "order", "o2", "line", 1), at(data, "lines", 0));
+    assertEquals(
+        Map.of("__typename", "OrderLine", "order", "o1", "line", 2, "quantity", 3),
+        at(data, "lines", 1));
+  }
+
+  @Test
+  void aFlatCompositeInputIsReadThroughInputs() throws Exception {
+    Object data = viewData("createPet");
+
+    assertEquals("p9", at(data, "createPet", "id"));
+    assertEquals("Max", at(data, "createPet", "name"));
+    assertEquals(2, at(data, "createPet", "legs"));
+    assertEquals(
+        11L, ((Number) Objects.requireNonNull(at(data, "createPet", "addedAt"))).longValue());
+    assertEquals("S-9", at(data, "createPet", "kind", "value"));
+  }
+
+  @Test
+  void theLeavesAndEdgesOfAnAbsentNullableViewAreNull() throws Exception {
+    Object data = viewData("boxes");
+
+    Map<String, Object> full = new LinkedHashMap<>();
+    full.put("tags", List.of("a"));
+    full.put("attrs", List.of(Map.of("key", "k", "value", "v")));
+    full.put("ownerId", "o1");
+    full.put("owner", Map.of("id", "o1"));
+    full.put("friends", List.of(Map.of("id", "o1")));
+    full.put("rank", 7);
+    assertEquals(full, at(data, "boxes", 0));
+    Map<String, Object> empty = new LinkedHashMap<>();
+    for (String field : full.keySet()) {
+      empty.put(field, null);
+    }
+    assertEquals(empty, at(data, "boxes", 1));
+  }
+
+  @Test
+  void anUnsetEnumOfAPresentNullableViewIsItsZeroValueAndOfAnAbsentOneNull() throws Exception {
+    Object data = viewData("grades");
+
+    assertEquals("GRADE_UNSPECIFIED", at(data, "boxes", 0, "grade"));
+    assertEquals(null, at(data, "boxes", 1, "grade"), "the view is absent");
+    assertEquals("GRADE_UNSPECIFIED", at(data, "labelled", 0, "grade"), "the view's own type");
+    assertEquals("GRADE_UNSPECIFIED", at(data, "labelled", 1, "grade"), "a required view");
+  }
+
+  @Test
+  void aRequiredViewWithListsAndMapsResolvesThroughItsInterface() throws Exception {
+    Object data = viewData("labelled");
+
+    assertEquals(
+        List.of(
+            Map.of("__typename", "Labels", "tags", List.of("a"), "rank", 7),
+            Map.of("__typename", "Crate", "tags", List.of("a"), "rank", 7)),
+        at(data, "labelled"));
   }
 }

@@ -1,0 +1,44 @@
+// GraphQL view fixture: composites over the views of graphql_views_parts.proto. Animal is an entity
+// keyed by the two-leaf id view TenantAnimalId and implements both view interfaces; Keeper is a
+// second composite of Naming; Visit refs animals by id view, singular and repeated; and
+// AdmitAnimalRequest is a flat input-only composite. Same `.rec` java_package layout as the other
+// test protos.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.graphqlviews;
+
+option java_package = "bijnagte.recordbuf.fixture.graphqlviews.rec";
+option java_multiple_files = true;
+
+import "graphql_views_parts.proto";
+import "recordbuf_options.proto";
+
+// An entity keyed by a composite id view: its federation key is both flat leaves.
+message Animal {
+  option (.recordbuf.entity) = { key: "animal_id" };
+
+  TenantAnimalId animal_id = 1 [(.recordbuf.flatten) = {}];
+  Naming naming = 2 [(.recordbuf.flatten) = {}];
+  int32 legs = 3;
+}
+
+// Another composite of the Naming view.
+message Keeper {
+  string id = 1;
+  Naming naming = 2 [(.recordbuf.flatten) = {}];
+}
+
+// Refs to Animal typed as its id view: a repeated one (one loadMany) and a singular one.
+message Visit {
+  repeated TenantAnimalId animal_ids = 1 [(.recordbuf.ref) = { type: "Animal" edge: "animals" }];
+  TenantAnimalId star_id = 2 [(.recordbuf.ref) = { type: "Animal" edge: "star" }];
+}
+
+// Input only: its input type is flat, the views' leaves its own fields.
+message AdmitAnimalRequest {
+  option (.recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+
+  TenantAnimalId animal_id = 1 [(.recordbuf.flatten) = {}];
+  Naming naming = 2 [(.recordbuf.flatten) = {nullable: true}];
+  int32 legs = 3;
+}

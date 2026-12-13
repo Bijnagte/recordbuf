@@ -13,6 +13,7 @@ import io.github.bijnagte.petstore.domain.PetService;
 import io.github.bijnagte.petstore.model.Bird;
 import io.github.bijnagte.petstore.model.Order;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetData;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class DgsWiringTest {
 
   private Pet newPet(String name) {
     return pets.create(
-        Pet.builder()
+        PetData.builder()
             .name(name)
             .kind(Bird.builder().species("Parrot").canTalk(true).build())
             .build());
@@ -48,16 +49,27 @@ class DgsWiringTest {
   private Order placeOrder(Pet... ordered) {
     return orders.place(
         PlaceOrderRequest.builder()
-            .petIds(List.of(ordered).stream().map(Pet::id).toList())
+            .petIds(List.of(ordered).stream().map(Pet::toPetId).toList())
             .build());
   }
 
+  /**
+   * Each entity is keyed by its id view's flat {@code id} and implements its view interfaces, which
+   * the federation SDL lists in name order.
+   */
   @Test
   void serviceSdlKeysPetAndOrderById() {
     String sdl = graphQl.executeAndExtractJsonPath("{ _service { sdl } }", "data._service.sdl");
 
-    assertTrue(sdl.contains("type Pet @key(fields : \"id\""), sdl);
-    assertTrue(sdl.contains("type Order @key(fields : \"id\""), sdl);
+    assertTrue(
+        sdl.contains(
+            "type Pet implements PetDataView & PetIdView & PetMetadataView @key(fields : \"id\""),
+        sdl);
+    assertTrue(
+        sdl.contains(
+            "type Order implements OrderDataView & OrderIdView & OrderMetadataView"
+                + " @key(fields : \"id\""),
+        sdl);
   }
 
   /**

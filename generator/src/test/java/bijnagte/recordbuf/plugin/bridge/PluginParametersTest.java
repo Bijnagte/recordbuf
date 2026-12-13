@@ -108,7 +108,8 @@ class PluginParametersTest {
     PluginParameters params =
         PluginParameters.parse(
             "avro=on,avro_logical_types=on,graphql=on,graphql_plain_types=UUID,grpc=on,"
-                + "jsonschema=on,jsonschema_version=latest,micronaut_serde=on,native_image=on,package_suffix=rec");
+                + "jsonschema=on,jsonschema_version=latest,micronaut_serde=on,native_image=on,package_suffix=rec,"
+                + "view_prefix=I,view_suffix=Shape");
     assertEquals(Set.of(), params.unknownKeys());
     assertEquals(
         Set.of(
@@ -121,8 +122,25 @@ class PluginParametersTest {
             "jsonschema_version",
             "micronaut_serde",
             "native_image",
-            "package_suffix"),
+            "package_suffix",
+            "view_prefix",
+            "view_suffix"),
         PluginParameters.KNOWN_KEYS);
+  }
+
+  @Test
+  void viewPrefixAndSuffixAreRawValuesAndAnEmptyValueIsKept() {
+    PluginParameters params = PluginParameters.parse("view_prefix=I,view_suffix=");
+    assertEquals("I", params.viewPrefix());
+    assertEquals("", params.viewSuffix());
+    assertTrue(params.unknownKeys().isEmpty());
+  }
+
+  @Test
+  void viewPrefixAndSuffixAreNullWhenAbsent() {
+    PluginParameters params = PluginParameters.parse("avro=on");
+    assertNull(params.viewPrefix());
+    assertNull(params.viewSuffix());
   }
 
   @Test
@@ -135,5 +153,6 @@ class PluginParametersTest {
     assertTrue(message.startsWith("unknown plugin parameter \"jsonshema\""), message);
     assertTrue(message.contains("known parameters are [avro"), message);
     assertTrue(message.contains("jsonschema"), message);
+    assertTrue(message.contains("view_prefix, view_suffix"), message);
   }
 }

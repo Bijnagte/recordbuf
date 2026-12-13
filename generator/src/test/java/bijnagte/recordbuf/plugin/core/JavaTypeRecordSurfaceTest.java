@@ -87,7 +87,8 @@ class JavaTypeRecordSurfaceTest {
 
     // The oneof's own component stays @Nullable (presence belongs to the oneof)...
     assertTrue(src.contains("@Nullable"), "the oneof component is @Nullable: " + src);
-    assertTrue(src.contains("IdField.Id id"), "the oneof component: " + src);
+    // A qualified type takes the type-use @Nullable on its simple name.
+    assertTrue(src.contains("IdField.@Nullable Id id"), "the oneof component: " + src);
     // ...while the wrapper record's value component is the bare named type (non-null).
     assertTrue(src.contains("record UidValue("), "the wrapper record is named <Cap>Value: " + src);
     assertTrue(src.contains("UUID value"), "the wrapper holds the named type: " + src);

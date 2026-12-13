@@ -10,6 +10,7 @@ import graphql.schema.DataFetchingEnvironment;
 import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderId;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
@@ -21,7 +22,7 @@ import reactor.core.publisher.Flux;
 /**
  * GraphQL access to orders: the {@code order} query, the {@code placeOrder} and {@code
  * advanceOrder} mutations and {@code watchOrder}, the subscription. {@code Order.pets} is not
- * written here: it is generated from the {@code ref} option on {@code Order.pet_ids}.
+ * written here: it is generated from the {@code ref} option on {@code OrderData.pet_ids}.
  */
 @DgsComponent
 class OrderDataFetchers {
@@ -36,7 +37,7 @@ class OrderDataFetchers {
 
   @DgsQuery
   Order order(@InputArgument UUID id) {
-    return orders.get(id);
+    return orders.get(OrderId.builder().id(id).build());
   }
 
   /**
@@ -53,7 +54,7 @@ class OrderDataFetchers {
   @DgsMutation
   Order advanceOrder(DataFetchingEnvironment env) {
     AdvanceOrderRequest request = Inputs.argument(env, "input", AdvanceOrderRequest.class);
-    return orders.advance(request.orderId(), request.status());
+    return orders.advance(request, request.status());
   }
 
   /**
@@ -66,7 +67,7 @@ class OrderDataFetchers {
     return Flux.create(sink -> {
       Runnable stop =
           orders.watch(
-              orderId,
+              OrderId.builder().id(orderId).build(),
               update -> {
                 sink.next(update);
                 if (update.status() == OrderStatus.ORDER_STATUS_DELIVERED) {

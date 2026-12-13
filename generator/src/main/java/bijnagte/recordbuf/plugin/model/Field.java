@@ -44,6 +44,10 @@ import org.jspecify.annotations.Nullable;
  * @param javaAnnotations the {@code recordbuf.field_java_annotation} values converted, in
  *     declaration order (never {@code null}); the record component carries them after the
  *     annotations recordbuf emits itself
+ * @param flatten the {@code recordbuf.flatten} option: the field's view is flattened into its
+ *     message. The loader allows it only on a singular message field that is not a oneof member
+ * @param flattened the resolved view of a {@link #flatten} field, set by {@link Views}; {@code
+ *     null} for every field that is not flattened
  */
 @RecordBuilder
 public record Field(
@@ -62,7 +66,9 @@ public record Field(
     boolean unpacked,
     @Nullable Constraints constraints,
     @Nullable Ref ref,
-    List<JavaAnnotation> javaAnnotations) {
+    List<JavaAnnotation> javaAnnotations,
+    boolean flatten,
+    @Nullable FlattenedView flattened) {
   /**
    * @throws IllegalStateException for a shape and label the loader cannot produce: a repeated map,
    *     a format Java type on a scalar that is not {@code string}, or a map key that is not an
@@ -126,6 +132,18 @@ public record Field(
     return mapTypeArgument(1);
   }
 
+  /**
+   * The Java type of one value of this field: for a repeated field the generic argument of its
+   * {@code List<Element>} type, else the type itself. (A hand-built test field may omit the
+   * argument; then the element is the type.)
+   */
+  public TypeRef elementType() {
+    if (isRepeated() && type instanceof TypeRef.Named n && !n.generics().isEmpty()) {
+      return n.generics().get(0);
+    }
+    return type;
+  }
+
   private TypeRef mapTypeArgument(int index) {
     if (shape instanceof FieldShape.Map
         && type instanceof TypeRef.Named named
@@ -133,6 +151,14 @@ public record Field(
       return named.generics().get(index);
     }
     throw new IllegalStateException("field " + name + " is not a Map<K, V> field: " + type);
+  }
+
+  /**
+   * The proto FQN of the message this field flattens, or {@code null} when it is not a {@link
+   * #flatten} message field.
+   */
+  public @Nullable String flattenTarget() {
+    return flatten && shape instanceof FieldShape.Message message ? message.protoFqn() : null;
   }
 
   /** Whether this field is a map. */

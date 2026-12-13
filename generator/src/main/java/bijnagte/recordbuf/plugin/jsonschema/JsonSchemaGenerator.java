@@ -6,6 +6,7 @@ import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -35,6 +36,10 @@ import tools.jackson.databind.node.ObjectNode;
  * recordbuf.constraints} option demands a value, and where Jackson reads more than one form of a
  * value the schema allows each form. A field that tracks presence also allows {@code null}, which
  * Jackson reads as absent.
+ *
+ * <p>A composite's definition describes its flat Jackson JSON, in which a flattened view is no
+ * property: each required view joins {@code allOf} as a reference to the view's own definition, and
+ * each nullable view's properties are inlined without {@code required}.
  *
  * <p>The tree is built with Jackson and printed with its default pretty printer. Member order is
  * deterministic: {@code $schema}, {@code $comment}, then {@code $defs}, in which the enums come
@@ -141,13 +146,20 @@ public final class JsonSchemaGenerator {
     }
     ObjectNode properties = mapper.createObjectNode();
     List<String> required = new ArrayList<>();
+    ArrayNode allOf = mapper.createArrayNode();
     for (Field f : m.fields()) {
-      properties.set(f.jsonName(), fieldSchema(f, f.isNullable()));
-      if (JsonSchemaConstraints.requiresValue(f.constraints())) {
-        required.add(f.jsonName());
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        properties.set(f.jsonName(), fieldSchema(f, f.isNullable()));
+        if (JsonSchemaConstraints.requiresValue(f.constraints())) {
+          required.add(f.jsonName());
+        }
+      } else if (flattened.required()) {
+        allOf.add(viewRef(f));
+      } else {
+        inlineView(flattened.view(), properties, allOf);
       }
     }
-    ArrayNode allOf = mapper.createArrayNode();
     for (Oneof oneof : m.oneofs()) {
       addOneof(oneof, properties, allOf);
     }
@@ -166,6 +178,41 @@ public final class JsonSchemaGenerator {
     }
   }
 
+  // --- views ---
+
+  /**
+   * A required view composes the composite by reference (KTD7): the composite's flat JSON holds
+   * every property of the view, under the view's own rules, so a TypeScript type generated from the
+   * schema is built from the view's type.
+   */
+  private ObjectNode viewRef(Field f) {
+    String target = f.flattenTarget();
+    if (target == null) {
+      throw new IllegalStateException(
+          "JSON Schema: flattened field " + f.name() + " is no message");
+    }
+    return ref(target);
+  }
+
+  /**
+   * A nullable view's properties, inlined into the composite with the views it flattens itself.
+   * None is required, because an absent view writes none of them; its oneofs keep their
+   * discriminator and rules.
+   */
+  private void inlineView(Message view, ObjectNode properties, ArrayNode allOf) {
+    for (Field leaf : view.fields()) {
+      FlattenedView flattened = leaf.flattened();
+      if (flattened == null) {
+        properties.set(leaf.jsonName(), fieldSchema(leaf, leaf.isNullable()));
+      } else {
+        inlineView(flattened.view(), properties, allOf);
+      }
+    }
+    for (Oneof oneof : view.oneofs()) {
+      addOneof(oneof, properties, allOf);
+    }
+  }
+
   // --- oneofs ---
 
   /**
@@ -175,7 +222,7 @@ public final class JsonSchemaGenerator {
    */
   private void addOneof(Oneof oneof, ObjectNode properties, ArrayNode allOf) {
     List<Field> members = oneof.members();
-    String discriminator = oneof.jsonOneof() != null ? oneof.jsonOneof() : oneof.componentName();
+    String discriminator = oneof.jsonProperty();
     ObjectNode disc = properties.putObject(discriminator);
     disc.put("type", "string");
     ArrayNode names = disc.putArray("enum");

@@ -43,6 +43,7 @@ import bijnagte.recordbuf.fixture.order.OrderCases;
 import bijnagte.recordbuf.fixture.packed.PackedCases;
 import bijnagte.recordbuf.fixture.repeated.RepeatedCases;
 import bijnagte.recordbuf.fixture.string.StringCases;
+import bijnagte.recordbuf.fixture.view.ViewCases;
 import bijnagte.recordbuf.fixture.wellknown.WktCases;
 import java.util.List;
 
@@ -101,6 +102,7 @@ public final class GoldenCaseRegistry {
         new AvroSingularCases(),
         new AvroRecursiveCases(),
         new FormatCases(),
-        new AvroLogicalCases());
+        new AvroLogicalCases(),
+        new ViewCases());
   }
 }

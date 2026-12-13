@@ -4,13 +4,14 @@ import bijnagte.recordbuf.graphql.RecordbufGraphQl;
 import io.github.bijnagte.petstore.domain.OrderRepository;
 import io.github.bijnagte.petstore.domain.PetRepository;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderId;
 import io.github.bijnagte.petstore.model.Pet;
+import io.github.bijnagte.petstore.model.PetId;
 import io.github.bijnagte.petstore.model.PetstoreGraphQlWiring;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.autoconfigure.GraphQlSourceBuilderCustomizer;
@@ -57,11 +58,15 @@ class GraphQlConfig {
                 (registry, wiring) -> RecordbufGraphQl.federated(registry, wiring, WIRING));
   }
 
-  /** Pet batch loader: serves {@code Order.pets} and {@code _entities} lookups of {@code Pet}. */
+  /**
+   * Pet batch loader: serves {@code Order.pets} and {@code _entities} lookups of {@code Pet}. Both
+   * load by {@code PetId}, the pet's id view, which the generated wiring has already passed through
+   * {@code toKey()}.
+   */
   @Autowired
   void petLoader(BatchLoaderRegistry registry, PetRepository pets) {
     registry
-        .forTypePair(UUID.class, Pet.class)
+        .forTypePair(PetId.class, Pet.class)
         .registerMappedBatchLoader(
             (ids, environment) -> Mono.fromSupplier(() -> found(ids, pets::findById)));
   }
@@ -70,15 +75,15 @@ class GraphQlConfig {
   @Autowired
   void orderLoader(BatchLoaderRegistry registry, OrderRepository orders) {
     registry
-        .forTypePair(UUID.class, Order.class)
+        .forTypePair(OrderId.class, Order.class)
         .registerMappedBatchLoader(
             (ids, environment) -> Mono.fromSupplier(() -> found(ids, orders::findById)));
   }
 
   /** The records that exist for {@code ids}; an id with no record is simply left out. */
-  private static <T> Map<UUID, T> found(Set<UUID> ids, Function<UUID, Optional<T>> lookup) {
-    Map<UUID, T> records = new HashMap<>();
-    for (UUID id : ids) {
+  private static <K, T> Map<K, T> found(Set<K> ids, Function<K, Optional<T>> lookup) {
+    Map<K, T> records = new HashMap<>();
+    for (K id : ids) {
       lookup.apply(id).ifPresent(record -> records.put(id, record));
     }
     return records;

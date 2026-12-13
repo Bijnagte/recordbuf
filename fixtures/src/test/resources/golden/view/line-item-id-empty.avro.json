@@ -1,0 +1,27 @@
+{
+  "line_id" : {
+    "bijnagte.recordbuf.fixture.view.LineIdAvro" : {
+      "item_id" : {
+        "bijnagte.recordbuf.fixture.view.ItemIdAvro" : {
+          "id" : null,
+          "unknownFields" : [ ]
+        }
+      },
+      "line" : 3,
+      "unknownFields" : [ ]
+    }
+  },
+  "quantity" : 5,
+  "audit" : {
+    "bijnagte.recordbuf.fixture.view.AuditAvro" : {
+      "author" : {
+        "string" : "ada"
+      },
+      "remark" : {
+        "string" : "checked"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

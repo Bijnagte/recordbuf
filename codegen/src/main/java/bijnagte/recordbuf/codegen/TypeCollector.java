@@ -5,6 +5,8 @@ import bijnagte.recordbuf.codegen.source.TypeRef.Array;
 import bijnagte.recordbuf.codegen.source.TypeRef.Named;
 import bijnagte.recordbuf.codegen.source.TypeRef.Primitive;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,6 +44,21 @@ import java.util.TreeSet;
  *       other type is written fully qualified and never imported.
  * </ul>
  *
+ * <p><b>Nested imports:</b> a nested type the caller asks for ({@link
+ * #preferNestedImport(TypeRef)}, the renderer does so for every {@code @Nullable} declaration, so
+ * the annotation can stand in front of a simple name) is imported itself, {@code import
+ * pkg.Outer.Inner;} (also for the file's own package, where a nested type is not in simple-name
+ * scope), and written {@code Inner} at every {@link #use(TypeRef, List)} site, annotated or not.
+ * The import is granted only when the simple name is free in the file: no other referenced type's
+ * short form starts with it, no type the file declares has it, it is no {@code java.lang} type
+ * ({@link #JAVA_LANG_TYPES}), and no other nested type asks for it. Otherwise the type resolves as
+ * before ({@code Outer.Inner}, or fully qualified). A request never changes how another type
+ * resolves. References rendered through a {@link ResolutionContext} (expressions, Javadoc; see
+ * {@link #markRenderedThroughContext(Set)}) keep the {@code Outer.Inner} form, so the outer type's
+ * import line goes only when every reference through it is a nested type imported itself and none
+ * of them is rendered that way. A nested type of a type the file declares needs nothing: it is in
+ * simple-name scope wherever the file uses it.
+ *
  * <p><b>In-scope qualifiers:</b> a use site rendered <em>inside</em> enclosing types (a record's
  * components, a nested class's methods) passes the lexical scope chain (outermost first) to {@link
  * #use(TypeRef, List)} / {@link #resolutionContext(List)}; a qualified name whose outermost
@@ -71,6 +88,27 @@ public final class TypeCollector {
 
   /** The fully-qualified names of the types the file declares (see {@link #declare(TypeRef)}). */
   private final LinkedHashSet<String> declaredTypes = new LinkedHashSet<>();
+
+  /**
+   * Import line (an outer type's or a top-level type's fully-qualified name) to the fully-qualified
+   * names of the referenced types that need it.
+   */
+  private final Map<String, Set<String>> importReferrers = new HashMap<>();
+
+  /** The short forms' first names of references with no package (in-package or java.lang). */
+  private final Set<String> bareNames = new HashSet<>();
+
+  /** Fully-qualified name to the nested type asking to be imported itself. */
+  private final Map<String, Named> nestedImportCandidates = new LinkedHashMap<>();
+
+  /** Fully-qualified names of the references rendered through a {@link ResolutionContext}. */
+  private final Set<String> renderedThroughContext = new HashSet<>();
+
+  /**
+   * Fully-qualified names of the nested types imported themselves and written by their simple name
+   * at every {@link #use(TypeRef, List)} site (decided by {@link #finalizeResolution()}).
+   */
+  private final Set<String> nestedImports = new LinkedHashSet<>();
 
   /**
    * The simple names of the public top-level types of {@code java.lang} (JDK 25, plus {@code
@@ -218,10 +256,74 @@ public final class TypeCollector {
 
   /**
    * Marks the referral set complete; after this {@link #use(TypeRef)} returns collision-aware
-   * names.
+   * names. Decides which {@link #preferNestedImport(TypeRef) nested-import requests} are granted.
    */
   public void finalizeResolution() {
     this.frozen = true;
+    Set<String> claimed = new HashSet<>();
+    Set<String> claimedTwice = new HashSet<>();
+    for (Named candidate : nestedImportCandidates.values()) {
+      if (!claimed.add(candidate.shortName())) {
+        claimedTwice.add(candidate.shortName());
+      }
+    }
+    for (Named candidate : nestedImportCandidates.values()) {
+      String simpleName = candidate.shortName();
+      if (!claimedTwice.contains(simpleName)
+          && !declaredTypes.contains(candidate.importFqn())
+          && simpleNameIsFree(simpleName)) {
+        nestedImports.add(candidate.fqn());
+      }
+    }
+  }
+
+  /**
+   * Asks, during the collect pass, for the nested type {@code type} to be imported itself and
+   * written by its simple name, so a type-use annotation can stand in front of it ({@code @Nullable
+   * Inner}, not {@code Outer.@Nullable Inner}). The renderer asks this for every {@code @Nullable}
+   * declaration. The type is also registered as a reference. {@link #finalizeResolution()} grants
+   * the request when the simple name is free in the file (see the class Javadoc) and the outer type
+   * is not one the file declares; a top-level type and a type with no package are not candidates.
+   */
+  public void preferNestedImport(TypeRef type) {
+    resolveTypeRef(type, List.of());
+    if (type instanceof Named n && !n.pkg().isEmpty() && !n.enclosing().isEmpty()) {
+      nestedImportCandidates.putIfAbsent(n.fqn(), n);
+    }
+  }
+
+  /**
+   * Records, during the collect pass, references rendered through a {@link ResolutionContext}
+   * (expressions, Javadoc, annotation values, external references) rather than through {@link
+   * #use(TypeRef, List)}. Those keep the {@code Outer.Inner} form of a nested type imported itself,
+   * so its outer type keeps its import line.
+   */
+  public void markRenderedThroughContext(Set<TypeRef> refs) {
+    refs.forEach(this::markRenderedThroughContext);
+  }
+
+  private void markRenderedThroughContext(TypeRef ref) {
+    switch (ref) {
+      case Named n -> {
+        renderedThroughContext.add(n.fqn());
+        n.generics().forEach(this::markRenderedThroughContext);
+      }
+      case Array a -> markRenderedThroughContext(a.element());
+      case Primitive p -> {}
+    }
+  }
+
+  /**
+   * Whether a single-type import of a nested type named {@code simpleName} changes no other name in
+   * the file: no referenced type's short form starts with it (a top-level type, the outer type of a
+   * nested one, or a bare name), no type the file declares has it and it is no {@code java.lang}
+   * type.
+   */
+  private boolean simpleNameIsFree(String simpleName) {
+    return !JAVA_LANG_TYPES.contains(simpleName)
+        && !byShortName.containsKey(simpleName)
+        && !bareNames.contains(simpleName)
+        && declaredTypes.stream().noneMatch(d -> shortNameOf(d).equals(simpleName));
   }
 
   /**
@@ -269,14 +371,17 @@ public final class TypeCollector {
     // Compute the resolved base (short or fully-qualified), then append generics.
     String base;
     if (n.pkg().isEmpty()) {
+      bareNames.add(n.collisionKey());
       base = n.renderedInScope(scope, declaringPackage); // emitted in nesting form, no import
     } else {
       registerType(n); // register for import / collision tracking
       base = n.renderedInScope(scope, declaringPackage);
       // A collided short name is emitted fully-qualified for the out-of-package type; an in-package
       // or java.lang type occupies the short name and stays short, unless a type the file declares
-      // hides it.
-      if (frozen && n.hiddenByDeclaredType(declaredTypes)) {
+      // hides it. A nested type imported itself is written by its simple name.
+      if (frozen && nestedImports.contains(n.fqn())) {
+        base = n.shortName();
+      } else if (frozen && n.hiddenByDeclaredType(declaredTypes)) {
         base = n.fqn();
       } else if (frozen
           && collidedShortNames.contains(n.collisionKey())
@@ -323,6 +428,7 @@ public final class TypeCollector {
     // Only out-of-package types contribute an import line; in-package types stay short.
     if (!owner.equals(declaringPackage)) {
       importEligible.add(importFqn);
+      importReferrers.computeIfAbsent(importFqn, k -> new HashSet<>()).add(n.fqn());
     }
   }
 
@@ -345,8 +451,9 @@ public final class TypeCollector {
   /**
    * The file's import elements, each {@code import x.y.Z;}, deduplicated and grouped: the {@code
    * java.*} package first, a single blank separator line, then every other package -- alphabetical
-   * within each group. Collided names are omitted (emitted in fully-qualified form instead). Empty
-   * when nothing is imported.
+   * within each group. Collided names are omitted (emitted in fully-qualified form instead), the
+   * nested types imported themselves are included, and an outer type only they need is omitted.
+   * Empty when nothing is imported.
    */
   public List<String> importLines() {
     TreeSet<String> java = new TreeSet<>();
@@ -358,11 +465,13 @@ public final class TypeCollector {
       if (collidedShortNames.contains(shortName) || imported.hiddenByDeclaredType(declaredTypes)) {
         continue; // collided or hidden: emitted fully-qualified, so no import
       }
-      if (fullyQualified.startsWith("java.")) {
-        java.add(fullyQualified);
-      } else {
-        other.add(fullyQualified);
+      if (onlyNestedImportsNeed(fullyQualified)) {
+        continue; // every reference through it is a nested type imported itself
       }
+      (fullyQualified.startsWith("java.") ? java : other).add(fullyQualified);
+    }
+    for (String fullyQualified : nestedImports) {
+      (fullyQualified.startsWith("java.") ? java : other).add(fullyQualified);
     }
     List<String> lines = new ArrayList<>();
     for (String fullyQualified : java) {
@@ -375,6 +484,17 @@ public final class TypeCollector {
       lines.add("import " + fullyQualified + ";");
     }
     return lines;
+  }
+
+  /**
+   * Whether the import line {@code importFqn} serves only nested types imported themselves that no
+   * {@link ResolutionContext} renders in their qualified form.
+   */
+  private boolean onlyNestedImportsNeed(String importFqn) {
+    Set<String> referrers = importReferrers.getOrDefault(importFqn, Set.of());
+    return !referrers.isEmpty()
+        && nestedImports.containsAll(referrers)
+        && referrers.stream().noneMatch(renderedThroughContext::contains);
   }
 
   private static String shortNameOf(String fullyQualifiedName) {

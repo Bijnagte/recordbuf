@@ -32,7 +32,7 @@ generator emit that shape itself, and the task, the `-PserdeAsIs` flag and the h
 The Serde variant is an experiment and is not part of `check` or the root build: only the default build
 runs there. A `-Pserde` test run fails like any other when a scenario fails, and the report
 (`build/reports/tests/test/index.html`) lists it. Without `-Pserde` nothing changes:
-`./gradlew spotlessApply build` is the default Jackson build, 47 tests, green.
+`./gradlew spotlessApply build` is the default Jackson build, 50 tests, green.
 
 What `-Pserde` switches (all in `build.gradle`, plus `src/serde/java`):
 
@@ -53,12 +53,24 @@ Full test run with `-Pserde` (generated with `micronaut_serde=on`, nothing rewri
 
 | Variant | Passed | Failed |
 |---|---|---|
-| `-Pserde` | 47 of 47 | none |
+| `-Pserde` | 50 of 50 | none |
 
 The previous spike needed two simulated recordbuf edits for 41 of 41 and got 40 of 41 without them
 (`unknownJsonPropertiesAreAcceptedAndKept` failed). Both edits are now generator output.
 
-The 11 gRPC scenarios, 13 GraphQL scenarios (queries, mutations, federation, the graphql-ws
+The pet store is built on views (`Pet` flattens `PetId`, `PetData` and `PetMetadata`), so this run
+is also the first of a flat composite under Serde. Serde reads a flat `Pet`, `UpdatePetRequest` or
+`OrderStatusChange` (the advance endpoint's body, from which the controller builds the
+`AdvanceOrderRequest` with the path id) through the generated `fromJson` creator, which takes every view's fields flat
+and the JSON extras as an `@JsonAnySetter` creator parameter, and writes it through the flat
+accessors, the same way it reads and writes a message without views. Nothing in the generator or the
+glue had to change for it. Probed against the running app in both modes (create, `PUT`, `GET`, place,
+advance, the event log), Serde writes the same flat JSON as Jackson, members and values alike, except
+for member order: Serde writes the JSON extras first and orders some flat properties differently
+(a `Pet`'s oneof after `updatedAt`, an `OrderEvent`'s `id` last). JSON readers, recordbuf's Jackson
+module among them, do not depend on member order.
+
+The 14 gRPC scenarios, 13 GraphQL scenarios (queries, mutations, federation, the graphql-ws
 subscription), the sample's own `GraphQlSubscriptionWatcherTest` (2), `GrpcWatcherTest`, `SessionClosuresTest` (4) and `GrpcReflectionTest` do not
 depend on the Serde shape of the records: gRPC never touches Micronaut's JSON, and GraphQL reads and
 writes only the request and response envelope (maps and lists) through Micronaut's `JsonMapper`; the
@@ -67,7 +79,7 @@ records themselves reach graphql-java through the data fetchers. App startup is 
 ### REST and event scenarios
 
 Per scenario class: `MicronautRestScenariosTest` 12 of 12, `MicronautEventScenariosTest` 3 of 3,
-`MicronautGrpcScenariosTest` 11 of 11, `MicronautGraphQlQueryScenariosTest` 3 of 3,
+`MicronautGrpcScenariosTest` 14 of 14, `MicronautGraphQlQueryScenariosTest` 3 of 3,
 `MicronautGraphQlMutationScenariosTest` 8 of 8, `MicronautGraphQlFederationScenariosTest` 1 of 1,
 `MicronautGraphQlSubscriptionScenariosTest` 1 of 1, `GraphQlSubscriptionWatcherTest` 2 of 2,
 `GrpcWatcherTest` 1 of 1, `SessionClosuresTest` 4 of 4, `GrpcReflectionTest` 1 of 1.
@@ -81,10 +93,10 @@ Per scenario class: `MicronautRestScenariosTest` 12 of 12, `MicronautEventScenar
 | `negativePriceIsRejectedWithItsFieldName` | pass | Same. |
 | `unparseableValueIsRejectedWithItsFieldName` | pass | Needs `SerdeExceptionHandler`: a Serde failure is a `ConversionErrorException`, not a `JacksonException`. The field comes from `SerdeException.getPath()`. |
 | `orderWithoutPetsIsRejected` | pass | Validator on `petIds`. |
-| `orderWithAPetIdThatIsNotAUuidIsRejectedWithItsFieldName` | pass | Same handler; `petIds` is in the exception path. |
+| `orderWithAPetIdThatIsNotAUuidIsRejectedWithItsFieldName` | pass | Same handler. The id is inside a `PetId` in a list, so Serde's path is the `id` property, the list element and the `petIds` property, innermost first; the handler folds the element into its property to name `petIds[0].id`. |
 | `advancingAnOrderReturnsItWithTheNewStatus` | pass | The enum is read by name. |
 | `advancingAnUnknownOrderIsNotFound` | pass | |
-| `orderPetIdsAreStringsInJson` | pass | `List<UUID>` is written as strings. |
+| `orderPetIdsAreIdObjectsInJson` | pass | `List<PetId>` is written as one `{"id": ...}` object per pet. |
 | `unknownJsonPropertiesAreAcceptedAndKept` | pass | `jsonExtras` carries no `@JsonIgnore` under `micronaut_serde=on`, so Serde writes the any-getter; it reads the extras through the creator parameter (it needs a `Serde<JsonNode>`, see Glue). |
 | `EventScenarios.placedOrderShowsUpAsADecodedEvent` | pass | `OrderEvent` with a nested `Order`. |
 | `EventScenarios.orderRejectedOverRestIsNotLogged` | pass | |
@@ -117,9 +129,9 @@ All of it is sample code: `build.gradle` (it passes `micronaut_serde=on` to prot
 1. **Introspection metadata: nothing to write.** The earlier spike listed a `@SerdeImport` per
    generated type. The generated `@JsonClassDescription` makes Serde's annotation processor
    introspect every message record (checked: a `$Pet$Introspection` bean exists for each of them),
-   so the list is gone. The `Pet.Kind` sealed interface needs no import: the pet store's oneof has
+   so the list is gone. The `PetData.Kind` sealed interface needs no import: the pet store's oneof has
    identity members, so the `kind` component is `@JsonIgnore` and the oneof is carried by the flat
-   `kind`/`dog`/`cat`/`bird` accessors. The enums are covered by their own `Serde` beans (item 3).
+   `kind`/`dog`/`cat`/`bird` accessors (on `Pet` too, which flattens `PetData`). The enums are covered by their own `Serde` beans (item 3).
 2. **`SerdeExceptionHandler`** (`rest`, same package as `RestExceptionHandler`, whose
    `malformedBody` became package-private). A body Serde rejects is Micronaut's
    `ConversionErrorException`; the handler finds a `RecordViolationException` in its cause chain

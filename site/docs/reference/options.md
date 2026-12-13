@@ -20,12 +20,15 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
 | `key_java_type = "<FQCN>"` / `value_java_type = "<FQCN>"` | field (map) | The map's keys / values become that Java type instead of `String` (a `string` key / value only; set either or both). Same string-on-every-surface rule and registry as `java_type`. See [Format fields](#format-fields) |
 | `constraints = {...}` | field | Jakarta Bean Validation constraints: the record component carries the matching `jakarta.validation` annotations, and `not_null` is enforced at construction and decode. See [Validation](#validation) |
-| `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. See [GraphQL bridge](graphql.md) |
-| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
+| `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. The id field is a scalar id, or an [id view](graphql.md#id-views) field, singular or repeated. See [GraphQL bridge](graphql.md) |
+| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`, a scalar field or a `not_null` flattened [id view](graphql.md#id-views) field; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
+| `view = {}` / `view = {name: "<Interface>"}` | message | Declares the message a [view](#views): other messages can flatten it, and it gets a generated view interface (`<Message>View` by default, or `name`) |
+| `flatten = {}` | field | Flattens a singular view-typed field into its message (a composite). The view is required unless `{nullable: true}`. See [Views](#views) |
+| `view_naming = {prefix, suffix}` | file | The file's rule for naming the view interfaces it declares: `<prefix><Message><suffix>`. See [Naming the view interface](#naming-the-view-interface) |
 | `graphql_usage = RECORDBUF_GRAPHQL_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
 | `java_annotation = {type: "<FQCN>", element {...}}` (repeated) | message | Adds a Java annotation to the message's record. See [Adding your own annotations](#adding-your-own-annotations) |
 | `oneof_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | oneof | Adds a Java annotation to the oneof's sealed interface |
-| `field_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | field | Adds a Java annotation to the field's record component (not on a oneof member) |
+| `field_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | field | Adds a Java annotation to the field's record component (not on a oneof member). On a view's field it also goes on the view interface method and every composite's flat accessor of it |
 | `carrier_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | file | Adds a Java annotation to every synthetic carrier component of every record in the file: the oneof holders, `jsonExtras` and `unknownFields` |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
@@ -48,6 +51,148 @@ declaration order. It never loads or checks your interface, so `javac` decides w
 satisfies it, just as if you had written the clause by hand. Marker interfaces need nothing else.
 Types without the option generate unchanged. [docs/protobuf.dev-index.md](https://github.com/Bijnagte/recordbuf/blob/main/docs/protobuf.dev-index.md)
 explains why these options live outside protobuf's namespace.
+
+## Views
+
+Protobuf has no inheritance and no mixins. Views give composition instead: a *view* is a message that
+other messages flatten, and a *composite* is a message that flattens one or more view-typed fields. The
+composite's record holds each view as one component, exposes the view's fields as its own accessors,
+and implements the view's generated interface. A method that takes a `PetIdView` then accepts a
+`PetId`, a `Pet` or any request that carries one.
+
+```proto
+message PetId {
+  option (recordbuf.view) = {};
+  string id = 1 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.constraints) = {not_null: true}
+  ];
+}
+
+message PetData {
+  option (recordbuf.view) = {};
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+  }
+}
+
+message PetMetadata {
+  option (recordbuf.view) = {};
+  google.protobuf.Timestamp added_at = 1;
+}
+
+message Pet {
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
+  PetData data = 2 [(recordbuf.flatten) = {}];
+  PetMetadata metadata = 3 [(recordbuf.flatten) = {nullable: true}];
+}
+```
+
+`Pet` implements `PetIdView` and `PetDataView`. It does not implement `PetMetadataView`, because
+`metadata` is `nullable`: `pet.addedAt()` returns null when the metadata is absent, which the
+interface's method cannot allow. The [generated output](generated-output.md#views) page shows the Java,
+and the [pet store samples](../guides/petstore.md) use views for every id, input and server-set field.
+
+### Declaring a view
+
+- `option (recordbuf.view) = {};` declares a view. `option (recordbuf.view) = {name: "Identified"};`
+  also names its interface.
+- A message that is flattened somewhere in the run but not declared is a view too, but only when its
+  own file is generated in the same run. Which files share a run then decides whether the message is a
+  view, so declare every view you share between builds.
+- A view generated by another module, whose file this run only imports, must be declared. Flattening
+  an undeclared message from such a file fails generation and asks for the declaration.
+- A view may flatten other views. A composite then exposes every field of the whole tree, and a view's
+  interface extends the interfaces of the views it requires (flattens without `nullable`).
+- A view may hold oneofs. They flatten like fields: the composite gets the oneof's sealed accessor.
+
+### Flattening a field
+
+- `[(recordbuf.flatten) = {}]` goes on a singular message field whose type is a view. A repeated,
+  map or oneof-member field, and a scalar, enum or well-known-type field, fails generation.
+- A flattened view is required: the field is `not_null` without writing
+  `(recordbuf.constraints) = {not_null: true}`. Its component is never null, an absent view is a
+  violation on decode and at construction, and the composite implements the view's interface. The
+  component carries `@NotNull`, like any `not_null` field. Flat Jackson JSON cannot tell an absent
+  required view from an empty one, so it reads one without any of its properties as the empty view.
+- `[(recordbuf.flatten) = {nullable: true}]` makes the view optional: it is null exactly when it is
+  absent on the wire, and its flat accessors then return null, so the composite does not implement
+  the view's interface. A present but empty view is kept, and re-encodes as present. Combining
+  `nullable` with `not_null` fails generation.
+- A composite implements a view's interface only when every flattened field on the path to it is
+  required: a view that a nullable view requires is nullable in the composite too.
+- A composite may mix flattened views with fields of its own.
+- **Breaking.** Flattening an existing field keeps its protobuf wire, proto3 JSON and Avro shape,
+  but changes its Jackson JSON, JSON Schema and GraphQL to the flat shape. A required flattened
+  view also rejects a message that leaves it out, which an unflattened field accepted: use
+  `{nullable: true}` where producers may omit it. Jackson input in the old nested shape is ignored,
+  not rejected: a nullable view reads back null (a required one empty).
+
+### Naming the view interface
+
+The interface is named `<prefix><Message><suffix>`, and the first of these that is set wins:
+
+1. The view's own `name`, which sets the whole name.
+2. The file's `option (recordbuf.view_naming) = {prefix: "I", suffix: ""};`. The prefix and the
+   suffix are resolved separately, and a member set to `""` counts as set.
+3. The [plugin parameters](plugin-parameters.md) `view_prefix` and `view_suffix`, resolved the same way.
+4. No prefix and the suffix `View`.
+
+A view from another module is named by the same rules in this run: its file's `view_naming` and this
+run's plugin parameters. When the module that generated it used other parameters, the two names
+disagree, so give a view that other builds flatten an explicit `name`.
+
+### What fails generation
+
+The view rules are checked for the whole run at once, and one error lists every conflict:
+
+- flattening a message that is not a view;
+- a view interface name that is not a Java identifier, or that is already a type: another message,
+  an enclosing record, a type nested in the view, a oneof interface beside it, or another view's
+  interface;
+- a flatten cycle, or a composite that reaches the same view through two flattened paths;
+- a composite that requires a view nested inside its own record, directly or through the `not_null`
+  views of its views. The record would implement an interface nested in itself, which Java rejects as
+  cyclic inheritance. Move the view out of the message, or drop `not_null`;
+- a composite that would get the same accessor, or the same JSON and GraphQL name, twice: two view
+  fields, a view field and a field of its own, or either of those and a view field's own accessor,
+  a `to<View>()` method, `toKey()` or the carriers `unknownFields` and `jsonExtras`.
+
+### Where views nest and where they flatten
+
+The nesting stays real where protobuf-java and Avro read the data, and is flattened where code and
+clients program against the fields:
+
+```mermaid
+flowchart LR
+  P["Pet { pet_id, data, metadata }<br/>flattened view fields"]
+  subgraph nested ["Nested: each view is a sub-message"]
+    W["Protobuf binary"]
+    PJ["proto3 JSON (Interop)"]
+    A["Avro"]
+  end
+  subgraph flat ["Flat: the view's fields are Pet's own"]
+    R["Java record accessors"]
+    J["Jackson JSON"]
+    S["JSON Schema"]
+    G["GraphQL types"]
+  end
+  P --> nested
+  P --> flat
+
+  classDef external fill:#ffffff,stroke:#333333,color:#000000
+  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
+  class P external
+  class W,PJ,A,R,J,S,G internal
+```
+
+So a composite's protobuf bytes are the same as protobuf-java's, and its Jackson JSON and its proto3
+JSON have different shapes. Unknown data round-trips within the format it arrived in, as everywhere
+in recordbuf: each view keeps its own unknown fields on the wire, in proto3 JSON and in Avro, and on
+the flat Jackson JSON the composite alone keeps the unknown properties. See
+[JSON Schema](json-schema.md#views) and [GraphQL](graphql.md#views) for those surfaces.
 
 ## Adding your own annotations
 
@@ -115,7 +260,9 @@ Java kind. Only validated names (type names, element names and enum constants) a
   records. `oneof_java_annotation` goes on the oneof's sealed interface (`Pet.Kind`).
   `field_java_annotation` goes on the field's record component, which Java also copies to the accessor,
   field and canonical-constructor parameter where the annotation's `@Target` allows. A oneof member
-  cannot take it: annotate the oneof instead.
+  cannot take it: annotate the oneof instead. On a field of a [view](#views), recordbuf also writes the
+  annotation on the view interface's method and on the flat accessor of every composite that flattens
+  the view, so the annotation's `@Target` must allow `METHOD`.
 - **Carriers.** The oneof holder component (`kind`, named `kind$` in Jackson), `jsonExtras` and
   `unknownFields` are not proto fields. A framework that builds a schema from the canonical constructor
   has to be told to skip them, and `@JsonIgnore` cannot target a parameter, so

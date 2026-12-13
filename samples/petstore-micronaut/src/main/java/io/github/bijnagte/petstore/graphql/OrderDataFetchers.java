@@ -5,6 +5,7 @@ import graphql.schema.DataFetchingEnvironment;
 import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderId;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import io.github.bijnagte.petstore.model.OrderStatusUpdate;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
@@ -17,7 +18,7 @@ import reactor.core.publisher.Flux;
 /**
  * GraphQL access to orders: the {@code order} query, the {@code placeOrder} and {@code
  * advanceOrder} mutations and {@code watchOrder}, the subscription. {@code Order.pets} is not
- * written here: it is generated from the {@code ref} option on {@code Order.pet_ids}. {@link
+ * written here: it is generated from the {@code ref} option on {@code OrderData.pet_ids}. {@link
  * GraphQlConfig} wires each method to its field.
  */
 @Singleton
@@ -32,7 +33,7 @@ class OrderDataFetchers {
   }
 
   Order order(DataFetchingEnvironment env) {
-    return orders.get(UUID.fromString(env.getArgument("id")));
+    return orders.get(orderId(env, "id"));
   }
 
   /**
@@ -47,7 +48,7 @@ class OrderDataFetchers {
   /** Reads {@code AdvanceOrderRequestInput} into the {@code AdvanceOrderRequest} record. */
   Order advanceOrder(DataFetchingEnvironment env) {
     AdvanceOrderRequest request = Inputs.argument(env, "input", AdvanceOrderRequest.class);
-    return orders.advance(request.orderId(), request.status());
+    return orders.advance(request, request.status());
   }
 
   /**
@@ -56,7 +57,7 @@ class OrderDataFetchers {
    * unregisters the watcher.
    */
   Publisher<OrderStatusUpdate> watchOrder(DataFetchingEnvironment env) {
-    UUID orderId = UUID.fromString(env.getArgument("orderId"));
+    OrderId orderId = orderId(env, "orderId");
     return Flux.create(sink -> {
       Runnable stop =
           orders.watch(
@@ -69,5 +70,9 @@ class OrderDataFetchers {
               });
       sink.onDispose(stop::run);
     });
+  }
+
+  private static OrderId orderId(DataFetchingEnvironment env, String argument) {
+    return OrderId.builder().id(UUID.fromString(env.getArgument(argument))).build();
   }
 }

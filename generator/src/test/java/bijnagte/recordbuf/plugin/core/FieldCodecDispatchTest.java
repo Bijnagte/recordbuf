@@ -11,7 +11,6 @@ import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
-import bijnagte.recordbuf.plugin.types.TypeRefs;
 import org.junit.jupiter.api.Test;
 
 /** {@link FieldCodecs#of} picks a strategy by shape, and the scalar strategy's wire facts. */
@@ -103,26 +102,6 @@ class FieldCodecDispatchTest {
                 FieldTestShapes.map(
                     FieldTestShapes.formatString("java.util.UUID"),
                     FieldTestShapes.scalar("int32")))));
-  }
-
-  @Test
-  void elementType_repeatedUnwrapsTheListArgument() {
-    TypeRef element = TypeRef.named("p", "M");
-    Field repeated =
-        base()
-            .label(FieldLabel.REPEATED)
-            .shape(FieldTestShapes.message("p.M"))
-            .type(TypeRefs.LIST.withGenerics(element))
-            .build();
-    assertEquals(element, FieldCodecs.elementType(repeated));
-    assertEquals(
-        element,
-        FieldCodecs.elementType(
-            base()
-                .label(FieldLabel.OPTIONAL)
-                .shape(FieldTestShapes.message("p.M"))
-                .type(element)
-                .build()));
   }
 
   @Test

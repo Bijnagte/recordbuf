@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin;
 
 import bijnagte.recordbuf.codegen.source.EnumSpec;
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.avro.AvroBridge;
@@ -11,6 +12,7 @@ import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.core.EnumSourceMapping;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.core.RecordSourceMapping;
+import bijnagte.recordbuf.plugin.core.ViewSourceMapping;
 import bijnagte.recordbuf.plugin.graphql.GraphQlBridge;
 import bijnagte.recordbuf.plugin.grpc.GrpcBridge;
 import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaBridge;
@@ -23,6 +25,8 @@ import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.ViewNaming;
+import bijnagte.recordbuf.plugin.model.Views;
 import bijnagte.recordbuf.plugin.nativeimage.NativeImageEmitter;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
@@ -68,18 +72,25 @@ final class GenerationRun {
             .filter(f -> !CodeGenerator.OPTIONS_FILE.equals(f))
             .toList();
 
-    // Identity subtypes and GraphQL input types are indexed over every generated file before any
-    // file is written, because their closures cross files. Each file is loaded once; the GraphQL
-    // inputs are indexed from the plain models, and generation uses the models with the identity
-    // decisions applied.
+    // Identity subtypes, views and GraphQL input types are indexed over every generated file
+    // before any file is written, because their closures cross files. Each file is loaded once;
+    // the GraphQL inputs are indexed from the plain models, and generation uses the models with
+    // the identity decisions, then the view facts, applied. The views are indexed from the
+    // identity-applied models, so the view model a flattened field holds carries its identity
+    // decisions too.
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
     for (String fileName : filesToGenerate) {
       FileDescriptorProto fdp = requireFile(fileName);
       plainModels.put(fileName, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
     }
     IdentityCases identityCases = IdentityCases.of(table, plainModels);
+    Map<String, ProtoFile> identityModels = new LinkedHashMap<>();
+    plainModels.forEach(
+        (fileName, plain) -> identityModels.put(fileName, identityCases.apply(plain)));
+    Views views =
+        Views.of(table, identityModels, new ViewNaming(params.viewPrefix(), params.viewSuffix()));
     this.models = new LinkedHashMap<>();
-    plainModels.forEach((fileName, plain) -> models.put(fileName, identityCases.apply(plain)));
+    identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
     GraphQlInputs graphqlInputs =
         GraphQlInputs.of(table, plainModels, file -> params.enabled(Feature.GRAPHQL, file));
     this.bridgeContext = new BridgeContext(params, table, formatter, graphqlInputs);
@@ -156,6 +167,11 @@ final class GenerationRun {
               fileName,
               pf.jackson(),
               bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
+      // A top-level view's interface is a top-level type of its own; a nested one is nested in
+      // the enclosing record.
+      if (m.viewInterface() != null) {
+        files.add(generateViewInterface(javaPkg, m));
+      }
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
     if (bridgeContext.enabled(Feature.NATIVE_IMAGE, pf)) {
@@ -192,6 +208,13 @@ final class GenerationRun {
     Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();
     String source = GeneratedFiles.javaSource(javaPkg, ast, externalRefs, formatter);
     return GeneratedFiles.file(outName, source);
+  }
+
+  /** Renders the view interface of the top-level view {@code m} as its own file. */
+  private CodeGeneratorResponse.File generateViewInterface(String javaPkg, Message m) {
+    InterfaceSpec ast = ViewSourceMapping.viewInterface(m);
+    String source = GeneratedFiles.javaSource(javaPkg, ast, formatter);
+    return GeneratedFiles.file(GeneratedFiles.javaPath(javaPkg, ast.name().shortName()), source);
   }
 
   /**

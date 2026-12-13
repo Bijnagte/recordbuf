@@ -151,7 +151,7 @@ final class EnumCodec implements FieldCodec {
             local,
             TypeRefs.WIRE,
             num,
-            FieldCodecs.elementType(f)));
+            f.elementType()));
   }
 
   /** Repeated ENUM decode: add EnumName.forNumber(in.readEnum()) to the list. */
@@ -166,7 +166,7 @@ final class EnumCodec implements FieldCodec {
                 "@T0.addEnum(unknown, @L1, in.readEnum(), @T2::forNumberOrNull, @N3)",
                 TypeRefs.WIRE,
                 num,
-                FieldCodecs.elementType(f),
+                f.elementType(),
                 local)));
   }
 

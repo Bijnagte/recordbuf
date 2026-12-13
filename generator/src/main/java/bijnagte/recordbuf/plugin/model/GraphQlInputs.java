@@ -22,7 +22,11 @@ import org.jspecify.annotations.Nullable;
  * nesting depth) declared {@link GraphQlUsage#INPUT} or {@link GraphQlUsage#BOTH}, and each {@link
  * ProtoFile#serviceRequestTypes()} entry. A message emits an input type when a root reaches it
  * (roots included) through message fields, map values and oneof members; well-known types end the
- * walk.
+ * walk. A flattened field is inlined: the fields of its view are walked as the composite's own, and
+ * the view is not reached through it, because the composite's GraphQL types are flat.
+ *
+ * <p>It also records which generated files have their GraphQL bridge off, so a composite in another
+ * file knows no schema of this run declares the view interfaces of those files.
  *
  * <p>Building the index fails with one {@link IllegalStateException} that lists every conflict:
  *
@@ -31,7 +35,8 @@ import org.jspecify.annotations.Nullable;
  *       declared that way;
  *   <li>a message that emits a regular type, in a generated file with GraphQL on, references a
  *       message declared {@link GraphQlUsage#INPUT}, as a message field, map value or oneof member
- *       or as the target of a {@code ref} field (its regular type would carry an edge to it);
+ *       or as the target of a {@code ref} field (its regular type would carry an edge to it). A
+ *       flattened view is no reference: its fields are checked as the composite's own;
  *   <li>a root reaches a message in a file that is not generated in this request, or whose GraphQL
  *       bridge is off, so no schema of this run would define its input type;
  *   <li>a service request type is no message of the request.
@@ -39,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GraphQlInputs {
 
-  private static final GraphQlInputs NONE = new GraphQlInputs(Set.of(), Set.of());
+  private static final GraphQlInputs NONE = new GraphQlInputs(Set.of(), Set.of(), Set.of());
 
   /** Proto FQNs of the messages that emit an input type. */
   private final Set<String> inputTypes;
@@ -47,9 +52,14 @@ public final class GraphQlInputs {
   /** Proto FQNs of the messages declared {@link GraphQlUsage#INPUT}, which emit no regular type. */
   private final Set<String> inputOnly;
 
-  private GraphQlInputs(Set<String> inputTypes, Set<String> inputOnly) {
+  /** Names of the generated files whose GraphQL bridge is off. */
+  private final Set<String> graphqlOffFiles;
+
+  private GraphQlInputs(
+      Set<String> inputTypes, Set<String> inputOnly, Set<String> graphqlOffFiles) {
     this.inputTypes = inputTypes;
     this.inputOnly = inputOnly;
+    this.graphqlOffFiles = graphqlOffFiles;
   }
 
   /** An index with no input types: every message emits only its regular type, as without inputs. */
@@ -80,6 +90,14 @@ public final class GraphQlInputs {
     return !inputOnly.contains(protoFqn);
   }
 
+  /**
+   * Whether {@code fileName} is generated in this request with its GraphQL bridge off, so no schema
+   * of this run declares its types.
+   */
+  public boolean graphqlOff(String fileName) {
+    return graphqlOffFiles.contains(fileName);
+  }
+
   /** A message with its proto FQN and the file that declares it. */
   private record Located(String fqn, String fileName, Message message) {}
 
@@ -105,6 +123,7 @@ public final class GraphQlInputs {
     GraphQlInputs build() {
       Set<String> inputTypes = new LinkedHashSet<>();
       Set<String> inputOnly = new LinkedHashSet<>();
+      Set<String> graphqlOffFiles = new LinkedHashSet<>();
       List<Located> roots = new ArrayList<>();
       for (ProtoFile file : generated.values()) {
         for (Located declared : declaredIn(file.fileName())) {
@@ -113,6 +132,7 @@ public final class GraphQlInputs {
           }
         }
         if (!graphqlEnabled.test(file)) {
+          graphqlOffFiles.add(file.fileName());
           continue;
         }
         for (Located declared : declaredIn(file.fileName())) {
@@ -150,13 +170,14 @@ public final class GraphQlInputs {
         throw new IllegalStateException(
             "GraphQL input types have conflicts:\n  - " + String.join("\n  - ", conflicts));
       }
-      return new GraphQlInputs(Set.copyOf(inputTypes), Set.copyOf(inputOnly));
+      return new GraphQlInputs(
+          Set.copyOf(inputTypes), Set.copyOf(inputOnly), Set.copyOf(graphqlOffFiles));
     }
 
     /** A message that emits a regular type must not reference an input-only message. */
     private void checkOutputReferences(ProtoFile file, Located source) {
       List<Edge> references = new ArrayList<>(edgesOf(source.message()));
-      for (Field field : allFields(source.message())) {
+      for (Field field : inlinedFields(source.message())) {
         Ref ref = field.ref();
         if (ref != null) {
           references.add(new Edge(field, ref.target()));
@@ -247,21 +268,40 @@ public final class GraphQlInputs {
     }
 
     /** The message-typed references of a message that an input type of it would carry. */
-    private static List<Edge> edgesOf(Message message) {
+    private List<Edge> edgesOf(Message message) {
       List<Edge> edges = new ArrayList<>();
-      for (Field field : allFields(message)) {
+      for (Field field : inlinedFields(message)) {
         addEdge(field, edges);
       }
       return edges;
     }
 
-    /** The fields of a message, including the members of its oneofs. */
-    private static List<Field> allFields(Message message) {
-      List<Field> fields = new ArrayList<>(message.fields());
+    /**
+     * The fields of a message as its GraphQL types carry them: its own fields and the members of
+     * its oneofs, with each flattened field replaced by the fields of its view, transitively. A
+     * view is inlined into the composite's flat types, so it is never a referenced type itself.
+     */
+    private List<Field> inlinedFields(Message message) {
+      List<Field> fields = new ArrayList<>();
+      addInlinedFields(message, fields, new HashSet<>());
+      return fields;
+    }
+
+    private void addInlinedFields(Message message, List<Field> fields, Set<String> inlining) {
+      for (Field field : message.fields()) {
+        String target = field.flattenTarget();
+        Located view = target == null ? null : locate(target);
+        // The view index has already rejected a flatten cycle; the guard only ends the walk.
+        if (view != null && inlining.add(view.fqn())) {
+          addInlinedFields(view.message(), fields, inlining);
+          inlining.remove(view.fqn());
+        } else if (view == null) {
+          fields.add(field);
+        }
+      }
       for (Oneof oneof : message.oneofs()) {
         fields.addAll(oneof.members());
       }
-      return fields;
     }
 
     private static void addEdge(Field field, List<Edge> edges) {

@@ -106,3 +106,27 @@ flowchart TB
   class proto,codegen,validator external
   class schema,record internal
 ```
+
+## Views
+
+A composite (a message that flattens [views](options.md#views)) has flat Jackson JSON, and its definition describes that flat object. A flattened view is never a property of its own:
+
+- A required view (flattened without `nullable`) joins the composite's `allOf` as a `$ref` to the view's own definition, so the view's properties and its rules apply to the composite's object. A client generator that turns `allOf` into an intersection builds the composite's type from the view types. A view in another file is referenced like any other message there, so that file needs the bridge too.
+- A nullable view's properties are inlined into the composite's `properties`, and none of them is `required`, because an absent view writes none of them. Its oneofs keep their discriminator and rules.
+- **Breaking.** Flattening an existing field keeps its protobuf wire, proto3 JSON and Avro shape, but changes its Jackson JSON, JSON Schema and GraphQL to the flat shape. Jackson input in the old nested shape is ignored, not rejected: a nullable view reads back null (a required one empty).
+
+From the fixtures' `view.proto`, where `Item` flattens a required `ItemId` and `ItemData`, a nullable `ItemMetadata` (`addedAt`, `revision`) and has a `note` of its own (abridged):
+
+```json
+"Item": {
+  "type": "object",
+  "properties": {
+    "addedAt": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "number"}, {"type": "null"}]},
+    "revision": {"type": "integer"},
+    "note": {"type": "string"}
+  },
+  "allOf": [{"$ref": "#/$defs/ItemId"}, {"$ref": "#/$defs/ItemData"}]
+}
+```
+
+The schema stays open, as everywhere, so the view definitions allow the composite's other properties.

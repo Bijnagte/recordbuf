@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -190,6 +191,136 @@ class TypeCollectorTest {
     // Both share the outer short "Bar" -> collided -> emitted fully-qualified, no import.
     assertEquals("com.example.a.Bar.Marker", ci.use(a));
     assertEquals("com.example.b.Bar.Marker", ci.use(b));
+    assertEquals(List.of(), ci.importLines());
+  }
+
+  private static final TypeRef.Named PET_KIND = TypeRef.named("com.example", "Pet").sub("Kind");
+
+  @Test
+  void preferredNestedTypeIsImportedItselfAndShortInsteadOfItsOuterType() {
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.use(PET_KIND);
+    ci.preferNestedImport(PET_KIND);
+    ci.finalizeResolution();
+    assertEquals("Kind", ci.use(PET_KIND));
+    assertEquals("Kind", ci.use(PET_KIND, List.of("Holder")));
+    // Pet is only referenced through Kind, which no longer needs it.
+    assertEquals(List.of("import com.example.Pet.Kind;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeKeepsItsOuterImportWhenTheOuterTypeIsAlsoUsed() {
+    TypeRef.Named pet = TypeRef.named("com.example", "Pet");
+    TypeRef.Named petTag = pet.sub("Tag");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.accumulate(Set.of(pet, petTag, PET_KIND));
+    ci.preferNestedImport(PET_KIND);
+    ci.finalizeResolution();
+    assertEquals("Kind", ci.use(PET_KIND));
+    assertEquals("Pet", ci.use(pet));
+    assertEquals("Pet.Tag", ci.use(petTag));
+    assertEquals(
+        List.of("import com.example.Pet;", "import com.example.Pet.Kind;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeKeepsItsOuterImportWhenAContextRendersItQualified() {
+    Set<TypeRef> expressionRefs = Set.of(TypeRef.named("java.util", "List", PET_KIND));
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.accumulate(expressionRefs);
+    ci.markRenderedThroughContext(expressionRefs);
+    ci.preferNestedImport(PET_KIND);
+    ci.finalizeResolution();
+    assertEquals("Kind", ci.use(PET_KIND));
+    assertEquals("Pet.Kind", PET_KIND.render(ci.resolutionContext()));
+    assertEquals(
+        List.of(
+            "import java.util.List;",
+            "",
+            "import com.example.Pet;",
+            "import com.example.Pet.Kind;"),
+        ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeOfTheOwnPackageIsImported() {
+    TypeRef.Named kind = TypeRef.named(PKG, "Pet").sub("Kind");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.preferNestedImport(kind);
+    ci.finalizeResolution();
+    assertEquals("Kind", ci.use(kind));
+    assertEquals(List.of("import " + PKG + ".Pet.Kind;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeStaysQualifiedWhenAnotherReferencedTypeHasItsName() {
+    TypeRef.Named otherKind = TypeRef.named("com.example.other", "Kind");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.accumulate(Set.of(otherKind, PET_KIND));
+    ci.preferNestedImport(PET_KIND);
+    ci.finalizeResolution();
+    assertEquals("Pet.Kind", ci.use(PET_KIND));
+    assertEquals("Kind", ci.use(otherKind));
+    assertEquals(
+        List.of("import com.example.Pet;", "import com.example.other.Kind;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeStaysQualifiedWhenAnInPackageTypeHasItsName() {
+    TypeRef.Named localKind = TypeRef.named(PKG, "Kind");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.accumulate(Set.of(localKind, PET_KIND));
+    ci.preferNestedImport(PET_KIND);
+    ci.finalizeResolution();
+    assertEquals("Pet.Kind", ci.use(PET_KIND));
+    assertEquals("Kind", ci.use(localKind));
+    assertEquals(List.of("import com.example.Pet;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeStaysQualifiedWhenADeclaredTypeHasItsName() {
+    TypeRef.Named holder = TypeRef.named(PKG, "Holder");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.declare(holder);
+    ci.declare(holder.sub("Box").sub("Kind"));
+    ci.preferNestedImport(PET_KIND);
+    ci.finalizeResolution();
+    assertEquals("Pet.Kind", ci.use(PET_KIND));
+    assertEquals(List.of("import com.example.Pet;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeStaysQualifiedWhenItsNameIsAJavaLangType() {
+    TypeRef.Named petRecord = TypeRef.named("com.example", "Pet").sub("Record");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.preferNestedImport(petRecord);
+    ci.finalizeResolution();
+    assertEquals("Pet.Record", ci.use(petRecord));
+    assertEquals(List.of("import com.example.Pet;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypesSharingANameFromDifferentOuterTypesBothStayQualified() {
+    TypeRef.Named toyKind = TypeRef.named("com.example.toys", "Toy").sub("Kind");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.preferNestedImport(PET_KIND);
+    ci.preferNestedImport(toyKind);
+    ci.finalizeResolution();
+    assertEquals("Pet.Kind", ci.use(PET_KIND));
+    assertEquals("Toy.Kind", ci.use(toyKind));
+    assertEquals(
+        List.of("import com.example.Pet;", "import com.example.toys.Toy;"), ci.importLines());
+  }
+
+  @Test
+  void preferredNestedTypeOfADeclaredOuterTypeIsLeftToItsScope() {
+    TypeRef.Named pet = TypeRef.named(PKG, "Pet");
+    TypeRef.Named kind = pet.sub("Kind");
+    TypeCollector ci = new TypeCollector(PKG);
+    ci.declare(pet);
+    ci.preferNestedImport(kind);
+    ci.finalizeResolution();
+    assertEquals("Kind", ci.use(kind, List.of("Pet")));
     assertEquals(List.of(), ci.importLines());
   }
 }

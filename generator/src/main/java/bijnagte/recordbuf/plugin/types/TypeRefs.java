@@ -109,6 +109,7 @@ public final class TypeRefs {
 
   // --- common Java / protobuf types ---
   public static final TypeRef.Named LIST = TypeRef.named("java.util", "List");
+  public static final TypeRef.Named SET = TypeRef.named("java.util", "Set");
   public static final TypeRef.Named ARRAY_LIST = TypeRef.named("java.util", "ArrayList");
   public static final TypeRef.Named MAP = TypeRef.named("java.util", "Map");
   public static final TypeRef.Named HASH_MAP = TypeRef.named("java.util", "HashMap");

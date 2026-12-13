@@ -1,0 +1,25 @@
+// View composition fixture, part 2: a view declared in its own file, which view.proto imports and
+// flattens (the cross-file view). It declares (recordbuf.view) itself, the form that also works
+// when the view is generated in another module. It shares view.proto's proto package: the Avro
+// bridge writes no specific record for a message that reaches a message of another proto
+// package (the same holds for identity.proto's Holder), and this family keeps every format. It
+// opts into the protobuf-java reference (recordbuf.protobuf_java) like the composites that
+// flatten it, so their generated Interop converters can recurse through its own.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.view;
+
+option java_package = "bijnagte.recordbuf.fixture.view";
+option java_multiple_files = true;
+
+import "recordbuf_options.proto";
+
+// Who last touched a value: a declared view with two string leaves. Both have presence, so an
+// empty Audit writes no flat Jackson property at all.
+message Audit {
+  option (.recordbuf.view) = {};
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  optional string author = 1;
+  optional string remark = 2;
+}

@@ -9,10 +9,10 @@ final class QuarkusGaps {
 
   private QuarkusGaps() {}
 
-  static final String PET_INPUT =
-      "Gap: SmallRye GraphQL cannot take Pet as an input type: @Key sits on the same class, and"
-          + " the oneof is a flat discriminator plus members, not a @oneOf kind. See"
-          + " docs/known-findings.md, 'SmallRye GraphQL cannot take Pet as an input type'";
+  static final String ONEOF_INPUT =
+      "Gap: SmallRye GraphQL reads a oneof input flat (kind: String plus one field per member),"
+          + " not as a @oneOf kind, and reports a binding failure with no input path. See"
+          + " docs/known-findings.md, 'SmallRye GraphQL reads a oneof input flat'";
 
   static final String MAP_INPUT =
       "Gap: SmallRye GraphQL cannot bind a Map field of a record input type (fixed on SmallRye"

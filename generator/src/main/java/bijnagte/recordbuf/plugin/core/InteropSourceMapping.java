@@ -96,6 +96,30 @@ public final class InteropSourceMapping {
 
   private static Method emitFrom(Message m, TypeRef ref, TypeRef rec, boolean jackson) {
     var method = J.method("from").public_().static_().returns(rec).param(ref, "x");
+    List<Field> required = m.fields().stream().filter(InteropSourceMapping::isRequired).toList();
+    if (!required.isEmpty()) {
+      // A reference without a not_null message is reported here, with the violations the record's
+      // constructor would report, before any local is built. The locals of those fields then never
+      // hold null, so the method needs no NullAway suppression.
+      method.body(
+          J.local(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS, "null")
+              .annotation(Annotation.NULLABLE));
+      for (Field f : required) {
+        String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
+        method.body(
+            J.ifThen("!x.has@N0()", cap)
+                .body(
+                    J.expr(
+                        "@N0 = @T1.notNull(@N0, @T2.class, @S3)",
+                        CodecTraits.VIOLATIONS,
+                        TypeRefs.VIOLATION_COLLECTOR,
+                        rec,
+                        f.javaName()))
+                .build());
+      }
+      method.body(
+          J.expr("@T0.throwIfAny(@N1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS));
+    }
     if (hasEnumField(m)) {
       method.body(J.var("_unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
     }
@@ -151,6 +175,14 @@ public final class InteropSourceMapping {
     return method.body(J.ret("new @T0(@E1)", rec, J.commaList(ctorArgs))).build();
   }
 
+  /**
+   * Whether {@code f} is a singular field holding a generated message that carries {@code
+   * not_null}: {@code from} reports its absence up front and reads it unguarded.
+   */
+  private static boolean isRequired(Field f) {
+    return f.shape() instanceof FieldShape.Message && CodecTraits.isRequired(f);
+  }
+
   private static List<Element> fromLocal(Field f) {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     String local = "_" + f.javaName();
@@ -181,7 +213,13 @@ public final class InteropSourceMapping {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
     if (f.isMessage()) {
-      out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, valueFrom(f, J.raw("x.get@N0()", cap))));
+      RawExpr value = valueFrom(f, J.raw("x.get@N0()", cap));
+      if (isRequired(f)) {
+        // Its presence was checked at the top of from(): the reference holds it.
+        out.add(J.var(local, "@E0", value));
+      } else {
+        out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, value));
+      }
       return out;
     }
     if (isEnum(f) && f.isRepeated()) {
@@ -190,7 +228,7 @@ public final class InteropSourceMapping {
           J.local(f.type(), local, "new @T0<>()", TypeRefs.ARRAY_LIST),
           J.forEachVar("_e", "x.get@N0ValueList()", cap)
               .body(
-                  J.var("_v", "@T0.forNumberOrNull(_e)", elementType(f)),
+                  J.var("_v", "@T0.forNumberOrNull(_e)", f.elementType()),
                   J.ifThen("_v != null")
                       .body(J.expr("@N0.add(_v)", local))
                       .else_(J.expr("_unknown.addVarint(@L0, _e)", f.number()))
@@ -264,7 +302,7 @@ public final class InteropSourceMapping {
       // wire.
       return formatParse(formatJavaType, src);
     }
-    return convertFrom(elementShape(f), elementType(f), src);
+    return convertFrom(elementShape(f), f.elementType(), src);
   }
 
   /**
@@ -330,7 +368,7 @@ public final class InteropSourceMapping {
   private static RawExpr singularEnumFrom(Field f) {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     // forNumberOrNull: a number no constant has reads as absent here and rides the carrier.
-    RawExpr known = J.raw("@T0.forNumberOrNull(x.get@N1Value())", elementType(f), cap);
+    RawExpr known = J.raw("@T0.forNumberOrNull(x.get@N1Value())", f.elementType(), cap);
     if (f.isNullable()) {
       return J.raw("x.has@N0() ? @E1 : null", cap, known);
     }
@@ -455,7 +493,7 @@ public final class InteropSourceMapping {
       // A format field: the named value formats to its wire string through the runtime registry.
       return formatWrite(formatJavaType, src);
     }
-    return convertTo(elementShape(f), elementType(f), src);
+    return convertTo(elementShape(f), f.elementType(), src);
   }
 
   /**
@@ -575,7 +613,7 @@ public final class InteropSourceMapping {
       if (isEnum(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =
-            J.raw("@T0.forNumberOrNull(@E1) == null ? null : @E2", elementType(f), read, member);
+            J.raw("@T0.forNumberOrNull(@E1) == null ? null : @E2", f.elementType(), read, member);
       }
       sw.caseArm(JavaNames.snakeUpper(f.name()), member);
     }
@@ -680,15 +718,6 @@ public final class InteropSourceMapping {
   /** The zero default of a structured WKT, as the record's field initializer spells it. */
   private static RawExpr zeroDefault(NativeWkt wkt) {
     return J.raw(Objects.requireNonNull(wkt.entry().zeroDefault()));
-  }
-
-  /**
-   * The record-side type of one value of a field: the field's own type, or the element type of a
-   * repeated field's {@code List}. Taken from the model, so a nested message or enum resolves to
-   * its owner.
-   */
-  private static TypeRef elementType(Field f) {
-    return f.isRepeated() ? ((TypeRef.Named) f.type()).generics().get(0) : f.type();
   }
 
   /**

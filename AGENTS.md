@@ -14,7 +14,7 @@ that turns `.proto` files into Java records + protobuf codecs.
   - `:recordbuf-generator` → `generator/` — the plugin itself. Its graphql-java dependency is `implementation`: the GraphQL bridge builds each `.graphqls` as graphql-java's SDL AST, and the generated `.rec` code never references it.
   - `:recordbuf-runtime` → `runtime/` — the codec helpers generated code calls
     into (`bijnagte.recordbuf.runtime`).
-  - `:recordbuf-options` → `options/` — the `recordbuf_options.proto`.
+  - `:recordbuf-options` → `options/` — the `recordbuf_options.proto`. Its view options are `(recordbuf.view)` (message, 50025: declares a view, optional interface `name`), `(recordbuf.flatten)` (field, 50026, a `FlattenOptions` message: flattens a singular view-typed field; `{}` makes it required, i.e. implied `not_null` via `ProtoOptions.fieldConstraints`, and `{nullable: true}` keeps it optional) and `(recordbuf.view_naming)` (file, 50027: interface `prefix`/`suffix`), with the `view_prefix`/`view_suffix` plugin parameters below the file rule. `(recordbuf.entity)` keys and `(recordbuf.ref)` fields may be id views (no new members). Next free extension tag: 50028.
   - `:recordbuf-codegen` → `codegen/` — the generator-only Java source AST + renderer.
   - `:recordbuf-avro` → `avro/` — Avro runtime support (WKT ↔ Avro conversions).
   - `:recordbuf-json` → `json/` — Jackson support generated records use (temporal /
@@ -27,7 +27,7 @@ that turns `.proto` files into Java records + protobuf codecs.
   - `:recordbuf-fixtures` → `fixtures/` — the compatibility suite (golden matrix and conformance
     mirror, see *Fixtures: golden matrix* below) plus the `.proto` fixtures it generates from. Both `generateProto` and `generateTestProto` pass `graphql=on`, so every fixture file gets its `.graphqls` and wiring; `jackson_off.proto` opts out with `recordbuf.graphql = false`. Both tasks also pass `jsonschema=on`, so every fixture file gets a `.schema.json` (opt-out: `recordbuf.json_schema = false`), and the module's tests validate the Jackson output and the schemas themselves against it with networknt (test scope only).
     - **`site/`** — the adopter docs site (MkDocs + Material, published to GitHub Pages by `.github/workflows/docs.yml`). It is not a Gradle module. Pages use Jinja macros from `site/main.py` for the Maven version and download links, which are read from Maven Central and the latest GitHub release at build time: never hard-code a version in a page. User-facing reference lives here, not in the README. The setup recipes and the tutorial are verified against a released version; re-run them when you change one. `docs/` stays internal (plans and solutions).
-  - `samples/` — the pet store samples (Spring in `petstore/`; Netflix DGS, GraphQL only, in `petstore-dgs/`; Micronaut 5, full parity, in `petstore-micronaut/`; Quarkus 4, full parity with SmallRye code-first GraphQL (the Pet-input and map-input mutation scenarios are disabled and logged in `docs/known-findings.md`), in `petstore-quarkus/`), one shared `samples/proto/petstore/v1/petstore.proto` (the Quarkus sample generates from its own copy in `src/main/recordbuf-proto`, with SmallRye annotation options; `PetStoreProtoShapeTest` keeps the two shapes identical), and the shared black-box scenario suite in `samples/scenarios/` (shared test source each sample compiles; see its README). Root `check` builds every sample in sequence through one `<name>Sample` Exec task each.
+  - `samples/` — the pet store samples (Spring in `petstore/`; Netflix DGS, GraphQL only, in `petstore-dgs/`; Micronaut 5, full parity, in `petstore-micronaut/`; Quarkus 4, full parity with SmallRye code-first GraphQL (the oneof-input and map-input mutation scenarios are disabled and logged in `docs/known-findings.md`), in `petstore-quarkus/`), one shared `samples/proto/petstore/v1/petstore.proto` (the Quarkus sample generates from its own copy in `src/main/recordbuf-proto`, with SmallRye annotation options; `PetStoreProtoShapeTest` keeps the two shapes identical), and the shared black-box scenario suite in `samples/scenarios/` (shared test source each sample compiles; see its README). Root `check` builds every sample in sequence through one `<name>Sample` Exec task each.
   There is **no top-level `src/`**; each module has its own `src/`.
 - Main class: `bijnagte.recordbuf.plugin.Main` (in `:recordbuf-generator`);
   application name `protoc-gen-recordbuf`. **The one executable is both the protoc plugin and a CLI**
@@ -44,11 +44,20 @@ that turns `.proto` files into Java records + protobuf codecs.
 - The plugin's own source lives under
   `generator/src/main/java/bijnagte/recordbuf/plugin` (subpackages
   `plugin.model` (proto model: a `Field` holds a sealed `FieldShape`: scalar, enum, generated message,
-  well-known type or map), `plugin.types` (type mapping, the `WellKnownType` registry and
+  well-known type or map; `Views` is the request-wide view index, built once in `GenerationRun` beside
+  `IdentityCases` and `GraphQlInputs`: it infers views, names their interfaces, rejects cycles, diamonds,
+  nested required views and name collisions in one error, and records the facts on the model as
+  `Message.viewInterface` and `Field.flattened` (a `FlattenedView`), so writers never re-derive them;
+  `Relations` validates id-view entity keys and refs), `plugin.types` (type mapping, the `WellKnownType` registry and
   `ProtoScalar`), `plugin.bridge` (the format-bridge seam), `plugin.core` (protobuf record, codec and
   enum sources; the codec picks one `FieldCodec` strategy per shape through `FieldCodecs`, with the
   shared predicates in `CodecTraits`, the map-entry codec in `MapEntryCodecSourceMapping` and the
-  well-known-type codec in `WktCodec`), and one package per format: `plugin.avro`,
+  well-known-type codec in `WktCodec`; `ViewSourceMapping` emits the view interfaces and a record's view
+  surface (implements, flat accessors, `to<View>()`, `toKey()`, the builder's lazy sub-builders and flat
+  setters), and `CompositeJsonSourceMapping` the composite's flat Jackson creator and getters, both reusing
+  `JacksonLeafSurface` (a leaf's Jackson annotations and the flat oneof surface); the codec, `Interop` and
+  Avro see a view field as an ordinary nested message; in `plugin.graphql`, `GraphQlViews` holds the view
+  interfaces, flattened slots and id-view keys), and one package per format: `plugin.avro`,
   `plugin.graphql`, `plugin.jsonschema`, `plugin.grpc`. `plugin.nativeimage` is not a format: it emits GraalVM
   native-image metadata (`native_image=on`, no file option) as resource files under `META-INF/native-image/recordbuf-generated/`,
   with what a bridge needs from it passed through `FormatBridge.nativeImageHints` (so it never depends on a format package). A format package may depend on `core`, `bridge`,

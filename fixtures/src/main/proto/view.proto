@@ -1,0 +1,90 @@
+// View composition fixture: messages declared views ((recordbuf.view)) and composites that
+// flatten them ((recordbuf.flatten)). On the wire, in proto3 JSON and in Avro each view stays a
+// nested message; the record, Jackson JSON, JSON Schema and GraphQL expose its fields flat.
+//
+//   * Item flattens a required id view (ItemId, a java_type UUID leaf), a required data view with a
+//     oneof (ItemData) and a nullable metadata view with a Timestamp leaf (ItemMetadata), and has
+//     a direct field of its own.
+//   * LineId is a nested view: it flattens the required ItemId and adds `line`.
+//   * Line flattens the required LineId (so it exposes ItemId's leaf too) and the nullable Audit
+//     view, which view_far.proto declares (the cross-file view).
+//
+// Every message opts into the protobuf-java reference (recordbuf.protobuf_java), so the family
+// has protobuf binary and proto3 JSON goldens; Jackson and Avro are on by default. The UUID leaf is
+// `optional` because a bare proto3 string has no presence getter on the reference for the Interop
+// converter to read.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.view;
+
+option java_package = "bijnagte.recordbuf.fixture.view";
+option java_multiple_files = true;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+import "view_far.proto";
+
+// The id view: one UUID leaf.
+message ItemId {
+  option (.recordbuf.view) = {};
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  optional string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
+}
+
+// A oneof member of ItemData: an identity subtype of its sealed oneof interface.
+message Gadget {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  string model = 1;
+}
+
+// The data view: plain leaves and a oneof, which flattens like a field.
+message ItemData {
+  option (.recordbuf.view) = {};
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  string name = 1;
+  int32 quantity = 2;
+  oneof kind {
+    Gadget gadget = 3;
+    string sku = 4;
+  }
+}
+
+// The metadata view: a Timestamp leaf and a revision.
+message ItemMetadata {
+  option (.recordbuf.view) = {};
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  google.protobuf.Timestamp added_at = 1;
+  int64 revision = 2;
+}
+
+// The composite: two required views, a nullable one and a direct field.
+message Item {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  ItemId item_id = 1 [(.recordbuf.flatten) = {}];
+  ItemData data = 2 [(.recordbuf.flatten) = {}];
+  ItemMetadata metadata = 3 [(.recordbuf.flatten) = {nullable: true}];
+  string note = 4;
+}
+
+// A nested view: it flattens the required ItemId and adds a line number.
+message LineId {
+  option (.recordbuf.view) = {};
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  ItemId item_id = 1 [(.recordbuf.flatten) = {}];
+  int32 line = 2;
+}
+
+// A composite over the nested view and the cross-file view.
+message Line {
+  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
+
+  LineId line_id = 1 [(.recordbuf.flatten) = {}];
+  int32 quantity = 2;
+  Audit audit = 3 [(.recordbuf.flatten) = {nullable: true}];
+}

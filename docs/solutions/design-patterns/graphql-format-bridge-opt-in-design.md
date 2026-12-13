@@ -5,7 +5,7 @@ problem_type: design_pattern
 component: tooling
 severity: medium
 date: "2026-11-29"
-last_refreshed: 2026-12-01
+last_refreshed: 2026-12-10
 category: docs/solutions/design-patterns
 applies_when:
   - "Changing the .graphqls output or the <PascalStem>GraphQlWiring class emitted by GraphQlBridge"
@@ -13,6 +13,7 @@ applies_when:
   - "Deciding whether a new generator surface should be opt-in or default-on"
   - "Emitting Java or SDL from the generator for code that must pass NullAway and -Werror"
   - "Changing how a message reaches input types, or how an argument is read with `Inputs`"
+  - "Changing view interfaces, flat composite types or id-view entity keys and refs"
 tags:
   - graphql
   - format-bridge
@@ -66,12 +67,13 @@ recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in 
   - The generator sets `loaderKey` only when the key differs from the default (`GraphQlModel.addEdge`).
   - Review found that a validated-but-ignored key override would have sent `sku` values to the `id` loader.
 - A missing id gives `null` plus a GraphQL error naming the id (`Edges.loadOne/loadMany`, `Edges.java:40-135`). A `null` id skips the lookup with no error, and so does a singular id without presence that holds its proto default (`""`, `0`), because unset cannot be told from set (`GraphQlWiringSourceMapping.unsetCheck`). To-many edges are `[T]!` with nullable elements.
-- The id field and the key must have the same Java type. Petstore `Order.pet_ids` got `java_type UUID` for this reason.
+- A scalar id field and its key must have the same Java type (an early petstore gave `Order.pet_ids` a `java_type UUID` for this reason). An id view field instead matches a key that is a flattened field of the same view, and its loader is keyed by the view record, normalized with `toKey()` (see 14).
 - `Relations` validates `ref` and `entity` against the whole request's file table, because the target may be in another file (see its class Javadoc). It rejects empty type, edge or key. Unsuitable entity key types (bytes, floats) are listed in `UNKEYABLE_TYPES`.
 
 **6. Federation.**
-- `entity` adds `@key`. `_entities` lookups reuse the same loader as edges (`EntityHandler.java:21-26`).
-- A non-resolvable entity is a key-only stub message carrying the owning subgraph's type name, with no synthesized types. Edges to a stub build it from the id with no loader: the wiring emits `<Target>.builder().<key>(id).build()` (`GraphQlModel.addEdge`; `GraphQlWiringSourceMapping.stubOf`). `_entities` lookups for a stub use `EntityHandler.stub` (`EntityHandler.java:73`).
+- `entity` adds `@key`. `_entities` lookups reuse the same loader as edges (`EntityHandler.loaded`).
+- The key is either one singular scalar field (`@key(fields: "id")`) or a flattened id view, whose leaves are all keyed and joined with spaces (`@key(fields: "tenantId id")`; `EntityHandler.loadedByView`, `stubByView`). Keys are no longer single-field only.
+- A non-resolvable entity is a key-only stub message carrying the owning subgraph's type name, with no synthesized types. Edges to a stub build it from the id with no loader: the wiring emits `<Target>.builder().<key>(id).build()` (`GraphQlModel.addEdge`; `GraphQlWiringSourceMapping.stubOf`). `_entities` lookups for a stub use `EntityHandler.stub`.
 - Apollo `federation-graphql-java-support` 7.1.1 is `compileOnly` in the runtime (`graphql/build.gradle.kts:44`). Only the package-private `FederatedSchemas` touches Apollo, after a `Class.forName` presence check (`RecordbufGraphQl.requireFederationLibrary`). Non-federated apps therefore need no Apollo jar.
 - Apollo prints `@key(fields : "id", resolvable : true)`, with a space before the colon and `resolvable` always present. Assertions must match that spacing (`GraphQlFederationTest.java:150-152`).
 
@@ -111,6 +113,11 @@ recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in 
 **13. Spring error-mapping gotcha.**
 - `Inputs.argument` throws `GraphqlErrorException` with the input path. Spring for GraphQL turns an unhandled exception into an internal error, so the app maps `GraphqlErrorException` and keeps its message and `inputPaths` extension (the pet store's `GraphQlErrorAdvice.unreadableInput`).
 - Match the outer exception, not its cause. The cause is the underlying violation, such as a `ConstraintViolationException`, and it has no input path; a handler for the cause answers without the path.
+
+**14. Views: interfaces, flat types and id-view keys.**
+- A view gets an SDL `interface` in its own file only; object types list every interface they require transitively; composite object and input types are flat. Interfaces are open across files, so `RecordbufGraphQl.configure` merges every wiring's `interfaceImplementations()` into one class-based type resolver per interface (`Interfaces.register`); apps pass all file wirings to one `configure` call.
+- Entity keys and refs may be id views (see 5 and 6): the generated wiring calls the view's `toKey()` before every load, and `_entities` converts the representation into the view with Jackson first.
+- The full rationale is in `docs/solutions/design-patterns/message-view-composition.md`.
 
 ## Why This Matters
 
@@ -171,5 +178,6 @@ type ShapeKindName { value: String! }
 - `docs/solutions/design-patterns/oneof-identity-subtypes.md`: identity vs wrapper cases, which decide union members.
 - `docs/solutions/design-patterns/generated-java-through-the-codegen-source-ast.md`: why generated Java goes through the codegen AST.
 - `docs/solutions/tooling-decisions/enable-unnecessarily-fully-qualified-codegen-short-names.md`: short-name rule the generated wiring must satisfy.
+- `docs/solutions/design-patterns/message-view-composition.md`: views, interfaces and id-view keys.
 - `docs/known-findings.md`: generator findings logged during this work.
 - Plan: `docs/plans/2026-11-28-003-feat-graphql-bridge-plan.md`; PR #27 (merged).

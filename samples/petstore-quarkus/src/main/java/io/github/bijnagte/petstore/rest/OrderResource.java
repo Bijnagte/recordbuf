@@ -3,6 +3,8 @@ package io.github.bijnagte.petstore.rest;
 import io.github.bijnagte.petstore.domain.OrderService;
 import io.github.bijnagte.petstore.model.AdvanceOrderRequest;
 import io.github.bijnagte.petstore.model.Order;
+import io.github.bijnagte.petstore.model.OrderId;
+import io.github.bijnagte.petstore.model.OrderStatusChange;
 import io.github.bijnagte.petstore.model.PlaceOrderRequest;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.GET;
@@ -31,16 +33,23 @@ class OrderResource {
   @GET
   @Path("/{id}")
   public Order get(@RestPath UUID id) {
-    return orders.get(id);
+    return orders.get(orderId(id));
   }
 
   /**
-   * Moves an order to the status in the body. The body is the generated {@code
-   * AdvanceOrderRequest}; the id in the path wins over any {@code orderId} in the body.
+   * Moves an order to the status in the body. The body is the {@code OrderStatusChange} view, just
+   * {@code {"status": ...}}; the endpoint composes the {@code AdvanceOrderRequest} the gRPC and
+   * GraphQL callers send from it and the order id in the path.
    */
   @POST
   @Path("/{id}/status")
-  public Order advance(@RestPath UUID id, AdvanceOrderRequest request) {
-    return orders.advance(id, request.status());
+  public Order advance(@RestPath UUID id, OrderStatusChange change) {
+    AdvanceOrderRequest request =
+        AdvanceOrderRequest.builder().orderId(orderId(id)).change(change).build();
+    return orders.advance(request, request.status());
+  }
+
+  private static OrderId orderId(UUID id) {
+    return OrderId.builder().id(id).build();
   }
 }

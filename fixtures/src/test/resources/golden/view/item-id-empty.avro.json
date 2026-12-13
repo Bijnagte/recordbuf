@@ -1,0 +1,19 @@
+{
+  "item_id" : {
+    "bijnagte.recordbuf.fixture.view.ItemIdAvro" : {
+      "id" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "data" : {
+    "bijnagte.recordbuf.fixture.view.ItemDataAvro" : {
+      "name" : "pin",
+      "quantity" : 0,
+      "kind" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "metadata" : null,
+  "note" : "",
+  "unknownFields" : [ ]
+}
