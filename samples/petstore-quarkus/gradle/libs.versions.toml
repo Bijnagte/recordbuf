@@ -8,7 +8,6 @@ quarkus = "4.0.1"
 # protobuf-java to keep every artifact aligned.
 grpc = "1.84.1"
 protobuf = "4.36.2"
-gradle-protobuf = "0.10.1"
 recordbuf = "0.0.1-SNAPSHOT"
 spotless = "8.11.0"
 google-java-format = "2.0.0"
@@ -24,6 +23,5 @@ protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "p
 jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
 
 [plugins]
-protobuf = { id = "com.google.protobuf", version.ref = "gradle-protobuf" }
 quarkus = { id = "io.quarkus", version.ref = "quarkus" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

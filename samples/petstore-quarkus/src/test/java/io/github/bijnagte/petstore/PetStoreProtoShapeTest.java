@@ -25,9 +25,9 @@ import org.junit.jupiter.api.Test;
  * two descriptors with every option stripped (the shape is the messages, fields, enums, services
  * and methods, with their names, numbers, types, labels and oneofs), and fails on any difference.
  *
- * <p>The descriptor sets are written by protoc through the build ({@code generateProto} for the
- * sample's copy, {@code generateSharedProtoProto} for {@code samples/proto}); {@code build.gradle}
- * passes their paths as system properties.
+ * <p>The descriptor sets are written by protoc through the build ({@code protoShapeDescriptors},
+ * for the sample's copy and for {@code samples/proto}); {@code build.gradle.kts} passes their paths
+ * as system properties.
  */
 class PetStoreProtoShapeTest {
 
@@ -92,7 +92,7 @@ class PetStoreProtoShapeTest {
 
   private static FileDescriptorProto read(String property) throws IOException {
     String path = System.getProperty(property);
-    assertTrue(path != null, "system property " + property + " is not set (see build.gradle)");
+    assertTrue(path != null, "system property " + property + " is not set (see build.gradle.kts)");
     FileDescriptorSet set = FileDescriptorSet.parseFrom(Files.readAllBytes(Path.of(path)));
     for (FileDescriptorProto file : set.getFileList()) {
       if (PROTO.equals(file.getName())) {

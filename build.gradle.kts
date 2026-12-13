@@ -275,7 +275,7 @@ subprojects {
 // the reverse include as well, so the samples are not part of this build; `check` runs each one as a
 // separate Gradle invocation instead. A change here that breaks a sample fails the build. The nested
 // builds run one after another, not in parallel: each substitutes the same recordbuf projects, so
-// concurrent runs would race on the same jars and launcher.
+// concurrent runs would race on the same jars.
 val sampleDirs = listOf("petstore", "petstore-dgs", "petstore-micronaut", "petstore-quarkus")
 
 // Task name for a sample directory: petstore -> petstoreSample, petstore-dgs -> petstoreDgsSample.
@@ -289,19 +289,24 @@ sampleDirs.forEachIndexed { index, dir ->
         description = "Builds and tests samples/$dir against the generator and runtime in this repo."
         // The sample's own build compiles these projects too. Build them here first, so the nested
         // Gradle finds them up to date instead of racing this build for the same output directories.
+        // The samples generate through the recordbuf Gradle plugin (the gradle-plugin build), which runs
+        // the generator jar with its codegen and options jars, so those are built here as well.
         dependsOn(
-            ":recordbuf-generator:installDist",
+            gradle.includedBuild("gradle-plugin").task(":jar"),
+            ":recordbuf-generator:jar",
+            ":recordbuf-codegen:jar",
+            ":recordbuf-options:jar",
             ":recordbuf-runtime:jar",
             ":recordbuf-json:jar",
             ":recordbuf-avro:jar",
             ":recordbuf-graphql:jar",
             ":recordbuf-grpc:jar",
         )
-        // The nested build keeps its own task history, so it re-runs those jars and the launcher install
-        // and rewrites them. Run it after every other module finished, so it cannot do that while a
-        // module's protoc is executing the launcher.
+        // The nested build keeps its own task history, so it re-runs those jars and rewrites them. Run it
+        // after every other module finished, so it cannot do that while a module's generation is
+        // reading them.
         // `build` only exists in the task graph when `build` is the entry point; under `check` the
-        // modules' `check` and `test` tasks are what run the launcher, so order after those too.
+        // modules' `check` and `test` tasks are what run the generator, so order after those too.
         mustRunAfter(
             listOf("generator", "runtime", "json", "avro", "graphql", "grpc", "codegen", "options", "fixtures", "benchmarks")
                 .flatMap { listOf(":recordbuf-$it:build", ":recordbuf-$it:check", ":recordbuf-$it:test") }
