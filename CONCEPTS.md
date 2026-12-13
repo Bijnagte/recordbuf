@@ -45,6 +45,9 @@ survive an Avro round trip. Every singular message field and every proto3
 `optional` scalar or enum is a `null`-first union, so an unset one is the null
 branch and reads back unset. *Avoid:* opaque envelope wrapper for *structural* shapes — the twin maps everything it represents structurally; the envelope is not how the twin expresses its own shapes (see Opaque envelope for the one field-level return).
 
+### Avro record wrapper
+The Avro bridge's default specific record: a generated class, named exactly as the schema names the record, that wraps a recordbuf record and writes and reads it directly on Avro's encoder and decoder, with no intermediate copy. Avro's `SpecificData` and Kafka serdes load it by schema name. Its opt-in alternative is *native mode*: Avro `SpecificCompiler` classes plus converters, which claim the same names, so a file is generated in one mode or the other. *Avoid:* "twin" for the wrapper (the twin is the schema contract both modes satisfy); "adapter".
+
 ### Decode scope
 The bound on one binary decode of a generated codec: a scoped value holds the current nesting depth and a byte budget that every level of the top-level decode shares. A nested decode checks the depth and charges its input's bytes before it runs, so a hostile payload is rejected as an invalid protocol buffer instead of overflowing the stack or allocating without bound. Callers change the bounds by rebinding the runtime's decode limits for the call. *Avoid:* recursion limit (protobuf-java's per-stream limit, which a stream opened per nested level never reaches).
 ### Identity subtype
