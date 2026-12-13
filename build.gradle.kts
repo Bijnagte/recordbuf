@@ -205,7 +205,7 @@ subprojects {
 // to the catalog's `checkstyle` pin (14.4.0, JDK 21+; our Java 25 toolchain satisfies it).
 //
 // Task source is first-party `src/` plus the recordbuf-generated `.rec` output under
-// build/generated/**/recordbuf/**/rec/ (only :recordbuf-fixtures carries generated dirs). The
+// build/generated/sources/**/recordbuf/**/rec/ (only fixtures and benchmarks carry it). The
 // recordbuf output now emits a minimal Javadoc on every generated type, so it is checkstyle-clean
 // and is brought into scope -- closing the last gap that left MissingJavadocType un-enforced on
 // generated code. The protobuf-java/Avro reference output (the natural, un-suffixed package) and
@@ -244,6 +244,10 @@ subprojects {
                             "include" to
                                 arrayOf(
                                     "src/${seg}/**/*.java",
+                                    // The recordbuf Gradle plugin's output (fixtures).
+                                    "build/generated/sources/recordbuf/${seg}/java/**/rec/**/*.java",
+                                    // The protobuf plugin's recordbuf output (benchmarks, until they
+                                    // move to the recordbuf Gradle plugin).
                                     "build/generated/sources/proto/${seg}/recordbuf/**/rec/**/*.java",
                                 ),
                             "exclude" to arrayOf("**/com/google/protobuf/compiler/**"),
