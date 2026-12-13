@@ -48,7 +48,7 @@ flowchart TB
 
 A pet is three [views](https://bijnagte.github.io/recordbuf/reference/options/#views): `PetId` (what
 identifies it), `PetData` (what a client says about it) and `PetMetadata` (what the server records).
-`Pet` flattens all three as `not_null`, so its record holds them as components (`pet.petId()`,
+`Pet` flattens all three as required views, so its record holds them as components (`pet.petId()`,
 `pet.data()`, `pet.metadata()`), exposes their fields as its own (`pet.id()`, `pet.name()`,
 `pet.addedAt()`), and implements `PetIdView`, `PetDataView` and `PetMetadataView`. `Order` is built the
 same way from `OrderId`, `OrderData` and `OrderMetadata`.

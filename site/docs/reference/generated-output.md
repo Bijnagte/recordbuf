@@ -75,15 +75,15 @@ Pet pet = Pet.builder()
 pet.name();                         // "Rex", read through the PetData component
 pet.data();                         // the PetData component itself
 pet.toPetId();                      // the PetId component, typed as the view record
-PetIdView id = pet;                 // Pet implements the interfaces of its not_null views
+PetIdView id = pet;                 // Pet implements the interfaces of its required views
 PetId key = pet.toPetId().toKey();  // the id without unknown fields or JSON extras
 ```
 
 | Generated | Shape |
 |---|---|
-| view interface (`PetIdView`) | an accessor for each of the view's own fields and oneofs, typed as on the record, and `to<View>()` returning the view record (`PetId toPetId()`). It extends the interfaces of the views it flattens as `not_null`, and declares the fields of the views it flattens as nullable accessors. A top-level view's interface is its own file in the view's Java package; a nested view's is a nested interface beside the nested record |
+| view interface (`PetIdView`) | an accessor for each of the view's own fields and oneofs, typed as on the record, and `to<View>()` returning the view record (`PetId toPetId()`). It extends the interfaces of the views it requires, and declares the fields of its nullable views as nullable accessors. A top-level view's interface is its own file in the view's Java package; a nested view's is a nested interface beside the nested record |
 | view record (`PetId`) | implements its view interface; `toPetId()` returns `this`; `toKey()` (below) |
-| composite record (`Pet`) | one component per view (`petId`, `data`, `metadata`); a flat accessor in the record body for every field of every view it flattens, transitively; `to<View>()` for each `not_null` view; `implements` the interfaces of its `not_null` views |
+| composite record (`Pet`) | one component per view (`petId`, `data`, `metadata`); a flat accessor in the record body for every field of every view it flattens, transitively; `to<View>()` for each required view; `implements` the interfaces of its required views |
 | composite builder | whole-view setters (`petId(PetId)`) and a flat setter per view field (`id(UUID)`) |
 
 - **Flat accessors** are ordinary record-style methods (`name()`, not `getName()`) that delegate to the
@@ -101,11 +101,11 @@ PetId key = pet.toPetId().toKey();  // the id without unknown fields or JSON ext
   equals the one you stored. The [GraphQL wiring](graphql.md#id-views) calls it on every id it loads.
 - **The builder** keeps one sub-builder per view and creates it on the first flat setter, from the view
   already set, if any. A whole-view setter replaces it. `build()` builds the sub-builders, and a view
-  no setter touched stays null, so a `not_null` view that was never set still fails construction.
+  no setter touched stays null, so a required view that was never set still fails construction.
 - **Formats.** The codec, the `Interop` converter, the Avro converter and the gRPC marshallers treat a
   view field as the nested message it is on the wire. The Jackson surface is flat: every field of the
   tree is a property of the composite's JSON object, and the composite's JSON creator builds each view
-  from them. A `not_null` view is always built on read: flat JSON cannot tell an absent one from an
+  from them. A required view is always built on read: flat JSON cannot tell an absent one from an
   empty one, so a JSON object without any of its properties reads as the empty view, and its own
   `not_null` fields report a missing value. A nullable view is present in JSON when any of its
   properties is, so a view that is present but writes no property (all its fields unset, and all with

@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin.model;
 
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import com.google.protobuf.DescriptorProtos.EnumOptions;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
@@ -152,7 +153,15 @@ public final class ProtoOptions {
 
   /** Whether the field sets {@code flatten}; {@code false} when absent. */
   static boolean flatten(FieldOptions o) {
-    return o.getExtension(RecordbufOptions.flatten);
+    return o.hasExtension(RecordbufOptions.flatten);
+  }
+
+  /**
+   * Whether the field sets {@code flatten = {nullable: true}}: its view is optional. {@code false}
+   * when {@code flatten} is absent.
+   */
+  static boolean flattenNullable(FieldOptions o) {
+    return flatten(o) && o.getExtension(RecordbufOptions.flatten).getNullable();
   }
 
   /** The {@code jackson_format}, or {@code null} when absent; an unknown value fails. */
@@ -193,6 +202,41 @@ public final class ProtoOptions {
     }
     recordbuf.Ref r = o.getExtension(RecordbufOptions.ref);
     return new Relations.RefOption(r.getType(), r.getEdge(), r.hasKey() ? r.getKey() : null);
+  }
+
+  /**
+   * The field's constraints as the model sees them: the {@code constraints} option, plus {@code
+   * not_null} on a flattened singular message field that does not set {@code flatten = {nullable:
+   * true}}, because a flattened view is required by default. {@code null} when none apply. Other
+   * misuses of {@code flatten} are left to the loader, so a flattened scalar or repeated field gets
+   * no implied constraint.
+   *
+   * @throws IllegalStateException when {@code flatten = {nullable: true}} and {@code not_null} are
+   *     both set
+   */
+  static @Nullable Constraints fieldConstraints(FieldDescriptorProto f) {
+    FieldOptions o = f.getOptions();
+    Constraints declared = constraints(o);
+    boolean flattenedMessage =
+        flatten(o)
+            && f.getType() == FieldDescriptorProto.Type.TYPE_MESSAGE
+            && f.getLabel() != FieldDescriptorProto.Label.LABEL_REPEATED
+            && !(f.hasOneofIndex() && !f.getProto3Optional());
+    if (!flattenedMessage) {
+      return declared;
+    }
+    if (flattenNullable(o)) {
+      if (declared != null && declared.notNull()) {
+        throw new IllegalStateException(
+            "recordbuf.flatten sets nullable on field \""
+                + f.getName()
+                + "\", which also carries (recordbuf.constraints).not_null; drop one of them");
+      }
+      return declared;
+    }
+    return declared == null
+        ? Constraints.builder().notNull(true).build()
+        : ConstraintsBuilder.builder(declared).notNull(true).build();
   }
 
   /** The {@code constraints} option, or {@code null} when absent or empty. */

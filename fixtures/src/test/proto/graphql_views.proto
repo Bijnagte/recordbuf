@@ -17,15 +17,15 @@ import "recordbuf_options.proto";
 message Animal {
   option (.recordbuf.entity) = { key: "animal_id" };
 
-  TenantAnimalId animal_id = 1 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
-  Naming naming = 2 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
+  TenantAnimalId animal_id = 1 [(.recordbuf.flatten) = {}];
+  Naming naming = 2 [(.recordbuf.flatten) = {}];
   int32 legs = 3;
 }
 
 // Another composite of the Naming view.
 message Keeper {
   string id = 1;
-  Naming naming = 2 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
+  Naming naming = 2 [(.recordbuf.flatten) = {}];
 }
 
 // Refs to Animal typed as its id view: a repeated one (one loadMany) and a singular one.
@@ -38,7 +38,7 @@ message Visit {
 message AdmitAnimalRequest {
   option (.recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
 
-  TenantAnimalId animal_id = 1 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
-  Naming naming = 2 [(.recordbuf.flatten) = true];
+  TenantAnimalId animal_id = 1 [(.recordbuf.flatten) = {}];
+  Naming naming = 2 [(.recordbuf.flatten) = {nullable: true}];
   int32 legs = 3;
 }

@@ -65,9 +65,9 @@ message ItemMetadata {
 message Item {
   option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
-  ItemId item_id = 1 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
-  ItemData data = 2 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
-  ItemMetadata metadata = 3 [(.recordbuf.flatten) = true];
+  ItemId item_id = 1 [(.recordbuf.flatten) = {}];
+  ItemData data = 2 [(.recordbuf.flatten) = {}];
+  ItemMetadata metadata = 3 [(.recordbuf.flatten) = {nullable: true}];
   string note = 4;
 }
 
@@ -76,7 +76,7 @@ message LineId {
   option (.recordbuf.view) = {};
   option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
-  ItemId item_id = 1 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
+  ItemId item_id = 1 [(.recordbuf.flatten) = {}];
   int32 line = 2;
 }
 
@@ -84,7 +84,7 @@ message LineId {
 message Line {
   option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
-  LineId line_id = 1 [(.recordbuf.flatten) = true, (.recordbuf.constraints) = { not_null: true }];
+  LineId line_id = 1 [(.recordbuf.flatten) = {}];
   int32 quantity = 2;
-  Audit audit = 3 [(.recordbuf.flatten) = true];
+  Audit audit = 3 [(.recordbuf.flatten) = {nullable: true}];
 }

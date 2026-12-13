@@ -68,7 +68,11 @@ class ViewOptionTest {
   private static FieldDescriptorProto.Builder flattened(FieldDescriptorProto.Builder f) {
     UnknownFieldSet option =
         UnknownFieldSet.newBuilder()
-            .addField(FLATTEN_TAG, UnknownFieldSet.Field.newBuilder().addVarint(1).build())
+            .addField(
+                FLATTEN_TAG,
+                UnknownFieldSet.Field.newBuilder()
+                    .addLengthDelimited(UnknownFieldSet.getDefaultInstance().toByteString())
+                    .build())
             .build();
     return f.setOptions(FieldOptions.newBuilder().setUnknownFields(option));
   }

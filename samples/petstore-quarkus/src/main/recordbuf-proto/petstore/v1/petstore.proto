@@ -172,9 +172,9 @@ message Pet {
   };
 
   // Every view is required: a Pet read from any rpc has an id, its data and its added-at time.
-  PetId pet_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
-  PetData data = 2 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
-  PetMetadata metadata = 3 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
+  PetData data = 2 [(recordbuf.flatten) = {}];
+  PetMetadata metadata = 3 [(recordbuf.flatten) = {}];
 }
 
 message Order {
@@ -188,9 +188,9 @@ message Order {
     }
   };
 
-  OrderId order_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
-  OrderData data = 2 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
-  OrderMetadata metadata = 3 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+  OrderData data = 2 [(recordbuf.flatten) = {}];
+  OrderMetadata metadata = 3 [(recordbuf.flatten) = {}];
 }
 
 // ---- Requests and responses -----------------------------------------------
@@ -202,7 +202,7 @@ message Order {
 
 message GetPetRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  PetId pet_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message ListPetsRequest {
@@ -216,18 +216,18 @@ message ListPetsResponse {
 // Which pet to replace, and its new data.
 message UpdatePetRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  PetId pet_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
   // `valid` cascades a Validator into the view, so the request is checked against PetData's
   // constraints.
   PetData data = 2 [
-    (recordbuf.flatten) = true,
-    (recordbuf.constraints) = {not_null: true, valid: true}
+    (recordbuf.flatten) = {},
+    (recordbuf.constraints) = {valid: true}
   ];
 }
 
 message DeletePetRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  PetId pet_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message DeletePetResponse {}
@@ -240,29 +240,29 @@ message PlaceOrderRequest {
 
 message GetOrderRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  OrderId order_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message WatchOrderRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  OrderId order_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message AdvanceOrderRequest {
   option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  OrderId order_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
-  OrderStatusChange change = 2 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+  OrderStatusChange change = 2 [(recordbuf.flatten) = {}];
 }
 
 message OrderStatusUpdate {
-  OrderId order_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
   OrderStatus status = 2;
   google.protobuf.Timestamp at = 3;
 }
 
 // Appended to the event log when an order is placed; stored as Avro.
 message OrderEvent {
-  OrderId order_id = 1 [(recordbuf.flatten) = true, (recordbuf.constraints) = {not_null: true}];
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
   OrderStatus status = 2;
   google.protobuf.Timestamp occurred_at = 3;
   Order order = 4;

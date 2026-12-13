@@ -206,8 +206,8 @@ final class Relations {
             where
                 + " names key \""
                 + entity.field()
-                + "\", a flattened id view that is not required; mark it (recordbuf.constraints) ="
-                + " {not_null: true}, as an entity always has its key");
+                + "\", a nullable flattened id view; drop (recordbuf.flatten).nullable, as an entity"
+                + " always has its key");
       }
       requireKeyableLeaves(where + " names key \"" + entity.field() + "\"", keyField);
     } else if (UNKEYABLE_TYPES.contains(keyField.getType())) {
@@ -319,9 +319,12 @@ final class Relations {
         && ProtoOptions.flatten(f.getOptions());
   }
 
-  /** Whether {@code f} carries {@code (recordbuf.constraints).not_null}. */
+  /**
+   * Whether {@code f} is {@code not_null}: it carries {@code (recordbuf.constraints).not_null}, or
+   * it is a flattened view without {@code flatten = {nullable: true}}.
+   */
   private static boolean isNotNull(FieldDescriptorProto f) {
-    Constraints constraints = ProtoOptions.constraints(f.getOptions());
+    Constraints constraints = ProtoOptions.fieldConstraints(f);
     return constraints != null && constraints.notNull();
   }
 

@@ -820,7 +820,7 @@ public final class ModelLoader {
             label == FieldLabel.REPEATED
                 && f.getOptions().hasPacked()
                 && !f.getOptions().getPacked())
-        .constraints(ProtoOptions.constraints(f.getOptions()))
+        .constraints(ProtoOptions.fieldConstraints(f))
         .ref(ref)
         .javaAnnotations(
             javaAnnotations(

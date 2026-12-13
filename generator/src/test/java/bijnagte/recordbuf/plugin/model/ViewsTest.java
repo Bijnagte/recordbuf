@@ -45,8 +45,8 @@ class ViewsTest {
   private static final String IDS = "ids.proto";
   private static final int VIEW_TAG = 50025;
   private static final int FLATTEN_TAG = 50026;
-  private static final int VIEW_NAMING_TAG = 50027;
   private static final int CONSTRAINTS_TAG = 50013;
+  private static final int VIEW_NAMING_TAG = 50027;
   private static final ViewNaming NO_PLUGIN_RULE = new ViewNaming(null, null);
 
   // --- option encoding ---
@@ -92,15 +92,21 @@ class ViewsTest {
         .setTypeName(".shop." + type);
   }
 
-  /** A flattened singular message field of type {@code .shop.<type>}. */
+  /**
+   * A nullable flattened singular message field of type {@code .shop.<type>}: {@code
+   * (recordbuf.flatten) = {nullable: true}}.
+   */
   private static FieldDescriptorProto.Builder flat(String name, int number, String type) {
-    return withOption(messageField(name, number, type), FLATTEN_TAG, varintOne());
+    UnknownFieldSet nullable = UnknownFieldSet.newBuilder().addField(1, varintOne()).build();
+    return withOption(messageField(name, number, type), FLATTEN_TAG, lengthDelimited(nullable));
   }
 
-  /** A flattened field that also carries {@code (recordbuf.constraints).not_null}. */
+  /** A required flattened field: {@code (recordbuf.flatten) = {}}. */
   private static FieldDescriptorProto.Builder requiredFlat(String name, int number, String type) {
-    UnknownFieldSet notNull = UnknownFieldSet.newBuilder().addField(1, varintOne()).build();
-    return withOption(flat(name, number, type), CONSTRAINTS_TAG, lengthDelimited(notNull));
+    return withOption(
+        messageField(name, number, type),
+        FLATTEN_TAG,
+        lengthDelimited(UnknownFieldSet.getDefaultInstance()));
   }
 
   private static FileDescriptorProto withNaming(
@@ -216,12 +222,43 @@ class ViewsTest {
   }
 
   @Test
-  void notNullFlattenedFieldIsRequired() {
+  void flattenWithoutNullableIsRequired() {
     DescriptorProto.Builder pet = message("Pet", requiredFlat("pet_id", 1, "PetId"));
 
     ProtoFile shop = runOne(file(SHOP, null, petId(), pet));
 
+    Field petIdField = fieldNamed(messageNamed(shop, "Pet"), "pet_id");
     assertTrue(flattenedOf(messageNamed(shop, "Pet"), "pet_id").required());
+    Constraints implied = Objects.requireNonNull(petIdField.constraints());
+    assertTrue(implied.notNull(), "the flatten implies not_null");
+  }
+
+  @Test
+  void flattenWithAnExplicitNotNullIsRequired() {
+    UnknownFieldSet notNull = UnknownFieldSet.newBuilder().addField(1, varintOne()).build();
+    DescriptorProto.Builder pet =
+        message(
+            "Pet",
+            withOption(
+                requiredFlat("pet_id", 1, "PetId"), CONSTRAINTS_TAG, lengthDelimited(notNull)));
+
+    ProtoFile shop = runOne(file(SHOP, null, petId(), pet));
+
+    assertTrue(flattenedOf(messageNamed(shop, "Pet"), "pet_id").required());
+  }
+
+  @Test
+  void nullableFlattenWithNotNullFails() {
+    UnknownFieldSet notNull = UnknownFieldSet.newBuilder().addField(1, varintOne()).build();
+    DescriptorProto.Builder pet =
+        message(
+            "Pet",
+            withOption(flat("pet_id", 1, "PetId"), CONSTRAINTS_TAG, lengthDelimited(notNull)));
+
+    String m = failureOf(file(SHOP, null, petId(), pet));
+
+    assertTrue(m.contains("recordbuf.flatten sets nullable on field \"pet_id\""), m);
+    assertTrue(m.contains("not_null"), m);
   }
 
   @Test
@@ -546,7 +583,10 @@ class ViewsTest {
     String m = failureOf(file(SHOP, null, outer));
 
     assertTrue(m.contains("message shop.Outer requires view shop.Outer.Inner"), m);
-    assertTrue(m.contains("move the view out of shop.Outer or drop not_null"), m);
+    assertTrue(
+        m.contains(
+            "move the view out of shop.Outer or mark the field (recordbuf.flatten) = {nullable: true}"),
+        m);
   }
 
   @Test

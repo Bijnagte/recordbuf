@@ -137,7 +137,10 @@ public final class Views {
         .toList();
   }
 
-  /** Whether a flattened field carries {@code not_null}: its view is always present. */
+  /**
+   * Whether a flattened field is {@code not_null}, declared or implied by a {@code flatten} without
+   * {@code nullable}: its view is always present.
+   */
   private static boolean isRequired(Field f) {
     return f.constraints() != null && f.constraints().notNull();
   }
@@ -291,7 +294,7 @@ public final class Views {
                   + "), which is nested inside it, so its record cannot implement the view"
                   + " interface; move the view out of "
                   + composite.fqn()
-                  + " or drop not_null");
+                  + " or mark the field (recordbuf.flatten) = {nullable: true}");
         }
         checkRequiredViewsOutside(composite, view, path, seen);
       }

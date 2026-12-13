@@ -11,8 +11,9 @@ import java.util.Objects;
  * @param view the view's message model, also when it is declared in an imported file. Its own
  *     fields carry their view facts, so a view that flattens other views is walked through it; its
  *     nested messages are as loaded. Its {@link Message#viewInterface()} is set
- * @param required whether the field carries {@code (recordbuf.constraints).not_null}: the
- *     composite's view component is non-null and the composite implements the view interface
+ * @param required whether the field is {@code not_null}, which a flattened field is unless it sets
+ *     {@code (recordbuf.flatten) = {nullable: true}}: the composite's view component is non-null
+ *     and the composite implements the view interface
  */
 @RecordBuilder
 public record FlattenedView(Message view, boolean required) {

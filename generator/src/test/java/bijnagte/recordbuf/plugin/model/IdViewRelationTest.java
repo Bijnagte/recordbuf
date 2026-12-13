@@ -112,13 +112,13 @@ class IdViewRelationTest {
   }
 
   @Test
-  void aViewKeyThatIsNotNotNullFails() {
+  void aNullableViewKeyFails() {
     DescriptorProto.Builder pet =
         withEntity(message("Pet", flat("pet_id", 1, "PetId", false)), "pet_id", true);
 
     String m = failureOf(shop(petId(), pet));
 
-    assertTrue(m.contains("\"pet_id\"") && m.contains("not_null"), m);
+    assertTrue(m.contains("\"pet_id\"") && m.contains("nullable flattened id view"), m);
   }
 
   @Test

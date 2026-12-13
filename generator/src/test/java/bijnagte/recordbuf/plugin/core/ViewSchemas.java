@@ -34,7 +34,7 @@ import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 import recordbuf.EntityKey;
-import recordbuf.FieldConstraints;
+import recordbuf.FlattenOptions;
 import recordbuf.JavaAnnotation;
 import recordbuf.RecordbufOptions;
 import recordbuf.Ref;
@@ -80,15 +80,17 @@ public final class ViewSchemas {
     return field(name, number, Type.TYPE_MESSAGE).setTypeName(".shop." + type);
   }
 
-  /** A flattened field of view {@code type}; {@code required} adds {@code not_null}. */
+  /**
+   * A flattened field of view {@code type}: {@code (recordbuf.flatten) = {}} when {@code required},
+   * else {@code {nullable: true}}.
+   */
   public static FieldDescriptorProto.Builder flat(
       String name, int number, String type, boolean required) {
     FieldOptions.Builder options =
-        FieldOptions.newBuilder().setExtension(RecordbufOptions.flatten, true);
-    if (required) {
-      options.setExtension(
-          RecordbufOptions.constraints, FieldConstraints.newBuilder().setNotNull(true).build());
-    }
+        FieldOptions.newBuilder()
+            .setExtension(
+                RecordbufOptions.flatten,
+                FlattenOptions.newBuilder().setNullable(!required).build());
     return messageField(name, number, type).setOptions(options);
   }
 

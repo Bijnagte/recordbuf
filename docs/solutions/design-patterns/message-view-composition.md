@@ -67,7 +67,12 @@ idea that compiled.
   leaf delegates to the inner view's own flat accessor, so nesting needs no special case.
 - `to<View>()` is on every view interface: a view returns `this`, a composite its component.
 
-**3. Presence: nullable unless `not_null`, and only `not_null` views are implemented.**
+**3. Presence: required unless `nullable`, and only required views are implemented.**
+- `(recordbuf.flatten) = {}` implies `not_null` (`ProtoOptions.fieldConstraints` adds it to the
+  field's `Constraints`, so every surface that reads `not_null` follows); `{nullable: true}` opts out,
+  and combining it with an explicit `not_null` fails generation. The default was nullable at first:
+  every sample field ended up `not_null` anyway, and a nullable default made users opt into the
+  interface field by field. The cost is that flattening now changes what the wire accepts.
 - A flattened view is null exactly when absent on the wire, so a present-but-empty view re-encodes as
   present (protobuf-java parity). Leaves of a nullable view are `@Nullable`, boxed when primitive.
 - A composite implements a view interface only for a `not_null` view field: a nullable view's flat

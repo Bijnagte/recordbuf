@@ -134,7 +134,10 @@ extend google.protobuf.FieldOptions {
     // own, while protobuf binary, proto3 JSON and Avro keep the view nested. The field's type must
     // be a view (see (recordbuf.view)). Only a singular message field can be flattened: a repeated,
     // map or oneof-member field, or a scalar, enum or well-known-type field, is a generation error.
-    optional bool flatten = 50026;
+    // A flattened view is required: `{}` makes the field (recordbuf.constraints).not_null, so the
+    // composite implements the view's interface and an absent view is a decode or construction
+    // violation. `{nullable: true}` keeps it optional. See the FlattenOptions message below.
+    optional recordbuf.FlattenOptions flatten = 50026;
 };
 // (recordbuf.entity) -- marks a message as an Apollo Federation v2 entity, keyed by one field: a scalar
 // or a flattened id view, whose flat leaves then form the key.
@@ -183,6 +186,13 @@ message EntityKey {
 message ViewOptions {
     // The view interface's simple name; it overrides every naming rule.
     optional string name = 1;
+}
+// The members of (recordbuf.flatten).
+message FlattenOptions {
+    // true keeps the view optional: its component and flat accessors are @Nullable, an absent view
+    // is null, and the composite does not implement the view's interface. Contradicts
+    // (recordbuf.constraints).not_null on the same field, which is a generation error.
+    optional bool nullable = 1;
 }
 // The members of (recordbuf.view_naming). An absent member leaves that part to the plugin
 // parameter or the default; a member set to "" means no prefix or no suffix.
