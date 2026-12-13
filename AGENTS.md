@@ -54,8 +54,10 @@ that turns `.proto` files into Java records + protobuf codecs.
   shared predicates in `CodecTraits`, the map-entry codec in `MapEntryCodecSourceMapping` and the
   well-known-type codec in `WktCodec`; `ViewSourceMapping` emits the view interfaces and a record's view
   surface (implements, flat accessors, `to<View>()`, `toKey()`, the builder's lazy sub-builders and flat
-  setters), and `CompositeJsonSourceMapping` the composite's flat Jackson creator and getters; the codec,
-  `Interop` and Avro see a view field as an ordinary nested message), and one package per format: `plugin.avro`,
+  setters), and `CompositeJsonSourceMapping` the composite's flat Jackson creator and getters, both reusing
+  `JacksonLeafSurface` (a leaf's Jackson annotations and the flat oneof surface); the codec, `Interop` and
+  Avro see a view field as an ordinary nested message; in `plugin.graphql`, `GraphQlViews` holds the view
+  interfaces, flattened slots and id-view keys), and one package per format: `plugin.avro`,
   `plugin.graphql`, `plugin.jsonschema`, `plugin.grpc`. `plugin.nativeimage` is not a format: it emits GraalVM
   native-image metadata (`native_image=on`, no file option) as resource files under `META-INF/native-image/recordbuf-generated/`,
   with what a bridge needs from it passed through `FormatBridge.nativeImageHints` (so it never depends on a format package). A format package may depend on `core`, `bridge`,
