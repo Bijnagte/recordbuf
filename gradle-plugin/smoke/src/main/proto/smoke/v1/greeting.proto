@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package smoke.v1;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+
+option java_package = "smoke.v1";
+option java_multiple_files = true;
+
+// The smoke build's one message: a recordbuf field option and a well-known type.
+message Greeting {
+  string text = 1 [(recordbuf.json_name) = "message"];
+  google.protobuf.Timestamp sent_at = 2;
+}

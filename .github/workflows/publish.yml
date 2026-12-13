@@ -47,7 +47,9 @@ jobs:
       - run: ./gradlew -PreleaseVersion=${{ steps.version.outputs.version }} build
 
       # Stage every published module into build/staging-deploy (an unqualified task name runs in each
-      # module that defines it; fixtures publishes nothing).
+      # module that defines it; fixtures publishes nothing). The root defines a task of the same name
+      # that also stages the Gradle plugin's included build (its jar and plugin marker), so the plugin
+      # goes up in the same deployment.
       - run: ./gradlew -PreleaseVersion=${{ steps.version.outputs.version }} publishAllPublicationsToStagingRepository
 
       # JReleaser signs what is staged, checks the POMs and the sources/javadoc jars, and uploads one
