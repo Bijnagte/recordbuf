@@ -32,22 +32,29 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The Avro wire-format bridge: the {@link FormatBridge} that, for an enabled file, adds an Avro
- * view of every message/enum: a per-type {@code XSpecific} class, a per-type {@code XAvro}
- * converter, and the schema (an {@code SCHEMA} constant on a {@code XSchema} companion plus a
- * per-file {@code .avsc} output). Protobuf remains the only wire format: a message's {@code Codec}
- * is never touched; the bridge only adds the conversion.
+ * view of every message and enum, in one of two modes. Protobuf remains the only wire format: a
+ * message's {@code Codec} is never touched; the bridge only adds the Avro surface.
+ *
+ * <p>In the default <em>wrapper</em> mode each message gets a {@code <Name>Avro} wrapper, a
+ * specific record that holds the recordbuf record and writes and reads it directly on Avro's
+ * encoder and decoder (see {@code WrapperSourceMapping}), and each other named record (the
+ * unknown-field entry, the oneof value record, the dynamic well-known-type envelope, map pair
+ * entries) gets a small carrier class. With {@link Feature#AVRO_NATIVE} on (a run-wide parameter
+ * with no file option, because a wrapper and a native class would claim the same name) the bridge
+ * instead runs {@code org.apache.avro.compiler.specific.SpecificCompiler} in-process over the
+ * schema and emits Avro's own specific classes beside a generated {@code <Name>AvroConverter} that
+ * converts the record to and from them.
+ *
+ * <p>Both modes emit the same schema: a per-file {@code .avsc} covering the <em>whole reachable
+ * type graph</em> (the root record plus every cross-file reference it reaches, resolved through the
+ * request's {@link FileTable}) as one Avro package with the trailing unknown-field carrier, so a
+ * single {@code protoc --recordbuf_out} invocation is enough. The Avro namespace is the proto
+ * package, and the wrappers, carriers and native classes are generated into it, apart from the
+ * record package (the proto's Java package with the {@code package_suffix}, {@code .rec} by
+ * default), which holds the records and, in native mode, the converters.
  *
  * <p>Enablement is {@code per-file recordbuf.avro option > avro plugin parameter > on}, via {@link
  * BridgeContext#enabled}.
- *
- * <p>For an enabled file the bridge emits, into the same output directory as the record/codec, a
- * per-file {@code .avsc} covering the <em>whole reachable type graph</em> (the root record plus
- * every cross-file reference it reaches, resolved through the request's {@link FileTable}) as one
- * Avro package with the trailing unknown-field carrier. The specific classes are produced
- * in-process by {@code org.apache.avro.compiler.specific.SpecificCompiler} over that document, so a
- * single {@code protoc --recordbuf_out} invocation is enough. The specific records live in a
- * distinct {@code <protoPackage>.avro} sub-namespace so they do not collide with the protobuf-java
- * reference output in the bare proto package.
  */
 public final class AvroBridge implements FormatBridge {
 

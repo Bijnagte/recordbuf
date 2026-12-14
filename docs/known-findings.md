@@ -53,8 +53,9 @@ should either rename the interface or fail generation with a clear message.
 
 ## Avro specific records are not reproducible byte for byte (fixed)
 
-The plugin runs Avro's `SpecificCompiler` in-process and ships the `<Name>Specific`/`<Name>Avro`
-source it produces. For a record with logical-type fields, the compiler emits the
+Native mode only (`avro_native=on`): the default wrapper mode runs no `SpecificCompiler`, so it has
+no such source to scramble. In native mode the plugin runs Avro's `SpecificCompiler` in-process and
+ships the `<Name>Avro` source it produces. For a record with logical-type fields, the compiler emits the
 `addLogicalTypeConversion` lines in hash-set order, scrambled relative to the schema (seen on
 `avrologicaltypes/LogicalFieldsAvro.java`). Verified against Avro 1.12.2: the set is keyed by
 conversion class name (`String`), whose hash is stable, so the order was in fact identical across

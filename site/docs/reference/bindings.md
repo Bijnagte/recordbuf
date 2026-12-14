@@ -64,7 +64,9 @@ the dynamic well-known-type envelope, map pair entries, and the `bijnagte.record
 use one directly.
 
 **Trusting the package.** Avro refuses to instantiate a class it was not told to trust. Trust the
-proto's Java package, and `bijnagte.recordbuf.avro.wkt` if you use `Duration` or `Empty`, with
+proto package, which is the Avro namespace and the package the wrappers and carriers are generated
+into: not the `java_package` and not the `package_suffix` package (`.rec` by default), which hold the
+records. Also trust `bijnagte.recordbuf.avro.wkt` if you use `Duration` or `Empty`, with
 `-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<package>[,<package>]` or `ClassSecurityValidator.setGlobal(...)`.
 This is the same requirement the earlier classes had.
 

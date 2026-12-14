@@ -59,7 +59,7 @@ public final class AvroRegistry {
 
   /**
    * The suffix every reachable record's name carries, so the generated classes are recognizable as
-   * Avro output (build configurations exclude {@code *Avro.java} from third-party-code checks).
+   * Avro output and cannot collide with a record of the same proto name in the same package.
    */
   private static final String AVRO_SUFFIX = "Avro";
 
@@ -1009,9 +1009,9 @@ public final class AvroRegistry {
 
   /**
    * The map pair-entry record name for a map field: the owning field's name capitalized with {@code
-   * Entry}, plus the {@code Avro} suffix (matching the per-message {@code *Avro} twins so the
-   * {@code SpecificCompiler} output is consistently named and excluded from Error Prone). A map
-   * with a string key uses Avro's built-in map and defines no pair record.
+   * Entry}, plus the {@code Avro} suffix (matching the per-message {@code *Avro} classes, so every
+   * Avro class of a package is named alike). A map with a string key uses Avro's built-in map and
+   * defines no pair record.
    */
   public static String mapEntryRecordName(Field f) {
     return JavaNames.cap(f.name()) + "EntryAvro";
