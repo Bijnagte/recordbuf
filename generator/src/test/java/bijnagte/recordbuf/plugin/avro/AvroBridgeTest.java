@@ -20,6 +20,7 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.RelationDescriptors;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
@@ -130,12 +131,17 @@ class AvroBridgeTest {
   }
 
   private static ProtoFile file(String fileName, String pkg, Message... messages) {
+    return file(fileName, pkg, Map.of(Feature.AVRO, true), messages);
+  }
+
+  private static ProtoFile file(
+      String fileName, String pkg, Map<Feature, Boolean> features, Message... messages) {
     return ProtoFile.builder()
         .fileName(fileName)
         .protoPackage(pkg)
         .javaPackage("")
         .messages(List.of(messages))
-        .featureOptions(Map.of(Feature.AVRO, true))
+        .featureOptions(features)
         .build();
   }
 
@@ -255,11 +261,55 @@ class AvroBridgeTest {
     assertTrue(Objects.requireNonNull(e.getMessage()).contains("Undefined schema: a.Nothing"));
   }
 
+  /** {@code b.Far}: one message with a {@code LocalDate} format field. */
+  private static FileDescriptorProto farWithDayFile() {
+    return FileDescriptorProto.newBuilder()
+        .setName("b.proto")
+        .setPackage("b")
+        .addMessageType(
+            DescriptorProto.newBuilder()
+                .setName("Far")
+                .addField(
+                    RelationDescriptors.withJavaType(
+                        RelationDescriptors.stringField("day", 1), "java.time.LocalDate")))
+        .build();
+  }
+
   @Test
-  void twoDocumentsThatDefineOneNameDifferentlyFailTheRunNamingBothFilesAndTheType() {
+  void twoFilesThatReachATypeWithDifferentLogicalTypeSettingsFailTheRunWithARemedy() {
+    FileTable table = new FileTable();
+    table.addAll(List.of(farWithDayFile()));
+    BridgeContext context =
+        new BridgeContext(
+            BridgeContext.parse("avro_native=on").params(),
+            table,
+            Formatter.IDENTITY,
+            GraphQlInputs.none());
+    Message holder = message("Holder", "a", List.of(field("far", 1, "b.Far")), List.of());
+    Message other = message("Other", "c", List.of(field("far", 1, "b.Far")), List.of());
+    ProtoFile logical = file("a.proto", "a", holder);
+    ProtoFile plain =
+        file("c.proto", "c", Map.of(Feature.AVRO, true, Feature.AVRO_LOGICAL_TYPES, false), other);
+    AvroBridge bridge = new AvroBridge();
+    bridge.prepare(List.of(logical, plain), context);
+    bridge.emit(logical, context);
+
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> bridge.emit(plain, context));
+
+    String text = Objects.requireNonNull(e.getMessage());
+    assertTrue(text.contains("b.FarAvro"), text);
+    assertTrue(text.contains("a.proto"), text);
+    assertTrue(text.contains("c.proto"), text);
+    assertTrue(text.contains("RECORDBUF_AVRO_OFF"), text);
+    assertTrue(text.contains("avro=off"), text);
+  }
+
+  @Test
+  void preparedDocumentsDefineTheSharedOneofValueTheSameWayWhateverTheyReach() {
     // Both roots reach b.Far, whose oneof rides the shared wrapper in namespace b. The second
-    // document also reaches a Duration oneof member, which widens the wrapper's value union, so
-    // b.RecordbufOneofValue is defined differently by the two documents.
+    // document also reaches a Duration oneof member, which would widen the wrapper's value union:
+    // the prepared bridge gives both documents the wider union.
     Message holder = message("Holder", "a", List.of(field("far", 1, "b.Far")), List.of());
     Message other =
         message(
@@ -267,18 +317,19 @@ class AvroBridgeTest {
             "c",
             List.of(field("far", 1, "b.Far")),
             List.of(oneof("pick", "c", "Other", field("span", 2, "google.protobuf.Duration"))));
+    ProtoFile first = file("a.proto", "a", holder);
+    ProtoFile second = file("c.proto", "c", other);
     AvroBridge bridge = new AvroBridge();
     BridgeContext context = context();
-    bridge.emit(file("a.proto", "a", holder), context);
+    bridge.prepare(List.of(first, second), context);
 
-    IllegalStateException e =
-        assertThrows(
-            IllegalStateException.class, () -> bridge.emit(file("c.proto", "c", other), context));
+    List<CodeGeneratorResponse.File> fromHolder = bridge.emit(first, context);
+    List<CodeGeneratorResponse.File> fromOther = bridge.emit(second, context);
 
-    String text = Objects.requireNonNull(e.getMessage());
-    assertTrue(text.contains("b.RecordbufOneofValue"), text);
-    assertTrue(text.contains("a.proto"), text);
-    assertTrue(text.contains("c.proto"), text);
+    JsonNode narrow = typeNamed(avsc(fromHolder, "a/HolderAvroSchema.avsc"), "RecordbufOneofValue");
+    JsonNode wide = typeNamed(avsc(fromOther, "c/OtherAvroSchema.avsc"), "RecordbufOneofValue");
+    assertEquals(narrow.get("fields"), wide.get("fields"));
+    assertTrue(narrow.toString().contains("avro.wkt.Duration"), narrow.toString());
   }
 
   @Test

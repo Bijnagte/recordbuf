@@ -371,25 +371,40 @@ public final class AvroSchemaGenerator {
   /**
    * The shared oneof-value wrapper record: {@code tag} is the active member's proto field number
    * (the same discriminant the record-side oneof carries) and {@code value} its Avro value. The
-   * value union holds the primitive branches every document carries, plus a named-record branch for
-   * each record-shaped member value the reachable oneofs use: the WKT {@code Duration} and {@code
-   * Empty} records and the dynamic-WKT JSON envelope. A oneof with a dedicated wrapper does not
+   * value union holds the primitive branches every document carries, plus the named-record branches
+   * {@code namespace}'s copy needs: the WKT {@code Duration} and {@code Empty} records and the
+   * dynamic-WKT JSON envelope. The registry lists them for the whole request, so every document
+   * that defines the copy defines it the same way. A oneof with a dedicated wrapper does not
    * contribute.
    */
   static ObjectNode oneofValueRecord(AvroRegistry registry, String namespace) {
-    List<Oneof> oneofs = new ArrayList<>();
-    for (String fqn : registry.protoFqns()) {
-      Message m = registry.messageOf(fqn);
-      if (m == null) {
-        continue;
-      }
-      for (Oneof oneof : m.oneofs()) {
-        if (!registry.hasDedicatedValue(oneof)) {
-          oneofs.add(oneof);
-        }
-      }
+    Set<String> named = new LinkedHashSet<>();
+    for (OneofValueUnions.Branch branch : registry.oneofValueBranchesIn(namespace)) {
+      named.add(
+          switch (branch) {
+            case DURATION -> WKT_NAMED_NAMESPACE + ".Duration";
+            case EMPTY -> WKT_NAMED_NAMESPACE + ".Empty";
+            case ENVELOPE -> registry.dynamicWktEntryName(namespace);
+          });
     }
-    return valueRecord(AvroRegistry.ONEOF_VALUE_ENTRY, oneofs, registry, namespace);
+    return valueRecord(AvroRegistry.ONEOF_VALUE_ENTRY, named);
+  }
+
+  /**
+   * The branch of the shared oneof-value union a wrapper-riding oneof member needs, or {@code null}
+   * when it needs none beyond the primitive ones.
+   */
+  static OneofValueUnions.@Nullable Branch valueBranch(Field member, boolean jacksonOn) {
+    if (jacksonOn
+        && member.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
+        && wkt.nodeType() != null) {
+      return OneofValueUnions.Branch.ENVELOPE;
+    }
+    WellKnownType wkt = typeUrlIfWkt(member);
+    if (wkt == WellKnownType.DURATION) {
+      return OneofValueUnions.Branch.DURATION;
+    }
+    return wkt == WellKnownType.EMPTY ? OneofValueUnions.Branch.EMPTY : null;
   }
 
   /**
@@ -401,12 +416,30 @@ public final class AvroSchemaGenerator {
    */
   static ObjectNode dedicatedValueRecord(
       AvroRegistry.DedicatedValue dedicated, AvroRegistry registry) {
-    return valueRecord(
-        dedicated.name(), List.of(dedicated.oneof()), registry, dedicated.namespace());
+    String namespace = dedicated.namespace();
+    Oneof oneof = dedicated.oneof();
+    Set<String> named = new LinkedHashSet<>();
+    for (Field member : oneof.members()) {
+      if (registry.isEnvelopeField(member)) {
+        named.add(registry.dynamicWktEntryName(namespace));
+      } else if (typeUrlIfWkt(member) == WellKnownType.DURATION) {
+        named.add(WKT_NAMED_NAMESPACE + ".Duration");
+      } else if (typeUrlIfWkt(member) == WellKnownType.EMPTY) {
+        named.add(WKT_NAMED_NAMESPACE + ".Empty");
+      } else if (member.shape() instanceof FieldShape.Message
+          && ridesValueWrapper(member, oneof, registry)) {
+        String ref = registry.referenceFrom(normalizeRef(referencedFqn(member)), namespace);
+        if (ref == null) {
+          throw new AvroUnsupportedException(
+              referencedFqn(member), "oneof message member not in the reachable graph");
+        }
+        named.add(ref);
+      }
+    }
+    return valueRecord(dedicated.name(), named);
   }
 
-  private static ObjectNode valueRecord(
-      String name, List<Oneof> oneofs, AvroRegistry registry, String namespace) {
+  private static ObjectNode valueRecord(String name, Set<String> named) {
     ObjectNode rec = MAPPER.createObjectNode();
     rec.put("type", "record");
     rec.put("name", name);
@@ -423,26 +456,6 @@ public final class AvroSchemaGenerator {
     union.add(text("float"));
     union.add(text("boolean"));
     union.add(text("bytes"));
-    Set<String> named = new LinkedHashSet<>();
-    for (Oneof oneof : oneofs) {
-      for (Field member : oneof.members()) {
-        if (registry.isEnvelopeField(member)) {
-          named.add(registry.dynamicWktEntryName(namespace));
-        } else if (typeUrlIfWkt(member) == WellKnownType.DURATION) {
-          named.add(WKT_NAMED_NAMESPACE + ".Duration");
-        } else if (typeUrlIfWkt(member) == WellKnownType.EMPTY) {
-          named.add(WKT_NAMED_NAMESPACE + ".Empty");
-        } else if (member.shape() instanceof FieldShape.Message
-            && ridesValueWrapper(member, oneof, registry)) {
-          String ref = registry.referenceFrom(normalizeRef(referencedFqn(member)), namespace);
-          if (ref == null) {
-            throw new AvroUnsupportedException(
-                referencedFqn(member), "oneof message member not in the reachable graph");
-          }
-          named.add(ref);
-        }
-      }
-    }
     named.forEach(n -> union.add(text(n)));
     value.set("type", union);
     fields.add(value);
@@ -1111,6 +1124,20 @@ public final class AvroSchemaGenerator {
         }
       }
     }
+    // A copy of the shared oneof-value wrapper may list a record that only another document of
+    // the request reaches; this document defines it too, for the union to resolve.
+    for (String namespace : registry.namespaces()) {
+      if (!registry.hasOneofValueIn(namespace)) {
+        continue;
+      }
+      for (OneofValueUnions.Branch branch : registry.oneofValueBranchesIn(namespace)) {
+        switch (branch) {
+          case DURATION -> collectWktNamed(WellKnownType.DURATION, out, seen);
+          case EMPTY -> collectWktNamed(WellKnownType.EMPTY, out, seen);
+          case ENVELOPE -> {}
+        }
+      }
+    }
     return out;
   }
 
@@ -1119,9 +1146,13 @@ public final class AvroSchemaGenerator {
    */
   private static void collectWktNamedField(Field f, List<ObjectNode> out, Set<String> seen) {
     WellKnownType wkt = typeUrlIfWkt(f);
-    if (wkt == null) {
-      return;
+    if (wkt != null) {
+      collectWktNamed(wkt, out, seen);
     }
+  }
+
+  /** Add the named types ({@code Duration}/{@code Empty}/{@code NullValue}) {@code wkt} maps to. */
+  private static void collectWktNamed(WellKnownType wkt, List<ObjectNode> out, Set<String> seen) {
     JsonNode node = WKT_SCHEMA.get(wkt);
     if (node == null) {
       return;

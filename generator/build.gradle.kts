@@ -225,7 +225,7 @@ tasks.test {
     jvmArgs(gjfJvmArgs)
     // Avro 1.12 only instantiates a specific record class by schema name from a trusted package: the
     // generated Avro classes of the wrapper tests live in these.
-    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=wrapfx,wrapfar,bijnagte.recordbuf.avro.wkt")
+    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=wrapfx,wrapfar,sharedoneof,bijnagte.recordbuf.avro.wkt")
     // JvmArgsResourceTest compares the META-INF/recordbuf/jvm.args resource with this same list.
     systemProperty("recordbuf.test.gjfJvmArgs", gjfJvmArgs.joinToString(","))
 }

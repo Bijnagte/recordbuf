@@ -103,6 +103,11 @@ final class GenerationRun {
 
   CodeGeneratorResponse generate() {
     List<CodeGeneratorResponse.File> outFiles = new ArrayList<>();
+    bridgeRegistry.prepareAll(
+        filesToGenerate.stream()
+            .map(fileName -> Objects.requireNonNull(models.get(fileName)))
+            .toList(),
+        bridgeContext);
     for (String fileName : filesToGenerate) {
       outFiles.addAll(generateForFile(fileName));
     }

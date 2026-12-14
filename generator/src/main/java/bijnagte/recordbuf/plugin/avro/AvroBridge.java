@@ -60,6 +60,15 @@ public final class AvroBridge implements FormatBridge {
    */
   private final Map<String, Definition> definitionsByFullName = new HashMap<>();
 
+  /**
+   * The request-wide named branches of each namespace's shared {@code RecordbufOneofValue} union,
+   * so every document of the namespace defines it the same way.
+   */
+  private final OneofValueUnions oneofValueUnions = new OneofValueUnions();
+
+  /** The files whose documents have contributed to {@link #oneofValueUnions}. */
+  private final Set<String> plannedFiles = new HashSet<>();
+
   /** Generates the specific classes of one {@code .avsc} document. */
   private final SpecificGenerator specificGenerator;
 
@@ -89,7 +98,41 @@ public final class AvroBridge implements FormatBridge {
   }
 
   @Override
+  public void prepare(List<ProtoFile> files, BridgeContext ctx) {
+    for (ProtoFile file : files) {
+      planOneofValues(file, ctx);
+    }
+  }
+
+  /**
+   * Adds the shared oneof-value branches the documents of {@code file} need to {@link
+   * #oneofValueUnions}, walking the roots as {@link #emit} does. A graph with no Avro mapping
+   * contributes nothing: {@link #emit} reports it.
+   */
+  private void planOneofValues(ProtoFile file, BridgeContext ctx) {
+    if (file.messages().isEmpty() || !plannedFiles.add(file.fileName())) {
+      return;
+    }
+    boolean logicalTypes = ctx.enabled(Feature.AVRO_LOGICAL_TYPES, file);
+    Set<String> seenFqns = new HashSet<>();
+    for (Message root : file.messages()) {
+      AvroRegistry registry;
+      try {
+        registry = AvroRegistry.build(file, root, ctx.table(), logicalTypes);
+      } catch (AvroUnsupportedException unmapped) {
+        return;
+      }
+      boolean alreadyEmitted = seenFqns.contains(registry.fqnOf(root));
+      seenFqns.addAll(registry.protoFqns());
+      if (!alreadyEmitted) {
+        registry.contributeTo(oneofValueUnions);
+      }
+    }
+  }
+
+  @Override
   public List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx) {
+    planOneofValues(file, ctx);
     FileTable table = ctx.table();
     Formatter formatter = ctx.formatter();
     if (file.messages().isEmpty()) {
@@ -97,8 +140,8 @@ public final class AvroBridge implements FormatBridge {
     }
     // Each top-level message is a root unless an earlier root already reaches it. A message in an
     // earlier root's graph is emitted with that root, not again. The shared records (unknown-field
-    // entry, oneof value) repeat in every root's document, so the response keeps the first copy of
-    // each file.
+    // entry, oneof value) repeat in every root's document, and define the same way in each, so the
+    // response keeps the first copy of each file.
     List<CodeGeneratorResponse.File> all = new ArrayList<>();
     SortedSet<String> twins = new TreeSet<>();
     twinsByFile.put(file.fileName(), twins);
@@ -147,7 +190,7 @@ public final class AvroBridge implements FormatBridge {
     final String schema;
     final AvroRegistry registry;
     try {
-      registry = AvroRegistry.build(file, root, table, logicalTypes);
+      registry = AvroRegistry.build(file, root, table, logicalTypes, oneofValueUnions);
       schema = AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, root, registry));
     } catch (AvroUnsupportedException e) {
       throw new IllegalStateException(
@@ -362,8 +405,11 @@ public final class AvroBridge implements FormatBridge {
                 + file.fileName()
                 + " (message "
                 + root.name()
-                + "); a class is generated once per request, so the two definitions cannot"
-                + " both be honored");
+                + "): a class is generated once per request, so the two definitions cannot both be"
+                + " honored. The two files reach the type with different Avro settings (for"
+                + " example avro_logical_types) or declare it differently; make them agree, or"
+                + " set `option (recordbuf.avro) = RECORDBUF_AVRO_OFF;` on one of the files or"
+                + " pass avro=off to generate it without the Avro bridge");
       }
     }
   }

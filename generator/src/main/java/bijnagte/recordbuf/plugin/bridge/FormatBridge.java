@@ -24,6 +24,13 @@ public interface FormatBridge {
   boolean enabledFor(ProtoFile file, BridgeContext ctx);
 
   /**
+   * Called once before the first {@link #emit} of a run with every file the run generates and this
+   * bridge is enabled for, in request order, so a bridge whose output of one file depends on the
+   * other files of the request can look across them first. The default does nothing.
+   */
+  default void prepare(List<ProtoFile> files, BridgeContext ctx) {}
+
+  /**
    * This bridge's output files for {@code file}, for which {@link #enabledFor} returned {@code
    * true}. Sources are rendered through {@link BridgeContext#formatter()}; cross-file references
    * resolve through {@link BridgeContext#table()}.

@@ -107,8 +107,14 @@ public final class AvroRegistry {
    */
   private final Map<String, String> entryNameByNamespace;
 
-  /** The namespaces whose records ride the shared oneof-value wrapper, so each defines a copy. */
-  private final Set<String> oneofValueNamespaces;
+  /**
+   * The namespaces whose records ride the shared oneof-value wrapper, so each defines a copy, with
+   * the named branches of each copy's value union.
+   */
+  private final Map<String, Set<OneofValueUnions.Branch>> oneofValueBranches;
+
+  /** The branches this document's own oneofs need of the shared value union. */
+  private final Set<OneofValueUnions.Branch> ownOneofValueBranches;
 
   /** The dedicated wrapper of each oneof with two cases of one message. Identity-keyed. */
   private final IdentityHashMap<Oneof, DedicatedValue> dedicatedByOneof;
@@ -140,7 +146,8 @@ public final class AvroRegistry {
       boolean jacksonOn,
       IdentityHashMap<Field, String> namespaceByField,
       Map<String, String> entryNameByNamespace,
-      Set<String> oneofValueNamespaces,
+      Map<String, Set<OneofValueUnions.Branch>> oneofValueBranches,
+      Set<OneofValueUnions.Branch> ownOneofValueBranches,
       IdentityHashMap<Oneof, DedicatedValue> dedicatedByOneof,
       Map<String, String> dynamicWktNameByNamespace,
       Set<Field> cycleClosingFields) {
@@ -155,7 +162,8 @@ public final class AvroRegistry {
     this.jacksonOn = jacksonOn;
     this.namespaceByField = namespaceByField;
     this.entryNameByNamespace = entryNameByNamespace;
-    this.oneofValueNamespaces = oneofValueNamespaces;
+    this.oneofValueBranches = oneofValueBranches;
+    this.ownOneofValueBranches = ownOneofValueBranches;
     this.dedicatedByOneof = dedicatedByOneof;
     this.dynamicWktNameByNamespace = dynamicWktNameByNamespace;
     this.cycleClosingFields = cycleClosingFields;
@@ -182,6 +190,20 @@ public final class AvroRegistry {
    */
   public static AvroRegistry build(
       ProtoFile file, Message root, @Nullable FileTable table, boolean logicalTypes) {
+    return build(file, root, table, logicalTypes, new OneofValueUnions());
+  }
+
+  /**
+   * As {@link #build(ProtoFile, Message, FileTable, boolean)}, with the request-wide {@code
+   * unions}: every namespace's shared oneof-value union holds at least the branches the index lists
+   * for it, so documents of one namespace define it the same way.
+   */
+  static AvroRegistry build(
+      ProtoFile file,
+      Message root,
+      @Nullable FileTable table,
+      boolean logicalTypes,
+      OneofValueUnions unions) {
     String documentNamespace = AvroSchemaGenerator.avroNamespace(file.protoPackage());
     boolean jacksonOn = file.jackson();
 
@@ -279,9 +301,9 @@ public final class AvroRegistry {
     IdentityHashMap<Field, String> namespaceByField = new IdentityHashMap<>();
     Map<String, String> entryNameByNamespace = new LinkedHashMap<>();
     Set<String> oneofValueNamespaces = new LinkedHashSet<>();
+    Set<OneofValueUnions.Branch> ownBranches = new LinkedHashSet<>();
     Set<String> envelopeFieldNamespaces = new LinkedHashSet<>();
     IdentityHashMap<Oneof, DedicatedValue> dedicatedByOneof = new IdentityHashMap<>();
-    boolean unionCarriesEnvelope = false;
     for (Entry entry : entries.values()) {
       String namespace = entry.namespace();
       entryNameByNamespace.put(namespace, "");
@@ -310,15 +332,25 @@ public final class AvroRegistry {
           if (AvroSchemaGenerator.ridesValueWrapper(member, oneof, jacksonOn)) {
             oneofValueNamespaces.add(namespace);
           }
-          unionCarriesEnvelope |= isEnvelopeField(member, jacksonOn);
+          OneofValueUnions.Branch branch = AvroSchemaGenerator.valueBranch(member, jacksonOn);
+          if (branch != null) {
+            ownBranches.add(branch);
+          }
         }
       }
     }
-    // The wrapper's value union lists the envelope when any reachable oneof member is one, so
-    // every namespace that defines the wrapper then defines the envelope too.
+    // Each copy of the wrapper holds the branches the request-wide index lists for its namespace
+    // (this document's own among them), and lists the envelope when any of them is one, so the
+    // namespace then defines the envelope too.
+    Map<String, Set<OneofValueUnions.Branch>> oneofValueBranches = new LinkedHashMap<>();
     Set<String> envelopeNamespaces = new LinkedHashSet<>(envelopeFieldNamespaces);
-    if (unionCarriesEnvelope) {
-      envelopeNamespaces.addAll(oneofValueNamespaces);
+    for (String namespace : oneofValueNamespaces) {
+      Set<OneofValueUnions.Branch> branches = new LinkedHashSet<>(unions.in(namespace));
+      branches.addAll(ownBranches);
+      oneofValueBranches.put(namespace, branches);
+      if (branches.contains(OneofValueUnions.Branch.ENVELOPE)) {
+        envelopeNamespaces.add(namespace);
+      }
     }
     Map<String, String> dynamicWktNameByNamespace = new LinkedHashMap<>();
     for (String namespace : new ArrayList<>(entryNameByNamespace.keySet())) {
@@ -349,7 +381,8 @@ public final class AvroRegistry {
         jacksonOn,
         namespaceByField,
         entryNameByNamespace,
-        oneofValueNamespaces,
+        oneofValueBranches,
+        ownBranches,
         dedicatedByOneof,
         dynamicWktNameByNamespace,
         cycleClosingFields(entries));
@@ -806,7 +839,31 @@ public final class AvroRegistry {
 
   /** Whether {@code namespace} defines the shared oneof-value wrapper record. */
   public boolean hasOneofValueIn(String namespace) {
-    return oneofValueNamespaces.contains(namespace);
+    return oneofValueBranches.containsKey(namespace);
+  }
+
+  /**
+   * The named branches {@code namespace}'s shared oneof-value union holds besides its primitive
+   * ones, in union order.
+   *
+   * @throws IllegalArgumentException when {@code namespace} defines no shared oneof-value wrapper
+   */
+  Set<OneofValueUnions.Branch> oneofValueBranchesIn(String namespace) {
+    Set<OneofValueUnions.Branch> branches = oneofValueBranches.get(namespace);
+    if (branches == null) {
+      throw new IllegalArgumentException("no oneof-value record in namespace '" + namespace + "'");
+    }
+    return Collections.unmodifiableSet(branches);
+  }
+
+  /**
+   * Adds the branches this document's own oneofs need of the shared value union to {@code unions},
+   * for every namespace of this document that defines the wrapper.
+   */
+  void contributeTo(OneofValueUnions unions) {
+    for (String namespace : oneofValueBranches.keySet()) {
+      unions.merge(namespace, ownOneofValueBranches);
+    }
   }
 
   /** Whether {@code namespace} defines the dynamic-well-known-type envelope record. */
