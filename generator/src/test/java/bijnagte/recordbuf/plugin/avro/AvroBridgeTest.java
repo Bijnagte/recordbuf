@@ -158,8 +158,12 @@ class AvroBridgeTest {
         .build();
   }
 
+  /** A context with {@code avro_native=on}: the native mode these tests were written for. */
   private static BridgeContext context() {
-    BridgeContext empty = BridgeContext.empty();
+    return contextWith(BridgeContext.parse("avro_native=on"));
+  }
+
+  private static BridgeContext contextWith(BridgeContext empty) {
     FileTable table = new FileTable(empty.params().packageSuffix());
     table.addAll(List.of(farFile()));
     return new BridgeContext(empty.params(), table, Formatter.IDENTITY, GraphQlInputs.none());
@@ -192,11 +196,7 @@ class AvroBridgeTest {
         new AvroBridge(avsc -> {
           throw new AssertionError("SpecificCompiler ran in wrapper mode");
         });
-    BridgeContext empty = BridgeContext.parse("avro_native=off");
-    FileTable table = new FileTable(empty.params().packageSuffix());
-    table.addAll(List.of(farFile()));
-    BridgeContext wrapperMode =
-        new BridgeContext(empty.params(), table, Formatter.IDENTITY, GraphQlInputs.none());
+    BridgeContext wrapperMode = contextWith(BridgeContext.parse("avro_native=off"));
 
     List<String> names =
         bridge.emit(holderFile(), wrapperMode).stream()
@@ -206,6 +206,23 @@ class AvroBridgeTest {
     assertTrue(names.contains("a/HolderAvro.java"), names.toString());
     assertTrue(names.contains("b/FarAvro.java"), names.toString());
     assertTrue(names.contains("b/RecordbufUnknownField.java"), names.toString());
+    assertTrue(names.stream().noneMatch(name -> name.endsWith("Converter.java")), names.toString());
+  }
+
+  @Test
+  void withNoAvroNativeSettingGenerationEmitsWrappersAndNoConverters() {
+    AvroBridge bridge =
+        new AvroBridge(avsc -> {
+          throw new AssertionError("SpecificCompiler ran with no avro_native setting");
+        });
+
+    List<String> names =
+        bridge.emit(holderFile(), contextWith(BridgeContext.empty())).stream()
+            .map(CodeGeneratorResponse.File::getName)
+            .toList();
+
+    assertTrue(names.contains("a/HolderAvro.java"), names.toString());
+    assertTrue(names.contains("b/FarAvro.java"), names.toString());
     assertTrue(names.stream().noneMatch(name -> name.endsWith("Converter.java")), names.toString());
   }
 
@@ -339,7 +356,10 @@ class AvroBridgeTest {
     table.addAll(List.of(duoFile(), farFile(), holderOfDuoFile()));
     BridgeContext context =
         new BridgeContext(
-            BridgeContext.empty().params(), table, Formatter.IDENTITY, GraphQlInputs.none());
+            BridgeContext.parse("avro_native=on").params(),
+            table,
+            Formatter.IDENTITY,
+            GraphQlInputs.none());
     ProtoFile duo = new ModelLoader(table, "a").load(duoFile());
     ProtoFile holder = new ModelLoader(table, "c").load(holderOfDuoFile());
     AvroBridge bridge = new AvroBridge();

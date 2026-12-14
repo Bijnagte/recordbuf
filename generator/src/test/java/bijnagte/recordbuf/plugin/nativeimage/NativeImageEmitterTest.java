@@ -157,7 +157,7 @@ class NativeImageEmitterTest {
 
   @Test
   void avroTwinsGetConstructorsOnlyAndTheirPackagesInitializeAtRunTime() {
-    Map<String, String> files = generate("avro=on,native_image=on", SHOP, OTHER);
+    Map<String, String> files = generate("avro=on,avro_native=on,native_image=on", SHOP, OTHER);
 
     String json = content(files, SHOP_DIR + "reachability-metadata.json");
     List<String> types = types(json);

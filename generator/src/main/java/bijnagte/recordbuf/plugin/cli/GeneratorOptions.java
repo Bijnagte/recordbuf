@@ -36,7 +36,7 @@ final class GeneratorOptions {
       fallbackValue = "true",
       description =
           "Native Avro output: SpecificCompiler classes and converters instead of generated"
-              + " wrapper classes (default: on).")
+              + " wrapper classes (default: off, wrappers).")
   Boolean avroNative;
 
   @Option(

@@ -23,10 +23,11 @@ public enum Feature {
   AVRO_LOGICAL_TYPES("avro_logical_types", true),
   /**
    * Native Avro output: the Avro bridge emits Avro's own {@code SpecificCompiler} classes with a
-   * converter per message. Off, it emits a generated wrapper class per message instead. It has no
-   * file option: both modes claim the same class names, so a run is generated in one mode.
+   * converter per message. Off (the default), it emits a generated wrapper class per message
+   * instead. It has no file option: both modes claim the same class names, so a run is generated in
+   * one mode.
    */
-  AVRO_NATIVE("avro_native", true),
+  AVRO_NATIVE("avro_native", false),
   /** The GraphQL bridge. */
   GRAPHQL("graphql", false),
   /** The JSON Schema bridge. */

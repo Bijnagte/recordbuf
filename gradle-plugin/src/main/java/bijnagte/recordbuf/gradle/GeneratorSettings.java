@@ -21,7 +21,7 @@ public interface GeneratorSettings {
   /**
    * Native Avro output: Avro's {@code SpecificCompiler} classes and {@code XAvroConverter}s instead
    * of generated wrapper classes ({@code --avro-native}). The generator's own default applies when
-   * unset.
+   * unset, which is the wrapper classes.
    */
   Property<Boolean> getAvroNative();
 

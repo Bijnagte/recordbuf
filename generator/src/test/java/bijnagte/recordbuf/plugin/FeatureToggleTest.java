@@ -78,9 +78,7 @@ class FeatureToggleTest {
         onByDefault.add(feature);
       }
     }
-    assertEquals(
-        EnumSet.of(Feature.AVRO, Feature.AVRO_LOGICAL_TYPES, Feature.AVRO_NATIVE, Feature.GRPC),
-        onByDefault);
+    assertEquals(EnumSet.of(Feature.AVRO, Feature.AVRO_LOGICAL_TYPES, Feature.GRPC), onByDefault);
   }
 
   @ParameterizedTest
@@ -166,9 +164,9 @@ class FeatureToggleTest {
   }
 
   @Test
-  void avroNativeHasNoFileOptionAndDefaultsOn() {
+  void avroNativeHasNoFileOptionAndDefaultsOff() {
     assertNull(Feature.AVRO_NATIVE.fileOption(FileOptions.getDefaultInstance()));
-    assertTrue(BridgeContext.empty().enabled(Feature.AVRO_NATIVE, fileWithoutOptions()));
+    assertFalse(BridgeContext.empty().enabled(Feature.AVRO_NATIVE, fileWithoutOptions()));
     assertFalse(
         BridgeContext.parse("avro_native=off").enabled(Feature.AVRO_NATIVE, fileWithoutOptions()));
     assertTrue(

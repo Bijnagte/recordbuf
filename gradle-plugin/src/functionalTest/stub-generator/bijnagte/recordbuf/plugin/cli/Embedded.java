@@ -19,9 +19,9 @@ import java.util.stream.Stream;
  * {@code --protoc} runs and that protoc accepts the inputs with the include roots, then writes one
  * {@code stub.<Stem>Stub} class per proto, a {@code graphql/stub/<stem>.graphqls} resource per
  * proto when {@code --graphql=true}, and a {@code stubpj.<Stem>Proto} class per proto into {@code
- * --protobuf-java-out} when given. With {@code --avro-native=false} it writes a {@code
- * stub.<Stem>Avro} class per proto instead of {@code stub.<Stem>AvroConverter}, as the generator
- * does when the native Avro output is off. {@code --opt stub_fail=true} makes it exit 1.
+ * --protobuf-java-out} when given. With {@code --avro-native=true} it writes a {@code
+ * stub.<Stem>AvroConverter} class per proto instead of {@code stub.<Stem>Avro}, as the generator
+ * does when the native Avro output is on. {@code --opt stub_fail=true} makes it exit 1.
  */
 public final class Embedded {
   static final String VARIANT = "@VARIANT@";
@@ -114,7 +114,7 @@ public final class Embedded {
     }
 
     boolean graphql = flags.contains("--graphql=true");
-    boolean nativeAvro = !flags.contains("--avro-native=false");
+    boolean nativeAvro = flags.contains("--avro-native=true");
     for (String name : names) {
       String stem = name.substring(name.lastIndexOf('/') + 1, name.length() - ".proto".length());
       String type = stem.substring(0, 1).toUpperCase(Locale.ROOT) + stem.substring(1);

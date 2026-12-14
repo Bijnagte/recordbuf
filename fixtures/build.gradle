@@ -118,10 +118,6 @@ recordbuf {
     graphql = true
     jsonSchema = true
     nativeImage = true
-    // Avro wrappers, not the SpecificCompiler classes and converters, are the fixtures' Avro output.
-    // These explicit settings (here, the parityReference option and CliParityTest's flag) go when
-    // the built-in default flips to the wrapper (U7).
-    avroNative = false
     sourceSets {
         main {
             packageSuffix = '.rec'
@@ -253,7 +249,6 @@ protobuf {
             task.plugins.getByName('recordbuf').option('graphql=on')
             task.plugins.getByName('recordbuf').option('jsonschema=on')
             task.plugins.getByName('recordbuf').option('native_image=on')
-            task.plugins.getByName('recordbuf').option('avro_native=off')
             task.getBuiltins().removeByName('java')
             task.getIncludeDirs().from optionsProtoDir, wktIncludeDir
             task.dependsOn extractWkt

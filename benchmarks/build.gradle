@@ -26,9 +26,9 @@ def protobufJavaArtifact = 'com.google.protobuf:protobuf-java:4.36.2'
 // Records go to the `.rec` sibling package, beside the protobuf-java reference in the natural one.
 // The CLI supplies the options proto itself, so it is not a source dir here.
 recordbuf {
-    // Wrapper mode. The native mode and the converters are benchmarked in :recordbuf-benchmarks-avro-native
-    // (the shared wkt carrier classes would collide if both modes lived in one module).
-    avroNative = false
+    // Avro wrappers are the default. The native mode and the converters are benchmarked in
+    // :recordbuf-benchmarks-avro-native (the shared wkt carrier classes would collide if both modes
+    // lived in one module).
     sourceSets {
         main {
             packageSuffix = '.rec'
