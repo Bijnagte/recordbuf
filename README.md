@@ -23,9 +23,9 @@ it emits a Java `record` / `enum` that carries:
 - opt-in **[views](https://bijnagte.github.io/recordbuf/reference/options/#views)**: a message can
   flatten other messages, so its record exposes their fields and implements a generated interface
   for each view it requires, while the protobuf wire keeps them nested,
-- optional bindings: **Jackson JSON** annotations, an **Avro** specific record + converter, a
-  **protobuf-java interop** converter, an opt-in **GraphQL** schema and wiring, and an opt-in
-  **JSON Schema** file.
+- optional bindings: **Jackson JSON** annotations, an **Avro** record wrapper (a specific record
+  that reads and writes the record directly), a **protobuf-java interop** converter, an opt-in
+  **GraphQL** schema and wiring, and an opt-in **JSON Schema** file.
 
 The `.proto` is the single source of truth.
 
@@ -83,7 +83,8 @@ byte[] wire = s.toByteArray();            // protobuf wire format
 Sub back = Sub.fromBytes(wire);           // unknown fields kept in back.unknownFields()
 
 String json = new ObjectMapper().writeValueAsString(s);   // Jackson surface (default on)
-SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (default on)
+SubAvro avro = SubAvro.of(s);                             // Avro bridge (default on): a wrapper
+Sub fromAvro = avro.record();
 ```
 
 ## Learn more
@@ -97,7 +98,7 @@ SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (defaul
 | [Pet store samples](https://bijnagte.github.io/recordbuf/guides/petstore/) | One set of records over REST, gRPC, GraphQL and Avro, in Spring Boot, Netflix DGS, Micronaut and Quarkus |
 | [Coming from protobuf-java](https://bijnagte.github.io/recordbuf/guides/protobuf-java/) | What changes, what stays, and the interop converter |
 
-Why recordbuf exists and for whom is in [STRATEGY.md](./STRATEGY.md). The project vocabulary (codec, unknown-field carrier, structural twin, ...) is in [CONCEPTS.md](./CONCEPTS.md). The docs site source is in [`site/`](./site/README.md).
+Why recordbuf exists and for whom is in [STRATEGY.md](./STRATEGY.md). The project vocabulary (codec, unknown-field carrier, Avro record wrapper, ...) is in [CONCEPTS.md](./CONCEPTS.md). The docs site source is in [`site/`](./site/README.md).
 
 ---
 
@@ -143,11 +144,11 @@ flowchart TB
   L["FileTable + ModelLoader<br/>load all files into model records"]
   T["types package<br/>Java types and WKT mapping"]
   W["writer package<br/>record, enum, codec, interop mappings"]
-  B["bridge package<br/>Avro schema, SpecificCompiler, converter"]
+  B["bridge package<br/>Avro schema, wrapper (or SpecificCompiler + converter)"]
   C["recordbuf-codegen<br/>Java source AST and renderer"]
   F["GoogleJavaFormatter"]
   R["CodeGeneratorResponse<br/>written to stdout"]
-  J["Generated sources<br/>records, enums, Avro specifics, converters"]
+  J["Generated sources<br/>records, enums, Avro wrappers"]
 
   P --> M
   M --> L
@@ -180,8 +181,8 @@ from the library that produced it, and never rewritten by the suite.
 | `.pb.hex` | protobuf binary | protobuf-java: the record's bytes, parsed and re-serialized | the record has a protobuf-java reference class |
 | `.proto3.json` | proto3 JSON, through the generated `Interop` converter | protobuf-java `JsonFormat` | the message carries `(recordbuf.protobuf_java)` |
 | `.jackson.json` | Jackson JSON | recordbuf's own mapper; **review by hand**, there is no independent source | the Jackson surface is on |
-| `.avro.hex` | Avro binary, single-object encoding | Avro's encoder | the record has a generated Avro converter |
-| `.avro.json` | canonical Avro JSON | Avro's JSON encoder | the record has a generated Avro converter |
+| `.avro.hex` | Avro binary, single-object encoding | Avro's encoder | the record has a generated Avro wrapper |
+| `.avro.json` | canonical Avro JSON | Avro's JSON encoder | the record has a generated Avro wrapper |
 
 An `.avro.hex` golden starts with the single-object marker `C3 01`, then the 8-byte CRC-64-AVRO
 fingerprint of the writer schema, then the datum. A schema change rewrites that header in every Avro
@@ -226,10 +227,10 @@ flowchart TB
   PJ -->|"JsonFormat parse + Interop.from"| RR
   R -->|"Jackson mapper"| JJ
   JJ -->|"Jackson mapper"| RR
-  R -->|"Avro converter + binary encoder"| AH
-  AH -->|"Avro decoder + converter"| RR
-  R -->|"Avro converter + JSON encoder"| AJ
-  AJ -->|"Avro JSON decoder + converter"| RR
+  R -->|"Avro wrapper + binary encoder"| AH
+  AH -->|"Avro decoder + wrapper.record()"| RR
+  R -->|"Avro wrapper + JSON encoder"| AJ
+  AJ -->|"Avro JSON decoder + wrapper.record()"| RR
   RR --> OK
   PO --> OK
 

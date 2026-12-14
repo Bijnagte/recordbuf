@@ -75,7 +75,7 @@ Jackson support for generated records: serializers and deserializers for tempora
 
 ## recordbuf-avro
 
-Avro runtime support: the conversions between protobuf well-known types and their Avro representations that generated `<Message>AvroConverter` classes call.
+Avro runtime support for the generated Avro wrappers: the `RecordWrapper` base class and the shared encode and decode helpers for unknown fields, well-known types and format fields. In [native mode](../reference/bindings.md#native-mode) it also holds the conversions between protobuf well-known types and their Avro representations that the generated `<Message>AvroConverter` classes call.
 
 **Needed:** when the Avro bridge is on, which is the default. Turn it off with the plugin parameter `avro=off`, or per file with the `avro` option. It brings `org.apache.avro:avro`.
 
