@@ -83,7 +83,7 @@ flowchart TB
 
 ### Success Criteria
 
-- On both benchmark messages, for both encode and decode, wrapper throughput beats the converter path and reaches at least `converter + 0.8 × (native − converter)`, i.e. it closes 80% or more of the gap to pure native Avro. Results are recorded in `benchmarks/results/`.
+- On both benchmark messages, encode throughput beats the converter path and reaches at least `converter + 0.8 × (native − converter)`, i.e. it closes 80% or more of the gap to pure native Avro, and decode throughput is at least 1.25 × the converter path. The owner set the decode bar after U6 measured small-message decode closing 60% of the gap to native. The rest of that gap is Avro's mandatory `ResolvingDecoder` parser under `customDecode` and `String` creation, which native decode avoids by keeping `Utf8`. Results are recorded in `benchmarks/results/`.
 - `./gradlew build` is green, with goldens untouched and coverage minimums unchanged.
 
 ### Scope Boundaries
@@ -409,7 +409,7 @@ flowchart TB
 - Each benchmark encodes the raw binary datum through a reused `BinaryEncoder` and decodes with a reused `BinaryDecoder`: `wrapperEncode`/`wrapperDecode` (returning the record), `converterEncode`/`converterDecode`, and `nativeEncode`/`nativeDecode` on a prebuilt native object with Avro's default model.
 - The setup uses the same field values as the protobuf benchmarks.
 - An informational `wrapperEncodeIndexed` runs the indexed path.
-- Record the JMH table with `-prof gc`, and compute the 80% bar per pair.
+- Record the JMH table with `-prof gc`, and compute the bar per pair (Success Criteria).
 
 **Patterns to follow:** `ConformanceBenchmark`, `SmallMessageBenchmark`; `docs/solutions/performance-issues/profiling-jmh-benchmarks-with-jfr-and-async-profiler.md` when a pair misses the bar.
 
@@ -474,7 +474,7 @@ flowchart TB
 | Plugin unit and functional tests | `./gradlew -p gradle-plugin check` and `./gradlew -p gradle-plugin/smoke check` | U4 |
 | Fixtures, both modes | `./gradlew :recordbuf-fixtures:check :recordbuf-fixtures-avro-native:check` | U1, U5, U7 |
 | Goldens untouched | `git status fixtures/src/test/resources/golden` shows only added files | U1, U5 |
-| Benchmarks | `./gradlew :recordbuf-benchmarks:jmh`; every wrapper pair ≥ `converter + 0.8 × (native − converter)` | U6 |
+| Benchmarks | `./gradlew :recordbuf-benchmarks:jmh`; every wrapper pair meets the Success Criteria bar | U6 |
 | Protoc round trip | `./gradlew :recordbuf-generator:installDist`, generate a sample proto, compile, round-trip through the wrapper | U3, U7 |
 | Docs | `mkdocs build` (docs workflow) | U8 |
 

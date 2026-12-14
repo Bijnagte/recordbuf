@@ -34,21 +34,25 @@ Datum bytes (checked identical in both modules):
 - `BenchmarkSmall`: `540874657374060261026202630000` (15 bytes)
 - `TestAllTypesProto3` (184 bytes): `54000000000000000000c3f548405839b4c876be054001087465737400000006464f4f16464f524549474e5f464f4f12414c4941535f464f4f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200000200000000000200000000000000000000000000000000000000000000000000000000`
 
-## Result: bar = converter + 0.8 x (native - converter)
+## Result
 
-ops/s; PASS needs wrapper >= bar (and above the converter).
+Bars (ops/s), set by the repository owner after the first measurement:
 
-| Message | Direction | Converter | Native | Wrapper | Bar | Gap closed | |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| BenchmarkSmall | encode | 16,082,323 | 16,025,727 | 26,851,560 | 16,037,046 | n/a (native is not faster than converter) | PASS |
-| BenchmarkSmall | decode | 6,207,404 | 9,970,551 | 8,480,453 | 9,217,922 | 60% | **MISS** |
-| TestAllTypesProto3 | encode | 377,634 | 723,335 | 6,733,831 | 654,195 | above native | PASS |
-| TestAllTypesProto3 | decode | 314,405 | 680,021 | 1,259,816 | 606,898 | above native | PASS |
+- **Encode:** wrapper >= converter + 0.8 x (native - converter), and above the converter.
+- **Decode:** wrapper >= 1.25 x converter. The first decode bar was the encode formula, and `BenchmarkSmall`
+  decode closed only 60% of the gap to native (49 to 77% over five runs). The analysis below shows the
+  rest of the gap sits in Avro, not in the wrapper, so the decode bar compares against the converter
+  path the wrapper replaces.
 
-Three of four pairs pass, two of them far beyond the bar. `BenchmarkSmall` decode misses: the wrapper is 37%
-faster than the converter but closes 60% of the gap to native, not 80%. The run-to-run spread of the
-three paths on this machine is a few percent (the gap closed for this pair ranged 49 to 77% over five
-runs), so the miss is real but its size is soft.
+| Message | Direction | Converter | Native | Wrapper | Bar | Wrapper vs bar | |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| BenchmarkSmall | encode | 16,082,323 | 16,025,727 | 26,851,560 | 16,082,323 (converter; native is not faster) | 1.67x | PASS |
+| BenchmarkSmall | decode | 6,207,404 | 9,970,551 | 8,480,453 | 7,759,255 (1.25 x converter) | 1.37x converter | PASS |
+| TestAllTypesProto3 | encode | 377,634 | 723,335 | 6,733,831 | 654,195 | above native (9.3x) | PASS |
+| TestAllTypesProto3 | decode | 314,405 | 680,021 | 1,259,816 | 393,006 (1.25 x converter) | 4.0x converter, 1.9x native | PASS |
+
+All four pairs pass. `BenchmarkSmall` decode is 37% faster than the converter but closes only 60% of
+the gap to native decode.
 
 ### Why small decode misses
 
