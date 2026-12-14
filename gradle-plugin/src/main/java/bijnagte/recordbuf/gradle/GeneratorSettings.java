@@ -18,6 +18,13 @@ public interface GeneratorSettings {
   /** Avro logical types for format fields ({@code --avro-logical-types}). */
   Property<Boolean> getAvroLogicalTypes();
 
+  /**
+   * Native Avro output: Avro's {@code SpecificCompiler} classes and {@code XAvroConverter}s instead
+   * of generated wrapper classes ({@code --avro-native}). The generator's own default applies when
+   * unset.
+   */
+  Property<Boolean> getAvroNative();
+
   /** The GraphQL bridge: {@code .graphqls} schemas and wiring ({@code --graphql}). */
   Property<Boolean> getGraphql();
 

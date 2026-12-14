@@ -67,6 +67,18 @@ class RecordbufPluginTest {
   }
 
   @Test
+  void aSourceSetOverridesTheProjectAvroNative() {
+    Project project = project();
+    RecordbufExtension recordbuf = recordbuf(project);
+    recordbuf.getAvroNative().set(true);
+    RecordbufSourceSet test = recordbuf.getSourceSets().getByName("test");
+    test.getAvroNative().set(false);
+
+    assertEquals(List.of("--avro-native=true"), flags(project, "generateRecordbuf"));
+    assertEquals(List.of("--avro-native=false"), flags(project, "generateTestRecordbuf"));
+  }
+
+  @Test
   void viewNamingGoesThroughOpt() {
     Project project = project();
     recordbuf(project).getViewPrefix().set("I");
@@ -83,6 +95,7 @@ class RecordbufPluginTest {
     RecordbufExtension recordbuf = recordbuf(project);
     recordbuf.getAvro().set(false);
     recordbuf.getAvroLogicalTypes().set(true);
+    recordbuf.getAvroNative().set(true);
     recordbuf.getGraphql().set(true);
     recordbuf.getGraphqlPlainTypes().set("java.util.UUID+java.net.URI");
     recordbuf.getGrpc().set(false);
@@ -96,6 +109,7 @@ class RecordbufPluginTest {
         List.of(
             "--avro=false",
             "--avro-logical-types=true",
+            "--avro-native=true",
             "--graphql=true",
             "--graphql-plain-types=java.util.UUID+java.net.URI",
             "--grpc=false",
