@@ -102,7 +102,7 @@ flowchart TB
 ### Dependencies / Assumptions
 
 - Avro 1.12.2 (the catalog pin) exposes `SpecificRecordBase.hasCustomCoders`, `customEncode(Encoder)` and `customDecode(ResolvingDecoder)`; `SpecificDatumWriter.writeRecord` and `SpecificDatumReader.readRecord` call them when the model's `useCustomCoders()` is true. Confirmed from the 1.12.2 sources.
-- The Kafka serdes build their datum writer and reader with `SpecificDatumWriter(schema)` and `SpecificDatumReader(writer, reader)`, which resolve the model through `SpecificData.getForSchema`. The plan tests that construction path directly rather than adding a Kafka dependency.
+- The Kafka serdes resolve the record class's own `MODEL$`, so Kafka traffic takes the wrapper's custom-coder path. Confirmed from the current sources: Confluent's `AvroSchemaUtils.getDatumWriter` builds `new SpecificDatumWriter<>(schema, getSpecificDataForSchema(schema, …))`, and `getSpecificDataForSchema` returns `SpecificData.getForClass(clazz)` for a `SpecificRecordBase`; its deserializer uses the same lookup for `SpecificDatumReader(writer, reader, …)`. Apicurio's `DefaultAvroDatumProvider` uses `new SpecificDatumWriter<>(schema)` and `new SpecificDatumReader<>(writer, reader)`, which go through `SpecificData.getForSchema`. Older serde versions were not checked.
 
 ### Sources / Research
 
@@ -133,7 +133,7 @@ flowchart TB
 - KTD11. **The wrapper's schema constant is split when large.** The `SCHEMA$` JSON literal is split into concatenated pieces below the class-file constant limit, as `SpecificCompiler` does.
 - KTD12. **The mode is a run-wide feature, `avro_native`.** It is a new `Feature` with no file option, following `NATIVE_IMAGE`: plugin parameter `avro_native=on|off`, CLI `--avro-native`, Gradle property `avroNative`. The built-in default is on (native) until U7 flips it to off (wrapper). `(recordbuf.avro)` keeps its on/off meaning.
 - KTD13. **Wrapper null-marking is per class.** A wrapper lives in its proto package, which may also hold protobuf-java classes (it does in the fixtures). Each wrapper and carrier carries a class-level `@NullMarked` instead of a package-info, so NullAway scopes to the generated Avro classes only.
-- KTD14. **Native mode is proven by classpath shadowing.** The fixtures add native-mode source sets that generate the same main and test protos with the same settings except `avroNative`. A dedicated test task runs the Avro golden formats with those outputs ahead of the normal test classpath. The records are byte-identical between the modes (wrapper mode adds nothing to them), so the golden cases run unchanged against native classes. The adapters pick the converter path when a converter class exists.
+- KTD14. **Native mode is proven in its own module.** `:recordbuf-fixtures-avro-native` (`fixtures-avro-native/`, never published) generates the fixtures' main and test protos with the same settings except `avroNative = true`, compiles the golden framework and case sources from `fixtures` as shared source dirs (the `samples/scenarios` pattern), reads the goldens in place, and runs the golden matrix limited to the Avro formats, plus a few native-API tests. Each mode compiles against its own classes, so no runtime class shadowing is needed. Decided during U5 in place of a classpath-shadowed test task.
 - KTD15. **Map order is a test concern.** Both modes write a map in the record map's iteration order. The golden adapters rebuild the record with every map in key order (reflectively, through record components and canonical constructors) before wrapping, so the wrapper's raw bytes are compared byte for byte.
 - KTD16. **The benchmark baseline is a package-renamed copy.** A Gradle `Sync` task copies `benchmark_small.proto` and `benchmark_conformance.proto` with their `package` and `java_package` lines rewritten into a build directory. A native-mode source set generates from that copy. The raw binary datum (no single-object header) is identical, and the protos keep one source of truth.
 
@@ -185,9 +185,9 @@ The fixture runs that prove both modes:
 ```mermaid
 flowchart TB
   P[main + test protos] --> G1[recordbuf main/test<br/>wrapper mode]
-  P --> G2[nativeAvro source sets<br/>native mode]
+  P --> G2[fixtures-avro-native module<br/>native mode]
   G1 --> T1[test: golden matrix, all formats<br/>plus both wrapper coder paths]
-  G2 --> T2[nativeAvroGoldenTest:<br/>Avro golden formats with<br/>native classes first on the classpath]
+  G2 --> T2[its tests: Avro golden formats<br/>and native-API tests]
   GOLD[(frozen goldens)] --> T1
   GOLD --> T2
 ```
@@ -197,7 +197,7 @@ flowchart TB
 1. U1 (cross-package fix) and U2 (runtime helpers) are independent; land them first.
 2. U3 (generator wrapper emitter and the `avro_native` feature, default still native) needs U1 and U2.
 3. U4 (Gradle plugin property) needs U3's flag.
-4. U5 (fixtures on the wrapper, native shadow run) needs U1, U3 and U4.
+4. U5 (fixtures on the wrapper, native-mode fixtures module) needs U1, U3 and U4.
 5. U6 (benchmarks) needs U3 and U4.
 6. U7 (flip the default, migrate samples) needs U5 and U6; U8 (docs) needs U7.
 
@@ -209,7 +209,7 @@ flowchart TB
 | The indexed `get`/`put` path drifts from the custom-coder path | Every golden case runs through both paths (U5) |
 | `JsonEncoder`/`JsonDecoder` behave differently under custom coders | The `.avro.json` goldens run through custom coders and through `get`/`put`; a failure surfaces in U5 before the default flips |
 | Schema resolution under `customDecode` (defaults, promotions, union branch remapping) | Evolution tests with an older and a newer writer schema (U5) |
-| Classpath shadowing hides a class that exists only in wrapper mode | The shadow task runs only the Avro golden formats, which reach the wrapper solely by reflection |
+| Shared golden and case sources drift between the two fixture modules | Both modules compile the same source dirs from `fixtures`; nothing is copied |
 | The flip breaks adopters' code that calls converters | Migration note in the docs and release notes (U8); `avroNative = true` restores today's output |
 
 ---
@@ -352,7 +352,7 @@ flowchart TB
 
 **Verification:** `./gradlew -p gradle-plugin check` and `./gradlew -p gradle-plugin/smoke check` green.
 
-### U5. Fixtures: wrappers against the goldens, native shadow run
+### U5. Fixtures: wrappers against the goldens, native-mode fixtures module
 
 **Goal:** The fixtures generate wrappers, pass every Avro golden through both wrapper paths, prove native mode against the same goldens, and gate the wrapper code.
 
@@ -361,7 +361,7 @@ flowchart TB
 **Dependencies:** U1, U3, U4
 
 **Files:**
-- `fixtures/build.gradle` (`avroNative = false` for main and test; native-mode source sets and the `nativeAvroGoldenTest` task; Error Prone `excludedPaths`, checkstyle source and JaCoCo class scope for the wrapper and carrier classes)
+- `fixtures/build.gradle` (`avroNative = false` for main and test; parity references pinned to `avro_native=off` until U7; Error Prone `excludedPaths`, JaCoCo class scope for the wrapper and carrier classes); root `build.gradle.kts` (checkstyle include for wrapper and carrier files); `settings.gradle.kts` and `fixtures-avro-native/` (the native-mode module)
 - `fixtures/src/test/java/bijnagte/recordbuf/fixture/golden/format/AvroTypes.java`, `AvroBinaryFormat.java`, `AvroJsonFormat.java` and their tests
 - `fixtures/src/test/java/bijnagte/recordbuf/fixture/golden/` (ordered-map record helper; a variant run through the indexed path)
 - `fixtures/src/test/java/bijnagte/recordbuf/fixture/avro/AvroInteropTest.java`, `AvroCanonicalFormTest.java`, and the other Avro tests that use converters (`avroenum`, `avrologicaltypes`, `avrosingular`, `validation`, `jackson`)
@@ -373,7 +373,7 @@ flowchart TB
 - Before wrapping, the adapters rebuild the record with maps in key order (KTD15), matching `AvroTypes.compareKeys`.
 - The binary and JSON formats run each case through custom coders (the wrapper's model) and, in a second registered variant, through `SpecificData.get()` with custom coders off. Both compare to the same golden.
 - Add an equality test that encodes every Avro golden case's record with the wrapper and compares it with the golden bytes. That is R2's proof against native output, since the goldens are native output.
-- Native source sets (KTD14) generate main and test protos with their counterparts' settings plus `avroNative = true`, compile with today's exclusions, and feed `nativeAvroGoldenTest`. That task filters to the Avro golden format tests, and `check` depends on it.
+- The native-mode module (KTD14) compiles the golden framework and case sources from `fixtures`, generates the same protos with `avroNative = true`, and runs the Avro golden formats plus native-API tests.
 - Migrate the converter-based tests to `XAvro.of`/`record()`; keep each test's assertion.
 - Bring the wrapper and carrier classes into Error Prone, NullAway, checkstyle and JaCoCo scope; the native-mode outputs keep today's exclusions.
 
@@ -382,7 +382,7 @@ flowchart TB
 **Test scenarios:**
 - Happy path: every `.avro.hex` and `.avro.json` golden passes forward and reverse through the wrapper's custom coders.
 - Happy path: every golden passes through the indexed path with `SpecificData.get()`.
-- Happy path: `nativeAvroGoldenTest` passes every Avro golden with native classes.
+- Happy path: `:recordbuf-fixtures-avro-native:check` passes every Avro golden with native classes.
 - Integration: `DataFileWriter`/`DataFileReader` with `SpecificDatumWriter(XAvro.class)` round-trip a file of three records.
 - Integration: `SpecificDatumWriter(schema)` + `SpecificDatumReader(writer, reader)` (the serde construction) round-trip, and `SpecificData.getForSchema` returns the wrapper's model with custom coders on.
 - Integration (R3): bytes written with an older writer schema (one field fewer) decode with the field at its default; bytes with a newer schema (one extra field) decode with the field skipped; an `int` → `long` promotion decodes.
@@ -472,7 +472,7 @@ flowchart TB
 | Avro runtime tests | `./gradlew :recordbuf-avro:check` | U2 |
 | Native-mode output unchanged | diff of the generated fixture trees in native mode before and after | U1, U3 |
 | Plugin unit and functional tests | `./gradlew -p gradle-plugin check` and `./gradlew -p gradle-plugin/smoke check` | U4 |
-| Fixtures, both modes | `./gradlew :recordbuf-fixtures:check` (includes `nativeAvroGoldenTest`) | U1, U5, U7 |
+| Fixtures, both modes | `./gradlew :recordbuf-fixtures:check :recordbuf-fixtures-avro-native:check` | U1, U5, U7 |
 | Goldens untouched | `git status fixtures/src/test/resources/golden` shows only added files | U1, U5 |
 | Benchmarks | `./gradlew :recordbuf-benchmarks:jmh`; every wrapper pair ≥ `converter + 0.8 × (native − converter)` | U6 |
 | Protoc round trip | `./gradlew :recordbuf-generator:installDist`, generate a sample proto, compile, round-trip through the wrapper | U3, U7 |
