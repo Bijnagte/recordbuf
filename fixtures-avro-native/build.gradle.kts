@@ -96,6 +96,32 @@ tasks.named<JavaCompile>("compileTestJava") {
     )
 }
 
+// The curated advisory Error Prone checks the fixtures and the other Error Prone modules promote to
+// error (see fixtures/build.gradle); each error(...) both enables the check and makes it
+// build-failing under -Werror.
+val curatedErrorProneChecks =
+    listOf(
+        "ConstantField",
+        "FieldCanBeFinal",
+        "FieldCanBeLocal",
+        "FieldCanBeStatic",
+        "MethodCanBeStatic",
+        "MissingBraces",
+        "MixedArrayDimensions",
+        "MultiVariableDeclaration",
+        "MultipleTopLevelClasses",
+        "PublicApiNamedStreamShouldReturnStream",
+        "SwitchDefault",
+        "SymbolToString",
+        "ThrowsUncheckedException",
+        "TypeParameterNaming",
+        "TypeToString",
+        "UnnecessaryBoxedAssignment",
+        "UnnecessaryBoxedVariable",
+        "UseEnumSwitch",
+        "VarWithPrimitive"
+    )
+
 // Error Prone and NullAway at the project's defaults. The records are the same ones the fixtures
 // compile (and check) in full; Avro's SpecificCompiler classes are third-party code and, with the
 // protobuf-java reference, stay out of scope.
@@ -106,6 +132,7 @@ val nativeOutputExclusions =
 tasks.named<JavaCompile>("compileJava") {
     options.errorprone {
         error("UnnecessarilyFullyQualified")
+        curatedErrorProneChecks.forEach { error(it) }
         error("NullAway")
         option("NullAway:OnlyNullMarked", "true")
         // The generated converters' Map<String, _> to Map<CharSequence, _> boundary: the keys are
@@ -118,6 +145,7 @@ tasks.named<JavaCompile>("compileJava") {
 tasks.named<JavaCompile>("compileTestJava") {
     options.errorprone {
         error("UnnecessarilyFullyQualified")
+        curatedErrorProneChecks.forEach { error(it) }
         error("NullAway")
         option("NullAway:OnlyNullMarked", "true")
         disable("UndefinedEquals")

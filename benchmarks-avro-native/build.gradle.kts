@@ -67,11 +67,38 @@ tasks.named<JavaCompile>("compileJmhJava") {
     }
 }
 
+// The curated advisory Error Prone checks the fixtures and the other Error Prone modules promote to
+// error (see fixtures/build.gradle); each error(...) both enables the check and makes it
+// build-failing under -Werror.
+val curatedErrorProneChecks =
+    listOf(
+        "ConstantField",
+        "FieldCanBeFinal",
+        "FieldCanBeLocal",
+        "FieldCanBeStatic",
+        "MethodCanBeStatic",
+        "MissingBraces",
+        "MixedArrayDimensions",
+        "MultiVariableDeclaration",
+        "MultipleTopLevelClasses",
+        "PublicApiNamedStreamShouldReturnStream",
+        "SwitchDefault",
+        "SymbolToString",
+        "ThrowsUncheckedException",
+        "TypeParameterNaming",
+        "TypeToString",
+        "UnnecessaryBoxedAssignment",
+        "UnnecessaryBoxedVariable",
+        "UseEnumSwitch",
+        "VarWithPrimitive"
+    )
+
 // Error Prone and NullAway on the generated .rec output (mirrors benchmarks). Avro's SpecificCompiler
 // classes are third-party code and, with the protobuf-java reference, stay out of scope.
 tasks.named<JavaCompile>("compileJava") {
     options.errorprone {
         error("UnnecessarilyFullyQualified")
+        curatedErrorProneChecks.forEach { error(it) }
         error("NullAway")
         option("NullAway:OnlyNullMarked", "true")
         // The generated converters' Map<String, _> to Map<CharSequence, _> boundary: the keys are
