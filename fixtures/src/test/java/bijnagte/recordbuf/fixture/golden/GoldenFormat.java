@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.fixture.golden;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -16,6 +17,28 @@ public sealed interface GoldenFormat permits GoldenFormat.Json, GoldenFormat.Bin
 
   /** Returns the golden file extension without the leading dot, e.g. {@code "pb.hex"}. */
   String extension();
+
+  /**
+   * Returns the label of this format in test names. It is the {@link #extension()} unless the
+   * format is a {@linkplain #variants() variant} of another.
+   */
+  default String label() {
+    return extension();
+  }
+
+  /**
+   * Returns other ways through the same format, which the matrix runs against the same goldens and
+   * with the same outcome as this format, under their own {@link #label()}. A variant shares this
+   * format's extension and has no variants of its own.
+   */
+  default List<GoldenFormat> variants() {
+    return List.of();
+  }
+
+  /** Returns whether this format only decodes: the matrix runs no forward test for it. */
+  default boolean reverseOnly() {
+    return false;
+  }
 
   /**
    * Returns why this format cannot represent {@code record}, or empty if it can. A case that

@@ -10,7 +10,6 @@ import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.jackson.oneof.EventAvro;
 import bijnagte.recordbuf.fixture.jackson.oneof.rec.Event;
-import bijnagte.recordbuf.fixture.jackson.oneof.rec.EventAvroConverter;
 import bijnagte.recordbuf.fixture.oneof.rec.Compat;
 import bijnagte.recordbuf.json.JsonFieldMaskFilter;
 import bijnagte.recordbuf.runtime.Bytes;
@@ -126,9 +125,9 @@ class JacksonOneofRoundTripTest {
             new Event.When.LabelValue("l"))) {
       Event event = Event.builder().id(7).when(when).build();
 
-      var binary = EventAvroConverter.fromRecord(event).toByteBuffer();
+      var binary = EventAvro.of(event).toByteBuffer();
 
-      assertEquals(event, EventAvroConverter.toRecord(EventAvro.fromByteBuffer(binary)));
+      assertEquals(event, EventAvro.fromByteBuffer(binary).record());
     }
   }
 

@@ -134,7 +134,9 @@ class GoldenSeederTest {
     List<DynamicNode> nodes =
         GoldenMatrix.of(GoldenStore.inDirectory(root), allFormats).tests(source.cases()).toList();
 
-    assertEquals(10, nodes.size());
+    // Ten for the five formats, and six for the two Avro formats' variants (indexed: forward and
+    // reverse, reversed writer: reverse).
+    assertEquals(16, nodes.size());
     for (DynamicNode node : nodes) {
       assertDoesNotThrow(((DynamicTest) node).getExecutable(), node.getDisplayName());
     }

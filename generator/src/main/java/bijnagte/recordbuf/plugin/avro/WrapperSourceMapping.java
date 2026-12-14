@@ -128,6 +128,7 @@ final class WrapperSourceMapping {
             .final_()
             .extend(AvroTypes.RECORD_WRAPPER.withGenerics(record, builder))
             .annotation(AvroClassParts.nullMarked())
+            .annotation(AvroClassParts.suppressRefactorSwitch())
             .javadoc(
                 GeneratedDocs.generated(
                     "Avro wrapper of the @T0 record: a specific record whose coders read and write"
@@ -526,7 +527,8 @@ final class WrapperSourceMapping {
             .annotation(Annotation.NULLABLE)
             .param(TypeRef.Primitive.INT, "index")
             .body(
-                J.local(record, "r", "record()"),
+                J.local(record, "r", "recordOrNull()"),
+                J.ifThen("r == null").body(J.ret("null")).build(),
                 J.local(TypeRef.OBJECT, "result", "null"),
                 main.build(),
                 J.ret("result"))

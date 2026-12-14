@@ -2,8 +2,10 @@ package bijnagte.recordbuf.avro.wrapper;
 
 import bijnagte.recordbuf.avro.ExactMicros;
 import bijnagte.recordbuf.avro.UnknownFieldsAvro;
+import bijnagte.recordbuf.avro.wkt.WktAvroBridge;
 import bijnagte.recordbuf.runtime.Bytes;
 import bijnagte.recordbuf.runtime.Empty;
+import bijnagte.recordbuf.runtime.FieldMask;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import java.nio.ByteBuffer;
 import java.time.Duration;
@@ -183,6 +185,18 @@ public final class WrapperValues {
   }
 
   /**
+   * The first constant of an enum: the proto3 default a record component without presence stands
+   * for when it holds no constant.
+   *
+   * @param values the enum's constants, in declaration order
+   * @param <E> the enum type
+   * @return the first constant
+   */
+  public static <E extends Enum<E>> E firstConstant(E[] values) {
+    return values[0];
+  }
+
+  /**
    * The enum constant whose name is {@code name}, or the first constant when none has that name:
    * the fallback the record's {@code forNumber} gives an undefined number, so an unknown name
    * converts instead of failing. The first constant of a proto3 enum is its zero default.
@@ -232,6 +246,16 @@ public final class WrapperValues {
       return Empty.instance();
     }
     throw unsupported(value, "an Empty");
+  }
+
+  /**
+   * A {@code FieldMask} from its comma-joined paths; a {@code null} datum is the empty mask.
+   *
+   * @param value the value Avro handed over: a {@link CharSequence}, or {@code null}
+   * @return the mask
+   */
+  public static FieldMask fieldMask(@Nullable Object value) {
+    return FieldMask.of(WktAvroBridge.fieldMaskFromAvro(value == null ? null : value.toString()));
   }
 
   /**

@@ -344,7 +344,7 @@ final class ValueCoders {
 
     /** The first constant, the proto3 default a null component writes. */
     RawExpr firstConstant() {
-      return J.raw("@T0.values()[0]", type);
+      return J.raw("@T0.firstConstant(@T1.values())", AvroTypes.WRAPPER_VALUES, type);
     }
 
     @Override
@@ -662,11 +662,7 @@ final class ValueCoders {
 
     @Override
     public RawExpr fromAvro(RawExpr datum) {
-      return J.raw(
-          "@T0.of(@T1.fieldMaskFromAvro(@E2 == null ? null : @E2.toString()))",
-          TypeRefs.FIELD_MASK,
-          TypeRefs.WKT_AVRO_BRIDGE,
-          datum);
+      return J.raw("@T0.fieldMask(@E1)", AvroTypes.WRAPPER_VALUES, datum);
     }
 
     @Override

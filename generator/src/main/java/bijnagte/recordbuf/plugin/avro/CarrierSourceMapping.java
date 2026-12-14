@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.avro;
 import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
+import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.J;
@@ -52,6 +53,7 @@ final class CarrierSourceMapping {
             .final_()
             .extend(AvroTypes.SPECIFIC_RECORD_BASE)
             .annotation(AvroClassParts.nullMarked())
+            .annotation(AvroClassParts.suppressRefactorSwitch())
             .javadoc(
                 GeneratedDocs.generated(
                     "Avro carrier of the @S0 record: its fields, for the indexed access of Avro"
@@ -62,11 +64,14 @@ final class CarrierSourceMapping {
     AvroClassParts.conversions(schema).forEach(out::staticBlock);
     List<Schema.Field> fields = schema.getFields();
     for (Schema.Field field : fields) {
-      out.field(
+      Component.FieldBuilder slot =
           J.field(javaType(field.schema()), field.name())
               .private_()
-              .initializer(initial(field.schema()))
-              .build());
+              .initializer(initial(field.schema()));
+      if (isObject(field.schema())) {
+        slot.annotation(Annotation.NULLABLE);
+      }
+      out.field(slot.build());
     }
     var allArgs =
         J.constructor()

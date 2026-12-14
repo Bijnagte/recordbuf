@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.runtime.Bytes;
 import bijnagte.recordbuf.runtime.Empty;
+import bijnagte.recordbuf.runtime.FieldMask;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -218,6 +219,17 @@ class WrapperValuesTest {
   private enum Color {
     RED,
     GREEN
+  }
+
+  @Test
+  void fieldMaskReadsCommaJoinedPathsAndNullAsTheEmptyMask() {
+    assertEquals(FieldMask.of("a", "b.c"), WrapperValues.fieldMask(new Utf8("a,b.c")));
+    assertEquals(FieldMask.empty(), WrapperValues.fieldMask(null));
+  }
+
+  @Test
+  void firstConstantIsTheFirstDeclaredConstant() {
+    assertSame(Color.RED, WrapperValues.firstConstant(Color.values()));
   }
 
   @Test

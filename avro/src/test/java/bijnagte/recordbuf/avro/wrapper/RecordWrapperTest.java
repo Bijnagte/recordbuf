@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.runtime.validation.ViolationCollector;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Collection;
@@ -23,6 +24,7 @@ import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificData;
 import org.apache.avro.specific.SpecificDatumReader;
 import org.apache.avro.specific.SpecificDatumWriter;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /** The wrapper lifecycle: holding, building, the default record, and Avro's reuse behaviour. */
@@ -218,5 +220,56 @@ class RecordWrapperTest {
   private static byte[] write(SpecificDatumWriter<PointWrapper> writer, Point point)
       throws IOException {
     return write(writer, PointWrapper.of(point));
+  }
+
+  /** A wrapper over a record whose default is a constraint violation, as a required field is. */
+  private static final class RequiredWrapper extends RecordWrapper<Point, Point.Builder> {
+
+    @Override
+    public Schema getSchema() {
+      return PointWrapper.SCHEMA;
+    }
+
+    @Override
+    protected Point.Builder createBuilder() {
+      return Point.builder();
+    }
+
+    @Override
+    protected Point.Builder createBuilder(Point from) {
+      return from.toBuilder();
+    }
+
+    @Override
+    protected Point build(Point.Builder builder) {
+      ViolationCollector.throwIfAny(ViolationCollector.notNull(null, Point.class, "x"));
+      return builder.build();
+    }
+
+    @Override
+    public @Nullable Object get(int field) {
+      return null;
+    }
+
+    @Override
+    public void put(int field, Object value) {}
+
+    @Nullable Point readable() {
+      return recordOrNull();
+    }
+  }
+
+  @Test
+  void recordOrNullIsNullWhereTheDefaultRecordViolatesItsConstraints() {
+    RequiredWrapper wrapper = new RequiredWrapper();
+
+    assertNull(wrapper.readable());
+    assertThrows(RuntimeException.class, wrapper::record);
+  }
+
+  @Test
+  void recordOrNullIsTheRecordOtherwise() {
+    assertSame(POINT, PointWrapper.of(POINT).record());
+    assertEquals(Point.DEFAULT, new PointWrapper().record());
   }
 }

@@ -149,4 +149,15 @@ final class AvroClassParts {
   static Annotation nullMarked() {
     return J.annotation(AvroTypes.NULL_MARKED);
   }
+
+  /**
+   * The class-level {@code @SuppressWarnings("RefactorSwitch")}. The {@code get}, {@code put} and
+   * decode dispatch tables are written arm by arm, one slot per arm; Error Prone's suggestion to
+   * rewrite an all-assignment {@code switch} as a switch expression does not apply to them, and
+   * which tables it fires on depends on whether an arm needs a local, not on the table's shape.
+   */
+  static Annotation suppressRefactorSwitch() {
+    return J.annotation(
+        TypeRef.of("java.lang.SuppressWarnings"), J.arg(null, J.str("RefactorSwitch")));
+  }
 }

@@ -3,7 +3,6 @@ package bijnagte.recordbuf.fixture.golden.format;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import bijnagte.recordbuf.fixture.map.BEntryAvro;
 import bijnagte.recordbuf.fixture.map.SampleAvro;
 import bijnagte.recordbuf.fixture.map.rec.Sample;
 import java.nio.ByteBuffer;
@@ -15,6 +14,7 @@ import java.util.Map;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
+import org.apache.avro.message.BinaryMessageEncoder;
 import org.apache.avro.util.Utf8;
 import org.junit.jupiter.api.Test;
 
@@ -104,13 +104,15 @@ class AvroTypesTest {
 
   /** The binary golden equals what Avro writes for the same value built by hand in key order. */
   @Test
-  void binary_equalsAvroEncodingOfTheKeySortedSpecificRecord() throws Exception {
+  void binary_equalsAvroEncodingOfTheKeySortedDatum() throws Exception {
     Sample sample =
         Sample.builder()
             .a(Map.of("x", 1, "k", -2, "z", 7))
             .b(Map.of(2, "two", 1, "one"))
             .c(Map.of("on", true, "off", false))
             .build();
+    Schema schema = SampleAvro.getClassSchema();
+    GenericRecord expected = new GenericData.Record(schema);
     Map<CharSequence, Integer> sortedA = new LinkedHashMap<>();
     sortedA.put("k", -2);
     sortedA.put("x", 1);
@@ -118,16 +120,34 @@ class AvroTypesTest {
     Map<CharSequence, Boolean> sortedC = new LinkedHashMap<>();
     sortedC.put("off", false);
     sortedC.put("on", true);
-    SampleAvro expected = new SampleAvro();
-    expected.setA(sortedA);
-    expected.setB(List.of(new BEntryAvro(1, "one"), new BEntryAvro(2, "two")));
-    expected.setC(sortedC);
-    expected.setUnknownFields(List.of());
-    ByteBuffer encoded = expected.toByteBuffer();
+    Schema entry = schema.getField("b").schema().getElementType();
+    GenericRecord one = new GenericData.Record(entry);
+    one.put("key", 1);
+    one.put("value", "one");
+    GenericRecord two = new GenericData.Record(entry);
+    two.put("key", 2);
+    two.put("value", "two");
+    expected.put("a", sortedA);
+    expected.put("b", List.of(one, two));
+    expected.put("c", sortedC);
+    expected.put("unknownFields", List.of());
+    ByteBuffer encoded =
+        new BinaryMessageEncoder<GenericRecord>(GenericData.get(), schema).encode(expected);
     byte[] expectedBytes = new byte[encoded.remaining()];
     encoded.get(expectedBytes);
 
     assertArrayEquals(expectedBytes, binary.serialize(sample));
+  }
+
+  /** The record rebuilt for wrapping has every map in key order, at any depth. */
+  @Test
+  void orderedRecordMaps_orderTheMapsOfARecord() {
+    Sample ordered = (Sample) OrderedRecordMaps.of(sample(true));
+
+    assertEquals(sample(false), ordered);
+    assertEquals(
+        stringKeyed(false).keySet().stream().sorted().toList(), List.copyOf(ordered.a().keySet()));
+    assertEquals(List.of(-20, -19, -18), List.copyOf(ordered.b().keySet()).subList(0, 3));
   }
 
   private static final Schema NESTED =

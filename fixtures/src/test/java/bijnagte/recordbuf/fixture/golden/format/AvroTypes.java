@@ -1,30 +1,47 @@
 package bijnagte.recordbuf.fixture.golden.format;
 
+import bijnagte.recordbuf.avro.wrapper.RecordWrapper;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.IndexedRecord;
 import org.apache.avro.specific.SpecificData;
 import org.apache.avro.util.ClassSecurityValidator;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Maps a recordbuf-generated record type to its generated Avro surface: the {@code
- * <Record>AvroConverter} and the Avro specific record it converts to.
+ * <Record>AvroConverter} and the Avro specific record it converts to (native mode), or the Avro
+ * wrapper around the record (wrapper mode).
  *
  * <p>The converter is generated into the record's own package and named {@code
  * <SimpleName>AvroConverter} (for {@code a.b.rec.Dyn}: {@code a.b.rec.DynAvroConverter}). The
  * specific record is not derived from a name: it is the return type of the converter's {@code
- * fromRecord}, so it holds wherever the generator puts the specific classes (a {@code rec}-less
- * package for the iface protos, the namespace of the proto package otherwise). A record has no Avro
- * surface when that converter class does not exist (a message of a proto generated without Avro, an
- * enum, a map-entry record).
+ * fromRecord}, so it holds wherever the generator puts the specific classes. When that converter
+ * class does not exist, the record may still have a wrapper: the wrappers are found in the
+ * native-image reflection metadata the generator writes ({@value #METADATA_ROOT}), which lists
+ * every wrapper and carrier, by the parameter type of each wrapper's {@code of} factory. A record
+ * with neither has no Avro surface (a message of a proto generated without Avro, an enum, a
+ * map-entry record). The converter is checked first, so the native classes of the shadow run win
+ * over the wrappers that sit later on its class path.
  *
  * <p>Avro's {@link ClassSecurityValidator} refuses to read or write a specific class it does not
  * trust, and the existing tests each install their own global validator for the classes they use.
@@ -32,54 +49,78 @@ import org.apache.avro.util.ClassSecurityValidator;
  * record's schema reaches to the global validator, but only the ones the current validator does not
  * already trust, so it neither undoes nor is undone by a validator another test installed.
  *
- * <p>The converter builds Avro maps from the record's {@code Map}, which has no defined order (a
- * {@code HashMap}, or a {@code Map.of} whose order changes from run to run). Avro's encoders write
- * a map in that iteration order, so {@link Binding#fromRecordWithOrderedMaps} puts every map into
- * key order first; see {@link #withOrderedMaps}.
+ * <p>Both modes write a map in the iteration order of the value they were given, and a record's
+ * maps have no defined order (a {@code HashMap}, or a {@code Map.of} whose order changes from run
+ * to run). {@link Binding#fromRecordWithOrderedMaps} puts every map into key order first: the
+ * wrapper's record is rebuilt with ordered maps ({@link OrderedRecordMaps}), the native specific
+ * record is reordered after the converter ({@link #withOrderedMaps}).
  */
 final class AvroTypes {
 
   private static final String CONVERTER_SUFFIX = "AvroConverter";
+  private static final String METADATA_ROOT = "META-INF/native-image/recordbuf-generated";
+  private static final String METADATA_FILE = "reachability-metadata.json";
   private static final String MAP_ENTRY_SUFFIX = "EntryAvro";
+
+  /** The wrapper index of one class loader: built once, from the native-image metadata. */
+  private static final Map<ClassLoader, Map<Class<?>, Class<?>>> WRAPPERS =
+      new ConcurrentHashMap<>();
 
   private AvroTypes() {}
 
-  /** The generated Avro surface of one record type. */
+  /** The generated Avro surface of one record type: a converter pair, or a wrapper. */
   static final class Binding {
 
     private final Class<?> specificType;
     private final Method toRecord;
     private final Method fromRecord;
+    private final boolean wrapper;
 
-    private Binding(Class<?> specificType, Method toRecord, Method fromRecord) {
+    private Binding(Class<?> specificType, Method toRecord, Method fromRecord, boolean wrapper) {
       this.specificType = specificType;
       this.toRecord = toRecord;
       this.fromRecord = fromRecord;
+      this.wrapper = wrapper;
     }
 
-    /** Returns the Avro specific record class the record converts to. */
+    /** Returns the Avro specific record class the record converts to or is wrapped in. */
     Class<?> specificType() {
       return specificType;
     }
 
-    /** Converts a recordbuf record to its Avro specific record, via the generated converter. */
+    /** Returns whether the specific record is a wrapper, not a SpecificCompiler class. */
+    boolean isWrapper() {
+      return wrapper;
+    }
+
+    /**
+     * Converts a recordbuf record to its Avro specific record: through the generated converter, or
+     * by wrapping it.
+     */
     Object fromRecord(Object record) throws Exception {
       return invoke(fromRecord, record);
     }
 
     /**
-     * Converts a recordbuf record to its Avro specific record like {@link #fromRecord}, then puts
-     * every map in it into key order (see {@link #withOrderedMaps}). The specific record the
-     * generated converter returns is not touched. This is what the golden formats encode.
+     * Converts a recordbuf record to its Avro specific record like {@link #fromRecord} with every
+     * map in key order (see {@link AvroTypes}). The argument is not touched. This is what the
+     * golden formats encode.
      */
     Object fromRecordWithOrderedMaps(Object record) throws Exception {
-      Schema schema = (Schema) specificType.getMethod("getClassSchema").invoke(null);
-      return withOrderedMaps(schema, fromRecord(record));
+      if (wrapper) {
+        return fromRecord(OrderedRecordMaps.of(record));
+      }
+      return withOrderedMaps(schema(), fromRecord(record));
     }
 
-    /** Converts an Avro specific record to its recordbuf record, via the generated converter. */
+    /** Converts an Avro specific record to its recordbuf record. */
     Object toRecord(Object specific) throws Exception {
-      return invoke(toRecord, specific);
+      return wrapper ? ((RecordWrapper<?, ?>) specific).record() : invoke(toRecord, specific);
+    }
+
+    /** Returns the schema of the specific record. */
+    Schema schema() throws ReflectiveOperationException {
+      return (Schema) specificType.getMethod("getClassSchema").invoke(null);
     }
 
     /**
@@ -87,9 +128,9 @@ final class AvroTypes {
      * every named class its schema reaches (nested records, enums, fixed types).
      */
     void ensureTrusted() throws ReflectiveOperationException {
-      Schema schema = (Schema) specificType.getMethod("getClassSchema").invoke(null);
       List<Class<?>> reached = new ArrayList<>();
-      collectNamedClasses(schema, specificType.getClassLoader(), reached, new IdentityHashMap<>());
+      collectNamedClasses(
+          schema(), specificType.getClassLoader(), reached, new IdentityHashMap<>());
       ClassSecurityValidator.Builder untrusted = ClassSecurityValidator.builder();
       boolean anyUntrusted = false;
       for (Class<?> type : reached) {
@@ -108,7 +149,10 @@ final class AvroTypes {
     }
   }
 
-  /** Returns the Avro surface of {@code recordType}, or empty if it has no generated converter. */
+  /**
+   * Returns the Avro surface of {@code recordType}, or empty if it has neither a generated
+   * converter nor a wrapper.
+   */
   static Optional<Binding> bindingFor(Class<?> recordType) {
     Class<?> converter;
     try {
@@ -118,17 +162,88 @@ final class AvroTypes {
               false,
               recordType.getClassLoader());
     } catch (ClassNotFoundException e) {
-      return Optional.empty();
+      return wrapperBinding(recordType);
     }
     try {
       Method fromRecord = converter.getMethod("fromRecord", recordType);
       Class<?> specificType = fromRecord.getReturnType();
       Method toRecord = converter.getMethod("toRecord", specificType);
-      return Optional.of(new Binding(specificType, toRecord, fromRecord));
+      return Optional.of(new Binding(specificType, toRecord, fromRecord, false));
     } catch (NoSuchMethodException e) {
       throw new IllegalStateException(
           converter.getName() + " lacks the fromRecord/toRecord pair for " + recordType.getName(),
           e);
+    }
+  }
+
+  private static Optional<Binding> wrapperBinding(Class<?> recordType) {
+    Class<?> wrapperType = wrappersByRecord(recordType.getClassLoader()).get(recordType);
+    if (wrapperType == null) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(
+          new Binding(wrapperType, null, wrapperType.getMethod("of", recordType), true));
+    } catch (NoSuchMethodException e) {
+      throw new IllegalStateException(wrapperType.getName() + " lacks of(" + recordType + ")", e);
+    }
+  }
+
+  /**
+   * Returns every wrapper class of the class path, by the record type its {@code of} factory takes.
+   * The metadata lists each wrapper and carrier by name; a class with a static one-argument {@code
+   * of} that returns a {@link RecordWrapper} is a wrapper. A class a metadata file lists twice (the
+   * same resource under two class path roots) is indexed once, and a native class (no {@code of})
+   * is not a wrapper.
+   */
+  static Map<Class<?>, Class<?>> wrappersByRecord(ClassLoader loader) {
+    return WRAPPERS.computeIfAbsent(loader, AvroTypes::indexWrappers);
+  }
+
+  private static Map<Class<?>, Class<?>> indexWrappers(ClassLoader loader) {
+    JsonMapper json = new JsonMapper();
+    Map<Class<?>, Class<?>> index = new LinkedHashMap<>();
+    try {
+      Enumeration<URL> roots = loader.getResources(METADATA_ROOT);
+      while (roots.hasMoreElements()) {
+        Path root = Path.of(roots.nextElement().toURI());
+        try (Stream<Path> files = Files.walk(root)) {
+          for (Path file : files.filter(AvroTypes::isMetadataFile).sorted().toList()) {
+            for (JsonNode entry : json.readTree(file.toFile()).get("reflection")) {
+              addWrapper(index, entry.get("type").asString(), loader);
+            }
+          }
+        }
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException(e);
+    }
+    return Map.copyOf(index);
+  }
+
+  private static boolean isMetadataFile(Path file) {
+    return Files.isRegularFile(file) && file.getFileName().toString().equals(METADATA_FILE);
+  }
+
+  private static void addWrapper(Map<Class<?>, Class<?>> index, String name, ClassLoader loader) {
+    Class<?> type;
+    try {
+      type = Class.forName(name, false, loader);
+    } catch (ClassNotFoundException e) {
+      return;
+    }
+    if (!RecordWrapper.class.isAssignableFrom(type)) {
+      return;
+    }
+    for (Method method : type.getMethods()) {
+      if (method.getName().equals("of")
+          && Modifier.isStatic(method.getModifiers())
+          && method.getParameterCount() == 1
+          && method.getReturnType() == type) {
+        index.putIfAbsent(method.getParameterTypes()[0], type);
+      }
     }
   }
 
@@ -143,7 +258,7 @@ final class AvroTypes {
             + "."
             + recordType.getSimpleName()
             + CONVERTER_SUFFIX
-            + " exists for "
+            + " or Avro wrapper exists for "
             + recordType.getName()
             + " (generated without Avro, or not a message)");
   }
@@ -234,7 +349,8 @@ final class AvroTypes {
         && element.getFields().get(1).name().equals("value");
   }
 
-  private static int compareKeys(Object left, Object right) {
+  /** Orders map keys: numbers numerically, booleans false before true, the rest by text. */
+  static int compareKeys(Object left, Object right) {
     return switch (left) {
       case Integer l -> Integer.compare(l, (Integer) right);
       case Long l -> Long.compare(l, (Long) right);

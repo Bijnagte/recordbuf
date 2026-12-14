@@ -10,7 +10,15 @@
   the J facade. It applies to :recordbuf-generator (generator/src, main and test) only:
   :recordbuf-codegen builds its own nodes, and no other module uses the DSL. The negative lookahead
   suppresses the rule for every file outside generator/src.
+
+  The Avro wrapper and carrier classes (build/generated/sources/recordbuf) carry names Avro fixes:
+  SpecificData.getForSchema reads a static field named MODEL$, SCHEMA$ is the name every Avro
+  specific class gives its schema, and a record's class name is the Avro record name, which for a
+  map-entry pair record is derived from the proto field (Map_int_nestedEntryAvro). The suppressions
+  are scoped to the generated directory, so hand-written code keeps the rules.
 -->
 <suppressions>
+  <suppress checks="ConstantName" files="[\\/]build[\\/]generated[\\/]sources[\\/]recordbuf[\\/]" message="(SCHEMA|MODEL)\$"/>
+  <suppress checks="TypeName" files="[\\/]build[\\/]generated[\\/]sources[\\/]recordbuf[\\/].*Avro\.java$"/>
   <suppress checks="IllegalInstantiation" files="^(?!.*[\\/]generator[\\/]src[\\/]).*$"/>
 </suppressions>

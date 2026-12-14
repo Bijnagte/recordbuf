@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 class DuplicateOneofMessageTest {
 
   /**
-   * Encodes through the generated converter and specific record and back. The golden Avro binary
-   * adapter does the trust setup Avro's class validator needs, without replacing other tests'.
+   * Encodes through the generated Avro wrapper and back. The golden Avro binary adapter does the
+   * trust setup Avro's class validator needs, without replacing other tests'.
    */
   private static Duo roundTrip(Duo record) throws Exception {
     AvroBinaryFormat avro = new AvroBinaryFormat();

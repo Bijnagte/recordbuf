@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.avro.wrapper;
 
+import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import org.apache.avro.specific.SpecificRecordBase;
 import org.jspecify.annotations.Nullable;
 
@@ -86,6 +87,22 @@ public abstract class RecordWrapper<R, B> extends SpecificRecordBase {
       builder = null;
     }
     return held;
+  }
+
+  /**
+   * The record an indexed {@code get} reads, or {@code null} when the wrapper holds no valid record
+   * yet. Avro's datum reader asks a wrapper it has just instantiated for its fields (to reuse what
+   * is there), and the default record of a message with required fields is a constraint violation:
+   * the wrapper then has nothing to hand over, and {@code null} tells the reader to build anew.
+   *
+   * @return the record, or {@code null} when building it violates the record's constraints
+   */
+  protected final @Nullable R recordOrNull() {
+    try {
+      return record();
+    } catch (RecordViolationException notValidYet) {
+      return null;
+    }
   }
 
   /**
