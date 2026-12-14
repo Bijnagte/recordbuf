@@ -6,7 +6,7 @@ and no mappers between the transports.
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto"] -->|"recordbuf Gradle plugin"| rec["Records, Avro twins, converters"]
+  proto["petstore.proto"] -->|"recordbuf Gradle plugin"| rec["Records, Avro wrappers"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]

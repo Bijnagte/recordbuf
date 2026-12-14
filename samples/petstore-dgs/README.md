@@ -19,7 +19,7 @@ flowchart TB
 ```
 
 REST, gRPC and the Avro event log are not here: the [Spring sample](../petstore/README.md) serves
-all of them from the same proto. This build asks the generator for GraphQL only, so no Avro twins
+all of them from the same proto. This build asks the generator for GraphQL only, so no Avro wrappers
 and no gRPC stubs are generated, and `recordbuf-avro` and `recordbuf-grpc` are not dependencies.
 
 ## What it demonstrates

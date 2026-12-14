@@ -78,7 +78,7 @@ dependencies {
 recordbuf {
     // No graphql: SmallRye GraphQL is code-first and reads the records, so the generated schema and
     // wiring are not used here.
-    // GraalVM native-image metadata for the generated records and Avro twins (see "Native" in the
+    // GraalVM native-image metadata for the generated records and Avro wrappers (see "Native" in the
     // README). It lands in the resources (META-INF/native-image/recordbuf-generated/**), and
     // native-image reads it from the class path.
     nativeImage = true
