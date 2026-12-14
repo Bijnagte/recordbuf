@@ -95,7 +95,8 @@ class AvroWrapperEquivalenceTest {
         WrapperHarness.withUnknownVarint(
             WrapperHarness.proto(shapes, "Unknowns", "known: \"k\""), 99, 300);
     assertSameBytes(nativeRun, wrapperRun, "Unknowns", proto);
-    assertDecodes(wrapperRun, "Unknowns", proto, wrapperRun.bytes("Unknowns", "binary", proto));
+    assertDecodes(
+        wrapperRun, "wrapper ", "Unknowns", proto, wrapperRun.bytes("Unknowns", "binary", proto));
   }
 
   private static byte[] samplesProto(Sample sample) {
@@ -125,13 +126,26 @@ class AvroWrapperEquivalenceTest {
                     .findFirst()
                     .orElseThrow()));
     for (Run run : List.of(nat, wrap)) {
-      assertDecodes(run, root, proto, binary);
-      assertTrue(run.flag(root, "decodesReused", first, binary, proto), "reused: " + sample);
-      assertTrue(
-          run.flag(root, "decodesReusedIndexed", first, binary, proto),
-          "reused indexed: " + sample);
+      String label = run == nat ? "native " : "wrapper ";
+      if (sample.exact()) {
+        assertDecodes(run, label, root, proto, binary);
+        assertTrue(
+            run.flag(root, "decodesReused", first, binary, proto), label + "reused: " + sample);
+        assertTrue(
+            run.flag(root, "decodesReusedIndexed", first, binary, proto),
+            label + "reused indexed: " + sample);
+      }
     }
-    assertDecodesWithReorderedWriter(wrap, root, proto, binary);
+    // Whatever the record is not, the wrapper reads the very record native mode reads.
+    for (boolean indexed : new boolean[] {false, true}) {
+      assertEquals(
+          nat.call(root, "decodedString", binary, proto, false),
+          wrap.call(root, "decodedString", binary, proto, indexed),
+          "decoded record, indexed: " + indexed);
+    }
+    if (sample.reorder() && sample.exact()) {
+      assertDecodesWithReorderedWriter(wrap, sample, proto, binary);
+    }
   }
 
   private static void assertSameBytes(Run nat, Run wrap, String root, byte[] proto) {
@@ -145,18 +159,33 @@ class AvroWrapperEquivalenceTest {
         nat.bytes(root, "single", proto), wrap.bytes(root, "single", proto), "single object");
   }
 
-  private static void assertDecodes(Run run, String root, byte[] proto, byte[] binary) {
-    assertTrue(run.flag(root, "decodes", binary, proto), "binary");
-    assertTrue(run.flag(root, "decodesIndexed", binary, proto), "binary indexed");
+  private static void assertDecodes(
+      Run run, String label, String root, byte[] proto, byte[] binary) {
+    assertTrue(
+        run.flag(root, "decodes", binary, proto),
+        label + "binary" + explain(run, root, binary, proto, false));
+    assertTrue(
+        run.flag(root, "decodesIndexed", binary, proto),
+        label + "binary indexed" + explain(run, root, binary, proto, true));
     byte[] json = run.bytes(root, "json", proto);
-    assertTrue(run.flag(root, "decodesJson", json, proto), "json");
-    assertTrue(run.flag(root, "decodesJsonIndexed", json, proto), "json indexed");
-    assertTrue(run.flag(root, "decodesSingle", run.bytes(root, "single", proto), proto), "single");
+    assertTrue(run.flag(root, "decodesJson", json, proto), label + "json");
+    assertTrue(run.flag(root, "decodesJsonIndexed", json, proto), label + "json indexed");
+    assertTrue(
+        run.flag(root, "decodesSingle", run.bytes(root, "single", proto), proto), label + "single");
+  }
+
+  private static String explain(
+      Run run, String root, byte[] binary, byte[] proto, boolean indexed) {
+    return "\n  decoded:  "
+        + run.call(root, "decodedString", binary, proto, indexed)
+        + "\n  original: "
+        + run.call(root, "originalString", proto);
   }
 
   /** The wrapper reads data whose writer schema lists the record's fields in reverse order. */
   private static void assertDecodesWithReorderedWriter(
-      Run wrap, String root, byte[] proto, byte[] binary) throws Exception {
+      Run wrap, Sample sample, byte[] proto, byte[] binary) throws Exception {
+    String root = sample.root();
     Schema schema = new Schema.Parser().parse((String) wrap.call(root, "schema"));
     List<Schema.Field> reversed = new ArrayList<>();
     for (Schema.Field field : schema.getFields()) {

@@ -12,8 +12,18 @@ final class WrapperShapes {
   /** The proto package of the shapes. */
   static final String PACKAGE = "wrapfx";
 
-  /** One sample of a root message: its name and the value in proto text format. */
-  record Sample(String root, String name, String text) {
+  /**
+   * One sample of a root message: its name and the value in proto text format. A sample that is not
+   * {@code exact} reads back as a record that differs from the original in a way native mode has
+   * too: a singular enum without presence that is absent reads back as its first constant. A sample
+   * that does not {@code reorder} cannot be read under a writer schema with its fields in another
+   * order, because its message contains itself.
+   */
+  record Sample(String root, String name, String text, boolean exact, boolean reorder) {
+
+    Sample(String root, String name, String text) {
+      this(root, name, text, true, true);
+    }
 
     @Override
     public String toString() {
@@ -210,8 +220,8 @@ final class WrapperShapes {
             inner { label: "in" n: 9 } items { label: "a" } items { n: 3 } color: BLUE
             scalars { i32: 1 text: "t" }
             """));
-    out.add(new Sample("Outer", "empty", ""));
-    out.add(new Sample("Outer", "emptyInner", "inner {}"));
+    out.add(new Sample("Outer", "empty", "", false, true));
+    out.add(new Sample("Outer", "emptyInner", "inner {}", false, true));
     out.add(
         new Sample(
             "Maps",
@@ -231,8 +241,10 @@ final class WrapperShapes {
         new Sample(
             "Chain",
             "depth3",
-            "name: \"a\" next { name: \"b\" next { name: \"c\" next { name: \"d\" } } }"));
-    out.add(new Sample("Chain", "empty", ""));
+            "name: \"a\" next { name: \"b\" next { name: \"c\" next { name: \"d\" } } }",
+            true,
+            false));
+    out.add(new Sample("Chain", "empty", "", true, false));
     out.add(
         new Sample(
             "Wkts",

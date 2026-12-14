@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.IndexedRecord;
@@ -251,6 +252,41 @@ public final class WrapperValues {
               string(record.get(ENVELOPE_PAYLOAD)));
       default -> throw unsupported(value, "an envelope");
     };
+  }
+
+  /**
+   * The record a nested message's datum stands for: the record itself, its wrapper, or any indexed
+   * record (a {@code GenericData.Record} a generic reader produced) whose fields are put into a new
+   * wrapper by name.
+   *
+   * @param datum the value Avro handed over
+   * @param recordType the recordbuf record class
+   * @param wrapperType the generated wrapper class of the record
+   * @param newWrapper the wrapper's no-argument constructor
+   * @param <R> the record type
+   * @param <W> the wrapper type
+   * @return the record
+   * @throws IllegalArgumentException when the value is none of those
+   */
+  public static <R, W extends RecordWrapper<R, ?>> R recordOf(
+      Object datum, Class<R> recordType, Class<W> wrapperType, Supplier<W> newWrapper) {
+    if (recordType.isInstance(datum)) {
+      return recordType.cast(datum);
+    }
+    if (wrapperType.isInstance(datum)) {
+      return wrapperType.cast(datum).record();
+    }
+    if (!(datum instanceof IndexedRecord source)) {
+      throw unsupported(datum, "a " + recordType.getSimpleName());
+    }
+    W wrapper = newWrapper.get();
+    for (Schema.Field field : wrapper.getSchema().getFields()) {
+      Schema.Field theirs = source.getSchema().getField(field.name());
+      if (theirs != null) {
+        wrapper.put(field.pos(), source.get(theirs.pos()));
+      }
+    }
+    return wrapper.record();
   }
 
   /**

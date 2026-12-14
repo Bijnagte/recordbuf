@@ -15,7 +15,7 @@ import bijnagte.recordbuf.plugin.model.Oneof;
  * the identifiers the generated code shares. They live here so neither writer calls back into the
  * other.
  */
-final class CodecTraits {
+public final class CodecTraits {
 
   private CodecTraits() {}
 
@@ -36,8 +36,11 @@ final class CodecTraits {
     return J.raw("v.@N0()", name);
   }
 
-  /** Messages with more field/oneof slots than this get their encode/size bodies chunked. */
-  static final int CHUNK_SLOTS = 16;
+  /**
+   * Messages with more field/oneof slots than this get their encode/size bodies chunked, and so do
+   * the generated Avro wrappers' coders.
+   */
+  public static final int CHUNK_SLOTS = 16;
 
   /** A repeated or map field: its decode local is allocated lazily on the first element. */
   static boolean isLazyCollection(Field f) {

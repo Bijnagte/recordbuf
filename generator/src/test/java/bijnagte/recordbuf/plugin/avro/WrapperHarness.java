@@ -213,6 +213,17 @@ final class WrapperHarness {
           return decodesResolved(writerSchema, avro, proto, SpecificData.get());
         }
 
+        public static String decodedString(byte[] avro, byte[] proto, boolean indexed) throws Exception {
+          BinaryDecoder in = DecoderFactory.get().binaryDecoder(avro, null);
+          return fromAvro(reader(indexed ? SpecificData.get() : null).read(null, in))
+              .toString()
+              .replaceAll("@[0-9a-f]+", "");
+        }
+
+        public static String originalString(byte[] proto) throws Exception {
+          return record(proto).toString().replaceAll("@[0-9a-f]+", "");
+        }
+
         public static byte[] viaProtobuf(byte[] avro) throws Exception {
           BinaryDecoder in = DecoderFactory.get().binaryDecoder(avro, null);
           return %ROOT%.%ROOT%Codec.encode(fromAvro(reader(null).read(null, in)));
@@ -250,10 +261,18 @@ final class WrapperHarness {
 
     /** Calls a static driver method of {@code root} and returns its result. */
     Object call(String root, String method, Object... args) {
+      Thread thread = Thread.currentThread();
+      ClassLoader previous = thread.getContextClassLoader();
+      // Service loaders (the format registry) look through the context loader, as in an
+      // application.
+      thread.setContextClassLoader(loader);
       try {
         Class<?>[] types =
             Arrays.stream(args)
-                .map(a -> a instanceof byte[] ? byte[].class : a.getClass())
+                .map(a ->
+                    a instanceof byte[]
+                        ? byte[].class
+                        : a instanceof Boolean ? boolean.class : a.getClass())
                 .toArray(Class<?>[]::new);
         return loader
             .loadClass(DRIVER_PACKAGE + ".Drv" + root)
@@ -269,6 +288,8 @@ final class WrapperHarness {
         throw new IllegalStateException(e.getCause());
       } catch (ReflectiveOperationException e) {
         throw new IllegalStateException(e);
+      } finally {
+        thread.setContextClassLoader(previous);
       }
     }
 
