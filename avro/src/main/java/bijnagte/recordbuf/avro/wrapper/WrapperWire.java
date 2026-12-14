@@ -108,8 +108,12 @@ public final class WrapperWire {
    * @throws IllegalArgumentException when an entry's value is not its bytes branch
    */
   public static UnknownFields readUnknownFields(ResolvingDecoder in) throws IOException {
+    long first = in.readArrayStart();
+    if (first <= 0) {
+      return UnknownFields.empty();
+    }
     List<UnknownField> fields = new ArrayList<>();
-    for (long n = in.readArrayStart(); n > 0; n = in.arrayNext()) {
+    for (long n = first; n > 0; n = in.arrayNext()) {
       for (long i = 0; i < n; i++) {
         fields.add(readUnknownField(in));
       }

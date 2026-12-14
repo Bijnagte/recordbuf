@@ -108,6 +108,7 @@ class WrapperValuesTest {
     assertSame(instant, WrapperValues.instant(instant));
     assertEquals(instant, WrapperValues.instant(5_000_123L));
     assertEquals(Instant.ofEpochSecond(-1, 999_999_000), WrapperValues.instant(-1L));
+    assertEquals(instant, WrapperValues.instant((Object) 5_000_123L));
     assertThrows(IllegalArgumentException.class, () -> WrapperValues.instant("no"));
   }
 
@@ -116,6 +117,7 @@ class WrapperValuesTest {
     LocalDate date = LocalDate.of(2020, 2, 29);
     assertSame(date, WrapperValues.localDate(date));
     assertEquals(date, WrapperValues.localDate((int) date.toEpochDay()));
+    assertEquals(date, WrapperValues.localDate((Object) (int) date.toEpochDay()));
     assertThrows(IllegalArgumentException.class, () -> WrapperValues.localDate("no"));
   }
 
@@ -124,6 +126,7 @@ class WrapperValuesTest {
     LocalTime time = LocalTime.of(1, 2, 3, 4_000);
     assertSame(time, WrapperValues.localTime(time));
     assertEquals(time, WrapperValues.localTime(time.toNanoOfDay() / 1_000));
+    assertEquals(time, WrapperValues.localTime((Object) (time.toNanoOfDay() / 1_000)));
     assertThrows(IllegalArgumentException.class, () -> WrapperValues.localTime("no"));
   }
 
@@ -133,6 +136,7 @@ class WrapperValuesTest {
     assertSame(dateTime, WrapperValues.localDateTime(dateTime));
     long micros = dateTime.toEpochSecond(ZoneOffset.UTC) * 1_000_000L + 6;
     assertEquals(dateTime, WrapperValues.localDateTime(micros));
+    assertEquals(dateTime, WrapperValues.localDateTime((Object) micros));
     assertThrows(IllegalArgumentException.class, () -> WrapperValues.localDateTime("no"));
   }
 

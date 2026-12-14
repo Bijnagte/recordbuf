@@ -332,12 +332,22 @@ public final class WrapperValues {
   public static Instant instant(Object value) {
     return switch (value) {
       case Instant instant -> instant;
-      case Long micros ->
-          Instant.ofEpochSecond(
-              Math.floorDiv(micros, MICROS_PER_SECOND),
-              Math.floorMod(micros, MICROS_PER_SECOND) * 1_000L);
+      case Long micros -> instant(micros.longValue());
       default -> throw unsupported(value, "an instant");
     };
+  }
+
+  /**
+   * An instant from epoch microseconds, without boxing; what a decoder that has just read the long
+   * calls.
+   *
+   * @param micros microseconds since the epoch
+   * @return the instant
+   */
+  public static Instant instant(long micros) {
+    return Instant.ofEpochSecond(
+        Math.floorDiv(micros, MICROS_PER_SECOND),
+        Math.floorMod(micros, MICROS_PER_SECOND) * 1_000L);
   }
 
   /**
@@ -350,9 +360,19 @@ public final class WrapperValues {
   public static LocalDate localDate(Object value) {
     return switch (value) {
       case LocalDate date -> date;
-      case Integer days -> LocalDate.ofEpochDay(days);
+      case Integer days -> localDate(days.intValue());
       default -> throw unsupported(value, "a date");
     };
+  }
+
+  /**
+   * A date from days since the epoch, without boxing.
+   *
+   * @param days days since the epoch
+   * @return the date
+   */
+  public static LocalDate localDate(int days) {
+    return LocalDate.ofEpochDay(days);
   }
 
   /**
@@ -365,9 +385,19 @@ public final class WrapperValues {
   public static LocalTime localTime(Object value) {
     return switch (value) {
       case LocalTime time -> time;
-      case Long micros -> LocalTime.ofNanoOfDay(micros * 1_000L);
+      case Long micros -> localTime(micros.longValue());
       default -> throw unsupported(value, "a time");
     };
+  }
+
+  /**
+   * A time of day from microseconds since midnight, without boxing.
+   *
+   * @param micros microseconds since midnight
+   * @return the time
+   */
+  public static LocalTime localTime(long micros) {
+    return LocalTime.ofNanoOfDay(micros * 1_000L);
   }
 
   /**
@@ -380,13 +410,22 @@ public final class WrapperValues {
   public static LocalDateTime localDateTime(Object value) {
     return switch (value) {
       case LocalDateTime dateTime -> dateTime;
-      case Long micros ->
-          LocalDateTime.ofEpochSecond(
-              Math.floorDiv(micros, MICROS_PER_SECOND),
-              (int) (Math.floorMod(micros, MICROS_PER_SECOND) * 1_000L),
-              ZoneOffset.UTC);
+      case Long micros -> localDateTime(micros.longValue());
       default -> throw unsupported(value, "a date-time");
     };
+  }
+
+  /**
+   * A local date-time from microseconds since the local epoch, without boxing.
+   *
+   * @param micros microseconds since the local epoch
+   * @return the date-time
+   */
+  public static LocalDateTime localDateTime(long micros) {
+    return LocalDateTime.ofEpochSecond(
+        Math.floorDiv(micros, MICROS_PER_SECOND),
+        (int) (Math.floorMod(micros, MICROS_PER_SECOND) * 1_000L),
+        ZoneOffset.UTC);
   }
 
   /**
