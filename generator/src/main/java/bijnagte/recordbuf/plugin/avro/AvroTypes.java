@@ -32,8 +32,5 @@ final class AvroTypes {
   static final TypeRef IO_EXCEPTION = TypeRef.of("java.io.IOException");
   static final TypeRef NULL_MARKED = TypeRef.of("org.jspecify.annotations.NullMarked");
 
-  /** The runtime {@code Empty} value and the generated {@code Empty} record are told apart. */
-  static final TypeRef RUNTIME_EMPTY = TypeRef.of("bijnagte.recordbuf.runtime.Empty");
-
   private AvroTypes() {}
 }

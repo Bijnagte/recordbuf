@@ -84,7 +84,7 @@ public final class PointWrapper extends RecordWrapper<Point, Point.Builder> {
     switch (field) {
       case 0 -> b.x = (Integer) Objects.requireNonNull(value);
       case 1 -> b.tags = WrapperValues.list(Objects.requireNonNull(value), WrapperValues::string);
-      case 2 -> b.label = WrapperValues.orNull(value, WrapperValues::string);
+      case 2 -> b.label = value == null ? null : WrapperValues.string(value);
       default -> throw new IndexOutOfBoundsException(field);
     }
   }
@@ -100,7 +100,14 @@ public final class PointWrapper extends RecordWrapper<Point, Point.Builder> {
       out.writeString(tag);
     }
     out.writeArrayEnd();
-    WrapperWire.writeNullableString(out, point.label());
+    String label = point.label();
+    if (label == null) {
+      out.writeIndex(0);
+      out.writeNull();
+    } else {
+      out.writeIndex(1);
+      out.writeString(label);
+    }
   }
 
   @Override
@@ -110,17 +117,21 @@ public final class PointWrapper extends RecordWrapper<Point, Point.Builder> {
     if (order == null) {
       b.x = in.readInt();
       b.tags = readTags(in);
-      b.label = WrapperWire.readNullableString(in);
+      b.label = readLabel(in);
       return;
     }
     for (Schema.Field field : order) {
       switch (field.pos()) {
         case 0 -> b.x = in.readInt();
         case 1 -> b.tags = readTags(in);
-        case 2 -> b.label = WrapperWire.readNullableString(in);
+        case 2 -> b.label = readLabel(in);
         default -> throw new IndexOutOfBoundsException(field.pos());
       }
     }
+  }
+
+  private static @Nullable String readLabel(ResolvingDecoder in) throws IOException {
+    return WrapperWire.readNullFirstBranch(in) ? in.readString() : null;
   }
 
   private static List<String> readTags(ResolvingDecoder in) throws IOException {

@@ -74,18 +74,6 @@ public final class WrapperValues {
   }
 
   /**
-   * Converts a value that may be absent (the null branch of a union).
-   *
-   * @param value the value Avro handed over, or {@code null}
-   * @param convert the conversion of a present value
-   * @param <T> the converted type
-   * @return the converted value, or {@code null} for {@code null}
-   */
-  public static <T> @Nullable T orNull(@Nullable Object value, Function<Object, T> convert) {
-    return value == null ? null : convert.apply(value);
-  }
-
-  /**
    * Bytes from a {@code ByteBuffer} (its remaining bytes, without moving its position), a {@code
    * byte[]} or a {@link Bytes}.
    *

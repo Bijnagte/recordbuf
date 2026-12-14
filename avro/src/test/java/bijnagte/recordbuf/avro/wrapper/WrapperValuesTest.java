@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,12 +49,6 @@ class WrapperValuesTest {
   @Test
   void stringRejectsOtherTypes() {
     assertThrows(IllegalArgumentException.class, () -> WrapperValues.string(5));
-  }
-
-  @Test
-  void orNullKeepsAnAbsentValueAbsent() {
-    assertNull(WrapperValues.orNull(null, WrapperValues::string));
-    assertEquals("x", WrapperValues.orNull(new Utf8("x"), WrapperValues::string));
   }
 
   @Test
