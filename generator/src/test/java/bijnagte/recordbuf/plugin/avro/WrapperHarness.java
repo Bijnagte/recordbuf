@@ -370,6 +370,12 @@ final class WrapperHarness {
   /** The files the generator returns for {@code files}, by name; fails when it reports an error. */
   static Map<String, String> generate(
       boolean nativeAvro, boolean logicalTypes, ProtoText.Parsed... files) {
+    return generate(nativeAvro, logicalTypes, "", files);
+  }
+
+  /** As above, with {@code extraParameters} (comma-separated {@code key=value}s) appended. */
+  static Map<String, String> generate(
+      boolean nativeAvro, boolean logicalTypes, String extraParameters, ProtoText.Parsed... files) {
     CodeGeneratorRequest.Builder request =
         CodeGeneratorRequest.newBuilder()
             .setParameter(
@@ -378,7 +384,8 @@ final class WrapperHarness {
                     + ",avro_native="
                     + (nativeAvro ? "on" : "off")
                     + ",avro_logical_types="
-                    + (logicalTypes ? "on" : "off"));
+                    + (logicalTypes ? "on" : "off")
+                    + (extraParameters.isEmpty() ? "" : "," + extraParameters));
     List<String> added = new ArrayList<>();
     for (ProtoText.Parsed file : files) {
       file.closure()

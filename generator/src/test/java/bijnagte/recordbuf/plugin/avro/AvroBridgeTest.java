@@ -187,6 +187,29 @@ class AvroBridgeTest {
   }
 
   @Test
+  void wrapperModeNeverRunsTheSpecificGeneration() {
+    AvroBridge bridge =
+        new AvroBridge(avsc -> {
+          throw new AssertionError("SpecificCompiler ran in wrapper mode");
+        });
+    BridgeContext empty = BridgeContext.parse("avro_native=off");
+    FileTable table = new FileTable(empty.params().packageSuffix());
+    table.addAll(List.of(farFile()));
+    BridgeContext wrapperMode =
+        new BridgeContext(empty.params(), table, Formatter.IDENTITY, GraphQlInputs.none());
+
+    List<String> names =
+        bridge.emit(holderFile(), wrapperMode).stream()
+            .map(CodeGeneratorResponse.File::getName)
+            .toList();
+
+    assertTrue(names.contains("a/HolderAvro.java"), names.toString());
+    assertTrue(names.contains("b/FarAvro.java"), names.toString());
+    assertTrue(names.contains("b/RecordbufUnknownField.java"), names.toString());
+    assertTrue(names.stream().noneMatch(name -> name.endsWith("Converter.java")), names.toString());
+  }
+
+  @Test
   void aFailedSpecificGenerationFailsTheRunNamingTheFileAndMessage() {
     AvroBridge bridge =
         new AvroBridge(avsc -> {
