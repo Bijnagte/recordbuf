@@ -31,6 +31,15 @@ final class GeneratorOptions {
   Boolean avroLogicalTypes;
 
   @Option(
+      names = "--avro-native",
+      arity = "0..1",
+      fallbackValue = "true",
+      description =
+          "Native Avro output: SpecificCompiler classes and converters instead of generated"
+              + " wrapper classes (default: on).")
+  Boolean avroNative;
+
+  @Option(
       names = "--graphql",
       arity = "0..1",
       fallbackValue = "true",
@@ -108,6 +117,7 @@ final class GeneratorOptions {
     List<String> parts = new ArrayList<>();
     flag(parts, "avro", avro);
     flag(parts, "avro_logical_types", avroLogicalTypes);
+    flag(parts, "avro_native", avroNative);
     flag(parts, "graphql", graphql);
     value(parts, "graphql_plain_types", graphqlPlainTypes);
     flag(parts, "grpc", grpc);

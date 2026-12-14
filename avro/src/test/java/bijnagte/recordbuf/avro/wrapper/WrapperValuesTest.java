@@ -10,8 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.runtime.Bytes;
+import bijnagte.recordbuf.runtime.Empty;
+import bijnagte.recordbuf.runtime.UnknownFields;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -210,5 +213,110 @@ class WrapperValuesTest {
     Map<String, Object> converted =
         WrapperValues.copyMap(owned, UUID::toString, WrapperValues::byteBuffer);
     assertEquals(ByteBuffer.wrap(new byte[] {7}), converted.get(id.toString()));
+  }
+
+  private enum Color {
+    RED,
+    GREEN
+  }
+
+  @Test
+  void enumByNameFindsTheConstantAndFallsBackToTheFirst() {
+    assertSame(Color.GREEN, WrapperValues.enumByName(Color.values(), "GREEN"));
+    assertSame(Color.RED, WrapperValues.enumByName(Color.values(), "PURPLE"));
+  }
+
+  private static final Schema PAIR =
+      new Schema.Parser()
+          .parse(
+              "{\"type\":\"record\",\"name\":\"Pair\",\"fields\":["
+                  + "{\"name\":\"key\",\"type\":\"int\"},{\"name\":\"value\",\"type\":\"string\"}]}");
+
+  private static GenericData.Record pair(int key, String value) {
+    GenericData.Record record = new GenericData.Record(PAIR);
+    record.put(0, key);
+    record.put(1, new Utf8(value));
+    return record;
+  }
+
+  @Test
+  void durationTakesADurationOrARecordOfSecondsAndNanos() {
+    Duration whole = Duration.ofSeconds(5, 7);
+    assertSame(whole, WrapperValues.duration(whole));
+    Schema schema =
+        new Schema.Parser()
+            .parse(
+                "{\"type\":\"record\",\"name\":\"D\",\"fields\":["
+                    + "{\"name\":\"seconds\",\"type\":\"long\"},"
+                    + "{\"name\":\"nanos\",\"type\":\"int\"}]}");
+    GenericData.Record record = new GenericData.Record(schema);
+    record.put(0, -2L);
+    record.put(1, 500_000_000);
+    assertEquals(Duration.ofMillis(-1_500), WrapperValues.duration(record));
+    assertThrows(IllegalArgumentException.class, () -> WrapperValues.duration("5s"));
+  }
+
+  @Test
+  void emptyTakesTheValueOrItsRecord() {
+    assertSame(Empty.instance(), WrapperValues.empty(Empty.instance()));
+    Schema schema = new Schema.Parser().parse("{\"type\":\"record\",\"name\":\"E\",\"fields\":[]}");
+    assertSame(Empty.instance(), WrapperValues.empty(new GenericData.Record(schema)));
+    assertThrows(IllegalArgumentException.class, () -> WrapperValues.empty("e"));
+  }
+
+  @Test
+  void envelopeTakesAnEnvelopeOrItsRecord() {
+    DynamicEnvelope envelope = DynamicEnvelope.json("google.protobuf.Struct", "{}");
+    assertSame(envelope, WrapperValues.envelope(envelope));
+    Schema schema =
+        new Schema.Parser()
+            .parse(
+                "{\"type\":\"record\",\"name\":\"Env\",\"fields\":["
+                    + "{\"name\":\"format\",\"type\":\"string\"},"
+                    + "{\"name\":\"contentType\",\"type\":\"string\"},"
+                    + "{\"name\":\"payload\",\"type\":\"string\"}]}");
+    GenericData.Record record = new GenericData.Record(schema);
+    record.put(0, new Utf8("json"));
+    record.put(1, new Utf8("google.protobuf.Struct"));
+    record.put(2, new Utf8("{}"));
+    assertEquals(envelope, WrapperValues.envelope(record));
+    assertThrows(IllegalArgumentException.class, () -> WrapperValues.envelope(1));
+  }
+
+  @Test
+  void pairsBuildAMapInArrayOrderAndTheLaterKeyWins() {
+    Map<Integer, String> map =
+        WrapperValues.pairs(
+            List.of(pair(2, "b"), pair(1, "a"), pair(2, "c")),
+            key -> (Integer) key,
+            WrapperValues::string);
+    assertEquals(List.of(2, 1), List.copyOf(map.keySet()));
+    assertEquals("c", map.get(2));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> WrapperValues.pairs("x", key -> key, WrapperValues::string));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> WrapperValues.pairs(List.of("x"), key -> key, WrapperValues::string));
+  }
+
+  @Test
+  void unknownFieldsTakeACollectionOfEntryRecords() {
+    Schema entry =
+        new Schema.Parser()
+            .parse(
+                "{\"type\":\"record\",\"name\":\"U\",\"fields\":["
+                    + "{\"name\":\"number\",\"type\":\"int\"},"
+                    + "{\"name\":\"wireType\",\"type\":\"string\"},"
+                    + "{\"name\":\"value\",\"type\":[\"null\",\"long\",\"bytes\"]}]}");
+    GenericData.Record record = new GenericData.Record(entry);
+    record.put(0, 7);
+    record.put(1, new Utf8("I32"));
+    record.put(2, ByteBuffer.wrap(new byte[] {1}));
+    UnknownFields fields = WrapperValues.unknownFields(List.of(record));
+    assertEquals(1, fields.fields().size());
+    assertEquals(7, fields.fields().get(0).fieldNumber());
+    assertThrows(IllegalArgumentException.class, () -> WrapperValues.unknownFields("x"));
+    assertThrows(IllegalArgumentException.class, () -> WrapperValues.unknownFields(List.of("x")));
   }
 }

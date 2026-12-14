@@ -130,6 +130,10 @@ dependencies {
 
     testImplementation(project(":recordbuf-runtime"))
 
+    // The wrapper tests compile the generated Avro wrappers in-process against the wrapper runtime
+    // (RecordWrapper, WrapperWire, WrapperValues) and compare them with the native mode's output.
+    testImplementation(project(":recordbuf-avro"))
+
     // The GraphQL bridge's schema generator is tested against graphql-java's own SDL parser, so an
     // emitted .graphqls is guaranteed parseable and, together with the runtime's shared scalars
     // resource, buildable into a schema. :recordbuf-graphql supplies that resource and the runtime
@@ -219,6 +223,9 @@ tasks.test {
     // plugin (the launched plugin's set lives in the `application` block above) so GJF can run here
     // too. Both reference the same `gjfJvmArgs` fact, so they cannot drift.
     jvmArgs(gjfJvmArgs)
+    // Avro 1.12 only instantiates a specific record class by schema name from a trusted package: the
+    // generated Avro classes of the wrapper tests live in these.
+    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=wrapfx,wrapfar,bijnagte.recordbuf.avro.wkt")
     // JvmArgsResourceTest compares the META-INF/recordbuf/jvm.args resource with this same list.
     systemProperty("recordbuf.test.gjfJvmArgs", gjfJvmArgs.joinToString(","))
 }

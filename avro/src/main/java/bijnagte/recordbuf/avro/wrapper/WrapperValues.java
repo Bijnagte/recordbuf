@@ -1,8 +1,12 @@
 package bijnagte.recordbuf.avro.wrapper;
 
 import bijnagte.recordbuf.avro.ExactMicros;
+import bijnagte.recordbuf.avro.UnknownFieldsAvro;
 import bijnagte.recordbuf.runtime.Bytes;
+import bijnagte.recordbuf.runtime.Empty;
+import bijnagte.recordbuf.runtime.UnknownFields;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -15,8 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
+import org.apache.avro.generic.IndexedRecord;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,6 +38,17 @@ import org.jspecify.annotations.Nullable;
 public final class WrapperValues {
 
   private static final long MICROS_PER_SECOND = 1_000_000L;
+  private static final long NANOS_PER_SECOND = 1_000_000_000L;
+
+  private static final int DURATION_SECONDS = 0;
+  private static final int DURATION_NANOS = 1;
+
+  private static final int ENVELOPE_FORMAT = 0;
+  private static final int ENVELOPE_CONTENT_TYPE = 1;
+  private static final int ENVELOPE_PAYLOAD = 2;
+
+  private static final int PAIR_KEY = 0;
+  private static final int PAIR_VALUE = 1;
 
   private WrapperValues() {}
 
@@ -115,6 +132,34 @@ public final class WrapperValues {
   }
 
   /**
+   * The entries of an Avro array of key and value records (a map whose key is not a string),
+   * converted, in a new mutable map that keeps the array order. A later pair with the same key
+   * wins.
+   *
+   * @param value the array Avro handed over, of records with a key and a value field
+   * @param key the conversion of one key
+   * @param entry the conversion of one value
+   * @param <K> the converted key type
+   * @param <V> the converted value type
+   * @return the new map
+   * @throws IllegalArgumentException when the value is not a collection of records
+   */
+  public static <K, V> Map<K, V> pairs(
+      Object value, Function<Object, K> key, Function<Object, V> entry) {
+    if (!(value instanceof Collection<?> collection)) {
+      throw unsupported(value, "a list of pairs");
+    }
+    Map<K, V> converted = new LinkedHashMap<>();
+    for (Object item : collection) {
+      if (!(item instanceof IndexedRecord pair)) {
+        throw unsupported(item, "a pair record");
+      }
+      converted.put(key.apply(pair.get(PAIR_KEY)), entry.apply(pair.get(PAIR_VALUE)));
+    }
+    return converted;
+  }
+
+  /**
    * The entries of an Avro map, converted, in a new mutable map that keeps the source order.
    *
    * @param value the map Avro handed over
@@ -135,6 +180,134 @@ public final class WrapperValues {
       converted.put(key.apply(item.getKey()), entry.apply(item.getValue()));
     }
     return converted;
+  }
+
+  /**
+   * The enum constant whose name is {@code name}, or the first constant when none has that name:
+   * the fallback the record's {@code forNumber} gives an undefined number, so an unknown name
+   * converts instead of failing. The first constant of a proto3 enum is its zero default.
+   *
+   * @param values the enum's constants, in declaration order
+   * @param name the name Avro handed over
+   * @param <E> the enum type
+   * @return the constant
+   */
+  public static <E extends Enum<E>> E enumByName(E[] values, String name) {
+    for (E constant : values) {
+      if (constant.name().equals(name)) {
+        return constant;
+      }
+    }
+    return values[0];
+  }
+
+  /**
+   * A duration from a {@link Duration} or from a record with {@code seconds} and {@code nanos}
+   * fields, such as the generated {@code Duration} carrier or a {@code GenericData.Record}.
+   *
+   * @param value the value Avro handed over
+   * @return the duration
+   * @throws IllegalArgumentException when the value is neither
+   */
+  public static Duration duration(Object value) {
+    return switch (value) {
+      case Duration duration -> duration;
+      case IndexedRecord record ->
+          Duration.ofSeconds(
+              ((Number) record.get(DURATION_SECONDS)).longValue(),
+              ((Number) record.get(DURATION_NANOS)).longValue() % NANOS_PER_SECOND);
+      default -> throw unsupported(value, "a duration");
+    };
+  }
+
+  /**
+   * The {@code Empty} value from an {@link Empty} or from the empty record carrying it.
+   *
+   * @param value the value Avro handed over
+   * @return the shared {@code Empty} value
+   * @throws IllegalArgumentException when the value is neither
+   */
+  public static Empty empty(Object value) {
+    if (value instanceof Empty || value instanceof IndexedRecord) {
+      return Empty.instance();
+    }
+    throw unsupported(value, "an Empty");
+  }
+
+  /**
+   * A dynamic well-known type envelope from a {@link DynamicEnvelope} or from a record with {@code
+   * format}, {@code contentType} and {@code payload} fields.
+   *
+   * @param value the value Avro handed over
+   * @return the envelope
+   * @throws IllegalArgumentException when the value is neither
+   */
+  public static DynamicEnvelope envelope(Object value) {
+    return switch (value) {
+      case DynamicEnvelope envelope -> envelope;
+      case IndexedRecord record ->
+          new DynamicEnvelope(
+              string(record.get(ENVELOPE_FORMAT)),
+              string(record.get(ENVELOPE_CONTENT_TYPE)),
+              string(record.get(ENVELOPE_PAYLOAD)));
+      default -> throw unsupported(value, "an envelope");
+    };
+  }
+
+  /**
+   * The record a nested message's datum stands for: the record itself, its wrapper, or any indexed
+   * record (a {@code GenericData.Record} a generic reader produced) whose fields are put into a new
+   * wrapper by name.
+   *
+   * @param datum the value Avro handed over
+   * @param recordType the recordbuf record class
+   * @param wrapperType the generated wrapper class of the record
+   * @param newWrapper the wrapper's no-argument constructor
+   * @param <R> the record type
+   * @param <W> the wrapper type
+   * @return the record
+   * @throws IllegalArgumentException when the value is none of those
+   */
+  public static <R, W extends RecordWrapper<R, ?>> R recordOf(
+      Object datum, Class<R> recordType, Class<W> wrapperType, Supplier<W> newWrapper) {
+    if (recordType.isInstance(datum)) {
+      return recordType.cast(datum);
+    }
+    if (wrapperType.isInstance(datum)) {
+      return wrapperType.cast(datum).record();
+    }
+    if (!(datum instanceof IndexedRecord source)) {
+      throw unsupported(datum, "a " + recordType.getSimpleName());
+    }
+    W wrapper = newWrapper.get();
+    for (Schema.Field field : wrapper.getSchema().getFields()) {
+      Schema.Field theirs = source.getSchema().getField(field.name());
+      if (theirs != null) {
+        wrapper.put(field.pos(), source.get(theirs.pos()));
+      }
+    }
+    return wrapper.record();
+  }
+
+  /**
+   * The unknown fields from a collection of {@code RecordbufUnknownField} entry records.
+   *
+   * @param value the collection Avro handed over
+   * @return the carrier, with its own copy of every value
+   * @throws IllegalArgumentException when the value is not a collection of records
+   */
+  public static UnknownFields unknownFields(Object value) {
+    if (!(value instanceof Collection<?> collection)) {
+      throw unsupported(value, "a list of unknown fields");
+    }
+    List<IndexedRecord> entries = new ArrayList<>(collection.size());
+    for (Object item : collection) {
+      if (!(item instanceof IndexedRecord entry)) {
+        throw unsupported(item, "an unknown-field entry");
+      }
+      entries.add(entry);
+    }
+    return UnknownFieldsAvro.fromAvro(entries);
   }
 
   /**

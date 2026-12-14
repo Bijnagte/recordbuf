@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.avro;
 
 import bijnagte.recordbuf.codegen.source.Formatter;
+import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
 import bijnagte.recordbuf.plugin.bridge.NativeImageHints;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.apache.avro.Schema;
 import org.apache.avro.compiler.specific.SpecificCompiler;
@@ -112,15 +114,17 @@ public final class AvroBridge implements FormatBridge {
           twins,
           rootFqns,
           seenFqns,
-          ctx.enabled(Feature.AVRO_LOGICAL_TYPES, file));
+          ctx.enabled(Feature.AVRO_LOGICAL_TYPES, file),
+          ctx.enabled(Feature.AVRO_NATIVE, file));
       seenFqns.addAll(rootFqns);
     }
     return all;
   }
 
   /**
-   * Emit the Avro surface of one root message: its reachable graph's schemas, specific records and
-   * converters. A root an earlier one already reached emits nothing.
+   * Emit the Avro surface of one root message: its reachable graph's schemas, then, in native mode,
+   * the specific records and converters or, in wrapper mode, a wrapper per message and a carrier
+   * per other named record. A root an earlier one already reached emits nothing.
    *
    * @param twinNames receives the binary name of each emitted specific record class
    * @param reached receives the fqns of every message in this root's graph
@@ -135,7 +139,8 @@ public final class AvroBridge implements FormatBridge {
       Set<String> twinNames,
       Set<String> reached,
       Set<String> alreadyEmitted,
-      boolean logicalTypes) {
+      boolean logicalTypes,
+      boolean nativeAvro) {
 
     // The reachable type graph (the registry) drives the whole .avsc document. A shape with no Avro
     // mapping fails the run rather than silently dropping this root's Avro output.
@@ -184,6 +189,25 @@ public final class AvroBridge implements FormatBridge {
           fqn.equals(rootFqn) ? root.name() : AvroSchemaGenerator.specificRecordName(m.name());
       out.add(GeneratedFiles.file(dir + base + "AvroSchema.avsc", avsc));
     }
+    if (nativeAvro) {
+      emitNative(file, root, formatter, out, twinNames, registry, schema);
+    } else {
+      emitWrappers(file, root, formatter, out, twinNames, registry, schema);
+    }
+  }
+
+  /**
+   * Native mode: the specific classes Avro's {@code SpecificCompiler} generates over the document,
+   * and a converter per message.
+   */
+  private void emitNative(
+      ProtoFile file,
+      Message root,
+      Formatter formatter,
+      List<CodeGeneratorResponse.File> out,
+      Set<String> twinNames,
+      AvroRegistry registry,
+      String schema) {
     // Generate the specific records in-process with Avro's SpecificCompiler over the just-emitted
     // .avsc, and emit each as a response file: same output dir, same protoc invocation, no
     // build-system task. The document's every named record compiles to a specific class (the root
@@ -238,6 +262,81 @@ public final class AvroBridge implements FormatBridge {
   }
 
   /**
+   * Wrapper mode: a wrapper class per message of the graph and a carrier class per other named
+   * record of the document, all built from the schemas of the same parsed document native mode
+   * compiles. {@code SpecificCompiler} does not run.
+   */
+  private static void emitWrappers(
+      ProtoFile file,
+      Message root,
+      Formatter formatter,
+      List<CodeGeneratorResponse.File> out,
+      Set<String> twinNames,
+      AvroRegistry registry,
+      String schema) {
+    Map<String, Schema> types = namedTypes(new ObjectMapper().readTree(schema));
+    Set<String> messageClasses = new HashSet<>();
+    for (String fqn : registry.protoFqns()) {
+      Message m = registry.messageOf(fqn);
+      String name = registry.nameOf(fqn);
+      String namespace = registry.namespaceOf(fqn);
+      if (m == null || name == null || namespace == null) {
+        continue;
+      }
+      String fullName = ValueCoders.fullName(namespace, name);
+      Schema record = types.get(fullName);
+      if (record == null) {
+        throw new IllegalStateException(
+            file.fileName()
+                + ": the Avro document of "
+                + root.name()
+                + " does not define "
+                + fullName);
+      }
+      out.add(
+          GeneratedFiles.file(
+              GeneratedFiles.javaPath(namespace, name),
+              WrapperSourceMapping.generate(
+                  m,
+                  file.fileName(),
+                  TypeRef.named(namespace, name),
+                  registry,
+                  record,
+                  types,
+                  formatter)));
+      messageClasses.add(fullName);
+      twinNames.add(fullName);
+    }
+    for (Map.Entry<String, Schema> named : types.entrySet()) {
+      if (messageClasses.contains(named.getKey())) {
+        continue;
+      }
+      Schema carrier = named.getValue();
+      if (carrier.getType() != Schema.Type.RECORD) {
+        throw new IllegalStateException(
+            file.fileName()
+                + ": the Avro document of "
+                + root.name()
+                + " defines "
+                + named.getKey()
+                + ", a "
+                + carrier.getType()
+                + ", which has no wrapper-mode class");
+      }
+      String namespace = carrier.getNamespace() == null ? "" : carrier.getNamespace();
+      out.add(
+          GeneratedFiles.file(
+              GeneratedFiles.javaPath(namespace, carrier.getName()),
+              CarrierSourceMapping.generate(
+                  file.fileName(),
+                  TypeRef.named(namespace, carrier.getName()),
+                  carrier,
+                  formatter)));
+      twinNames.add(named.getKey());
+    }
+  }
+
+  /**
    * Record every named type {@code schema} defines and fail when an earlier document of this
    * request defined the same full name differently: the class is emitted once, so the later
    * document would silently compile against the earlier schema.
@@ -280,7 +379,10 @@ public final class AvroBridge implements FormatBridge {
   @Override
   public NativeImageHints nativeImageHints(ProtoFile file, BridgeContext ctx) {
     SortedSet<String> twins = twinsByFile.getOrDefault(file.fileName(), new TreeSet<>());
-    return NativeImageHints.of(twins, twins);
+    // A wrapper and a carrier hold the SCHEMA$ and MODEL$ that SpecificData reads by reflection.
+    return ctx.enabled(Feature.AVRO_NATIVE, file)
+        ? NativeImageHints.of(twins, twins)
+        : NativeImageHints.of(twins, twins, twins);
   }
 
   /**
@@ -425,6 +527,16 @@ public final class AvroBridge implements FormatBridge {
     Schema.Parser parser = parseWith(doc);
     parser.parse(doc.get("message").toString());
     return parser.getTypes().values();
+  }
+
+  /**
+   * Every named type a {@code .avsc} document defines by full name, parsed as {@link
+   * #parseDocument} does, so a wrapper's {@code SCHEMA$} is the schema native mode compiles.
+   */
+  static Map<String, Schema> namedTypes(JsonNode doc) {
+    Schema.Parser parser = parseWith(doc);
+    parser.parse(doc.get("message").toString());
+    return new TreeMap<>(parser.getTypes());
   }
 
   /** A parser with every type of {@code doc}'s {@code types} array registered. */
