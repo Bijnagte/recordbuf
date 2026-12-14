@@ -6,7 +6,7 @@ and no mappers between the transports.
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto"] -->|"recordbuf Gradle plugin"| rec["Records, Avro twins, converters"]
+  proto["petstore.proto"] -->|"recordbuf Gradle plugin"| rec["Records, Avro wrappers"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
@@ -293,7 +293,8 @@ know when you read it:
 
 ## Limits worth knowing
 
-- Unknown fields survive the protobuf wire, as `UnknownFieldsTest` shows, but not an Avro round trip
-  yet. The event log is Avro only, and nothing sends it unknown fields.
+- Unknown fields survive the protobuf wire, as `UnknownFieldsTest` shows, and an Avro round trip
+  (the wrapper carries them in an `unknownFields` array). The event log is Avro only, and nothing
+  sends it unknown fields.
 - Storage is in memory behind `PetRepository` / `OrderRepository`. They are the seams where a
   database would go.

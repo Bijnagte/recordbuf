@@ -76,6 +76,13 @@ class GeneratorOptionsTest {
   }
 
   @Test
+  void avroNativeIsTriState() {
+    assertEquals("avro_native=on", parse("--avro-native").probe().options.toParameter());
+    assertEquals("avro_native=off", parse("--avro-native=false").probe().options.toParameter());
+    assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
   void micronautSerdeIsTriState() {
     assertEquals("micronaut_serde=on", parse("--micronaut-serde").probe().options.toParameter());
     assertEquals(

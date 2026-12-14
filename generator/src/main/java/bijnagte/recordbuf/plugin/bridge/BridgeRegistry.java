@@ -22,6 +22,18 @@ public final class BridgeRegistry {
     this.bridges = bridges;
   }
 
+  /**
+   * Tells every bridge the files of the run it is enabled for, in request order. Call it once,
+   * before the first {@link #emitAll}.
+   */
+  public void prepareAll(List<ProtoFile> files, BridgeContext ctx) {
+    for (FormatBridge bridge : bridges) {
+      List<ProtoFile> enabled =
+          files.stream().filter(file -> bridge.enabledFor(file, ctx)).toList();
+      bridge.prepare(enabled, ctx);
+    }
+  }
+
   /** Runs every bridge enabled for {@code file} and concatenates their output. */
   public List<CodeGeneratorResponse.File> emitAll(ProtoFile file, BridgeContext ctx) {
     List<CodeGeneratorResponse.File> out = new ArrayList<>();

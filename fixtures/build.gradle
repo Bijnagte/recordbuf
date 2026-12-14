@@ -347,15 +347,12 @@ tasks.named("compileJava", JavaCompile).configure {
         // Strings -- well-defined equality -- so the check is a false positive on the generated
         // .rec output and is scoped OFF here.
         disable("UndefinedEquals")
-        // Exclude the protobuf-java reference (proto/main/java/ -- unmarked, upstream FQN false
-        // positives) and the Avro-specific records the SpecificCompiler emits (third-party code,
-        // not recordbuf's own .rec output): the per-message *Avro records, the shared
-        // RecordbufUnknownField / RecordbufOneofValue / RecordbufDynamicWkt carriers, and the WKT
-        // avro records in the dedicated avro/wkt package. The .rec files (records + converters) remain in full EP scope.
+        // Exclude the protobuf-java and grpc-java references (proto/main/java/, proto/main/grpc/:
+        // unmarked, upstream FQN false positives). The recordbuf output stays in full EP scope,
+        // the Avro wrappers and carriers (class-level @NullMarked) with it (R6).
         // Note: excludedPaths is matched against the FULL file path, so a package prefix must end
-        // in ".../" + a trailing ".*" to also match the files inside it ("avro/wkt/" alone only
-        // matches the directory, never ".../avro/wkt/Duration.java").
-        excludedPaths = '.*/proto/main/java/.*|.*/proto/main/grpc/.*|.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|.*RecordbufDynamicWkt.java|.*avro/wkt/.*'
+        // in ".../" + a trailing ".*" to also match the files inside it.
+        excludedPaths = '.*/proto/main/java/.*|.*/proto/main/grpc/.*'
     }
 }
 
@@ -387,14 +384,8 @@ tasks.named("compileTestJava", JavaCompile).configure {
         error("VarWithPrimitive")
         // See the compileJava block above: scoped OFF on the generated .rec converters.
         disable("UndefinedEquals")
-        // Exclude the Avro-specific records Avro's SpecificCompiler generates from the test
-        // protos (third-party code, not recordbuf's own .rec output): the per-message *Avro
-        // records, the shared RecordbufUnknownField / RecordbufOneofValue / RecordbufDynamicWkt
-        // carriers, and the WKT avro records in the dedicated avro/wkt package. The .rec files (records + converters)
-        // remain in full EP scope. The test source set has no protobuf-java reference (the protobuf
-        // plugin generates nothing for the test set), so no path prefix is needed there.
-        excludedPaths =
-            '.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|.*RecordbufDynamicWkt.java|.*avro/wkt/.*'
+        // The test source set has no protobuf-java reference (the protobuf plugin generates nothing
+        // for the test set), and its Avro wrappers are in full scope like the main set's (R6).
     }
 }
 
@@ -447,12 +438,22 @@ def codegenTest = project(':recordbuf-codegen').tasks.named('test')
 // scope, not part of the pre-restructure baseline R12 protects, so it is excluded: counting ~2k
 // fresh generated lines against the old baseline would force lowering the gate (a stop condition).
 // The golden corpus (U13) is what proves that code; this gate guards the restructure.
+def generatedMainJavaDir = layout.buildDirectory.dir('generated/sources/recordbuf/main/java')
 def coveredClassDirectories = files(
     files(coveredModules.collect { path ->
         { -> project(path).sourceSets.main.output.classesDirs }
     }),
     files(sourceSets.main.output.classesDirs).asFileTree.matching {
         include '**/rec/**'
+        // The Avro wrappers and carriers sit in the proto package beside the protobuf-java reference
+        // (R6): a class is in when the recordbuf generator wrote its source file.
+        include { FileTreeElement element ->
+            if (element.directory || !element.name.endsWith('.class')) {
+                return false
+            }
+            def outer = element.relativePath.pathString.replaceAll(/\.class$/, '').replaceAll(/\$.*/, '')
+            return new File(generatedMainJavaDir.get().asFile, outer + '.java').exists()
+        }
         exclude '**/protobuf_test_messages/**'
     },
     // Same scope as the generator's own gate (the source of truth is `coveredClassDirectories` in

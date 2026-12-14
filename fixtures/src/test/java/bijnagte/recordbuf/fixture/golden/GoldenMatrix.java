@@ -32,6 +32,13 @@ import org.opentest4j.TestAbortedException;
  */
 public final class GoldenMatrix {
 
+  /**
+   * Names the formats that run, as a comma-separated list of extensions (e.g. {@code
+   * avro.hex,avro.json}); a format outside it runs no tests. Unset: every format runs. The native
+   * Avro shadow run uses it to run only the Avro formats.
+   */
+  public static final String FORMATS_PROPERTY = "recordbuf.golden.formats";
+
   private final GoldenStore store;
   private final List<GoldenFormat> formats;
 
@@ -71,15 +78,22 @@ public final class GoldenMatrix {
         throw new IllegalArgumentException("duplicate case " + label);
       }
       for (GoldenFormat format : formats) {
-        addTests(nodes, goldenCase, format, goldenCase.outcomeFor(format));
+        if (selected(format)) {
+          addTests(nodes, goldenCase, format, goldenCase.outcomeFor(format));
+        }
       }
     }
     return nodes.stream();
   }
 
+  private static boolean selected(GoldenFormat format) {
+    String selection = System.getProperty(FORMATS_PROPERTY);
+    return selection == null || List.of(selection.split(",")).contains(format.extension());
+  }
+
   private void addTests(
       List<DynamicNode> nodes, GoldenCase goldenCase, GoldenFormat format, Outcome outcome) {
-    String pair = goldenCase.family() + "/" + goldenCase.name() + " [" + format.extension() + "]";
+    String pair = goldenCase.family() + "/" + goldenCase.name() + " [" + format.label() + "]";
     switch (outcome) {
       case NotApplicable notApplicable ->
           nodes.add(
@@ -88,9 +102,21 @@ public final class GoldenMatrix {
                   () -> {
                     throw new TestAbortedException(notApplicable.reason());
                   }));
-      case Lossless lossless -> addPairTests(nodes, pair, goldenCase, format, goldenCase.record());
+      case Lossless lossless -> addPairTests(nodes, goldenCase, format, goldenCase.record());
       case ExpectedAfterTrip afterTrip ->
-          addPairTests(nodes, pair, goldenCase, format, afterTrip.expected());
+          addPairTests(nodes, goldenCase, format, afterTrip.expected());
+    }
+  }
+
+  /** The tests of a format and of each variant of it, which share the format's outcome. */
+  private void addPairTests(
+      List<DynamicNode> nodes, GoldenCase goldenCase, GoldenFormat format, Object expected) {
+    List<GoldenFormat> paths = new ArrayList<>();
+    paths.add(format);
+    paths.addAll(format.variants());
+    for (GoldenFormat path : paths) {
+      String pair = goldenCase.family() + "/" + goldenCase.name() + " [" + path.label() + "]";
+      addPairTests(nodes, pair, goldenCase, path, expected);
     }
   }
 
@@ -100,7 +126,9 @@ public final class GoldenMatrix {
       GoldenCase goldenCase,
       GoldenFormat format,
       Object expectedAfterReverse) {
-    nodes.add(DynamicTest.dynamicTest(pair + " forward", forward(goldenCase, format, pair)));
+    if (!format.reverseOnly()) {
+      nodes.add(DynamicTest.dynamicTest(pair + " forward", forward(goldenCase, format, pair)));
+    }
     nodes.add(
         DynamicTest.dynamicTest(
             pair + " reverse", reverse(goldenCase, format, expectedAfterReverse, pair)));

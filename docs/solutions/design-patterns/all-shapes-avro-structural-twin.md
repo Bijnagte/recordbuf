@@ -28,6 +28,15 @@ tags:
 
 # All-shapes Avro structural-twin generation
 
+> **Update (2026-12):** the default Avro output is now a generated *wrapper* per message
+> (`<Name>Avro extends RecordWrapper`), written to and read from Avro's encoder and decoder
+> directly, with no converter and no `SpecificCompiler` run. The schema, the full names and the
+> bytes are the ones this note describes. The triple described below (schema + `SpecificCompiler`
+> specific record + `<Name>AvroConverter`) is now *native mode*, selected run-wide with
+> `avro_native=on` (`--avro-native`, `avroNative = true`) and unchanged. See
+> [the plan](../../plans/2026-12-14-001-feat-avro-record-wrappers-plan.md) and the
+> *Avro record wrapper* entry in `CONCEPTS.md`.
+
 ## Context
 
 recordbuf's Avro bridge turns a generated record into a third-party-consumable

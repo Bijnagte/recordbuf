@@ -118,20 +118,24 @@ public final class NativeImageEmitter {
   private static String reachabilityMetadata(SortedSet<String> records, NativeImageHints hints) {
     List<String> entries = new ArrayList<>();
     for (String record : records) {
-      entries.add(entry(record, true));
+      entries.add(entry(record, true, false));
     }
     for (String twin : hints.constructorReflectionTypes()) {
-      entries.add(entry(twin, false));
+      entries.add(entry(twin, false, hints.staticFieldReflectionTypes().contains(twin)));
     }
     return "{\n  \"reflection\": [\n" + String.join(",\n", entries) + "\n  ]\n}\n";
   }
 
-  private static String entry(String type, boolean everything) {
+  private static String entry(String type, boolean everything, boolean staticFields) {
     StringBuilder entry = new StringBuilder();
     entry.append("    {\n      \"type\": \"").append(type).append("\",\n");
     entry.append("      \"allDeclaredConstructors\": true");
     if (everything) {
       entry.append(",\n      \"allDeclaredMethods\": true,\n      \"allDeclaredFields\": true");
+    }
+    if (staticFields) {
+      entry.append(
+          ",\n      \"fields\": [\n        {\"name\": \"MODEL$\"},\n        {\"name\": \"SCHEMA$\"}\n      ]");
     }
     return entry.append("\n    }").toString();
   }

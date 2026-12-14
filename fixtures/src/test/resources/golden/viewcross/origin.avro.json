@@ -1,0 +1,9 @@
+{
+  "city" : {
+    "string" : "Ghent"
+  },
+  "country" : {
+    "string" : "BE"
+  },
+  "unknownFields" : [ ]
+}

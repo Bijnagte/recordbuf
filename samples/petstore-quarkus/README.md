@@ -11,7 +11,7 @@ generated schema, and that is where the [gaps](#gaps-smallrye-graphql-and-the-ge
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto<br/>(this sample's copy, with SmallRye annotations)"] -->|"recordbuf Gradle plugin<br/>(no graphql)"| rec["Records, Avro twins, converters, gRPC stubs"]
+  proto["petstore.proto<br/>(this sample's copy, with SmallRye annotations)"] -->|"recordbuf Gradle plugin<br/>(no graphql)"| rec["Records, Avro wrappers, gRPC stubs"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST resources<br/>(Jackson 3 + RecordbufJsonModule, @Valid)"]
   svc --> grpc["gRPC services, bound to Quarkus<br/>as @GrpcService beans (Vert.x gRPC server)"]
@@ -191,8 +191,8 @@ GraphQL serve, their Jackson serializers and the validation metadata. What the s
 
 | Metadata | Where | What it is for |
 |---|---|---|
-| `--initialize-at-run-time=petstore.v1`: the generated Avro twins (`OrderEventAvro`, `OrderAvro`, ...) | Written by the generator (`nativeImage = true` in `build.gradle.kts`) to `META-INF/native-image/recordbuf-generated/**` in the generated resources, as `native-image.properties`; the recordbuf plugin puts them in the jar's resources | Each twin builds an Avro `SpecificDatumReader` in its static initializer. GraalVM runs that initializer while it builds the image, and the reader holds a build-time thread, so the build fails with "Type is not available in this platform: NativeImageForkJoinWorkerThread". |
-| The generated records and the Avro twins that `AvroEventLog` decodes: constructors (and, for the records, methods and fields) | The same generated resources directory, as `reachability-metadata.json` | Avro's `SpecificData` finds the twin by name and instantiates it. Without the entry it decodes a `GenericData.Record` and the cast to the twin fails. Quarkus registers the records itself; the generated entries are redundant for them. See [Native image](https://bijnagte.github.io/recordbuf/reference/native-image/). |
+| `--initialize-at-run-time=petstore.v1`: the generated Avro wrappers (`OrderEventAvro`, `OrderAvro`, ...) | Written by the generator (`nativeImage = true` in `build.gradle.kts`) to `META-INF/native-image/recordbuf-generated/**` in the generated resources, as `native-image.properties`; the recordbuf plugin puts them in the jar's resources | Each wrapper builds an Avro `BinaryMessageDecoder`, and with it a `SpecificDatumReader`, in its static initializer. GraalVM runs that initializer while it builds the image, and the reader holds a build-time thread, so the build fails with "Type is not available in this platform: NativeImageForkJoinWorkerThread". |
+| The generated records and the Avro wrappers that `AvroEventLog` decodes: constructors (and, for the records, methods and fields) | The same generated resources directory, as `reachability-metadata.json` | Avro's `SpecificData` finds the wrapper by name and instantiates it. Without the entry it decodes a `GenericData.Record` and the cast to the wrapper fails. Quarkus registers the records itself; the generated entries are redundant for them. See [Native image](https://bijnagte.github.io/recordbuf/reference/native-image/). |
 | `config/ValidationConfig` opens the gRPC validator from Quarkus's `ValidatorFactory` | The sample's code | `Validation.byProvider(HibernateValidator.class)` fails at startup in a native executable: the provider has no reachable constructor, and registering it pulls in the standard provider's constraint set, which does not link. |
 
 Nothing else was needed: no hand-written metadata at all, not `recordbuf-json`'s serializer entries (Quarkus

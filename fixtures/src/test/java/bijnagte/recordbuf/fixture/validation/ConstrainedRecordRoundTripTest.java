@@ -2,8 +2,8 @@ package bijnagte.recordbuf.fixture.validation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
 import bijnagte.recordbuf.fixture.validation.rec.Account;
-import bijnagte.recordbuf.fixture.validation.rec.AccountAvroConverter;
 import bijnagte.recordbuf.fixture.validation.rec.Address;
 import bijnagte.recordbuf.fixture.validation.rec.Plain;
 import java.io.IOException;
@@ -62,10 +62,11 @@ class ConstrainedRecordRoundTripTest {
   }
 
   @Test
-  void avroRoundTrips() {
+  void avroRoundTrips() throws Exception {
+    // The binary golden format encodes through the Avro wrapper and sets up Avro's class trust.
+    AvroBinaryFormat avro = new AvroBinaryFormat();
     for (Account account : accounts()) {
-      assertEquals(
-          account, AccountAvroConverter.toRecord(AccountAvroConverter.fromRecord(account)));
+      assertEquals(account, avro.deserialize(avro.serialize(account), Account.class));
     }
   }
 }

@@ -11,15 +11,24 @@ plugins {
 
 apply plugin: 'java-library'
 
-tasks.named('jmh') {
+jmh {
     // Allocation profiler: measures bytes allocated per operation.
-    jmhArgs = '-prof gc'
+    profilers = ['gc']
+    // A failing benchmark (a setup assertion) fails the build instead of leaving its rows out.
+    failOnError = true
+    // -PjmhIncludes=<regex> runs only the matching benchmarks.
+    if (providers.gradleProperty('jmhIncludes').present) {
+        includes = [providers.gradleProperty('jmhIncludes').get()]
+    }
 }
 def protobufJavaArtifact = 'com.google.protobuf:protobuf-java:4.36.2'
 
 // Records go to the `.rec` sibling package, beside the protobuf-java reference in the natural one.
 // The CLI supplies the options proto itself, so it is not a source dir here.
 recordbuf {
+    // Avro wrappers are the default. The native mode and the converters are benchmarked in
+    // :recordbuf-benchmarks-avro-native (the shared wkt carrier classes would collide if both modes
+    // lived in one module).
     sourceSets {
         main {
             packageSuffix = '.rec'
@@ -72,8 +81,9 @@ tasks.named("compileJava", JavaCompile).configure {
         error("UseEnumSwitch")
         error("VarWithPrimitive")
         disable("UndefinedEquals")
-        // Exclude the protobuf-java reference and Avro-specific generated records.
-        excludedPaths = '.*/recordbuf/main/protobuf-java/.*|.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|.*RecordbufDynamicWkt.java|.*avro/wkt/.*'
+        // Exclude the protobuf-java reference only: the Avro wrappers and carriers are recordbuf output
+        // (class-level @NullMarked) and stay in scope. The native module keeps the SpecificCompiler exclusions.
+        excludedPaths = '.*/recordbuf/main/protobuf-java/.*'
     }
 }
 
@@ -123,7 +133,10 @@ tasks.register('profile', JavaExec) {
 
         // DebugNonSafepoints makes sampled frames land on real lines inside inlined code.
         def jvmArgs = "-XX:StartFlightRecording=filename=${jfrFile.get().asFile},settings=profile" +
-            ' -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints'
+            ' -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints' +
+            // Avro refuses to instantiate the generated classes otherwise. The command line replaces the
+            // benchmarks' own @Fork jvmArgsAppend, so the Avro benchmarks' trust setting is repeated here.
+            ' -Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.benchmarks,protobuf_test_messages.proto3,bijnagte.recordbuf.avro.wkt'
         def jmhArgs = [bench.get(), '-f', '1', '-jvmArgsAppend', jvmArgs]
         if (quick) {
             jmhArgs += ['-wi', '2', '-i', '3', '-w', '1', '-r', '2']

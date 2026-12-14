@@ -54,6 +54,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Avro 1.12 refuses to instantiate a specific record class by schema name unless its package
+    // is trusted; the wrapper tests read into the hand-written test wrapper in this package.
+    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.avro.wrapper")
 }
 
 // Configure Error Prone + NullAway on every Java compile task, mirroring

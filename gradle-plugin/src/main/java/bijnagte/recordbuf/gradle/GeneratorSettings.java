@@ -12,11 +12,18 @@ import org.gradle.api.provider.Property;
  */
 public interface GeneratorSettings {
 
-  /** The Avro bridge: {@code .avsc} schemas and converters ({@code --avro}). */
+  /** The Avro bridge: {@code .avsc} schemas and specific records ({@code --avro}). */
   Property<Boolean> getAvro();
 
   /** Avro logical types for format fields ({@code --avro-logical-types}). */
   Property<Boolean> getAvroLogicalTypes();
+
+  /**
+   * Native Avro output: Avro's {@code SpecificCompiler} classes and {@code XAvroConverter}s instead
+   * of generated wrapper classes ({@code --avro-native}). The generator's own default applies when
+   * unset, which is the wrapper classes.
+   */
+  Property<Boolean> getAvroNative();
 
   /** The GraphQL bridge: {@code .graphqls} schemas and wiring ({@code --graphql}). */
   Property<Boolean> getGraphql();

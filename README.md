@@ -23,9 +23,9 @@ it emits a Java `record` / `enum` that carries:
 - opt-in **[views](https://bijnagte.github.io/recordbuf/reference/options/#views)**: a message can
   flatten other messages, so its record exposes their fields and implements a generated interface
   for each view it requires, while the protobuf wire keeps them nested,
-- optional bindings: **Jackson JSON** annotations, an **Avro** specific record + converter, a
-  **protobuf-java interop** converter, an opt-in **GraphQL** schema and wiring, and an opt-in
-  **JSON Schema** file.
+- optional bindings: **Jackson JSON** annotations, an **Avro** record wrapper (a specific record
+  that reads and writes the record directly), a **protobuf-java interop** converter, an opt-in
+  **GraphQL** schema and wiring, and an opt-in **JSON Schema** file.
 
 The `.proto` is the single source of truth.
 
@@ -83,7 +83,8 @@ byte[] wire = s.toByteArray();            // protobuf wire format
 Sub back = Sub.fromBytes(wire);           // unknown fields kept in back.unknownFields()
 
 String json = new ObjectMapper().writeValueAsString(s);   // Jackson surface (default on)
-SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (default on)
+SubAvro avro = SubAvro.of(s);                             // Avro bridge (default on): a wrapper
+Sub fromAvro = avro.record();
 ```
 
 ## Learn more
@@ -97,7 +98,7 @@ SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (defaul
 | [Pet store samples](https://bijnagte.github.io/recordbuf/guides/petstore/) | One set of records over REST, gRPC, GraphQL and Avro, in Spring Boot, Netflix DGS, Micronaut and Quarkus |
 | [Coming from protobuf-java](https://bijnagte.github.io/recordbuf/guides/protobuf-java/) | What changes, what stays, and the interop converter |
 
-Why recordbuf exists and for whom is in [STRATEGY.md](./STRATEGY.md). The project vocabulary (codec, unknown-field carrier, structural twin, ...) is in [CONCEPTS.md](./CONCEPTS.md). The docs site source is in [`site/`](./site/README.md).
+Why recordbuf exists and for whom is in [STRATEGY.md](./STRATEGY.md). The project vocabulary (codec, unknown-field carrier, Avro record wrapper, ...) is in [CONCEPTS.md](./CONCEPTS.md). The docs site source is in [`site/`](./site/README.md).
 
 ---
 
@@ -143,11 +144,11 @@ flowchart TB
   L["FileTable + ModelLoader<br/>load all files into model records"]
   T["types package<br/>Java types and WKT mapping"]
   W["writer package<br/>record, enum, codec, interop mappings"]
-  B["bridge package<br/>Avro schema, SpecificCompiler, converter"]
+  B["bridge package<br/>Avro schema, wrapper (or SpecificCompiler + converter)"]
   C["recordbuf-codegen<br/>Java source AST and renderer"]
   F["GoogleJavaFormatter"]
   R["CodeGeneratorResponse<br/>written to stdout"]
-  J["Generated sources<br/>records, enums, Avro specifics, converters"]
+  J["Generated sources<br/>records, enums, Avro wrappers"]
 
   P --> M
   M --> L
@@ -180,8 +181,8 @@ from the library that produced it, and never rewritten by the suite.
 | `.pb.hex` | protobuf binary | protobuf-java: the record's bytes, parsed and re-serialized | the record has a protobuf-java reference class |
 | `.proto3.json` | proto3 JSON, through the generated `Interop` converter | protobuf-java `JsonFormat` | the message carries `(recordbuf.protobuf_java)` |
 | `.jackson.json` | Jackson JSON | recordbuf's own mapper; **review by hand**, there is no independent source | the Jackson surface is on |
-| `.avro.hex` | Avro binary, single-object encoding | Avro's encoder | the record has a generated Avro converter |
-| `.avro.json` | canonical Avro JSON | Avro's JSON encoder | the record has a generated Avro converter |
+| `.avro.hex` | Avro binary, single-object encoding | Avro's encoder | the record has a generated Avro wrapper |
+| `.avro.json` | canonical Avro JSON | Avro's JSON encoder | the record has a generated Avro wrapper |
 
 An `.avro.hex` golden starts with the single-object marker `C3 01`, then the 8-byte CRC-64-AVRO
 fingerprint of the writer schema, then the datum. A schema change rewrites that header in every Avro
@@ -226,10 +227,10 @@ flowchart TB
   PJ -->|"JsonFormat parse + Interop.from"| RR
   R -->|"Jackson mapper"| JJ
   JJ -->|"Jackson mapper"| RR
-  R -->|"Avro converter + binary encoder"| AH
-  AH -->|"Avro decoder + converter"| RR
-  R -->|"Avro converter + JSON encoder"| AJ
-  AJ -->|"Avro JSON decoder + converter"| RR
+  R -->|"Avro wrapper + binary encoder"| AH
+  AH -->|"Avro decoder + wrapper.record()"| RR
+  R -->|"Avro wrapper + JSON encoder"| AJ
+  AJ -->|"Avro JSON decoder + wrapper.record()"| RR
   RR --> OK
   PO --> OK
 
@@ -305,7 +306,7 @@ branch 0.7 (raised from the pre-restructure baseline). Those minimums do not go 
 
 ## Project layout
 
-Ten co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
+Thirteen co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
 repo root, next to the `gradle-plugin/` included build. The root `build.gradle.kts` is an aggregator that also applies the shared quality gates.
 
 | Dir | Project | Role |
@@ -316,10 +317,13 @@ repo root, next to the `gradle-plugin/` included build. The root `build.gradle.k
 | `json/` | `:recordbuf-json` | Jackson support: temporal / bytes / `FieldMask` / `Empty` (de)serializers, oneof reading, dynamic WKT bridging, the JSON envelope, `JsonViolations`. |
 | `grpc/` | `:recordbuf-grpc` | gRPC runtime for the generated `<Service>Grpc` stubs: grpc-java marshallers for records and well-known types, method and service descriptors, and the embedded file descriptors server reflection reads. |
 | `graphql/` | `:recordbuf-graphql` | GraphQL runtime for the generated wiring: the shared scalars and the federation `@link` schema, edge and entity lookups over DataLoaders, and `RecordbufGraphQl`. |
-| `avro/` | `:recordbuf-avro` | Avro runtime support: WKT ↔ Avro conversions (`WktAvroBridge`). |
+| `avro/` | `:recordbuf-avro` | Avro runtime support: the wrapper base and helpers the generated `<Name>Avro` wrappers call (`RecordWrapper`, `WrapperWire`, `WrapperValues`) and the WKT ↔ Avro conversions (`WktAvroBridge`). |
+| `bom/` | `:recordbuf-bom` | The bill of materials: a platform that fixes the versions of the published modules and the shared third-party libraries. No code. |
 | `options/` | `:recordbuf-options` | `recordbuf_options.proto`, consumed as a protoc `-I` include, not as a Gradle dependency. The Gradle plugin provides the file itself. |
 | `benchmarks/` | `:recordbuf-benchmarks` | JMH throughput and allocation benchmarks comparing recordbuf codecs and interop against protobuf-java (`./gradlew :recordbuf-benchmarks:jmh`), plus a one-command profiler (`./gradlew :recordbuf-benchmarks:profile -Pbench=<regex>`, see [Profiling](#profiling)). Not published; baselines are kept in `benchmarks/results/`. |
+| `benchmarks-avro-native/` | `:recordbuf-benchmarks-avro-native` | The converter and native Avro baselines the wrapper benchmarks are measured against: the same benchmark protos with `avroNative = true`. Not published. |
 | `fixtures/` | `:recordbuf-fixtures` | Per-feature `.proto` fixtures generated through the recordbuf Gradle plugin (with the real launcher as the parity reference), and the [compatibility suite](#compatibility-suite): a golden matrix over five formats, checked against protobuf-java 4.36.2 and Avro, plus a protobuf conformance mirror. Its Gradle script is Groovy because of the protobuf-gradle-plugin's DSL, which stays for the reference outputs. |
+| `fixtures-avro-native/` | `:recordbuf-fixtures-avro-native` | Verifies the native Avro mode (`avroNative = true`) against the fixtures' Avro goldens, reading the fixtures' protos, golden framework and goldens in place. Not published. |
 | `gradle-plugin/` | included build, not a subproject | The `io.github.bijnagte.recordbuf` Gradle plugin (`bijnagte.recordbuf.gradle`): the `recordbuf` extension, the per-source-set generate task and the worker that runs the generator in a Java 25 process. It runs in Gradle's JVM, so it targets Java 17, the one exception to the Java 25 rule, and carries its own Spotless, Checkstyle, Error Prone and `-Werror` gates. Check it with `./gradlew -p gradle-plugin check`; `gradle-plugin/smoke` is an adopter-style build that applies it (`./gradlew -p gradle-plugin/smoke check`). |
 
 `samples/` holds the four pet store samples, standalone builds outside this table's subprojects. `site/` is the MkDocs source of the [docs site](#docs-site), also outside the Gradle build.

@@ -6,11 +6,11 @@ import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.jackson.avro.DynAvro;
 import bijnagte.recordbuf.fixture.jackson.avro.rec.Dyn;
-import bijnagte.recordbuf.fixture.jackson.avro.rec.DynAvroConverter;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Full;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.stream.Stream;
+import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.util.ClassSecurityValidator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicNode;
@@ -88,17 +88,24 @@ class JacksonDynamicWktTest {
 
   @Test
   void envelopeCarriesFormatAndContentType() {
-    DynAvro avro = DynAvroConverter.fromRecord(dyn(structAny()));
+    DynAvro avro = DynAvro.of(dyn(structAny()));
 
-    assertEquals("json", avro.getValue().getFormat().toString());
-    assertEquals("google.protobuf.Value", avro.getValue().getContentType().toString());
-    assertEquals("google.protobuf.Struct", avro.getDoc().getContentType().toString());
-    assertEquals("google.protobuf.ListValue", avro.getItems().getContentType().toString());
-    assertEquals(STRUCT_URL, avro.getPayload().getContentType().toString(), "Any: its typeUrl");
+    assertEquals("json", envelope(avro, "value").get("format").toString());
+    assertEquals("google.protobuf.Value", envelope(avro, "value").get("contentType").toString());
+    assertEquals("google.protobuf.Struct", envelope(avro, "doc").get("contentType").toString());
+    assertEquals(
+        "google.protobuf.ListValue", envelope(avro, "items").get("contentType").toString());
+    assertEquals(
+        STRUCT_URL, envelope(avro, "payload").get("contentType").toString(), "Any: its typeUrl");
     assertEquals(
         M.readTree("{\"a\":{\"b\":true}}"),
-        M.readTree(avro.getDoc().getPayload().toString()),
+        M.readTree(envelope(avro, "doc").get("payload").toString()),
         "payload: the node's JSON");
+  }
+
+  /** The indexed envelope record the wrapper hands Avro for a dynamic field. */
+  private static GenericRecord envelope(DynAvro avro, String field) {
+    return (GenericRecord) avro.get(field);
   }
 
   @Test
@@ -106,9 +113,9 @@ class JacksonDynamicWktTest {
     for (JsonNode payload : List.of(structAny(), opaqueAny())) {
       Dyn dyn = dyn(payload);
 
-      ByteBuffer binary = DynAvroConverter.fromRecord(dyn).toByteBuffer();
+      ByteBuffer binary = DynAvro.of(dyn).toByteBuffer();
 
-      assertEquals(dyn, DynAvroConverter.toRecord(DynAvro.fromByteBuffer(binary)));
+      assertEquals(dyn, DynAvro.fromByteBuffer(binary).record());
     }
   }
 }

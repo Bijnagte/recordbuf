@@ -22,7 +22,8 @@ byte[] wire = s.toByteArray();            // protobuf wire format (codec: Sub.Su
 Sub back = Sub.fromBytes(wire);           // unknown fields kept in back.unknownFields()
 
 String json = new ObjectMapper().writeValueAsString(s);   // Jackson surface (default on)
-SubAvro avro = SubAvroConverter.fromRecord(s);            // Avro bridge (default on)
+SubAvro avro = SubAvro.of(s);                             // Avro bridge (default on): a wrapper
+Sub fromAvro = avro.record();
 ```
 
 A `service` in the file adds a `<Service>Grpc` class with the gRPC server base class and client
@@ -102,7 +103,7 @@ PetId key = pet.toPetId().toKey();  // the id without unknown fields or JSON ext
 - **The builder** keeps one sub-builder per view and creates it on the first flat setter, from the view
   already set, if any. A whole-view setter replaces it. `build()` builds the sub-builders, and a view
   no setter touched stays null, so a required view that was never set still fails construction.
-- **Formats.** The codec, the `Interop` converter, the Avro converter and the gRPC marshallers treat a
+- **Formats.** The codec, the `Interop` converter, the Avro wrapper and the gRPC marshallers treat a
   view field as the nested message it is on the wire. The Jackson surface is flat: every field of the
   tree is a property of the composite's JSON object, and the composite's JSON creator builds each view
   from them. A required view is always built on read: flat JSON cannot tell an absent one from an

@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.golden.GoldenFormat;
+import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
 import bijnagte.recordbuf.fixture.wideshapes.rec.Color;
 import bijnagte.recordbuf.fixture.wideshapes.rec.Leaf;
 import bijnagte.recordbuf.fixture.wideshapes.rec.NarrowA;
@@ -633,5 +635,35 @@ class WideShapesTest {
           }
         });
     return message(number, body);
+  }
+
+  /**
+   * The chunked Avro wrapper of {@code Wide} and the narrow wrappers of the same fields, every
+   * field set and each oneof case: the custom coders and the indexed {@code get} and {@code put}
+   * write the same bytes, and every path (a reversed writer included) reads them back to the
+   * record.
+   */
+  @Test
+  void avroWrappersAgreeAcrossThePathsForWideAndNarrowRecords() throws Exception {
+    AvroBinaryFormat custom = new AvroBinaryFormat();
+    List<Object> records = new ArrayList<>();
+    records.add(narrowA());
+    for (int pick = 0; pick < PICK_CASES; pick++) {
+      records.add(narrowBOf(pick));
+      records.add(wideOf(pick));
+    }
+    for (Object record : records) {
+      byte[] bytes = custom.serialize(record);
+      // The Avro schema keeps a repeated timestamp to the millisecond, so the record that comes
+      // back is the custom path's, which the other paths must match.
+      Object expected = custom.deserialize(bytes, record.getClass());
+      for (GoldenFormat variant : custom.variants()) {
+        GoldenFormat.Binary path = (GoldenFormat.Binary) variant;
+        if (!path.reverseOnly()) {
+          assertArrayEquals(bytes, path.serialize(record), path.label());
+        }
+        assertEquals(expected, path.deserialize(bytes, record.getClass()), path.label());
+      }
+    }
   }
 }

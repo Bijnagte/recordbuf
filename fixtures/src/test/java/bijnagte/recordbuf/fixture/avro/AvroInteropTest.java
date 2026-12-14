@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import org.apache.avro.generic.IndexedRecord;
 import org.apache.avro.util.ClassSecurityValidator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -18,16 +19,17 @@ import org.junit.jupiter.api.Test;
 /**
  * U6 (KTD11 partial): the fixtures interop oracle for the v1 Avro bridge.
  *
- * <p>Proves the three properties that lock the bridge:
+ * <p>Proves the three properties that lock the bridge (here through the generated wrapper: {@code
+ * XAvro.of(record)} and {@code .record()}):
  *
  * <ol>
- *   <li><b>Record↔SpecificRecord round-trip</b> — {@code record → SampleAvro → record == original}
- *       for every supported scalar family (int, string, bytes), covering the converter's per-field
- *       rules: {@code .toString()} for string fields, {@code ByteBuffer ↔ byte[]} for bytes fields,
- *       direct passthrough for int fields, and {@code UnknownFields.empty()} on the record side.
+ *   <li><b>Record↔SpecificRecord round-trip</b> — {@code record → SampleAvro.of → record() ==
+ *       original} for every supported scalar family (int, string, bytes), covering the wrapper's
+ *       per-field rules: a {@code CharSequence} for string fields, {@code ByteBuffer ↔ Bytes} for
+ *       bytes fields, direct passthrough for int fields, and {@code UnknownFields.empty()} on the
+ *       record side.
  *   <li><b>Avro binary round-trip</b> — {@code SampleAvro.toByteBuffer → SampleAvro.fromByteBuffer}
- *       returns an equal record, proving the specific record produced by {@code SpecificCompiler}
- *       is a working Avro type.
+ *       returns an equal record, proving the generated wrapper is a working Avro type.
  *   <li><b>Record is Avro-free</b> — a generated record (the recordbuf {@link
  *       bijnagte.recordbuf.fixture.i32.rec.Sample}) has no {@code org.apache.avro} import in its
  *       source, confirming R22 (the record stays free of Avro on its classpath).
@@ -54,7 +56,7 @@ class AvroInteropTest {
     // same
     // package. Listing by name avoids importing every generated type into this test.
     var b = ClassSecurityValidator.builder();
-    for (String pkg : List.of("i32", "string", "bytes")) {
+    for (String pkg : List.of("i32", "string", "bytes", "wellknown")) {
       b.add("bijnagte.recordbuf.fixture." + pkg + ".SampleAvro");
       b.add("bijnagte.recordbuf.fixture." + pkg + ".RecordbufUnknownField");
     }
@@ -69,11 +71,10 @@ class AvroInteropTest {
         bijnagte.recordbuf.fixture.i32.rec.Sample.builder().a(42).build();
 
     bijnagte.recordbuf.fixture.i32.SampleAvro s =
-        bijnagte.recordbuf.fixture.i32.rec.SampleAvroConverter.fromRecord(original);
-    assertEquals(42, s.getA());
+        bijnagte.recordbuf.fixture.i32.SampleAvro.of(original);
+    assertEquals(42, s.get("a"));
 
-    bijnagte.recordbuf.fixture.i32.rec.Sample back =
-        bijnagte.recordbuf.fixture.i32.rec.SampleAvroConverter.toRecord(s);
+    bijnagte.recordbuf.fixture.i32.rec.Sample back = s.record();
     assertEquals(original, back, "i32 record must survive a round trip through SampleAvro");
   }
 
@@ -83,12 +84,10 @@ class AvroInteropTest {
         bijnagte.recordbuf.fixture.i32.rec.Sample.builder().build(); // a = 0
 
     bijnagte.recordbuf.fixture.i32.SampleAvro s =
-        bijnagte.recordbuf.fixture.i32.rec.SampleAvroConverter.fromRecord(original);
-    assertEquals(0, s.getA());
+        bijnagte.recordbuf.fixture.i32.SampleAvro.of(original);
+    assertEquals(0, s.get("a"));
 
-    bijnagte.recordbuf.fixture.i32.rec.Sample back =
-        bijnagte.recordbuf.fixture.i32.rec.SampleAvroConverter.toRecord(s);
-    assertEquals(original, back);
+    assertEquals(original, s.record());
   }
 
   // ── string round-trip ──────────────────────────────────────────────────────
@@ -99,14 +98,13 @@ class AvroInteropTest {
         bijnagte.recordbuf.fixture.string.rec.Sample.builder().a("héllo").b("world").c("").build();
 
     bijnagte.recordbuf.fixture.string.SampleAvro s =
-        bijnagte.recordbuf.fixture.string.rec.SampleAvroConverter.fromRecord(original);
-    assertEquals("héllo", s.getA().toString());
-    assertEquals("world", s.getB().toString());
-    assertEquals("", s.getC().toString());
+        bijnagte.recordbuf.fixture.string.SampleAvro.of(original);
+    assertEquals("héllo", s.get("a").toString());
+    assertEquals("world", s.get("b").toString());
+    assertEquals("", s.get("c").toString());
 
-    bijnagte.recordbuf.fixture.string.rec.Sample back =
-        bijnagte.recordbuf.fixture.string.rec.SampleAvroConverter.toRecord(s);
-    assertEquals(original, back, "string record must survive a round trip through SampleAvro");
+    assertEquals(
+        original, s.record(), "string record must survive a round trip through SampleAvro");
   }
 
   // ── bytes round-trip ───────────────────────────────────────────────────────
@@ -120,14 +118,12 @@ class AvroInteropTest {
         bijnagte.recordbuf.fixture.bytes.rec.Sample.builder().a(Bytes.of(a)).b(Bytes.of(b)).build();
 
     bijnagte.recordbuf.fixture.bytes.SampleAvro s =
-        bijnagte.recordbuf.fixture.bytes.rec.SampleAvroConverter.fromRecord(original);
-    // SampleAvro stores bytes as ByteBuffer; content must be preserved.
-    assertArrayEquals(a, s.getA().array(), "field a bytes must survive fromRecord");
-    assertArrayEquals(b, s.getB().array(), "field b bytes must survive fromRecord");
+        bijnagte.recordbuf.fixture.bytes.SampleAvro.of(original);
+    // The wrapper hands Avro its bytes as a ByteBuffer; content must be preserved.
+    assertArrayEquals(a, remaining((ByteBuffer) s.get("a")), "field a bytes must survive of");
+    assertArrayEquals(b, remaining((ByteBuffer) s.get("b")), "field b bytes must survive of");
 
-    bijnagte.recordbuf.fixture.bytes.rec.Sample back =
-        bijnagte.recordbuf.fixture.bytes.rec.SampleAvroConverter.toRecord(s);
-    assertEquals(original, back, "bytes record must survive a round trip through SampleAvro");
+    assertEquals(original, s.record(), "bytes record must survive a round trip through SampleAvro");
   }
 
   @Test
@@ -136,13 +132,12 @@ class AvroInteropTest {
         bijnagte.recordbuf.fixture.bytes.rec.Sample.builder().build();
 
     bijnagte.recordbuf.fixture.bytes.SampleAvro s =
-        bijnagte.recordbuf.fixture.bytes.rec.SampleAvroConverter.fromRecord(original);
-    // fromRecord wraps byte[0] → ByteBuffer with size 0.
-    assertTrue(s.getA() != null && s.getA().remaining() == 0, "empty byte[] field must round-trip");
+        bijnagte.recordbuf.fixture.bytes.SampleAvro.of(original);
+    // An empty value wraps to a ByteBuffer of size 0.
+    ByteBuffer a = (ByteBuffer) s.get("a");
+    assertTrue(a != null && a.remaining() == 0, "empty byte[] field must round-trip");
 
-    bijnagte.recordbuf.fixture.bytes.rec.Sample back =
-        bijnagte.recordbuf.fixture.bytes.rec.SampleAvroConverter.toRecord(s);
-    assertEquals(original, back);
+    assertEquals(original, s.record());
   }
 
   // ── WKT duration: the avro pair is the canonical WKT seconds+nanos decomposition ────
@@ -151,19 +146,18 @@ class AvroInteropTest {
   void wellKnownDurationRoundTripsThroughAvro() {
     // 1h 500ms: whole seconds AND a fractional part -- the pair the generator's
     // seconds+nanos decomposition must carry both halves of (the pre-fix generator
-    // dropped the fractional 500ms in toRecord).
+    // dropped the fractional 500ms when reading back).
     Duration d = Duration.ofMillis(3_600_500);
     bijnagte.recordbuf.fixture.wellknown.rec.Sample original =
         bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().span(d).build();
 
     bijnagte.recordbuf.fixture.wellknown.SampleAvro s =
-        bijnagte.recordbuf.fixture.wellknown.rec.SampleAvroConverter.fromRecord(original);
-    assertEquals(3600, s.getSpan().getSeconds());
-    assertEquals(500_000_000, s.getSpan().getNanos());
+        bijnagte.recordbuf.fixture.wellknown.SampleAvro.of(original);
+    IndexedRecord span = (IndexedRecord) s.get("span");
+    assertEquals(3600L, span.get(0));
+    assertEquals(500_000_000, span.get(1));
 
-    bijnagte.recordbuf.fixture.wellknown.rec.Sample back =
-        bijnagte.recordbuf.fixture.wellknown.rec.SampleAvroConverter.toRecord(s);
-    assertEquals(d, back.span()); // note: the full record cannot be == compared -- an
+    assertEquals(d, s.record().span()); // note: the full record cannot be == compared -- an
     // empty FieldMask normalizes its avro bridge to null (a documented quirk, orthogonal
     // to the duration fix under test here).
   }
@@ -176,19 +170,18 @@ class AvroInteropTest {
         bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().span(d).build();
 
     bijnagte.recordbuf.fixture.wellknown.SampleAvro s =
-        bijnagte.recordbuf.fixture.wellknown.rec.SampleAvroConverter.fromRecord(original);
-    assertEquals(0, s.getSpan().getSeconds());
-    assertEquals(250_000_000, s.getSpan().getNanos());
+        bijnagte.recordbuf.fixture.wellknown.SampleAvro.of(original);
+    IndexedRecord span = (IndexedRecord) s.get("span");
+    assertEquals(0L, span.get(0));
+    assertEquals(250_000_000, span.get(1));
 
-    bijnagte.recordbuf.fixture.wellknown.rec.Sample back =
-        bijnagte.recordbuf.fixture.wellknown.rec.SampleAvroConverter.toRecord(s);
-    assertEquals(d, back.span());
+    assertEquals(d, s.record().span());
   }
 
   @Test
-  void wellKnownHugeDurationRoundTripsThroughAvro() {
-    // Beyond ~292 years Duration.toNanos() overflows: the converter must take the nano fraction
-    // from toNanosPart() instead.
+  void wellKnownHugeDurationRoundTripsThroughAvro() throws IOException {
+    // Beyond ~292 years Duration.toNanos() overflows: the wrapper must take the nano fraction
+    // from toNanosPart() instead. Both wrapper paths: the indexed get, and the encoded bytes.
     for (Duration d :
         List.of(
             Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
@@ -198,45 +191,53 @@ class AvroInteropTest {
           bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().span(d).build();
 
       bijnagte.recordbuf.fixture.wellknown.SampleAvro s =
-          bijnagte.recordbuf.fixture.wellknown.rec.SampleAvroConverter.fromRecord(original);
+          bijnagte.recordbuf.fixture.wellknown.SampleAvro.of(original);
 
+      IndexedRecord span = (IndexedRecord) s.get("span");
+      assertEquals(d.toSeconds(), span.get(0), d.toString());
+      assertEquals(d.toNanosPart(), span.get(1), d.toString());
       assertEquals(
           d,
-          bijnagte.recordbuf.fixture.wellknown.rec.SampleAvroConverter.toRecord(s).span(),
+          bijnagte.recordbuf.fixture.wellknown.SampleAvro.fromByteBuffer(s.toByteBuffer())
+              .record()
+              .span(),
           d.toString());
     }
   }
 
-  // ── Avro binary round-trip (proves SpecificCompiler product is a working Avro type) ───
+  // ── Avro binary round-trip (proves the wrapper is a working Avro type) ───
 
   @Test
-  void converterOutputEncodesToAvroBinary() throws IOException {
-    // fromRecord builds the specific record through its no-arg constructor, so every non-nullable
-    // field -- the unknown-field carrier array included -- must be set or the binary write fails.
+  void wrapperOutputEncodesToAvroBinary() throws IOException {
     bijnagte.recordbuf.fixture.i32.rec.Sample original =
         bijnagte.recordbuf.fixture.i32.rec.Sample.builder().a(7).build();
 
-    ByteBuffer encoded =
-        bijnagte.recordbuf.fixture.i32.rec.SampleAvroConverter.fromRecord(original).toByteBuffer();
+    ByteBuffer encoded = bijnagte.recordbuf.fixture.i32.SampleAvro.of(original).toByteBuffer();
 
     assertEquals(
-        original,
-        bijnagte.recordbuf.fixture.i32.rec.SampleAvroConverter.toRecord(
-            bijnagte.recordbuf.fixture.i32.SampleAvro.fromByteBuffer(encoded)));
+        original, bijnagte.recordbuf.fixture.i32.SampleAvro.fromByteBuffer(encoded).record());
   }
 
   @Test
   void i32_binaryAvroRoundTrip() throws IOException {
     bijnagte.recordbuf.fixture.i32.SampleAvro original =
-        bijnagte.recordbuf.fixture.i32.SampleAvro.newBuilder().setA(12345).build();
+        bijnagte.recordbuf.fixture.i32.SampleAvro.of(
+            bijnagte.recordbuf.fixture.i32.rec.Sample.builder().a(12345).build());
 
     // toByteBuffer()/fromByteBuffer() use BinaryMessageEncoder/Decoder;
-    // @BeforeAll's addTrustedClassesFromCurrentPackages() permits the generated class.
+    // @BeforeAll trusts the generated class.
     ByteBuffer encoded = original.toByteBuffer();
     bijnagte.recordbuf.fixture.i32.SampleAvro decoded =
         bijnagte.recordbuf.fixture.i32.SampleAvro.fromByteBuffer(encoded);
     assertEquals(original, decoded, "i32 SampleAvro must round-trip through Avro binary encoding");
-    assertEquals(12345, decoded.getA());
+    assertEquals(12345, decoded.get("a"));
+  }
+
+  /** The bytes between a buffer's position and its limit, leaving the buffer's position as is. */
+  private static byte[] remaining(ByteBuffer buffer) {
+    byte[] out = new byte[buffer.remaining()];
+    buffer.duplicate().get(out);
+    return out;
   }
 
   // ── Record is Avro-free (R22) ─────────────────────────────────────────────

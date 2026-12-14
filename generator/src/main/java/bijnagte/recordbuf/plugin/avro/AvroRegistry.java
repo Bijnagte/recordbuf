@@ -14,12 +14,14 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -55,6 +57,12 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AvroRegistry {
 
+  /**
+   * The suffix every reachable record's name carries, so the generated classes are recognizable as
+   * Avro output and cannot collide with a record of the same proto name in the same package.
+   */
+  private static final String AVRO_SUFFIX = "Avro";
+
   /** The fixed name of the unknown-field entry record every bridged record references. */
   public static final String UNKNOWN_FIELDS_ENTRY = "RecordbufUnknownField";
 
@@ -75,7 +83,6 @@ public final class AvroRegistry {
   public static final String DYNAMIC_WKT_ENTRY = "RecordbufDynamicWkt";
 
   private final String documentNamespace;
-  private final String entryRecordName;
   private final Map<String, String> nameByFqn;
   private final Map<String, String> namespaceByFqn;
   private final Map<String, Message> messageByFqn;
@@ -88,11 +95,35 @@ public final class AvroRegistry {
    */
   private final boolean jacksonOn;
 
-  /** Whether some reachable regular field maps to the dynamic-WKT envelope. */
-  private final boolean hasEnvelopeField;
+  /**
+   * The namespace of every field and oneof member of a reachable message. Identity-keyed: a field
+   * is one declaration, and two equal fields of different messages are different fields.
+   */
+  private final IdentityHashMap<Field, String> namespaceByField;
 
-  /** The (possibly disambiguated) name of the shared dynamic-well-known-type envelope record. */
-  private final String dynamicWktEntryName;
+  /**
+   * The name of the unknown-field entry record each reachable namespace defines (possibly
+   * disambiguated), in first-seen namespace order.
+   */
+  private final Map<String, String> entryNameByNamespace;
+
+  /**
+   * The namespaces whose records ride the shared oneof-value wrapper, so each defines a copy, with
+   * the named branches of each copy's value union.
+   */
+  private final Map<String, Set<OneofValueUnions.Branch>> oneofValueBranches;
+
+  /** The branches this document's own oneofs need of the shared value union. */
+  private final Set<OneofValueUnions.Branch> ownOneofValueBranches;
+
+  /** The dedicated wrapper of each oneof with two cases of one message. Identity-keyed. */
+  private final IdentityHashMap<Oneof, DedicatedValue> dedicatedByOneof;
+
+  /**
+   * The (possibly disambiguated) name of the dynamic-well-known-type envelope record in each
+   * namespace that defines a copy of it.
+   */
+  private final Map<String, String> dynamicWktNameByNamespace;
 
   /**
    * The singular message fields that close a cycle (see {@link #isCycleClosing}). Identity-keyed: a
@@ -106,7 +137,6 @@ public final class AvroRegistry {
   private AvroRegistry(
       boolean logicalTypes,
       String documentNamespace,
-      String entryRecordName,
       Map<String, String> nameByFqn,
       Map<String, String> namespaceByFqn,
       Map<String, Message> messageByFqn,
@@ -114,12 +144,15 @@ public final class AvroRegistry {
       Set<String> enumFqns,
       Map<String, String> recordPackageByFqn,
       boolean jacksonOn,
-      boolean hasEnvelopeField,
-      String dynamicWktEntryName,
+      IdentityHashMap<Field, String> namespaceByField,
+      Map<String, String> entryNameByNamespace,
+      Map<String, Set<OneofValueUnions.Branch>> oneofValueBranches,
+      Set<OneofValueUnions.Branch> ownOneofValueBranches,
+      IdentityHashMap<Oneof, DedicatedValue> dedicatedByOneof,
+      Map<String, String> dynamicWktNameByNamespace,
       Set<Field> cycleClosingFields) {
     this.logicalTypes = logicalTypes;
     this.documentNamespace = documentNamespace;
-    this.entryRecordName = entryRecordName;
     this.nameByFqn = nameByFqn;
     this.namespaceByFqn = namespaceByFqn;
     this.messageByFqn = messageByFqn;
@@ -127,8 +160,12 @@ public final class AvroRegistry {
     this.enumFqns = enumFqns;
     this.recordPackageByFqn = recordPackageByFqn;
     this.jacksonOn = jacksonOn;
-    this.hasEnvelopeField = hasEnvelopeField;
-    this.dynamicWktEntryName = dynamicWktEntryName;
+    this.namespaceByField = namespaceByField;
+    this.entryNameByNamespace = entryNameByNamespace;
+    this.oneofValueBranches = oneofValueBranches;
+    this.ownOneofValueBranches = ownOneofValueBranches;
+    this.dedicatedByOneof = dedicatedByOneof;
+    this.dynamicWktNameByNamespace = dynamicWktNameByNamespace;
     this.cycleClosingFields = cycleClosingFields;
   }
 
@@ -153,6 +190,20 @@ public final class AvroRegistry {
    */
   public static AvroRegistry build(
       ProtoFile file, Message root, @Nullable FileTable table, boolean logicalTypes) {
+    return build(file, root, table, logicalTypes, new OneofValueUnions());
+  }
+
+  /**
+   * As {@link #build(ProtoFile, Message, FileTable, boolean)}, with the request-wide {@code
+   * unions}: every namespace's shared oneof-value union holds at least the branches the index lists
+   * for it, so documents of one namespace define it the same way.
+   */
+  static AvroRegistry build(
+      ProtoFile file,
+      Message root,
+      @Nullable FileTable table,
+      boolean logicalTypes,
+      OneofValueUnions unions) {
     String documentNamespace = AvroSchemaGenerator.avroNamespace(file.protoPackage());
     boolean jacksonOn = file.jackson();
 
@@ -244,48 +295,83 @@ public final class AvroRegistry {
       recordPackageByFqn.put(e.getKey(), AvroBridge.recordPkg(e.getValue().file()));
     }
 
-    // The shared unknown-field entry record: fixed name, disambiguated/failing loud only if a
-    // reachable name would occupy it (reachable names carry the "Avro" suffix, so in practice it
-    // never does).
-    String entryName = UNKNOWN_FIELDS_ENTRY;
-    String entryKey = namespaceKeyRaw(documentNamespace, entryName);
-    if (claimedNames.containsKey(entryKey)) {
-      String segment = lastSegment(documentNamespace);
-      if (segment.isEmpty()) {
-        throw new AvroUnsupportedException(
-            UNKNOWN_FIELDS_ENTRY,
-            "a reachable message occupies the unknown-field entry record's name; the Avro bridge "
-                + "cannot disambiguate");
+    // The shared records (unknown-field entry, oneof-value wrapper, dynamic-WKT envelope) are
+    // defined once in each namespace whose records use them, and a record refers to its own
+    // namespace's copy: Avro resolves a short name against the enclosing namespace.
+    IdentityHashMap<Field, String> namespaceByField = new IdentityHashMap<>();
+    Map<String, String> entryNameByNamespace = new LinkedHashMap<>();
+    Set<String> oneofValueNamespaces = new LinkedHashSet<>();
+    Set<OneofValueUnions.Branch> ownBranches = new LinkedHashSet<>();
+    Set<String> envelopeFieldNamespaces = new LinkedHashSet<>();
+    IdentityHashMap<Oneof, DedicatedValue> dedicatedByOneof = new IdentityHashMap<>();
+    for (Entry entry : entries.values()) {
+      String namespace = entry.namespace();
+      entryNameByNamespace.put(namespace, "");
+      for (Field f : entry.message().fields()) {
+        namespaceByField.put(f, namespace);
+        if (isEnvelopeField(f, jacksonOn)) {
+          envelopeFieldNamespaces.add(namespace);
+        }
       }
-      entryName = segment + UNKNOWN_FIELDS_ENTRY;
-      if (claimedNames.containsKey(namespaceKeyRaw(documentNamespace, entryName))) {
-        throw new AvroUnsupportedException(
-            entryName,
-            "a reachable message occupies the unknown-field entry record's name; the Avro bridge "
-                + "cannot disambiguate");
+      for (Oneof oneof : entry.message().oneofs()) {
+        // A oneof with two cases of one message rides a wrapper record of its own, so the shared
+        // wrapper (whose definition is per document) never depends on it.
+        boolean dedicated = AvroSchemaGenerator.hasSharedMessageCase(oneof);
+        if (dedicated) {
+          DedicatedValue value = dedicatedValue(entry, oneof, nameByFqn, claimedNames);
+          dedicatedByOneof.put(oneof, value);
+        }
+        for (Field member : oneof.members()) {
+          namespaceByField.put(member, namespace);
+          if (dedicated) {
+            if (isEnvelopeField(member, jacksonOn)) {
+              envelopeFieldNamespaces.add(namespace);
+            }
+            continue;
+          }
+          if (AvroSchemaGenerator.ridesValueWrapper(member, oneof, jacksonOn)) {
+            oneofValueNamespaces.add(namespace);
+          }
+          OneofValueUnions.Branch branch = AvroSchemaGenerator.valueBranch(member, jacksonOn);
+          if (branch != null) {
+            ownBranches.add(branch);
+          }
+        }
       }
     }
-
-    // The shared dynamic-WKT envelope record: emitted when some reachable regular field maps to it.
-    // It is named like the unknown-field entry record and disambiguated the same way.
-    boolean hasEnvelopeField = needsEnvelope(entries, jacksonOn);
-    String dynamicName = DYNAMIC_WKT_ENTRY;
-    if (hasEnvelopeField
-        && claimedNames.containsKey(namespaceKeyRaw(documentNamespace, dynamicName))) {
-      String segment = lastSegment(documentNamespace);
-      if (segment.isEmpty()) {
-        throw new AvroUnsupportedException(
-            DYNAMIC_WKT_ENTRY,
-            "a reachable message occupies the dynamic-well-known-type envelope record's name; the"
-                + " Avro bridge cannot disambiguate");
+    // Each copy of the wrapper holds the branches the request-wide index lists for its namespace
+    // (this document's own among them), and lists the envelope when any of them is one, so the
+    // namespace then defines the envelope too.
+    Map<String, Set<OneofValueUnions.Branch>> oneofValueBranches = new LinkedHashMap<>();
+    Set<String> envelopeNamespaces = new LinkedHashSet<>(envelopeFieldNamespaces);
+    for (String namespace : oneofValueNamespaces) {
+      Set<OneofValueUnions.Branch> branches = new LinkedHashSet<>(unions.in(namespace));
+      branches.addAll(ownBranches);
+      oneofValueBranches.put(namespace, branches);
+      if (branches.contains(OneofValueUnions.Branch.ENVELOPE)) {
+        envelopeNamespaces.add(namespace);
       }
-      dynamicName = segment + DYNAMIC_WKT_ENTRY;
+    }
+    Map<String, String> dynamicWktNameByNamespace = new LinkedHashMap<>();
+    for (String namespace : new ArrayList<>(entryNameByNamespace.keySet())) {
+      entryNameByNamespace.put(
+          namespace,
+          sharedRecordName(
+              UNKNOWN_FIELDS_ENTRY, namespace, claimedNames, "the unknown-field entry record"));
+      if (envelopeNamespaces.contains(namespace)) {
+        dynamicWktNameByNamespace.put(
+            namespace,
+            sharedRecordName(
+                DYNAMIC_WKT_ENTRY,
+                namespace,
+                claimedNames,
+                "the dynamic-well-known-type envelope record"));
+      }
     }
 
     return new AvroRegistry(
         logicalTypes,
         documentNamespace,
-        entryName,
         nameByFqn,
         namespaceByFqn,
         messageByFqn,
@@ -293,9 +379,63 @@ public final class AvroRegistry {
         collectEnums(entries, enumIndexes),
         recordPackageByFqn,
         jacksonOn,
-        hasEnvelopeField,
-        dynamicName,
+        namespaceByField,
+        entryNameByNamespace,
+        oneofValueBranches,
+        ownBranches,
+        dedicatedByOneof,
+        dynamicWktNameByNamespace,
         cycleClosingFields(entries));
+  }
+
+  /**
+   * The dedicated wrapper of a oneof with two cases of one message, named after its owner record
+   * and the oneof. The name goes through the same collision check as the reachable records.
+   */
+  private static DedicatedValue dedicatedValue(
+      Entry entry, Oneof oneof, Map<String, String> nameByFqn, Map<String, String> claimedNames) {
+    String ownerName = Objects.requireNonNull(nameByFqn.get(entry.fqn()));
+    String name =
+        ownerName.substring(0, ownerName.length() - AVRO_SUFFIX.length())
+            + oneof.ifaceName()
+            + "Value"
+            + AVRO_SUFFIX;
+    String owner = entry.fqn() + "#" + oneof.name();
+    String claimed = claimedNames.putIfAbsent(namespaceKey(entry, name), owner);
+    if (claimed != null) {
+      throw new AvroUnsupportedException(
+          name,
+          "the wrapper of oneof "
+              + oneof.name()
+              + " of message "
+              + entry.message().name()
+              + " name-collides with "
+              + claimed
+              + " in Avro namespace '"
+              + entry.namespace()
+              + "'; the Avro bridge cannot disambiguate");
+    }
+    return new DedicatedValue(entry.namespace(), name, oneof);
+  }
+
+  /**
+   * The name of a shared record in one namespace: its fixed name, or that name prefixed with the
+   * namespace's last segment when a reachable message occupies it (reachable names carry the {@code
+   * Avro} suffix, so in practice neither does).
+   */
+  private static String sharedRecordName(
+      String fixedName, String namespace, Map<String, String> claimedNames, String what) {
+    if (!claimedNames.containsKey(namespaceKeyRaw(namespace, fixedName))) {
+      return fixedName;
+    }
+    String segment = lastSegment(namespace);
+    String name = segment + fixedName;
+    if (segment.isEmpty() || claimedNames.containsKey(namespaceKeyRaw(namespace, name))) {
+      throw new AvroUnsupportedException(
+          fixedName,
+          "a reachable message occupies " + what + "'s name; the Avro bridge cannot disambiguate");
+    }
+    return name;
   }
 
   /**
@@ -644,9 +784,22 @@ public final class AvroRegistry {
     return documentNamespace;
   }
 
-  /** The name of the shared unknown-field entry record for this document. */
-  public String entryRecordName() {
-    return entryRecordName;
+  /** The namespaces of the reachable messages, in first-seen order. */
+  public Set<String> namespaces() {
+    return Collections.unmodifiableSet(entryNameByNamespace.keySet());
+  }
+
+  /**
+   * The name of the unknown-field entry record defined in a reachable namespace.
+   *
+   * @throws IllegalArgumentException when no reachable message is in {@code namespace}
+   */
+  public String entryRecordName(String namespace) {
+    String name = entryNameByNamespace.get(namespace);
+    if (name == null) {
+      throw new IllegalArgumentException("no reachable message in namespace '" + namespace + "'");
+    }
+    return name;
   }
 
   /** True when the bridged file is {@code recordbuf.jackson}-enabled. */
@@ -655,15 +808,101 @@ public final class AvroRegistry {
   }
 
   /**
-   * Whether some reachable regular field maps to the dynamic-WKT envelope (the document emits it).
+   * The wrapper record of a oneof with two cases of one message: a record of its own, defined once
+   * in its owner's namespace, carrying that oneof's wrapper-riding members only.
+   *
+   * @param namespace the owner's namespace, where the record is defined
+   * @param name the record's name: the owner's Avro name without its {@code Avro} suffix, the
+   *     capitalized oneof name, {@code Value} and the {@code Avro} suffix
+   * @param oneof the oneof it carries
    */
-  public boolean hasEnvelopeField() {
-    return hasEnvelopeField;
+  public record DedicatedValue(String namespace, String name, Oneof oneof) {}
+
+  /** The name of the wrapper record a oneof's wrapper-riding members ride. */
+  public String oneofValueName(Oneof oneof) {
+    DedicatedValue dedicated = dedicatedByOneof.get(oneof);
+    return dedicated == null ? ONEOF_VALUE_ENTRY : dedicated.name();
   }
 
-  /** The (possibly disambiguated) name of the shared dynamic-well-known-type envelope record. */
-  public String dynamicWktEntryName() {
-    return dynamicWktEntryName;
+  /** The dedicated wrapper records defined in {@code namespace}, sorted by name. */
+  public List<DedicatedValue> dedicatedValuesIn(String namespace) {
+    return dedicatedByOneof.values().stream()
+        .filter(value -> value.namespace().equals(namespace))
+        .sorted(Comparator.comparing(DedicatedValue::name))
+        .toList();
+  }
+
+  /** Whether a oneof rides a dedicated wrapper rather than the shared one. */
+  public boolean hasDedicatedValue(Oneof oneof) {
+    return dedicatedByOneof.containsKey(oneof);
+  }
+
+  /** Whether {@code namespace} defines the shared oneof-value wrapper record. */
+  public boolean hasOneofValueIn(String namespace) {
+    return oneofValueBranches.containsKey(namespace);
+  }
+
+  /**
+   * The named branches {@code namespace}'s shared oneof-value union holds besides its primitive
+   * ones, in union order.
+   *
+   * @throws IllegalArgumentException when {@code namespace} defines no shared oneof-value wrapper
+   */
+  Set<OneofValueUnions.Branch> oneofValueBranchesIn(String namespace) {
+    Set<OneofValueUnions.Branch> branches = oneofValueBranches.get(namespace);
+    if (branches == null) {
+      throw new IllegalArgumentException("no oneof-value record in namespace '" + namespace + "'");
+    }
+    return Collections.unmodifiableSet(branches);
+  }
+
+  /**
+   * Adds the branches this document's own oneofs need of the shared value union to {@code unions},
+   * for every namespace of this document that defines the wrapper.
+   */
+  void contributeTo(OneofValueUnions unions) {
+    for (String namespace : oneofValueBranches.keySet()) {
+      unions.merge(namespace, ownOneofValueBranches);
+    }
+  }
+
+  /** Whether {@code namespace} defines the dynamic-well-known-type envelope record. */
+  public boolean hasEnvelopeIn(String namespace) {
+    return dynamicWktNameByNamespace.containsKey(namespace);
+  }
+
+  /**
+   * The name of the dynamic-well-known-type envelope record defined in {@code namespace}.
+   *
+   * @throws IllegalArgumentException when {@code namespace} defines no envelope
+   */
+  public String dynamicWktEntryName(String namespace) {
+    String name = dynamicWktNameByNamespace.get(namespace);
+    if (name == null) {
+      throw new IllegalArgumentException("no envelope record in namespace '" + namespace + "'");
+    }
+    return name;
+  }
+
+  /**
+   * The namespace of the message that declares a field or oneof member.
+   *
+   * @throws AvroUnsupportedException when the field belongs to no reachable message
+   */
+  public String namespaceOfField(Field f) {
+    String namespace = namespaceByField.get(f);
+    if (namespace == null) {
+      throw new AvroUnsupportedException(
+          f.name(), "field is not part of the bridged graph; the Avro bridge fails loud");
+    }
+    return namespace;
+  }
+
+  /**
+   * The name of the envelope record a dynamic-WKT field refers to: the copy in its own namespace.
+   */
+  public String dynamicWktEntryName(Field f) {
+    return dynamicWktEntryName(namespaceOfField(f));
   }
 
   /**
@@ -671,9 +910,7 @@ public final class AvroRegistry {
    * ({@code Struct}/{@code Value}/{@code ListValue}/{@code Any}) on a jackson-enabled file.
    */
   public boolean isEnvelopeField(Field f) {
-    return jacksonOn
-        && f.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
-        && wkt.nodeType() != null;
+    return isEnvelopeField(f, jacksonOn);
   }
 
   /** The {@link #isEnvelopeField(Field)} rule with an explicit jackson flag (the graph walk). */
@@ -681,28 +918,6 @@ public final class AvroRegistry {
     return jacksonOn
         && f.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
         && wkt.nodeType() != null;
-  }
-
-  /**
-   * Whether any reachable regular field or oneof member maps to the dynamic-well-known-type
-   * envelope.
-   */
-  private static boolean needsEnvelope(Map<String, Entry> entries, boolean jacksonOn) {
-    for (Entry e : entries.values()) {
-      for (Field f : e.message().fields()) {
-        if (isEnvelopeField(f, jacksonOn)) {
-          return true;
-        }
-      }
-      for (Oneof oneof : e.message().oneofs()) {
-        for (Field member : oneof.members()) {
-          if (isEnvelopeField(member, jacksonOn)) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
   }
 
   /** Every reachable message's proto FQN, in first-seen (breadth-first) order. */
@@ -743,6 +958,48 @@ public final class AvroRegistry {
   }
 
   /**
+   * The declaring file's proto package (the record's Avro namespace) for a message of this graph.
+   *
+   * @throws AvroUnsupportedException when the message is not part of this graph
+   */
+  public String requireNamespaceOf(Message m) {
+    String namespace = namespaceOfMessage(m);
+    if (namespace == null) {
+      throw new AvroUnsupportedException(
+          m.name(), "message is not part of the bridged graph; the Avro bridge fails loud");
+    }
+    return namespace;
+  }
+
+  /**
+   * How a field refers to the record of a reachable message in an Avro schema: its short name
+   * within its own namespace, its full name from another one (Avro resolves a short name against
+   * the enclosing record's namespace).
+   *
+   * @param protoFqn the referenced message's proto FQN
+   * @param from the referring field
+   * @return the reference, or null if the message is not part of this graph
+   */
+  public @Nullable String referenceTo(String protoFqn, Field from) {
+    return referenceFrom(protoFqn, namespaceOfField(from));
+  }
+
+  /**
+   * How a record of namespace {@code fromNamespace} refers to the record of a reachable message.
+   *
+   * @return the short name in the same namespace, the full name otherwise, or null if the message
+   *     is not part of this graph
+   */
+  public @Nullable String referenceFrom(String protoFqn, String fromNamespace) {
+    String name = nameByFqn.get(protoFqn);
+    String namespace = namespaceByFqn.get(protoFqn);
+    if (name == null || namespace == null) {
+      return null;
+    }
+    return namespace.isEmpty() || namespace.equals(fromNamespace) ? name : namespace + "." + name;
+  }
+
+  /**
    * The record's Java package (the {@code .rec} suffixed package) for a reachable FQN — the home of
    * its generated record and its converter, for the converter's cross-references.
    */
@@ -752,9 +1009,9 @@ public final class AvroRegistry {
 
   /**
    * The map pair-entry record name for a map field: the owning field's name capitalized with {@code
-   * Entry}, plus the {@code Avro} suffix (matching the per-message {@code *Avro} twins so the
-   * {@code SpecificCompiler} output is consistently named and excluded from Error Prone). A map
-   * with a string key uses Avro's built-in map and defines no pair record.
+   * Entry}, plus the {@code Avro} suffix (matching the per-message {@code *Avro} classes, so every
+   * Avro class of a package is named alike). A map with a string key uses Avro's built-in map and
+   * defines no pair record.
    */
   public static String mapEntryRecordName(Field f) {
     return JavaNames.cap(f.name()) + "EntryAvro";

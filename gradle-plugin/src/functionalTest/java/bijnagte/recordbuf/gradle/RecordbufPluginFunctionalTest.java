@@ -124,6 +124,46 @@ class RecordbufPluginFunctionalTest {
     assertFalse(args.contains("--protobuf-java-out"), args.toString());
   }
 
+  @Test
+  void avroNativeTrueGeneratesTheConverterAndNoWrapper() throws IOException {
+    TestProject p =
+        project("recordbuf { avroNative = true }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    p.build("generateRecordbuf");
+
+    String java = "build/generated/sources/recordbuf/main/java/stub/";
+    assertTrue(p.stubArgs("main").contains("--avro-native=true"), p.stubArgs("main").toString());
+    assertTrue(p.exists(java + "PetAvroConverter.java"));
+    assertFalse(p.exists(java + "PetAvro.java"));
+  }
+
+  @Test
+  void avroNativeFalseGeneratesTheWrapperAndNoConverter() throws IOException {
+    TestProject p =
+        project("recordbuf { avroNative = false }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    p.build("generateRecordbuf");
+
+    String java = "build/generated/sources/recordbuf/main/java/stub/";
+    assertTrue(p.stubArgs("main").contains("--avro-native=false"), p.stubArgs("main").toString());
+    assertFalse(p.exists(java + "PetAvroConverter.java"));
+    assertTrue(p.exists(java + "PetAvro.java"));
+  }
+
+  @Test
+  void avroNativeUnsetGeneratesTheWrapperAndNoConverter() throws IOException {
+    TestProject p = project("").file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    p.build("generateRecordbuf");
+
+    String java = "build/generated/sources/recordbuf/main/java/stub/";
+    assertTrue(p.stubArgs("main").stream().noneMatch(a -> a.startsWith("--avro-native")));
+    assertFalse(p.exists(java + "PetAvroConverter.java"));
+    assertTrue(p.exists(java + "PetAvro.java"));
+  }
+
   // Covers AE3.
   @Test
   void coexistsWithTheProtobufPlugin() throws IOException {

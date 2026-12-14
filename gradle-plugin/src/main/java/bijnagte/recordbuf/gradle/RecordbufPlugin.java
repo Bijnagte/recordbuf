@@ -261,6 +261,7 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
   private static void inheritSettings(GeneratorSettings settings, GeneratorSettings project) {
     settings.getAvro().convention(project.getAvro());
     settings.getAvroLogicalTypes().convention(project.getAvroLogicalTypes());
+    settings.getAvroNative().convention(project.getAvroNative());
     settings.getGraphql().convention(project.getGraphql());
     settings.getGraphqlPlainTypes().convention(project.getGraphqlPlainTypes());
     settings.getGrpc().convention(project.getGrpc());
@@ -283,6 +284,7 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
       ListProperty<String> flags, GeneratorSettings settings, ListProperty<String> projectOptions) {
     flags.addAll(flag("--avro", settings.getAvro()));
     flags.addAll(flag("--avro-logical-types", settings.getAvroLogicalTypes()));
+    flags.addAll(flag("--avro-native", settings.getAvroNative()));
     flags.addAll(flag("--graphql", settings.getGraphql()));
     flags.addAll(flag("--graphql-plain-types", settings.getGraphqlPlainTypes()));
     flags.addAll(flag("--grpc", settings.getGrpc()));

@@ -20,7 +20,7 @@ The Spring Boot application serves **one set of generated records** over REST, g
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto"] -->|"protoc + recordbuf"| rec["Records, Avro twins, converters"]
+  proto["petstore.proto"] -->|"protoc + recordbuf"| rec["Records, Avro wrappers, gRPC stubs"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
@@ -80,7 +80,7 @@ The proto splits a pet into three [views](../reference/options.md#views): `PetId
 | A graph edge from a relationship (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids` |
 | Apollo Federation entities keyed by an id view | `(recordbuf.entity) = {key: "pet_id"}` in the proto |
 | Validation constraints on every transport | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService` |
-| The **Avro** bridge | `domain/AvroEventLog` stores each order event as Avro bytes |
+| The **Avro** bridge | `domain/AvroEventLog` stores each order event as Avro bytes, through the generated `OrderEventAvro` wrapper |
 | **Schema evolution** without lockstep upgrades | `evolution/UnknownFieldsTest` |
 
 recordbuf generates the [gRPC stubs](../reference/grpc.md) from the proto's `service`s. The sample's gRPC services extend the generated server base classes, its client calls the generated stubs, and `grpc/GrpcCalls` holds the app's own error policy.
@@ -109,4 +109,4 @@ The [Quarkus sample]({{ repo_url }}/blob/main/samples/petstore-quarkus/README.md
 
 ## Native image
 
-The Micronaut and Quarkus samples also build as GraalVM native executables. `./gradlew nativeScenarioTest` in either sample builds the executable, launches it, runs the shared scenarios against it through `ExternalTarget` and stops it. Neither `check` nor `build` needs GraalVM. The generator writes the reflection metadata for the records and the Avro twins when you pass `native_image=on`; see the [native image reference](../reference/native-image.md) for what is written and how to copy it into your resources. Each sample README has a Native section listing what else its framework needed.
+The Micronaut and Quarkus samples also build as GraalVM native executables. `./gradlew nativeScenarioTest` in either sample builds the executable, launches it, runs the shared scenarios against it through `ExternalTarget` and stops it. Neither `check` nor `build` needs GraalVM. The generator writes the reflection metadata for the records and the Avro wrappers when you pass `native_image=on`; see the [native image reference](../reference/native-image.md) for what is written and how to copy it into your resources. Each sample README has a Native section listing what else its framework needed.

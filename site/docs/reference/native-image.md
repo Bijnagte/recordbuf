@@ -1,6 +1,6 @@
 # Native image
 
-The generated records, their Jackson annotations and the Avro twins are found by name at run time: Jackson reads a record's components and creators by reflection, Bean Validation reads its fields, and Avro's `SpecificData` instantiates a twin from its class name. A GraalVM native image only keeps what it is told about, so every project that builds one has to register these classes. recordbuf writes that metadata for you.
+The generated records, their Jackson annotations and the Avro wrappers are found by name at run time: Jackson reads a record's components and creators by reflection, Bean Validation reads its fields, and Avro's `SpecificData` instantiates a wrapper from its class name and reads its `MODEL$` and `SCHEMA$` fields. A GraalVM native image only keeps what it is told about, so every project that builds one has to register these classes. recordbuf writes that metadata for you.
 
 It is opt-in. Set `nativeImage = true` in the `recordbuf` block of the [Gradle plugin](../setup/gradle.md), pass the plugin parameter `native_image=on` (or `--native-image` on the [command line](../setup/cli.md)); there is no file option, because building a native image is a decision of the build, not of a proto file.
 
@@ -21,9 +21,9 @@ The path is the file's Java package (with any `package_suffix`) and its stem, so
 - the value record of each oneof case that is not a message or enum of its own, and
 - the entry record of each map field.
 
-When the Avro bridge is on for the file, it also registers each generated Avro twin (and the shared unknown-field and dynamic well-known-type twins) with its constructors.
+When the Avro bridge is on for the file, it also registers each generated Avro wrapper (and the carrier classes for the shared unknown-field, oneof-value, map-entry and dynamic well-known-type records) with its constructors and its `MODEL$` and `SCHEMA$` fields. In [native mode](bindings.md#native-mode) the same is done for the `SpecificCompiler` classes, with constructors only.
 
-`native-image.properties` is written only when the Avro bridge is on. Each twin builds an Avro `SpecificDatumReader` in its static initializer, and GraalVM would run that initializer while it builds the image, which fails on the reader's build-time thread. The file therefore carries `--initialize-at-run-time` for each twin, by its class name (not its package, which would also reach every subpackage and every other class in it).
+`native-image.properties` is written only when the Avro bridge is on. Each wrapper and carrier builds its Avro model, and a native-mode class a `SpecificDatumReader`, in its static initializer, and GraalVM would run that initializer while it builds the image, which fails on the reader's build-time thread. The file therefore carries `--initialize-at-run-time` for each of those classes, by its class name (not its package, which would also reach every subpackage and every other class in it).
 
 ## Getting it onto the class path
 

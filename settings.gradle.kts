@@ -19,6 +19,10 @@ include(":recordbuf-avro")
 project(":recordbuf-avro").projectDir = File(rootDir, "avro")
 project(":recordbuf-fixtures").projectDir = File(rootDir, "fixtures")
 
+// Never published: verifies the native Avro mode against the fixtures' goldens (see its build file).
+include(":recordbuf-fixtures-avro-native")
+project(":recordbuf-fixtures-avro-native").projectDir = File(rootDir, "fixtures-avro-native")
+
 include(":recordbuf-generator")
 project(":recordbuf-generator").projectDir = File(rootDir, "generator")
 
@@ -39,3 +43,7 @@ project(":recordbuf-bom").projectDir = File(rootDir, "bom")
 
 include(":recordbuf-benchmarks")
 project(":recordbuf-benchmarks").projectDir = File(rootDir, "benchmarks")
+
+// Never published: benchmarks the converters and native Avro classes (see its build file).
+include(":recordbuf-benchmarks-avro-native")
+project(":recordbuf-benchmarks-avro-native").projectDir = File(rootDir, "benchmarks-avro-native")

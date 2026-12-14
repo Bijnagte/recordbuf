@@ -8,6 +8,7 @@ With the [Gradle plugin](../setup/gradle.md#settings) every parameter below has 
 |---|---|---|
 | `package_suffix=.rec` | `packageSuffix` | Appends a suffix to every file's Java package, so records can live next to protobuf-java classes generated from the same `.proto`. |
 | `avro=on\|off` | `avro` | Global default for the Avro bridge (built-in default: **on**). A per-file `recordbuf.avro` option overrides it. |
+| `avro_native=on\|off` | `avroNative` | Run-wide switch for the Avro output (built-in default: **off**). Off generates a [wrapper](bindings.md#avro-wrappers) per message. On generates Avro's own `SpecificCompiler` classes plus a `<Name>AvroConverter` per message instead. There is no file option, because both modes claim the same class names; `avro` still turns the bridge on or off per file. |
 | `graphql=on\|off` | `graphql` | Global default for the GraphQL bridge (built-in default: **off**). A per-file `recordbuf.graphql` option overrides it. |
 | `grpc=on\|off` | `grpc` | Global default for [gRPC stubs](grpc.md) on files that declare a `service` (built-in default: **on**). A per-file `recordbuf.grpc` option overrides it. |
 | `jsonschema=on\|off` | `jsonSchema` | Global default for the [JSON Schema bridge](json-schema.md) (built-in default: **off**). A per-file `recordbuf.json_schema` option overrides it. Needs the Jackson surface. |
