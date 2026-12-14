@@ -12,9 +12,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericDatumWriter;
@@ -271,5 +277,89 @@ class RecordWrapperTest {
   void recordOrNullIsTheRecordOtherwise() {
     assertSame(POINT, PointWrapper.of(POINT).record());
     assertEquals(Point.DEFAULT, new PointWrapper().record());
+  }
+
+  @Test
+  @SuppressWarnings("NullAway") // the null is the point of the test
+  void holdRejectsNull() {
+    assertThrows(NullPointerException.class, () -> PointWrapper.of(null));
+  }
+
+  @Test
+  void anUnbuildableWrapperIsEqualOnlyToItselfAndHashesByIdentity() {
+    RequiredWrapper wrapper = new RequiredWrapper();
+
+    assertEquals(wrapper, wrapper);
+    assertNotEquals(wrapper, new RequiredWrapper());
+    assertNotEquals(new RequiredWrapper(), wrapper);
+    assertNotEquals(wrapper, PointWrapper.of(POINT));
+    assertEquals(System.identityHashCode(wrapper), wrapper.hashCode());
+  }
+
+  /** A wrapper that counts, and slows, each build, to expose callers that race to build. */
+  private static final class SlowWrapper extends RecordWrapper<Point, Point.Builder> {
+
+    private final AtomicInteger builds = new AtomicInteger();
+
+    @Override
+    public Schema getSchema() {
+      return PointWrapper.SCHEMA;
+    }
+
+    @Override
+    protected Point.Builder createBuilder() {
+      return Point.builder();
+    }
+
+    @Override
+    protected Point.Builder createBuilder(Point from) {
+      return from.toBuilder();
+    }
+
+    @Override
+    protected Point build(Point.Builder builder) {
+      builds.incrementAndGet();
+      try {
+        Thread.sleep(20);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return builder.build();
+    }
+
+    @Override
+    public @Nullable Object get(int field) {
+      return null;
+    }
+
+    @Override
+    public void put(int field, Object value) {
+      Point.Builder b = builder();
+      b.x = (Integer) value;
+    }
+  }
+
+  @Test
+  void concurrentCallersOfRecordShareOneBuiltRecord() throws Exception {
+    int threads = 8;
+    SlowWrapper wrapper = new SlowWrapper();
+    wrapper.put(0, 5);
+    CyclicBarrier start = new CyclicBarrier(threads);
+    try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+      List<Future<Point>> results = new ArrayList<>();
+      for (int i = 0; i < threads; i++) {
+        results.add(
+            pool.submit(() -> {
+              start.await();
+              return wrapper.record();
+            }));
+      }
+      Point first = results.get(0).get();
+      for (Future<Point> result : results) {
+        assertSame(first, result.get());
+      }
+      assertEquals(5, first.x());
+    }
+    assertEquals(1, wrapper.builds.get());
   }
 }

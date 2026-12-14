@@ -66,13 +66,14 @@ public final class PointWrapper extends RecordWrapper<Point, Point.Builder> {
 
   @Override
   public @Nullable Object get(int field) {
-    Point.Builder current = activeBuilder();
+    Point point = recordOrNull();
+    if (point == null) {
+      return null;
+    }
     return switch (field) {
-      case 0 -> current != null ? current.x : record().x();
-      case 1 ->
-          WrapperValues.copyList(
-              current != null ? current.tags : record().tags(), SCHEMA.getField("tags").schema());
-      case 2 -> current != null ? current.label : record().label();
+      case 0 -> point.x();
+      case 1 -> WrapperValues.copyList(point.tags(), SCHEMA.getField("tags").schema());
+      case 2 -> point.label();
       default -> throw new IndexOutOfBoundsException(field);
     };
   }

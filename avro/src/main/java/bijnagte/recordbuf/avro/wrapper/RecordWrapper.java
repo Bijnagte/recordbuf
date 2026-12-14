@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.avro.wrapper;
 
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
+import java.util.Objects;
 import org.apache.avro.specific.SpecificRecordBase;
 import org.jspecify.annotations.Nullable;
 
@@ -22,20 +23,28 @@ import org.jspecify.annotations.Nullable;
  * SpecificData} with its fast reader, which never calls {@code customDecode} and reads through
  * {@code get} and {@code put}.
  *
- * <p>A subclass's {@code get} must read the {@linkplain #activeBuilder() in-progress builder} when
- * there is one, and otherwise {@link #record()}, and must never hand out a collection or map the
- * record owns: a reused instance read on the indexed path is asked for {@code get(pos)}, and Avro
- * then clears the collection it received. {@link WrapperValues#copyList} and {@link
- * WrapperValues#copyMap} return fresh copies.
+ * <p>A subclass's {@code get} reads {@link #recordOrNull()}, which builds a populating wrapper's
+ * record, and must never hand out a collection or map the record owns: a reused instance read on
+ * the indexed path is asked for {@code get(pos)}, and Avro then clears the collection it received.
+ * {@link WrapperValues#copyList} and {@link WrapperValues#copyMap} return fresh copies.
  *
- * <p>Equality and hash code are those of the record, so two wrappers of equal records are equal.
+ * <p>{@link #record()} is safe under concurrent callers: the record is built once and every caller
+ * gets that instance. Populating a wrapper ({@code put}, a decode, {@link #hold}) is not meant to
+ * run concurrently with anything else, as with any Avro record.
+ *
+ * <p>Equality and hash code are those of the record, so two wrappers of equal records are equal. A
+ * wrapper whose record cannot be built (its default record violates the record's constraints) is
+ * equal only to itself and hashes by identity.
  *
  * @param <R> the recordbuf record type
  * @param <B> the record's builder type
  */
 public abstract class RecordWrapper<R, B> extends SpecificRecordBase {
 
-  private @Nullable R record;
+  /** The built or held record; written under the lock, read without it once set. */
+  private volatile @Nullable R record;
+
+  /** The in-progress builder; guarded by {@code this}. */
   private @Nullable B builder;
 
   /**
@@ -66,34 +75,46 @@ public abstract class RecordWrapper<R, B> extends SpecificRecordBase {
    * factory calls it.
    *
    * @param held the record to hold
+   * @throws NullPointerException when {@code held} is {@code null}
    */
-  protected final void hold(R held) {
-    record = held;
+  protected final synchronized void hold(R held) {
+    record = Objects.requireNonNull(held, "record");
     builder = null;
   }
 
   /**
-   * The record this wrapper stands for: the held record, the builder's result (built once), or the
-   * default record for a wrapper nothing populated.
+   * The record this wrapper stands for: the held record, the builder's result (built once, however
+   * many threads ask), or the default record for a wrapper nothing populated.
    *
    * @return the record, never {@code null}
    */
   public final R record() {
     R held = record;
-    if (held == null) {
-      B current = builder;
-      held = build(current != null ? current : createBuilder());
-      record = held;
-      builder = null;
+    if (held != null) {
+      return held;
     }
-    return held;
+    synchronized (this) {
+      held = record;
+      if (held == null) {
+        B current = builder;
+        held = build(current != null ? current : createBuilder());
+        record = held;
+        builder = null;
+      }
+      return held;
+    }
   }
 
   /**
    * The record an indexed {@code get} reads, or {@code null} when the wrapper holds no valid record
-   * yet. Avro's datum reader asks a wrapper it has just instantiated for its fields (to reuse what
-   * is there), and the default record of a message with required fields is a constraint violation:
-   * the wrapper then has nothing to hand over, and {@code null} tells the reader to build anew.
+   * yet. Avro's datum reader asks a wrapper it has just instantiated, and one it is populating, for
+   * its fields (to reuse what is there), and the default record of a message with required fields,
+   * or a record with only some of them put, is a constraint violation: the wrapper then has nothing
+   * to hand over, and {@code null} tells the reader to build anew.
+   *
+   * <p>The violation is swallowed only here, because a reader's get-then-put is how an incomplete
+   * record comes about. It is not lost: the builder stays, so {@link #record()}, which the custom
+   * encoder, {@code equals} and the caller use, throws it as soon as the record is needed complete.
    *
    * @return the record, or {@code null} when building it violates the record's constraints
    */
@@ -111,7 +132,7 @@ public abstract class RecordWrapper<R, B> extends SpecificRecordBase {
    *
    * @return the builder, the same one until {@link #record()} builds it
    */
-  protected final B builder() {
+  protected final synchronized B builder() {
     B current = builder;
     if (current == null) {
       R held = record;
@@ -128,20 +149,11 @@ public abstract class RecordWrapper<R, B> extends SpecificRecordBase {
    *
    * @return the new builder
    */
-  protected final B decodeBuilder() {
+  protected final synchronized B decodeBuilder() {
     B fresh = createBuilder();
     builder = fresh;
     record = null;
     return fresh;
-  }
-
-  /**
-   * The in-progress builder, or {@code null} when the wrapper holds a built record or nothing.
-   *
-   * @return the builder an indexed {@code get} reads before the record
-   */
-  protected final @Nullable B activeBuilder() {
-    return builder;
   }
 
   @Override
@@ -154,13 +166,17 @@ public abstract class RecordWrapper<R, B> extends SpecificRecordBase {
     if (that == this) {
       return true;
     }
-    return that instanceof RecordWrapper<?, ?> other
-        && other.getClass() == getClass()
-        && record().equals(other.record());
+    if (!(that instanceof RecordWrapper<?, ?> other) || other.getClass() != getClass()) {
+      return false;
+    }
+    R mine = recordOrNull();
+    Object theirs = other.recordOrNull();
+    return mine != null && mine.equals(theirs);
   }
 
   @Override
   public int hashCode() {
-    return record().hashCode();
+    R mine = recordOrNull();
+    return mine != null ? mine.hashCode() : System.identityHashCode(this);
   }
 }
