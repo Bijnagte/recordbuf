@@ -12,7 +12,7 @@ import org.gradle.api.provider.Property;
  */
 public interface GeneratorSettings {
 
-  /** The Avro bridge: {@code .avsc} schemas and converters ({@code --avro}). */
+  /** The Avro bridge: {@code .avsc} schemas and specific records ({@code --avro}). */
   Property<Boolean> getAvro();
 
   /** Avro logical types for format fields ({@code --avro-logical-types}). */

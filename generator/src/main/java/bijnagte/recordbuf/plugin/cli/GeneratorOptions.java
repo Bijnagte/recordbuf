@@ -20,7 +20,7 @@ final class GeneratorOptions {
       names = "--avro",
       arity = "0..1",
       fallbackValue = "true",
-      description = "Avro bridge: .avsc schemas and converters (default: on).")
+      description = "Avro bridge: .avsc schemas and specific records (default: on).")
   Boolean avro;
 
   @Option(
