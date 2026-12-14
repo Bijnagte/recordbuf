@@ -324,7 +324,7 @@ sampleDirs.forEachIndexed { index, dir ->
         // `build` only exists in the task graph when `build` is the entry point; under `check` the
         // modules' `check` and `test` tasks are what run the generator, so order after those too.
         mustRunAfter(
-            listOf("generator", "runtime", "json", "avro", "graphql", "grpc", "codegen", "options", "fixtures", "fixtures-avro-native", "benchmarks")
+            listOf("generator", "runtime", "json", "avro", "graphql", "grpc", "codegen", "options", "fixtures", "fixtures-avro-native", "benchmarks", "benchmarks-avro-native")
                 .flatMap { listOf(":recordbuf-$it:build", ":recordbuf-$it:check", ":recordbuf-$it:test") }
         )
         if (index > 0) mustRunAfter(sampleTaskName(sampleDirs[index - 1]))

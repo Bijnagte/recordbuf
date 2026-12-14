@@ -43,3 +43,7 @@ project(":recordbuf-bom").projectDir = File(rootDir, "bom")
 
 include(":recordbuf-benchmarks")
 project(":recordbuf-benchmarks").projectDir = File(rootDir, "benchmarks")
+
+// Never published: benchmarks the converters and native Avro classes (see its build file).
+include(":recordbuf-benchmarks-avro-native")
+project(":recordbuf-benchmarks-avro-native").projectDir = File(rootDir, "benchmarks-avro-native")
