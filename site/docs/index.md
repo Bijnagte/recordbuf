@@ -1,35 +1,74 @@
-# recordbuf
+# What you can do with recordbuf
 
-A `protoc` plugin that turns `.proto` files into idiomatic Java records. The records are your domain model, with generated bindings to the protobuf wire format, protobuf-java, Avro, JSON, GraphQL and JSON Schema, so there is no hand-written adapter left to drift.
+One `.proto` file is your domain model. recordbuf turns it into Java records that carry their own
+codecs — protobuf, Avro, JSON, GraphQL — so there is no hand-written adapter left to drift.
+Every capability below is shown with the same worked example: a pet store.
 
 **Latest release: `{{ release_version }}`** on [GitHub]({{ release_url }}). **Latest on Maven Central: `{{ maven_version }}`.**
 
 [Install and downloads](install.md){ .md-button .md-button--primary }
 [Tutorial](tutorial.md){ .md-button }
 
-## What you get
+## Pick a capability
 
-For every message and enum, recordbuf emits a Java `record` or `enum` that carries:
+<div class="grid cards">
+- **Validation**
 
-- its own protobuf **codec**, byte-compatible with protobuf-java,
-- an **unknown-field carrier**, so fields from a newer schema survive a decode, encode round trip,
-- a **builder**, **sealed-interface oneofs**, and **native well-known types** (`Instant`, `Duration`, and so on),
-- optional bindings: **Jackson JSON** annotations, an **Avro** record wrapper, a **protobuf-java interop** converter, an opt-in **GraphQL** schema and wiring, and an opt-in **JSON Schema** file.
+  Constrain your records at the boundary — required, not-blank, in-range — without a validation
+  library.
 
-The `.proto` is the single source of truth.
+  ---
 
-```proto
-message Sub {
-  string text = 1;
-}
-```
+  [Read more](features/validation.md)
 
-```java
-Sub s = Sub.builder().text("hi").build();
+- **GraphQL**
 
-byte[] wire = s.toByteArray();   // protobuf wire format
-Sub back = Sub.fromBytes(wire);  // unknown fields kept in back.unknownFields()
-```
+  Serve a GraphQL endpoint over your records, with generated schemas and wiring for Spring,
+  DGS, Micronaut and Quarkus.
+
+  ---
+
+  [Read more](features/graphql.md)
+
+- **Avro**
+
+  Emit an Avro record wrapper and let the same records flow into Kafka or a schema registry.
+
+  ---
+
+  [Read more](features/avro.md)
+
+- **JSON**
+
+  Jackson bindings for your records, including the well-known types, `FieldMask` and `Empty`.
+
+  ---
+
+  [Read more](features/json.md)
+
+- **Views and composition**
+
+  Compose view interfaces over your records, with flat accessors and id-view keys.
+
+  ---
+
+  [Read more](features/views.md)
+
+- **Evolution and compatibility**
+
+  Keep old clients working while your schema grows, with an unknown-field carrier and a
+  golden-file matrix.
+
+  ---
+
+  [Read more](features/evolution.md)
+</div>
+
+## See it for yourself
+
+The [pet store samples]({{ repo_url }}/tree/main/samples) are working applications that serve the
+same generated records over several transports. The Spring sample is the reference: it starts in
+seconds, and the [tutorial](tutorial.md) walks you through the generator step by step.
 
 ## Where to go next
 
