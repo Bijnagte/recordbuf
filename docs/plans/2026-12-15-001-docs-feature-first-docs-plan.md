@@ -1,9 +1,16 @@
+---
+title: Feature-First Docs - Plan
+type: docs
+date: 2026-12-15
+topic: feature-first-docs
+artifact_contract: ce-unified-plan/v1
+artifact_readiness: implementation-ready
+product_contract_source: ce-brainstorm
+execution: code
+---
+
 # Deepen docs: a features section and docs samples sourced from the petstore Spring sample
 
-**Status:** implementation-ready
-**Date:** 2026-12-15 (refined: petstore-sourced samples, `site/docs/snippets/`, drift check in the sample build, one-page-at-a-time delivery)
-**Branch:** `35f3tauz/moody-dolphin`
-**Plan type:** touchstone (evolving, via the ce-compound workflow)
 **Related:** `site/`, `samples/petstore/`, `samples/proto/petstore/v1/petstore.proto`, `.github/workflows/docs.yml`
 
 ## Goal capsule
