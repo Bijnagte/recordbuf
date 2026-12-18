@@ -9,59 +9,68 @@ Every capability below is shown with the same worked example: a pet store.
 [Install and downloads](install.md){ .md-button .md-button--primary }
 [Tutorial](tutorial.md){ .md-button }
 
+## The whole pipeline in one example
+
+Every capability page builds on the same pet store schema. Here's a quick look at what the
+generator produces:
+
+**You write** — the `Pet` message in `petstore.proto`:
+
+``` proto title="petstore.proto"
+--8<-- "snippets/proto/petstore/v1/petstore.proto:129:140"
+```
+
+**recordbuf generates** — the `Pet` record in `Pet.java`:
+
+``` java title="Pet.java"
+--8<-- "snippets/java/io/github/bijnagte/petstore/model/Pet.java:45:51,96:108"
+```
+
+The generated record implements the view interfaces and exposes each view's fields as flat
+accessors: `pet.id()` and `pet.name()` read the fields directly, while `pet.petId()` still
+returns the whole `PetId` view.
+
 ## Pick a capability
 
 <div class="grid cards">
-- **Validation**
-
-  Constrain your records at the boundary — required, not-blank, in-range — without a validation
-  library.
-
-  ---
-
-  [Read more](features/validation.md)
-
-- **GraphQL**
-
-  Serve a GraphQL endpoint over your records, with generated schemas and wiring for Spring,
-  DGS, Micronaut and Quarkus.
-
-  ---
-
-  [Read more](features/graphql.md)
-
-- **Avro**
-
-  Emit an Avro record wrapper and let the same records flow into Kafka or a schema registry.
-
-  ---
-
-  [Read more](features/avro.md)
-
-- **JSON**
-
-  Jackson bindings for your records, including the well-known types, `FieldMask` and `Empty`.
-
-  ---
-
-  [Read more](features/json.md)
-
-- **Views and composition**
-
-  Compose view interfaces over your records, with flat accessors and id-view keys.
-
-  ---
-
-  [Read more](features/views.md)
-
-- **Evolution and compatibility**
-
-  Keep old clients working while your schema grows, with an unknown-field carrier and a
-  golden-file matrix.
-
-  ---
-
-  [Read more](features/evolution.md)
+<ul>
+<li>
+<p><strong>Validation</strong></p>
+<p>Constrain your records at the boundary — required, not-blank, in-range — without a validation library.</p>
+<hr>
+<p><a href="features/validation/">Read more</a></p>
+</li>
+<li>
+<p><strong>GraphQL</strong></p>
+<p>Serve a GraphQL endpoint over your records, with generated schemas and wiring for Spring, DGS, Micronaut and Quarkus.</p>
+<hr>
+<p><a href="features/graphql/">Read more</a></p>
+</li>
+<li>
+<p><strong>Avro</strong></p>
+<p>Emit an Avro record wrapper and let the same records flow into Kafka or a schema registry.</p>
+<hr>
+<p><a href="features/avro/">Read more</a></p>
+</li>
+<li>
+<p><strong>JSON</strong></p>
+<p>Jackson bindings for your records, including the well-known types, <code>FieldMask</code> and <code>Empty</code>.</p>
+<hr>
+<p><a href="features/json/">Read more</a></p>
+</li>
+<li>
+<p><strong>Views and composition</strong></p>
+<p>Compose view interfaces over your records, with flat accessors and id-view keys.</p>
+<hr>
+<p><a href="features/views/">Read more</a></p>
+</li>
+<li>
+<p><strong>Evolution and compatibility</strong></p>
+<p>Keep old clients working while your schema grows, with an unknown-field carrier and a golden-file matrix.</p>
+<hr>
+<p><a href="features/evolution/">Read more</a></p>
+</li>
+</ul>
 </div>
 
 ## See it for yourself

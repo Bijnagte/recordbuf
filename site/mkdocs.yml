@@ -15,6 +15,9 @@ theme:
     - navigation.sections
     - navigation.top
     - content.code.copy
+    # Renders the // (n) markers in code snippets as numbered tooltips beside the code
+    # line, so the prose can call out "annotation 3" without repeating the marker text.
+    - content.code.annotate
     - content.tabs.link
     - search.highlight
   palette:
@@ -35,6 +38,13 @@ plugins:
       module_name: main
 
 markdown_extensions:
+  # Lets pages pull in the annotated copies of the petstore sample's generated output
+  # (see site/docs/snippets/) so the docs show the code while the drift-check test in
+  # samples/petstore keeps the copies in step with the generator.
+  - pymdownx.snippets:
+      base_path:
+        - docs
+      check_paths: true
   - admonition
   - attr_list
   - tables
