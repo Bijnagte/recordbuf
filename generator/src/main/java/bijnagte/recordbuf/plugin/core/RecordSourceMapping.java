@@ -342,10 +342,6 @@ public final class RecordSourceMapping {
                 .build())
         .method(
             J.method("fromBytes")
-                .javadoc(
-                    J.doc(
-                        "This decode path is unfunded. For new code, prefer native protobuf decode"
-                            + " + Interop.from()."))
                 .public_()
                 .static_()
                 .returns(recordRef)
