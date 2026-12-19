@@ -17,5 +17,10 @@
   "avro/petstore.proto": "../proto/petstore/v1/petstore.proto",
   "avro/OrderEventAvroSchema.avsc": "build/generated/resources/recordbuf/main/petstore/v1/OrderEventAvroSchema.avsc",
   "avro/OrderEventAvro.java": "build/generated/sources/recordbuf/main/java/petstore/v1/OrderEventAvro.java",
-  "avro/AvroEventLog.java": "src/main/java/io/github/bijnagte/petstore/domain/AvroEventLog.java"
+  "avro/AvroEventLog.java": "src/main/java/io/github/bijnagte/petstore/domain/AvroEventLog.java",
+  "json/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "json/PetData.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetData.java",
+  "json/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java",
+  "json/PetController.java": "src/main/java/io/github/bijnagte/petstore/rest/PetController.java",
+  "json/RestExceptionHandler.java": "src/main/java/io/github/bijnagte/petstore/rest/RestExceptionHandler.java"
 }
