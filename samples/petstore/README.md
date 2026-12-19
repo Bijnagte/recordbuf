@@ -159,6 +159,12 @@ cancel, the generated schema resource, unknown fields through a stored record),
 `evolution/UnknownFieldsTest` and `GenerationSmokeTest`. Spotless formats the suite too: the scenario
 directory is a project of this build (`settings.gradle.kts`) that carries only the formatter.
 
+Two tests serve the [docs site](../../site/README.md#code-snippets). `SnippetDriftTest` fails when a
+copy under `site/docs/snippets/` no longer matches the file it was copied from: this sample's
+generated output, its sources, or the test-only `src/test/proto/tutorial/v1/greeting.proto`, the
+tutorial's schema. `LandingPageExamplesTest` runs the usage code the landing page shows, and checks
+the JSON it prints against `src/test/resources/docs/landing/`, which the page embeds.
+
 ## How the gRPC side works
 
 recordbuf generates a `<Service>Grpc` class for each `service` in the proto, the same shape

@@ -27,8 +27,8 @@ recordbuf replaces the protobuf-java **message classes** with Java records, and 
 
 Two ways to avoid a big-bang migration:
 
-1. **A package suffix.** Pass the plugin parameter `package_suffix=.rec`. Records are then generated into `<java_package>.rec`, next to protobuf-java classes generated from the same `.proto` in the natural package.
-2. **Keep the protobuf-java output on.** In the [Gradle](../setup/gradle.md) and [Maven](../setup/maven.md) recipes, leave the built-in `java` output enabled instead of removing it, and add `com.google.protobuf:protobuf-java` to your dependencies.
+1. **A package suffix.** Pass the plugin parameter `package_suffix=.rec` (`packageSuffix = ".rec"` in the Gradle plugin's `recordbuf` block). Records are then generated into `<java_package>.rec`, next to protobuf-java classes generated from the same `.proto` in the natural package.
+2. **Keep the protobuf-java output on.** With the [Gradle plugin](../setup/gradle.md#settings), set `protobufJava = true` on the source set. With the [protobuf Gradle plugin](../setup/gradle.md#already-using-comgoogleprotobuf) or [Maven](../setup/maven.md) recipe, leave the built-in `java` output enabled instead of removing it. `recordbuf-runtime` already brings `com.google.protobuf:protobuf-java`.
 
 ## The interop converter
 
@@ -55,9 +55,9 @@ Use it at the seams of a gradual migration: keep calling protobuf-java APIs at t
 
 ## Moving a codebase
 
-1. Add the build setup ([Gradle](../setup/gradle.md) or [Maven](../setup/maven.md)) with `package_suffix=.rec` and the protobuf-java output on.
+1. Add the build setup ([Gradle](../setup/gradle.md) or [Maven](../setup/maven.md)) with `package_suffix=.rec` and the protobuf-java output on, as above.
 2. Opt messages into the interop converter with `protobuf_java`.
 3. Switch services over one at a time, converting at the boundary with `Interop`.
-4. Once nothing references the protobuf-java classes, drop the suffix and the built-in `java` output.
+4. Once nothing references the protobuf-java classes, drop the suffix and the protobuf-java output (`protobufJava`, or the built-in `java` output).
 
 See [Options](../reference/options.md) for every `recordbuf.*` option, and [Generated output](../reference/generated-output.md) for how each proto shape maps to Java.

@@ -1,0 +1,243 @@
+// The pet store schema, shared by every sample under samples/ (Spring, DGS, Micronaut, Quarkus).
+// Each sample adds this directory as a proto source directory. Whether a sample also gets a GraphQL
+// schema is its build's choice (the graphql=on plugin parameter), not this file's.
+syntax = "proto3";
+
+package petstore.v1;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+
+option java_package = "io.github.bijnagte.petstore.model";
+option java_multiple_files = true;
+
+// ---- Domain ---------------------------------------------------------------
+
+enum PetStatus {
+  PET_STATUS_UNSPECIFIED = 0;
+  PET_STATUS_AVAILABLE = 1;
+  PET_STATUS_RESERVED = 2;
+  PET_STATUS_SOLD = 3;
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_PLACED = 1;
+  ORDER_STATUS_PACKED = 2;
+  ORDER_STATUS_SHIPPED = 3;
+  ORDER_STATUS_DELIVERED = 4;
+}
+
+message Dog {
+  string breed = 1;
+  bool good_boy = 2;
+}
+
+message Cat {
+  string breed = 1;
+  bool indoor = 2;
+}
+
+message Bird {
+  string species = 1;
+  bool can_talk = 2;
+}
+
+// ---- Views ----------------------------------------------------------------
+
+// A view is a message other messages flatten: Pet holds a PetId, a PetData and a PetMetadata, and
+// its record exposes their fields as its own (pet.id(), pet.name(), pet.addedAt()) while still
+// handing each one back whole (pet.petId(), pet.data()). Every record that requires a view
+// implements its generated interface (PetIdView, PetDataView, ...), so a method that takes a
+// PetIdView accepts a Pet, a PetId or any request that carries one. Jackson JSON and GraphQL are
+// flat too; the protobuf wire, proto3 JSON and Avro keep each view a nested message.
+
+// What identifies a pet. Every request, event and ref that names a pet carries one.
+message PetId {
+  option (recordbuf.view) = {};
+
+  string id = 1 [
+    (recordbuf.java_type) = "java.util.UUID", // Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
+    (recordbuf.constraints) = {not_null: true}
+  ];
+}
+
+// What a client says about a pet: CreatePet takes just this.
+// --8<-- [start:petdata]
+message PetData {
+  option (recordbuf.view) = {};
+
+  string name = 1 [(recordbuf.constraints) = {not_blank: true, size: {max: 64}}];
+  // Becomes a sealed interface with one record per case.
+  oneof kind { // (1)
+    Dog dog = 2;
+    Cat cat = 3;
+    Bird bird = 4;
+  }
+  PetStatus status = 5;
+  repeated string tags = 6 [(recordbuf.constraints) = {size: {max: 10}}];
+  int64 price_cents = 7 [(recordbuf.constraints) = {min: 0}]; // (2)
+}
+// --8<-- [end:petdata]
+
+// What the server records about a pet.
+message PetMetadata {
+  option (recordbuf.view) = {};
+
+  // A Timestamp becomes a java.time.Instant.
+  google.protobuf.Timestamp added_at = 1 [(recordbuf.constraints) = {not_null: true}];
+  google.protobuf.Timestamp updated_at = 2;
+}
+
+// What identifies an order.
+message OrderId {
+  option (recordbuf.view) = {};
+
+  string id = 1 [
+    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.constraints) = {not_null: true}
+  ];
+}
+
+// What an order is for.
+message OrderData {
+  option (recordbuf.view) = {};
+
+  // The ref adds the GraphQL edge Order.pets, which resolves each PetId through the app's Pet
+  // batch loader.
+  repeated PetId pet_ids = 1 [(recordbuf.ref) = {type: "Pet", edge: "pets"}];
+  OrderStatus status = 2;
+  map<string, string> attributes = 3;
+}
+
+// What the server records about an order.
+message OrderMetadata {
+  option (recordbuf.view) = {};
+
+  google.protobuf.Timestamp placed_at = 1 [(recordbuf.constraints) = {not_null: true}];
+}
+
+// What a client says to move an order: the body of REST's POST /orders/{id}/status, whose id is
+// in the path. AdvanceOrderRequest pairs it with the order's id for gRPC and GraphQL.
+message OrderStatusChange {
+  option (recordbuf.view) = {};
+
+  OrderStatus status = 1;
+}
+
+// ---- Entities -------------------------------------------------------------
+
+// --8<-- [start:pet]
+message Pet {
+  option (recordbuf.entity) = {key: "pet_id"}; // A federation entity keyed by its id view: the schema marks the type with @key(fields: "id").
+  option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced"; // The record implements this interface; recordbuf only writes the implements clause. The flat priceCents() accessor from PetData satisfies it.
+
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
+  PetData data = 2 [(recordbuf.flatten) = {}];
+  PetMetadata metadata = 3 [(recordbuf.flatten) = {}]; // (3)
+}
+// --8<-- [end:pet]
+
+message Order {
+  option (recordbuf.entity) = {key: "order_id"};
+
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+  OrderData data = 2 [(recordbuf.flatten) = {}];
+  OrderMetadata metadata = 3 [(recordbuf.flatten) = {}];
+}
+
+// ---- Requests and responses -----------------------------------------------
+
+// The request messages below are only ever sent in, so they are declared RECORDBUF_GRAPHQL_INPUT: the
+// GraphQL schema gets an input type for each (for example PlaceOrderRequestInput) and no output type.
+// PetData is not declared: CreatePet takes it and Pet returns its fields, so it is both a PetData
+// type and a PetDataInput.
+
+message GetPetRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
+}
+
+message ListPetsRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+}
+
+message ListPetsResponse {
+  repeated Pet pets = 1;
+}
+
+// Which pet to replace, and its new data.
+message UpdatePetRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
+  // `valid` cascades a Validator into the view, so the request is checked against PetData's
+  // constraints.
+  PetData data = 2 [
+    (recordbuf.flatten) = {},
+    (recordbuf.constraints) = {valid: true}
+  ];
+}
+
+message DeletePetRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  PetId pet_id = 1 [(recordbuf.flatten) = {}];
+}
+
+message DeletePetResponse {}
+
+message PlaceOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  repeated PetId pet_ids = 1 [(recordbuf.constraints) = {not_empty: true}];
+  map<string, string> attributes = 2;
+}
+
+message GetOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+}
+
+message WatchOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+}
+
+message AdvanceOrderRequest {
+  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+  OrderStatusChange change = 2 [(recordbuf.flatten) = {}];
+}
+
+message OrderStatusUpdate {
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+  OrderStatus status = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+// Appended to the event log when an order is placed; stored as Avro.
+message OrderEvent {
+  OrderId order_id = 1 [(recordbuf.flatten) = {}];
+  OrderStatus status = 2;
+  google.protobuf.Timestamp occurred_at = 3;
+  Order order = 4;
+}
+
+// ---- Services -------------------------------------------------------------
+
+// recordbuf generates PetServiceGrpc and OrderServiceGrpc from these: the server base classes the
+// grpc/ services extend and the stubs the clients call, with the records as the messages. They also
+// make every rpc request type a GraphQL input type.
+
+service PetService {
+  rpc CreatePet(PetData) returns (Pet);
+  rpc GetPet(GetPetRequest) returns (Pet);
+  rpc ListPets(ListPetsRequest) returns (ListPetsResponse);
+  rpc UpdatePet(UpdatePetRequest) returns (Pet);
+  rpc DeletePet(DeletePetRequest) returns (DeletePetResponse);
+}
+
+service OrderService {
+  rpc PlaceOrder(PlaceOrderRequest) returns (Order);
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc AdvanceOrder(AdvanceOrderRequest) returns (Order);
+  rpc WatchOrder(WatchOrderRequest) returns (stream OrderStatusUpdate);
+}

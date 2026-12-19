@@ -51,19 +51,16 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
   -d '{"query":"{ pets { name priceCents kind { __typename ... on Dog { breed } } } }"}'
 ```
 
-!!! note "The sample builds the plugin from source"
-    Inside this repository the sample points `protoc` at the launcher built from the repository. In your own project use the released plugin, as shown in [Build setup](../setup/index.md).
+!!! note "The sample builds recordbuf from source"
+    Inside this repository the sample applies the recordbuf Gradle plugin from the repository's `gradle-plugin/` build, and substitutes the generator and the libraries with the repository's own projects, so it always runs the current code. In your own project apply the released plugin and depend on the released libraries, as shown in [Build setup](../setup/index.md).
 
 ## The shape: views
 
-The proto splits a pet into three [views](../reference/options.md#views): `PetId` (what identifies it), `PetData` (what a client says about it) and `PetMetadata` (what the server records). `Pet` flattens all three as `not_null`, so a `Pet` read from any rpc has a non-null `id()` and `addedAt()`, and its record implements `PetIdView`, `PetDataView` and `PetMetadataView`. `Order` is built the same way from `OrderId`, `OrderData` and `OrderMetadata`.
+The proto splits a pet into three views: `PetId` (what identifies it), `PetData` (what a client says about it) and `PetMetadata` (what the server records), which `Pet` flattens. `Order` is built the same way from `OrderId`, `OrderData` and `OrderMetadata`. [Views and composition](../features/views.md) walks through the generated code; in this sample:
 
 - `CreatePet` takes a `PetData`, so a client never sends an id or a timestamp. `UpdatePet` takes an `UpdatePetRequest`, which flattens `PetId` and `PetData`.
 - `AdvanceOrder` takes an `AdvanceOrderRequest`, which flattens `OrderId` and the `OrderStatusChange` view. Over REST, `POST /orders/{id}/status` takes only the `OrderStatusChange` (`{"status": ...}`) and builds the request with the id from the path.
-- Every request, event and ref that names a pet or an order carries the id view: `GetPetRequest`, `AdvanceOrderRequest`, `OrderStatusUpdate`, and `OrderData.pet_ids` as a `repeated PetId`.
-- The repositories and services take a `PetIdView`, so they accept a `PetId`, a `Pet` or a request that carries one.
-- Jackson JSON and GraphQL are flat (`{"id": ..., "name": ..., "addedAt": ...}`), while the protobuf wire, proto3 JSON and the Avro events keep each view a nested message.
-- The GraphQL batch loaders are keyed by `PetId` and `OrderId`, which the generated wiring passes through `toKey()`.
+- Every request, event and ref that names a pet or an order carries the id view: `GetPetRequest`, `AdvanceOrderRequest`, `OrderStatusUpdate`, and `OrderData.pet_ids` as a `repeated PetId`. The repositories, the services and the GraphQL batch loaders are keyed by it.
 
 ## A tour by transport
 

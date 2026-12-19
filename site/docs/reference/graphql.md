@@ -62,7 +62,7 @@ flowchart TB
   class sdl,wiring,rt internal
 ```
 
-The [pet store sample](https://github.com/Bijnagte/recordbuf/blob/main/samples/petstore/README.md#how-the-graphql-side-works) runs all of this: edges, federation entities keyed by id views and a `watchOrder` subscription.
+The [pet store sample]({{ repo_url }}/blob/main/samples/petstore/README.md#how-the-graphql-side-works) runs all of this: edges, federation entities keyed by id views and a `watchOrder` subscription.
 
 ## Scalars as arguments
 
@@ -102,22 +102,10 @@ An input root is a message declared as one, or the request type of an rpc in a `
 | `RECORDBUF_GRAPHQL_BOTH` | yes | yes |
 
 ```proto
-message PlaceOrderRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  repeated PetId pet_ids = 1 [(recordbuf.constraints) = {not_empty: true}];
-  map<string, string> attributes = 2;
-}
+--8<-- "snippets/reference-graphql/petstore.proto:placeorder"
 ```
 
-Every request type of an rpc is an input root without any declaration. `CreatePet(PetData)` makes `PetData` an input root, and `PetDataInput` is generated next to `PetData`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The `service` declaration is read for its request types only; the generator writes no service code.
-
-```proto
-service PetService {
-  rpc CreatePet(PetData) returns (Pet);
-  rpc ListPets(ListPetsRequest) returns (ListPetsResponse);
-}
-```
-
+Every request type of an rpc is an input root without any declaration. `CreatePet(PetData)` makes `PetData` an input root, and `PetDataInput` is generated next to `PetData`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The GraphQL bridge reads the `service` declaration for its request types only and writes no GraphQL resolvers for it; the [gRPC stubs](grpc.md), on by default, are generated from the same declaration.
 The rules:
 
 - **Reach.** An input root gives an input type to every message it reaches through message fields, map values and oneof members. A reached message keeps its object type unless it is declared `RECORDBUF_GRAPHQL_INPUT`. The walk does not follow well-known types.
@@ -128,64 +116,22 @@ The rules:
 - **Oneofs.** A oneof is one field of type `<Owner><Oneof>Input`, an input object marked `@oneOf` with one nullable field per member. The client sets exactly one member.
 - **Omitted.** An input has no `ref` edge fields (the raw ids stay) and no federation `@key`. A message with no input fields gets a `_: Boolean` placeholder, which the argument reader drops.
 
-The pet store generates these inputs (abridged):
+A map field's entry input, from the pet store's `PlaceOrderRequest` above (its other inputs are on
+the [GraphQL](../features/graphql.md) page):
 
 ```graphql
-input PetDataInput {
-  name: String
-  status: PetStatus
-  tags: [String!]
-  priceCents: Long
-  kind: PetDataKindInput
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:placeorderinput"
 
-input PetDataKindInput @oneOf {
-  dog: DogInput
-  cat: CatInput
-  bird: BirdInput
-}
-
-input PetIdInput {
-  id: String!
-}
-
-input PlaceOrderRequestInput {
-  petIds: [PetIdInput!]
-  attributes: [PlaceOrderRequestAttributesEntryInput!]
-}
-
-input PlaceOrderRequestAttributesEntryInput @recordbufMapEntry {
-  key: String!
-  value: String!
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:entryinput"
 ```
 
 The `@recordbufMapEntry` directive comes from the shared runtime schema, so load it with the scalars.
 
 ### Reading an argument
 
-The app writes the `Mutation` root. The pet store's `createPet` takes the `PetDataInput` from the list above:
-
-```graphql
-type Mutation {
-  createPet(input: PetDataInput!): Pet!
-}
-```
-
-```java
-@Controller
-class PetGraphQlController {
-
-  private final PetService pets;
-  private final Validator validator;
-
-  @MutationMapping
-  Pet createPet(DataFetchingEnvironment env) {
-    PetData data = Inputs.argument(env, "input", PetData.class);
-    return pets.create(GraphQlValidation.validated(validator, data));
-  }
-}
-```
+The app writes the `Mutation` root and reads each argument into a record with `Inputs.argument`;
+[GraphQL](../features/graphql.md#wiring-it-into-an-app) shows the pet store's root schema and
+controller.
 
 `Inputs.argument` reads the argument into the record that the input type was generated from. It returns `null` only when a nullable argument is omitted or `null`. It walks the value along its GraphQL type and rewrites the two places where the GraphQL shape differs from the Jackson shape, then reads the record through its own Jackson surface:
 
@@ -202,14 +148,7 @@ Only what Jackson enforces is checked there: `not_null`, and values that cannot 
 With Spring for GraphQL, an exception that no handler maps becomes an internal error. Map `GraphqlErrorException` in a `@GraphQlExceptionHandler`, as the pet store's `GraphQlErrorAdvice` does:
 
 ```java
-@GraphQlExceptionHandler
-GraphQLError unreadableInput(GraphqlErrorException e, DataFetchingEnvironment environment) {
-  return GraphqlErrorBuilder.newError(environment)
-      .errorType(ErrorType.BAD_REQUEST)
-      .message(e.getMessage())
-      .extensions(e.getExtensions())
-      .build();
-}
+--8<-- "snippets/reference-graphql/GraphQlErrorAdvice.java:unreadable"
 ```
 
 Match the outer exception, not its cause. The cause is the underlying violation, and a handler for it answers without the input path. Plain graphql-java reports the exception as a field error with the field's path, so it needs no mapping.
@@ -222,26 +161,11 @@ A composite, a message that flattens [views](options.md#views), is flat in Graph
 - **Views without a schema.** When a view's file has the GraphQL bridge off (in this run, or `option (recordbuf.graphql) = false` on an imported file), no schema declares its interface. A composite in another file then implements no interface for it and declares the view's union and map entry types itself, named after the composite, as for an input-only view. A view of an imported file without that option keeps its interface, so the view's module must generate its GraphQL schema.
 - **Flat object types.** A composite's object type has every field of its view tree as its own field, and the views' edges too. A field reached through a nullable view is nullable, though an unset enum of a present view still resolves to its zero value, as on the view's own type. The type implements the interface of each view it requires through required flattened fields (no `nullable`), and the interfaces those views require in turn, as GraphQL wants them all listed. A view's own object type implements its interface.
 - **Flat input types.** A composite's input type is flat as well (`UpdatePetRequestInput` has `id`, `name`, `kind` and the rest), with no interfaces, since GraphQL input types have none. `Inputs.argument` reads it into the composite record through its flat JSON.
-- **Breaking.** Flattening an existing field keeps its protobuf wire, proto3 JSON and Avro shape, but changes its Jackson JSON, JSON Schema and GraphQL to the flat shape. Jackson input in the old nested shape is ignored, not rejected: a nullable view reads back null (a required one empty).
+- **Breaking.** Flattening an existing field changes its GraphQL type to the flat shape; see
+  [Flattening a field](options.md#flattening-a-field).
 
-From the pet store's schema (abridged):
-
-```graphql
-interface PetIdView {
-  id: String
-}
-
-type PetId implements PetIdView {
-  id: String
-}
-
-type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id") {
-  id: String
-  name: String!
-  kind: PetDataKind
-  addedAt: DateTime
-}
-```
+[GraphQL](../features/graphql.md) and [Views and composition](../features/views.md) show the pet
+store's view interfaces and flat types.
 
 **Interface type resolvers.** An interface is open: the types that implement it can be declared in other files, which no single file's wiring can see. Each generated wiring lists the interfaces it declares and the record class of each of its object types that implements one. `RecordbufGraphQl.configure(wiring, fileWirings...)` merges them and gives each interface one type resolver, which maps a record to its object type by class. Pass the wirings of every file of the schema to one `configure` call: a record whose file wiring was not passed fails to resolve, with an error that names the interface and the class.
 

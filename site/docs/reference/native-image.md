@@ -31,7 +31,7 @@ native-image reads the files from the class path, so they must end up in your re
 
 With the [Gradle plugin](../setup/gradle.md) there is nothing to do: every file that is not Java, `META-INF/native-image/**` included, is written to `build/generated/resources/recordbuf/<sourceSet>`, which is registered as a resource directory of its source set.
 
-With any other build, the files are written next to the generated sources, not into a resource directory, so copy `META-INF/native-image/**` from the plugin output into the resources, the way you would a GraphQL schema or a JSON Schema. For example, with the protobuf Gradle plugin:
+With any other build, the files are written next to the generated sources, not into a resource directory, so copy `META-INF/native-image/**` from the plugin output into the resources, the way you would a GraphQL schema or a JSON Schema. With Maven, the [Maven recipe](../setup/maven.md#generated-files-that-are-not-java) registers the generated directory as a resource directory, which covers all three. With the protobuf Gradle plugin:
 
 ```groovy
 tasks.named('processResources') {

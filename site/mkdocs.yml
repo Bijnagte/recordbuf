@@ -15,6 +15,9 @@ theme:
     - navigation.sections
     - navigation.top
     - content.code.copy
+    # Renders the // (n) markers in code snippets as numbered tooltips beside the code
+    # line, so the prose can call out "annotation 3" without repeating the marker text.
+    - content.code.annotate
     - content.tabs.link
     - search.highlight
   palette:
@@ -35,8 +38,20 @@ plugins:
       module_name: main
 
 markdown_extensions:
+  # Lets pages pull in the annotated copies of the petstore sample's generated output
+  # (see site/docs/snippets/) so the docs show the code while the drift-check test in
+  # samples/petstore keeps the copies in step with the generator.
+  - pymdownx.snippets:
+      base_path:
+        - docs
+      check_paths: true
+      # A named range is embedded without the indentation it has in its file (a method body,
+      # a nested class), so a page shows it from the left margin. A page that joins ranges of
+      # different depths in one block indents the deeper --8<-- lines to restore the nesting.
+      dedent_subsections: true
   - admonition
   - attr_list
+  - md_in_html
   - tables
   - toc:
       permalink: true
@@ -49,7 +64,9 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tabbed:
       alternate_style: true
-
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
 nav:
   - Home: index.md
   - Get started:
@@ -61,6 +78,13 @@ nav:
           - Maven: setup/maven.md
           - protoc directly: setup/protoc.md
           - Command line: setup/cli.md
+  - Features:
+      - Validation: features/validation.md
+      - GraphQL: features/graphql.md
+      - Avro: features/avro.md
+      - JSON: features/json.md
+      - Views and composition: features/views.md
+      - Evolution and compatibility: features/evolution.md
   - Modules: modules/index.md
   - Reference:
       - Generated output: reference/generated-output.md

@@ -105,7 +105,7 @@ Without the BOM, use the versioned coordinates below.
     </dependency>
     ```
 
-For the opt-in GraphQL bridge also add `recordbuf-graphql`. To get output that depends only on `recordbuf-runtime`, turn off both default-on bindings (`jackson = false` and `avro=off`).
+For the opt-in GraphQL bridge also add `recordbuf-graphql`, and for a `.proto` that declares a `service` (gRPC stubs are on by default) add `recordbuf-grpc`. To get output that depends only on `recordbuf-runtime`, turn off the default-on bindings: the Jackson surface with the file option `option (recordbuf.jackson) = false;`, Avro with the plugin parameter `avro=off`, and, if your protos declare services, gRPC with `grpc=off`.
 
 ## The plugin (protoc)
 

@@ -56,9 +56,8 @@ message Bird {
 message PetId {
   option (recordbuf.view) = {};
 
-  // Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
   string id = 1 [
-    (recordbuf.java_type) = "java.util.UUID",
+    (recordbuf.java_type) = "java.util.UUID", // Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
     (recordbuf.constraints) = {not_null: true}
   ];
 }
@@ -127,13 +126,9 @@ message OrderStatusChange {
 // ---- Entities -------------------------------------------------------------
 
 message Pet {
-  // A federation entity keyed by its id view: the schema marks the type with @key(fields: "id").
-  option (recordbuf.entity) = {key: "pet_id"};
-  // The record implements this interface; recordbuf only writes the implements clause. The flat
-  // priceCents() accessor from PetData satisfies it.
-  option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced";
+  option (recordbuf.entity) = {key: "pet_id"}; // A federation entity keyed by its id view: the schema marks the type with @key(fields: "id").
+  option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced"; // The record implements this interface; recordbuf only writes the implements clause. The flat priceCents() accessor from PetData satisfies it.
 
-  // Every view is required: a Pet read from any rpc has an id, its data and its added-at time.
   PetId pet_id = 1 [(recordbuf.flatten) = {}];
   PetData data = 2 [(recordbuf.flatten) = {}];
   PetMetadata metadata = 3 [(recordbuf.flatten) = {}];

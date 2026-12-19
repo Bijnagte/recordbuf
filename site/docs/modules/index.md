@@ -19,7 +19,7 @@ Generated code never depends on the generator. Your application needs only the l
 
 The [bill of materials](#recordbuf-bom) (`recordbuf-bom`) has no code. Import it as a platform and the modules above, plus the third-party libraries they share, resolve to matching versions.
 
-To get output that depends only on `recordbuf-runtime`, turn off both default-on bindings (`jackson = false` and `avro=off`).
+To get output that depends only on `recordbuf-runtime`, turn off the default-on bindings: the Jackson surface with the file option `option (recordbuf.jackson) = false;`, Avro with the plugin parameter `avro=off`, and, if your protos declare services, gRPC with `grpc=off`.
 
 ## recordbuf-runtime
 
@@ -203,7 +203,7 @@ The bill of materials for recordbuf. It is a platform with no code: importing it
 ### What it manages
 
 - **Every recordbuf module** at the release version: `recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-grpc`, `recordbuf-options`, `recordbuf-generator` and `recordbuf-codegen`.
-- **The third-party libraries** the modules depend on, at the versions the release is built and tested with: `protobuf-java`, `jakarta.validation-api`, `jspecify`, the Jackson 3 `jackson-databind` and `jackson-core`, `jackson-annotations`, `avro`, `graphql-java` and `federation-graphql-java-support`.
+- **The third-party libraries** the modules depend on, at the versions the release is built and tested with: `protobuf-java`, `jakarta.validation-api`, `jspecify`, the Jackson 3 `jackson-databind` and `jackson-core`, `jackson-annotations`, `avro`, `graphql-java`, `federation-graphql-java-support`, and grpc-java's `grpc-api`, `grpc-stub` and `grpc-protobuf`.
 
 `jackson-annotations` is aligned to 2.22 rather than the 2.21 that Jackson 3 uses on its own. Avro brings Jackson 2 (`com.fasterxml.jackson`) with it, and that Jackson 2 databind needs annotations 2.22. Pinning 2.21 would downgrade the annotations under it, so the BOM takes the higher version.
 

@@ -39,6 +39,16 @@ Code samples in the pages contain real values at build time, so any literal `{{`
 
 The Gradle, Maven and `protoc` recipes under `docs/setup/` and the tutorial were each run against a released version in a scratch project before they were written down. When you change one, run it again.
 
+## Code snippets
+
+The landing page and the feature pages under `docs/features/` embed code from the pet store sample
+(its generated output, and the app sources that use it) through `docs/snippets/<page>/`: one
+directory per page, holding that page's own annotated copies, each registered in
+`docs/snippets/inventory.json`. `SnippetDriftTest` in `samples/petstore` fails the build when a copy
+no longer matches its source. Never fix
+a drifted copy by hand: regenerate, re-copy and re-annotate. The workflow is in
+[`docs/solutions/workflow-issues/adding-code-snippets-with-annotations.md`](../docs/solutions/workflow-issues/adding-code-snippets-with-annotations.md).
+
 ## Publishing
 
 Pushes to `main` that touch `site/`, every finished `release` or `publish` workflow, and a daily schedule rebuild and deploy the site. Pull requests only build it. One-time setup: Settings, Pages, Source: GitHub Actions.

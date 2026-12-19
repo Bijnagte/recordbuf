@@ -77,6 +77,21 @@ A message that flattens one or more view fields. Its record implements the view 
 marked `not_null`, and its Jackson JSON and GraphQL type are flat. A flattened view is null when absent,
 unless the field is `not_null`.
 
+## Documentation
+
+### Docs snippet
+A committed, annotated copy of a generated file that the docs site embeds via the Snippets
+extension. Unlike the generated reference — which the sample build regenerates and the repo does
+not commit — the docs snippet is committed and carries in-code annotation markers that the theme
+renders as numbered callouts. A drift check keeps it in step with the generator, so the docs
+cannot silently embed stale code.
+
+### Drift check
+A build-time check in the sample build that regenerates the code, strips the annotation markers
+from the committed docs snippet, and compares the result against the generator's fresh output.
+A mismatch fails the build, which is what keeps the docs' examples from drifting away from what
+the generator actually emits.
+
 ## Format fields
 
 ### Format field
