@@ -37,8 +37,6 @@
   "evolution/UnknownFieldsTest.java": "src/test/java/io/github/bijnagte/petstore/evolution/UnknownFieldsTest.java",
   "reference-graphql/petstore.proto": "../proto/petstore/v1/petstore.proto",
   "reference-graphql/petstore.graphqls": "build/generated/resources/recordbuf/main/graphql/io/github/bijnagte/petstore/model/petstore.graphqls",
-  "reference-graphql/schema.graphqls": "src/main/resources/graphql/schema.graphqls",
-  "reference-graphql/PetGraphQlController.java": "src/main/java/io/github/bijnagte/petstore/graphql/PetGraphQlController.java",
   "reference-graphql/GraphQlErrorAdvice.java": "src/main/java/io/github/bijnagte/petstore/graphql/GraphQlErrorAdvice.java",
   "index/greeting.proto": "src/test/proto/tutorial/v1/greeting.proto",
   "tutorial/greeting.proto": "src/test/proto/tutorial/v1/greeting.proto",

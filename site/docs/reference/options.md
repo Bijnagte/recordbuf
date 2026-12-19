@@ -55,46 +55,12 @@ would read as a protobuf feature.
 
 ## Views
 
-Protobuf has no inheritance and no mixins. Views give composition instead: a *view* is a message that
-other messages flatten, and a *composite* is a message that flattens one or more view-typed fields. The
-composite's record holds each view as one component, exposes the view's fields as its own accessors,
-and implements the view's generated interface. A method that takes a `PetIdView` then accepts a
-`PetId`, a `Pet` or any request that carries one.
-
-```proto
-message PetId {
-  option (recordbuf.view) = {};
-  string id = 1 [
-    (recordbuf.java_type) = "java.util.UUID",
-    (recordbuf.constraints) = {not_null: true}
-  ];
-}
-
-message PetData {
-  option (recordbuf.view) = {};
-  string name = 1;
-  oneof kind {
-    Dog dog = 2;
-    Cat cat = 3;
-  }
-}
-
-message PetMetadata {
-  option (recordbuf.view) = {};
-  google.protobuf.Timestamp added_at = 1;
-}
-
-message Pet {
-  PetId pet_id = 1 [(recordbuf.flatten) = {}];
-  PetData data = 2 [(recordbuf.flatten) = {}];
-  PetMetadata metadata = 3 [(recordbuf.flatten) = {nullable: true}];
-}
-```
-
-`Pet` implements `PetIdView` and `PetDataView`. It does not implement `PetMetadataView`, because
-`metadata` is `nullable`: `pet.addedAt()` returns null when the metadata is absent, which the
-interface's method cannot allow. The [generated output](generated-output.md#views) page shows the Java,
-and the [pet store samples](../guides/petstore.md) use views for every id, input and server-set field.
+A *view* is a message that other messages flatten, and a *composite* is a message that flattens one
+or more view-typed fields. The composite's record holds each view as one component, exposes the
+view's fields as its own accessors, and implements the view's generated interface.
+[Views and composition](../features/views.md) walks through the pet store's `Pet` with its generated
+code; this section is the exact rules, and [Generated output](generated-output.md#views) the generated
+shape.
 
 ### Declaring a view
 
@@ -116,8 +82,8 @@ and the [pet store samples](../guides/petstore.md) use views for every id, input
 - A flattened view is required: the field is `not_null` without writing
   `(recordbuf.constraints) = {not_null: true}`. Its component is never null, an absent view is a
   violation on decode and at construction, and the composite implements the view's interface. The
-  component carries `@NotNull`, like any `not_null` field. Flat Jackson JSON cannot tell an absent
-  required view from an empty one, so it reads one without any of its properties as the empty view.
+  component carries `@NotNull`, like any `not_null` field. How flat JSON reads an absent view is in
+  [Generated output](generated-output.md#views).
 - `[(recordbuf.flatten) = {nullable: true}]` makes the view optional: it is null exactly when it is
   absent on the wire, and its flat accessors then return null, so the composite does not implement
   the view's interface. A present but empty view is kept, and re-encodes as present. Combining
@@ -474,9 +440,7 @@ every surface, is bad data it can see:
 
 Every one of these is a `jakarta.validation.ConstraintViolationException` (the runtime's
 `RecordViolationException`), the type a `Validator` result is reported as, so one handler serves
-both. It carries no stack trace: it describes the input, not a fault in the program. The
-[pet store sample]({{ repo_url }}/tree/main/samples/petstore) maps them to an HTTP 400 problem detail and a gRPC
-`INVALID_ARGUMENT`. On gRPC, the [generated stubs](grpc.md) decode in the request marshaller, so
-interceptors see the record; grpc-java (1.84) closes a call whose request does not decode with
-`UNKNOWN`, whatever status the exception carries. A `Validator` violation found in the service
-method maps to whatever status the service picks.
+both. It carries no stack trace: it describes the input, not a fault in the program.
+[Validation](../features/validation.md) shows the messages and how the pet store answers them; on
+gRPC, a request that does not decode fails before your method runs (see
+[gRPC stubs](grpc.md#errors-and-validation)).

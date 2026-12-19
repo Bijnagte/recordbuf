@@ -225,7 +225,6 @@ message OrderEvent {
 // grpc/ services extend and the stubs the clients call, with the records as the messages. They also
 // make every rpc request type a GraphQL input type.
 
-// --8<-- [start:petservice]
 service PetService {
   rpc CreatePet(PetData) returns (Pet);
   rpc GetPet(GetPetRequest) returns (Pet);
@@ -233,7 +232,6 @@ service PetService {
   rpc UpdatePet(UpdatePetRequest) returns (Pet);
   rpc DeletePet(DeletePetRequest) returns (DeletePetResponse);
 }
-// --8<-- [end:petservice]
 
 service OrderService {
   rpc PlaceOrder(PlaceOrderRequest) returns (Order);

@@ -63,22 +63,8 @@ and exit non-zero. Supported features: `FEATURE_PROTO3_OPTIONAL`.
 ## Views
 
 A [view](options.md#views) gets a view interface, and a composite that flattens views gets a flat
-surface over them. For the `Pet` of the [options example](options.md#views), which flattens a
-required `PetId` and `PetData` and a nullable `PetMetadata`:
-
-```java
-Pet pet = Pet.builder()
-    .id(UUID.randomUUID())          // flat leaf setters fill each view's builder
-    .name("Rex")
-    .addedAt(Instant.now())
-    .build();
-
-pet.name();                         // "Rex", read through the PetData component
-pet.data();                         // the PetData component itself
-pet.toPetId();                      // the PetId component, typed as the view record
-PetIdView id = pet;                 // Pet implements the interfaces of its required views
-PetId key = pet.toPetId().toKey();  // the id without unknown fields or JSON extras
-```
+surface over them. [Views and composition](../features/views.md) walks through the pet store's `Pet`
+with its generated code; this section is the exact shape.
 
 | Generated | Shape |
 |---|---|

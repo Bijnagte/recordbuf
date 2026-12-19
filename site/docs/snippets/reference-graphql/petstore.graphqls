@@ -19,11 +19,9 @@ enum OrderStatus {
 """
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
-# --8<-- [start:petidview]
 interface PetIdView {
   id: String
 }
-# --8<-- [end:petidview]
 
 """
 What a client says about a pet: CreatePet takes just this.
@@ -100,11 +98,9 @@ type Bird {
 """
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
-# --8<-- [start:petid]
 type PetId implements PetIdView {
   id: String
 }
-# --8<-- [end:petid]
 
 """
 What a client says about a pet: CreatePet takes just this.
@@ -164,7 +160,6 @@ type OrderStatusChange implements OrderStatusChangeView {
   status: OrderStatus!
 }
 
-# --8<-- [start:pet]
 type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id") {
   id: String
   name: String!
@@ -178,7 +173,6 @@ type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id")
   addedAt: DateTime
   updatedAt: DateTime
 }
-# --8<-- [end:pet]
 
 type Order implements OrderIdView & OrderDataView & OrderMetadataView @key(fields: "id") {
   id: String
@@ -242,16 +236,13 @@ input BirdInput {
 """
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
-# --8<-- [start:petidinput]
 input PetIdInput {
   id: String!
 }
-# --8<-- [end:petidinput]
 
 """
 What a client says about a pet: CreatePet takes just this.
 """
-# --8<-- [start:petdatainput]
 input PetDataInput {
   name: String
   status: PetStatus
@@ -259,7 +250,6 @@ input PetDataInput {
   priceCents: Long
   kind: PetDataKindInput
 }
-# --8<-- [end:petdatainput]
 
 input GetPetRequestInput {
   id: String!
@@ -305,13 +295,11 @@ input AdvanceOrderRequestInput {
   status: OrderStatus
 }
 
-# --8<-- [start:kindinput]
 input PetDataKindInput @oneOf {
   dog: DogInput
   cat: CatInput
   bird: BirdInput
 }
-# --8<-- [end:kindinput]
 
 input UpdatePetRequestKindInput @oneOf {
   dog: DogInput

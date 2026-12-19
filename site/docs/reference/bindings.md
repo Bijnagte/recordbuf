@@ -12,18 +12,16 @@
   reads it directly on Avro's encoder and decoder. The Avro output is a *structural* mapping: maps,
   oneofs (unions), nested messages, enums and `uint64` map structurally, and the unknown-field carrier
   travels as an `unknownFields` array, so unknown fields survive an Avro round trip. See
-  [Avro wrappers](#avro-wrappers) below.
+  [Avro wrappers](#avro-wrappers) below, and [Avro](../features/avro.md) for a walkthrough.
 - **JSON (Jackson 3).** Default on. Adds `@JsonProperty` wire names, keeps unknown JSON properties
   in a `jsonExtras` map (JSON only: never written to the wire), flattens oneofs with a `<oneofName>` discriminator, and
   (de)serializes temporal fields per `jackson_format`. Generated records need no module
   registration (each field carries its own (de)serializer annotations): use a plain `JsonMapper`.
-  Each record reads JSON through a public static `@JsonCreator`, `fromJson`, which takes the proto fields,
-  each oneof's discriminator and one parameter per oneof member, and no carrier: unknown properties reach
-  `jsonExtras` through its any-setter, after the creator has run.
   Your own classes holding `Bytes`, `FieldMask` or `Empty` need
   `JsonMapper.builder().findAndAddModules()` (Jackson 3 discovery is opt-in) or `addModule(new
   RecordbufJsonModule())`. A `FieldMask` is a JSON array of lowerCamel paths, and
-  `JsonFieldMaskFilter` projects a JSON tree onto a mask.
+  `JsonFieldMaskFilter` projects a JSON tree onto a mask. [JSON](../features/json.md) shows the
+  generated surface and the JSON it produces.
 
 - **GraphQL.** Off by default. For each enabled file it emits a `.graphqls` schema and a wiring class for graphql-java, served by `recordbuf-graphql`. It needs the Jackson surface. See [GraphQL bridge](graphql.md).
 
