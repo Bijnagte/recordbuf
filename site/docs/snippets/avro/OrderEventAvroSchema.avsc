@@ -1,0 +1,149 @@
+{
+  "protocol" : "petstore/v1/petstore.proto",
+  "namespace" : "petstore.v1",
+  "types" : [ {
+    "type" : "record",
+    "name" : "RecordbufUnknownField",
+    "namespace" : "petstore.v1",
+    "fields" : [ {
+      "name" : "number",
+      "type" : "int"
+    }, {
+      "name" : "wireType",
+      "type" : "string"
+    }, {
+      "name" : "value",
+      "type" : [ "null", "long", "bytes" ]
+    } ]
+  }, {
+    "type" : "record",
+    "name" : "OrderIdAvro",
+    "namespace" : "petstore.v1",
+    "fields" : [ {
+      "name" : "id",
+      "type" : [ "null", {
+        "type" : "string",
+        "logicalType" : "uuid"
+      } ]
+    }, {
+      "name" : "unknownFields",
+      "default" : [ ],
+      "type" : {
+        "type" : "array",
+        "items" : "RecordbufUnknownField"
+      }
+    } ]
+  }, {
+    "type" : "record",
+    "name" : "OrderMetadataAvro",
+    "namespace" : "petstore.v1",
+    "fields" : [ {
+      "name" : "placed_at",
+      "type" : [ "null", {
+        "type" : "long",
+        "logicalType" : "timestamp-micros"
+      } ]
+    }, {
+      "name" : "unknownFields",
+      "default" : [ ],
+      "type" : {
+        "type" : "array",
+        "items" : "RecordbufUnknownField"
+      }
+    } ]
+  }, {
+    "type" : "record",
+    "name" : "PetIdAvro",
+    "namespace" : "petstore.v1",
+    "fields" : [ {
+      "name" : "id",
+      "type" : [ "null", {
+        "type" : "string",
+        "logicalType" : "uuid"
+      } ]
+    }, {
+      "name" : "unknownFields",
+      "default" : [ ],
+      "type" : {
+        "type" : "array",
+        "items" : "RecordbufUnknownField"
+      }
+    } ]
+  }, {
+    "type" : "record",
+    "name" : "OrderDataAvro",
+    "namespace" : "petstore.v1",
+    "fields" : [ {
+      "name" : "pet_ids",
+      "type" : {
+        "type" : "array",
+        "items" : "PetIdAvro"
+      }
+    }, {
+      "name" : "status",
+      "type" : "string"
+    }, {
+      "name" : "attributes",
+      "type" : {
+        "type" : "map",
+        "values" : "string"
+      }
+    }, {
+      "name" : "unknownFields",
+      "default" : [ ],
+      "type" : {
+        "type" : "array",
+        "items" : "RecordbufUnknownField"
+      }
+    } ]
+  }, {
+    "type" : "record",
+    "name" : "OrderAvro",
+    "namespace" : "petstore.v1",
+    "fields" : [ {
+      "name" : "order_id",
+      "type" : [ "null", "OrderIdAvro" ]
+    }, {
+      "name" : "data",
+      "type" : [ "null", "OrderDataAvro" ]
+    }, {
+      "name" : "metadata",
+      "type" : [ "null", "OrderMetadataAvro" ]
+    }, {
+      "name" : "unknownFields",
+      "default" : [ ],
+      "type" : {
+        "type" : "array",
+        "items" : "RecordbufUnknownField"
+      }
+    } ]
+  } ],
+  "message" : {
+    "type" : "record",
+    "name" : "OrderEventAvro",
+    "namespace" : "petstore.v1",
+    "fields" : [ {
+      "name" : "order_id",
+      "type" : [ "null", "OrderIdAvro" ]
+    }, {
+      "name" : "status",
+      "type" : "string"
+    }, {
+      "name" : "occurred_at",
+      "type" : [ "null", {
+        "type" : "long",
+        "logicalType" : "timestamp-micros"
+      } ]
+    }, {
+      "name" : "order",
+      "type" : [ "null", "OrderAvro" ]
+    }, {
+      "name" : "unknownFields",
+      "default" : [ ],
+      "type" : {
+        "type" : "array",
+        "items" : "RecordbufUnknownField"
+      }
+    } ]
+  }
+}

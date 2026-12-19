@@ -13,5 +13,9 @@
   "graphql/PetstoreGraphQlWiring.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetstoreGraphQlWiring.java",
   "graphql/schema.graphqls": "src/main/resources/graphql/schema.graphqls",
   "graphql/PetGraphQlController.java": "src/main/java/io/github/bijnagte/petstore/graphql/PetGraphQlController.java",
-  "graphql/GraphQlConfig.java": "src/main/java/io/github/bijnagte/petstore/graphql/GraphQlConfig.java"
+  "graphql/GraphQlConfig.java": "src/main/java/io/github/bijnagte/petstore/graphql/GraphQlConfig.java",
+  "avro/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "avro/OrderEventAvroSchema.avsc": "build/generated/resources/recordbuf/main/petstore/v1/OrderEventAvroSchema.avsc",
+  "avro/OrderEventAvro.java": "build/generated/sources/recordbuf/main/java/petstore/v1/OrderEventAvro.java",
+  "avro/AvroEventLog.java": "src/main/java/io/github/bijnagte/petstore/domain/AvroEventLog.java"
 }
