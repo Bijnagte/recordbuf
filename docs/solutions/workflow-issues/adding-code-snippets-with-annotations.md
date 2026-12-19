@@ -142,6 +142,22 @@ block** (`{ .annotate }`), so number the markers from 1 within each embedded ran
 keep the list after the block in the same order. Because the copy belongs to one page, its
 numbering only has to fit that page.
 
+### Indentation of a named range
+
+The site sets `dedent_subsections: true`, so a named range is embedded without the indentation it
+has in its file: a method body or a class member starts at the left margin. When one code block joins
+ranges of different depths (a record header, then its constructor), indent the deeper `--8<--` line
+by the depth it should keep, for example two spaces before the constructor's include. Snippets
+indents an include by its directive's indentation.
+
+### Show usage code and output from a doc test
+
+When a page shows code a user writes, or the output it prints, put that code in a test in the
+sample (as `LandingPageExamplesTest` does for the landing page) and embed its marked range. The test
+runs the code, and asserts the output against a resource file that the page embeds too, so neither
+the code nor the output on the page can be wrong without failing the build. Keep the embedded lines
+under about 85 characters: the page's code column is narrower than Google Java Format's 100.
+
 ### Verify with the drift test
 
 The `SnippetDriftTest` in `samples/petstore` compares each committed snippet against the

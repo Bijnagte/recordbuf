@@ -48,7 +48,7 @@ public record Pet(
     @JsonIgnore @NotNull PetData data,
     @JsonIgnore @NotNull PetMetadata metadata,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras, // (1)
-    @JsonIgnore UnknownFields unknownFields) // (2)
+    @JsonIgnore UnknownFields unknownFields)
     implements Priced, PetIdView, PetDataView, PetMetadataView, ProtobufMessage {
 // --8<-- [end:pet]
   /**
@@ -101,7 +101,7 @@ public record Pet(
   @JsonProperty("id")
   @JsonSerialize(using = FormatSerializer.class, contentUsing = FormatSerializer.class)
   @JsonDeserialize(using = FormatDeserializer.class, contentUsing = FormatDeserializer.class)
-  public UUID id() { // (3)
+  public UUID id() { // (2)
     return petId.id();
   }
   // --8<-- [end:body]

@@ -59,23 +59,7 @@ tasks.register<JavaExec>("run") {
 `src/main/proto/tutorial/v1/greeting.proto`:
 
 ```proto
-syntax = "proto3";
-
-package tutorial.v1;
-
-import "google/protobuf/timestamp.proto";
-
-option java_package = "com.example.greeting";
-
-message Greeting {
-  string text = 1;
-  google.protobuf.Timestamp sent_at = 2;
-  repeated string tags = 3;
-  oneof audience {
-    string user = 4;
-    string group = 5;
-  }
-}
+--8<-- "snippets/tutorial/greeting.proto"
 ```
 
 Nothing here is recordbuf-specific. Any existing `.proto` works the same way.
