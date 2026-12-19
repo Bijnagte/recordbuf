@@ -119,6 +119,7 @@
     } ]
   } ],
   "message" : {
+// --8<-- [start:event]
     "type" : "record",
     "name" : "OrderEventAvro",
     "namespace" : "petstore.v1",
@@ -145,5 +146,6 @@
         "items" : "RecordbufUnknownField"
       }
     } ]
+// --8<-- [end:event]
   }
 }

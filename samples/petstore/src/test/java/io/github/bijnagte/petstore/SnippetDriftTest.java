@@ -90,7 +90,9 @@ class SnippetDriftTest {
    *
    * <p>Which comment syntax carries the markers depends on the file type: {@code (1)} and friends
    * live in {@code //} comments in Java and proto files, and in {@code #} comments in GraphQL
-   * schema files.
+   * schema files. A file type with no comments, such as an Avro {@code .avsc} schema (JSON),
+   * carries no annotation markers; its snippet copy may still hold {@code // --8<-- [start:NAME]}
+   * range lines, which are dropped here and by the Snippets extension when it embeds the range.
    */
   private static List<String> stripMarkers(Path file, List<String> lines) {
     String name = file.getFileName().toString();
@@ -100,7 +102,8 @@ class SnippetDriftTest {
     } else if (name.endsWith(".graphql") || name.endsWith(".graphqls")) {
       commentToken = "#";
     } else {
-      return lines;
+      Pattern section = Pattern.compile("^\\s*//\\s*--8<--\\s*\\[(start|end):.*\\]\\s*$");
+      return lines.stream().filter(line -> !section.matcher(line).matches()).toList();
     }
     String quoted = Pattern.quote(commentToken);
 

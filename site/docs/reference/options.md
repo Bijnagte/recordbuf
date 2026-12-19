@@ -49,8 +49,9 @@ enum Color {
 recordbuf writes only the `implements` clause, using the fully-qualified name as plain text in
 declaration order. It never loads or checks your interface, so `javac` decides whether the type
 satisfies it, just as if you had written the clause by hand. Marker interfaces need nothing else.
-Types without the option generate unchanged. [docs/protobuf.dev-index.md](https://github.com/Bijnagte/recordbuf/blob/main/docs/protobuf.dev-index.md)
-explains why these options live outside protobuf's namespace.
+Types without the option generate unchanged. The options live in recordbuf's own `recordbuf` package,
+not in protobuf's `google.protobuf`: that namespace belongs to the protobuf project, and an option there
+would read as a protobuf feature.
 
 ## Views
 
@@ -474,7 +475,7 @@ every surface, is bad data it can see:
 Every one of these is a `jakarta.validation.ConstraintViolationException` (the runtime's
 `RecordViolationException`), the type a `Validator` result is reported as, so one handler serves
 both. It carries no stack trace: it describes the input, not a fault in the program. The
-[pet store sample](https://github.com/Bijnagte/recordbuf/tree/main/samples/petstore) maps them to an HTTP 400 problem detail and a gRPC
+[pet store sample]({{ repo_url }}/tree/main/samples/petstore) maps them to an HTTP 400 problem detail and a gRPC
 `INVALID_ARGUMENT`. On gRPC, the [generated stubs](grpc.md) decode in the request marshaller, so
 interceptors see the record; grpc-java (1.84) closes a call whose request does not decode with
 `UNKNOWN`, whatever status the exception carries. A `Validator` violation found in the service

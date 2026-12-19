@@ -93,8 +93,11 @@ generated output; the drift test checks those the same way. The test also enforc
 is bidirectional: every snippet on disk must be inventoried, and every inventory entry must
 exist on disk.
 
-The `.avsc` schemas are JSON, which has no comments, so they carry neither annotation markers
-nor named ranges: embed them with a line range (`--8<-- "snippets/avro/X.avsc:121:148"`).
+The `.avsc` schemas are JSON, which has no comments, so they carry no annotation markers. Their
+copies still use named ranges, written as `// --8<-- [start:NAME]` lines: the copy is never parsed as
+JSON, Snippets drops the marker lines when it embeds the range, and the drift test drops them before
+comparing. Prefer a named range to a line range (`file.avsc:121:148`): if the generated schema
+shifts, a line range silently selects different lines while the drift test still passes.
 
 ### Embed the snippet in a docs page
 

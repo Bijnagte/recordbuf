@@ -17,8 +17,10 @@ builder.
   enums map to Avro's own, and the unknown-field carrier travels as an `unknownFields` array, so
   fields a reader does not know survive an Avro round trip.
 
-Avro is on by default (`avro=off` or `recordbuf.avro = false` turns it off). The wrappers and schemas
-are generated into the **proto package** (`petstore.v1`), which is also the Avro namespace.
+Avro is on by default. Turn it off for every file with the plugin parameter `avro=off` (`avro = false`
+in the Gradle plugin's `recordbuf` block), or for one file with
+`option (recordbuf.avro) = RECORDBUF_AVRO_OFF;`. The wrappers and schemas are generated into the
+**proto package** (`petstore.v1`), which is also the Avro namespace.
 
 ## The `.proto`
 
@@ -37,7 +39,9 @@ The pet store appends an event to an Avro log each time an order is placed:
 ## The generated schema
 
 ``` json title="OrderEventAvroSchema.avsc (the event record)"
---8<-- "snippets/avro/OrderEventAvroSchema.avsc:121:148"
+  {
+--8<-- "snippets/avro/OrderEventAvroSchema.avsc:event"
+  }
 ```
 
 Every field a proto3 reader could see as absent is a `["null", …]` union; an enum is its constant

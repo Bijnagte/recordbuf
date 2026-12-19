@@ -1,12 +1,13 @@
 # What you can do with recordbuf
 
-`.proto` files define your domain model. recordbuf turns it into validated Java records, codecs and schemas so there is no hand-written adapter left to drift.
+`.proto` files define your domain model. recordbuf turns them into validated Java records, codecs and schemas, so there is no hand-written adapter left to drift.
 <div align="center" markdown>
   :fontawesome-brands-java: __Java__ • :fontawesome-solid-square-binary: __protobuf / gRPC__ • :material-code-json: __JSON__ • :fontawesome-solid-paper-plane: __Avro__ • :simple-graphql: __GraphQL__ 
 </div>
 
 ## The whole pipeline in one example
 !!! note "Only a small subset is shown"
+    This is a slice of the [pet store]({{ repo_url }}/blob/main/samples/proto/petstore/v1/petstore.proto) schema and of what recordbuf generates for it. The [feature pages](#pick-a-capability) walk through the rest.
 
 **You write** — the `Pet` message in `petstore.proto`:
 
@@ -17,15 +18,12 @@
 ```
 { .annotate }
 
-1. A graphql federation entity keyed by its id view: the schema marks the type with 
-```graphql
-@key(fields: "id").
-```
-2. The record implements this interface; recordbuf only writes the implements clause.
-3. Provide flat accessors in generated records and flatten JSON serialization
-4. Produce an PetIdView interface.
-5. The wire stays a plain string, but the record holds a UUID
-6. Add jakarta validation constraints
+1. A GraphQL federation entity keyed by its id view: the schema marks the type with `@key(fields: "id")`.
+2. The record implements this interface; recordbuf only writes the `implements` clause.
+3. Flattened: the generated record gets flat accessors, and its JSON is flat.
+4. Declares a view, which generates the `PetIdView` interface.
+5. The wire stays a plain string, but the record holds a `UUID`.
+6. Adds a Jakarta validation constraint, enforced when the record is built.
 
 **recordbuf generates**
 
@@ -47,7 +45,7 @@
 
     1. Carriers for **JSON** round tripping of unknown fields, allowing clients to see new data if they lag behind on updates
     2. Carriers for **Protobuf** round tripping of unknown fields, allowing clients to see new data if they lag behind on updates
-    3. Provide flat accessors in generated records and flatten **JSON** serialization
+    3. A flat accessor for a field of the flattened `PetId` view; it is also a flat **JSON** property
     
     The generated record implements the view interfaces and exposes each view's fields as flat
     accessors: `pet.id()` and `pet.name()` read the fields directly, while `pet.petId()` still
@@ -63,11 +61,14 @@
 
 === "Avro"
     Avro Schema and codecs
-    ```json title="PetAvroSchema.avsc"
-    ...
-    --8<-- "snippets/index/PetAvroSchema.avsc:18:28"
-    ...
-    --8<-- "snippets/index/PetAvroSchema.avsc:145:165"
+    ```json title="PetAvroSchema.avsc (two of its records)"
+      {
+    --8<-- "snippets/index/PetAvroSchema.avsc:petid"
+      }
+
+      {
+    --8<-- "snippets/index/PetAvroSchema.avsc:pet"
+      }
     ```
 
 **Latest release: `{{ release_version }}`** on [GitHub]({{ release_url }}). **Latest on Maven Central: `{{ maven_version }}`.**

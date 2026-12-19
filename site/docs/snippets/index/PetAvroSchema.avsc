@@ -16,6 +16,7 @@
       "type" : [ "null", "long", "bytes" ]
     } ]
   }, {
+// --8<-- [start:petid]
     "type" : "record",
     "name" : "PetIdAvro",
     "namespace" : "petstore.v1",
@@ -33,6 +34,7 @@
         "items" : "RecordbufUnknownField"
       }
     } ]
+// --8<-- [end:petid]
   }, {
     "type" : "record",
     "name" : "PetMetadataAvro",
@@ -143,6 +145,7 @@
     } ]
   } ],
   "message" : {
+// --8<-- [start:pet]
     "type" : "record",
     "name" : "PetAvro",
     "namespace" : "petstore.v1",
@@ -163,5 +166,6 @@
         "items" : "RecordbufUnknownField"
       }
     } ]
+// --8<-- [end:pet]
   }
 }

@@ -15,8 +15,8 @@ so the only schema you write is the `Query`, `Mutation` and `Subscription` roots
   an input argument is read straight into a record, and a returned record is rendered through the
   generated fetchers. There are no DTOs in between.
 
-GraphQL is opt-in: the `graphql=on` plugin parameter (or `recordbuf.graphql = true` in Gradle) turns
-it on, per run or per file.
+GraphQL is opt-in. Turn it on for every file with the plugin parameter `graphql=on` (`graphql = true`
+in the Gradle plugin's `recordbuf` block), or for one file with `option (recordbuf.graphql) = true;`.
 
 ## The `.proto`
 
