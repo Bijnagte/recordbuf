@@ -1,35 +1,79 @@
 # What you can do with recordbuf
 
-One `.proto` file is your domain model. recordbuf turns it into Java records that carry their own
-codecs — protobuf, Avro, JSON, GraphQL — so there is no hand-written adapter left to drift.
-Every capability below is shown with the same worked example: a pet store.
+`.proto` files define your domain model. recordbuf turns it into validated Java records, codecs and schemas so there is no hand-written adapter left to drift.
+<div align="center" markdown>
+  :fontawesome-brands-java: __Java__ • :fontawesome-solid-square-binary: __protobuf / gRPC__ • :material-code-json: __JSON__ • :fontawesome-solid-paper-plane: __Avro__ • :simple-graphql: __GraphQL__ 
+</div>
+
+## The whole pipeline in one example
+!!! note "Only a small subset is shown"
+
+**You write** — the `Pet` message in `petstore.proto`:
+
+``` proto title="petstore.proto"
+--8<-- "snippets/index/petstore.proto:petid"
+
+--8<-- "snippets/index/petstore.proto:pet"
+```
+{ .annotate }
+
+1. A graphql federation entity keyed by its id view: the schema marks the type with 
+```graphql
+@key(fields: "id").
+```
+2. The record implements this interface; recordbuf only writes the implements clause.
+3. Provide flat accessors in generated records and flatten JSON serialization
+4. Produce an PetIdView interface.
+5. The wire stays a plain string, but the record holds a UUID
+6. Add jakarta validation constraints
+
+**recordbuf generates**
+
+=== "Java"
+    Idiomatic Java code
+
+    ``` java title="PetIdView.java"
+    --8<-- "snippets/index/PetIdView.java:petid"
+    ```
+
+    ``` java title="Pet.java"
+    --8<-- "snippets/index/Pet.java:pet"
+
+    --8<-- "snippets/index/Pet.java:constructor"
+
+    --8<-- "snippets/index/Pet.java:body"
+    ```
+    { .annotate } 
+
+    1. Carriers for **JSON** round tripping of unknown fields, allowing clients to see new data if they lag behind on updates
+    2. Carriers for **Protobuf** round tripping of unknown fields, allowing clients to see new data if they lag behind on updates
+    3. Provide flat accessors in generated records and flatten **JSON** serialization
+    
+    The generated record implements the view interfaces and exposes each view's fields as flat
+    accessors: `pet.id()` and `pet.name()` read the fields directly, while `pet.petId()` still
+    returns the whole `PetId` view.
+
+=== "GraphQL"
+    GraphQL Schema and wiring
+    ```graphql title="petstore.graphqls"
+     --8<-- "snippets/index/petstore.graphqls:petid"
+    
+     --8<-- "snippets/index/petstore.graphqls:pet"
+    ```
+
+=== "Avro"
+    Avro Schema and codecs
+    ```json title="PetAvroSchema.avsc"
+    ...
+    --8<-- "snippets/index/PetAvroSchema.avsc:18:28"
+    ...
+    --8<-- "snippets/index/PetAvroSchema.avsc:145:165"
+    ```
 
 **Latest release: `{{ release_version }}`** on [GitHub]({{ release_url }}). **Latest on Maven Central: `{{ maven_version }}`.**
 
 [Install and downloads](install.md){ .md-button .md-button--primary }
 [Tutorial](tutorial.md){ .md-button }
-
-## The whole pipeline in one example
-
-Every capability page builds on the same pet store schema. Here's a quick look at what the
-generator produces:
-
-**You write** — the `Pet` message in `petstore.proto`:
-
-``` proto title="petstore.proto"
---8<-- "snippets/proto/petstore/v1/petstore.proto:129:140"
-```
-
-**recordbuf generates** — the `Pet` record in `Pet.java`:
-
-``` java title="Pet.java"
---8<-- "snippets/java/io/github/bijnagte/petstore/model/Pet.java:45:51,96:108"
-```
-
-The generated record implements the view interfaces and exposes each view's fields as flat
-accessors: `pet.id()` and `pet.name()` read the fields directly, while `pet.petId()` still
-returns the whole `PetId` view.
-
 ## Pick a capability
 
 <div class="grid cards">

@@ -47,6 +47,7 @@ markdown_extensions:
       check_paths: true
   - admonition
   - attr_list
+  - md_in_html
   - tables
   - toc:
       permalink: true
@@ -59,7 +60,9 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tabbed:
       alternate_style: true
-
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
 nav:
   - Home: index.md
   - Get started:
@@ -72,7 +75,6 @@ nav:
           - protoc directly: setup/protoc.md
           - Command line: setup/cli.md
   - Features:
-      - Overview: index.md
       - Validation: features/validation.md
       - GraphQL: features/graphql.md
       - Avro: features/avro.md

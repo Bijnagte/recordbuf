@@ -108,13 +108,21 @@ class SnippetDriftTest {
     // line or trails the code it annotates.
     Pattern standalone = Pattern.compile("^\\s*" + quoted + "\\s*\\(\\d+\\)\\s*$");
     Pattern trailing = Pattern.compile("\\s*" + quoted + "\\s*\\(\\d+\\)\\s*$");
+    Pattern middle = Pattern.compile("^(.*" + quoted + ".*)(\\s*\\(\\d+\\)!)(.*)$");
+    Pattern snippet = Pattern.compile("^\\s*" + quoted + "\\s*--8<--\\s*\\[(start|end):.*\\]\\s*$");
 
     List<String> stripped = new ArrayList<>(lines.size());
     for (String line : lines) {
-      if (standalone.matcher(line).matches()) {
+      var middleMatcher = middle.matcher(line);
+      if (middleMatcher.matches()) {
+        // remove the capture group
+        stripped.add(middleMatcher.group(1) + middleMatcher.group(3));
+
+      } else if (standalone.matcher(line).matches() || snippet.matcher(line).matches()) {
         continue;
+      } else {
+        stripped.add(trailing.matcher(line).replaceFirst(""));
       }
-      stripped.add(trailing.matcher(line).replaceFirst(""));
     }
     return stripped;
   }

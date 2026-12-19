@@ -20,9 +20,6 @@ enum OrderStatus {
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
 interface PetIdView {
-  """
-  Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-  """
   id: String
 }
 
@@ -98,15 +95,14 @@ type Bird {
   canTalk: Boolean!
 }
 
+# --8<-- [start:petid]
 """
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
 type PetId implements PetIdView {
-  """
-  Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-  """
   id: String
 }
+# --8<-- [end:petid]
 
 """
 What a client says about a pet: CreatePet takes just this.
@@ -166,10 +162,8 @@ type OrderStatusChange implements OrderStatusChangeView {
   status: OrderStatus!
 }
 
+# --8<-- [start:pet]
 type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id") { # (1)
-  """
-  Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-  """
   id: String
   name: String!
   status: PetStatus!
@@ -182,6 +176,7 @@ type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id")
   addedAt: DateTime
   updatedAt: DateTime
 }
+# --8<-- [end:pet]
 
 type Order implements OrderIdView & OrderDataView & OrderMetadataView @key(fields: "id") {
   id: String
@@ -246,9 +241,6 @@ input BirdInput {
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
 input PetIdInput {
-  """
-  Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-  """
   id: String!
 }
 
@@ -264,9 +256,6 @@ input PetDataInput {
 }
 
 input GetPetRequestInput {
-  """
-  Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-  """
   id: String!
 }
 
@@ -278,9 +267,6 @@ input ListPetsRequestInput {
 Which pet to replace, and its new data.
 """
 input UpdatePetRequestInput {
-  """
-  Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-  """
   id: String!
   name: String
   status: PetStatus
@@ -290,9 +276,6 @@ input UpdatePetRequestInput {
 }
 
 input DeletePetRequestInput {
-  """
-  Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-  """
   id: String!
 }
 

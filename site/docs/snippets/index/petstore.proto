@@ -52,16 +52,17 @@ message Bird {
 // PetIdView accepts a Pet, a PetId or any request that carries one. Jackson JSON and GraphQL are
 // flat too; the protobuf wire, proto3 JSON and Avro keep each view a nested message.
 
+// --8<-- [start:petid]
 // What identifies a pet. Every request, event and ref that names a pet carries one.
 message PetId {
-  option (recordbuf.view) = {};
+  option (recordbuf.view) = {}; // (4)
 
-  // Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
   string id = 1 [
-    (recordbuf.java_type) = "java.util.UUID",
-    (recordbuf.constraints) = {not_null: true}
+    (recordbuf.java_type) = "java.util.UUID", //(5)! Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
+    (recordbuf.constraints) = {not_null: true} // (6)
   ];
 }
+// --8<-- [end:petid]
 
 // What a client says about a pet: CreatePet takes just this.
 message PetData {
@@ -126,18 +127,16 @@ message OrderStatusChange {
 
 // ---- Entities -------------------------------------------------------------
 
+// --8<-- [start:pet]
 message Pet {
-  // A federation entity keyed by its id view: the schema marks the type with @key(fields: "id").
-  option (recordbuf.entity) = {key: "pet_id"};
-  // The record implements this interface; recordbuf only writes the implements clause. The flat
-  // priceCents() accessor from PetData satisfies it.
-  option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced";
+  option (recordbuf.entity) = {key: "pet_id"}; //(1)! A federation entity keyed by its id view: the schema marks the type with @key(fields: "id").
+  option (recordbuf.java_interface) = "io.github.bijnagte.petstore.domain.Priced"; //(2)! The record implements this interface; recordbuf only writes the implements clause. The flat priceCents() accessor from PetData satisfies it.
 
-  // Every view is required: a Pet read from any rpc has an id, its data and its added-at time.
-  PetId pet_id = 1 [(recordbuf.flatten) = {}];
+  PetId pet_id = 1 [(recordbuf.flatten) = {}]; // (3)
   PetData data = 2 [(recordbuf.flatten) = {}];
   PetMetadata metadata = 3 [(recordbuf.flatten) = {}];
 }
+// --8<-- [end:pet]
 
 message Order {
   option (recordbuf.entity) = {key: "order_id"};
