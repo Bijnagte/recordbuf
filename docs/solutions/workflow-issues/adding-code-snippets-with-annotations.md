@@ -60,9 +60,12 @@ actually runs), not in the docs build.
 
 ### Directory layout
 
-Snippet files live under `site/docs/snippets/<group>/`, where `<group>` is the sample
-family (currently a single `index` group for the petstore sample). The file extension
-matches the language of the cited file (`.java`, `.proto`, `.graphqls`, `.avsc`).
+Snippet files live under `site/docs/snippets/<group>/`, where `<group>` is the **docs page**
+that embeds them (`index` for the landing page, `validation` for `features/validation.md`, …).
+Each page gets its own copies, even of a file another page already uses, because the
+annotation markers and range names in a copy belong to one page: a shared copy would force
+two pages to agree on marker numbering. The file extension matches the language of the
+cited file (`.java`, `.proto`, `.graphqls`, `.avsc`).
 
 File names are conventionally tied to the **sample type** they mirror (`Pet.java`,
 `PetIdView.java`), not to the feature being discussed.
@@ -124,10 +127,10 @@ other file types such as `.avsc` carry no annotation markers):
   ```
 
 The `!` in `(n)!` is what distinguishes the annotated-text form from the bare `(n)` form.
-The marker number `(n)` links the line to annotation `n` in the **page's** `{ .annotate }`
-numbered list — the number is assigned per annotation on the docs page (matching the list
-there), not per line in the file, so the same snippet keeps its numbering wherever it is
-embedded.
+Material binds marker `(n)` to the n-th item of the numbered list that follows **that code
+block** (`{ .annotate }`), so number the markers from 1 within each embedded range, and
+keep the list after the block in the same order. Because the copy belongs to one page, its
+numbering only has to fit that page.
 
 ### Verify with the drift test
 

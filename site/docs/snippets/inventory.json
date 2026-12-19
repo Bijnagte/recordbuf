@@ -4,5 +4,8 @@
   "index/PetIdView.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetIdView.java",
   "index/RecordbufUnknownField.java": "build/generated/sources/recordbuf/main/java/petstore/v1/RecordbufUnknownField.java",
   "index/petstore.graphqls": "build/generated/resources/recordbuf/main/graphql/io/github/bijnagte/petstore/model/petstore.graphqls",
-  "index/PetAvroSchema.avsc": "build/generated/resources/recordbuf/main/petstore/v1/PetAvroSchema.avsc"
+  "index/PetAvroSchema.avsc": "build/generated/resources/recordbuf/main/petstore/v1/PetAvroSchema.avsc",
+  "validation/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "validation/PetData.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetData.java",
+  "validation/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java"
 }
