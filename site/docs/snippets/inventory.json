@@ -7,5 +7,11 @@
   "index/PetAvroSchema.avsc": "build/generated/resources/recordbuf/main/petstore/v1/PetAvroSchema.avsc",
   "validation/petstore.proto": "../proto/petstore/v1/petstore.proto",
   "validation/PetData.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetData.java",
-  "validation/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java"
+  "validation/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java",
+  "graphql/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "graphql/petstore.graphqls": "build/generated/resources/recordbuf/main/graphql/io/github/bijnagte/petstore/model/petstore.graphqls",
+  "graphql/PetstoreGraphQlWiring.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetstoreGraphQlWiring.java",
+  "graphql/schema.graphqls": "src/main/resources/graphql/schema.graphqls",
+  "graphql/PetGraphQlController.java": "src/main/java/io/github/bijnagte/petstore/graphql/PetGraphQlController.java",
+  "graphql/GraphQlConfig.java": "src/main/java/io/github/bijnagte/petstore/graphql/GraphQlConfig.java"
 }
