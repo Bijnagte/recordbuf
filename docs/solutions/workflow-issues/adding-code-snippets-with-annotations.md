@@ -62,6 +62,8 @@ actually runs), not in the docs build.
 
 Snippet files live under `site/docs/snippets/<group>/`, where `<group>` is the **docs page**
 that embeds them (`index` for the landing page, `validation` for `features/validation.md`, …).
+Feature pages use their file name; any other page prefixes its section, so that pages with the
+same name stay apart (`reference-graphql` for `reference/graphql.md`, next to `graphql`).
 Each page gets its own copies, even of a file another page already uses, because the
 annotation markers and range names in a copy belong to one page: a shared copy would force
 two pages to agree on marker numbering. The file extension matches the language of the

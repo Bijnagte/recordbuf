@@ -102,20 +102,13 @@ An input root is a message declared as one, or the request type of an rpc in a `
 | `RECORDBUF_GRAPHQL_BOTH` | yes | yes |
 
 ```proto
-message PlaceOrderRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
-  repeated PetId pet_ids = 1 [(recordbuf.constraints) = {not_empty: true}];
-  map<string, string> attributes = 2;
-}
+--8<-- "snippets/reference-graphql/petstore.proto:placeorder"
 ```
 
 Every request type of an rpc is an input root without any declaration. `CreatePet(PetData)` makes `PetData` an input root, and `PetDataInput` is generated next to `PetData`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The GraphQL bridge reads the `service` declaration for its request types only and writes no GraphQL resolvers for it; the [gRPC stubs](grpc.md), on by default, are generated from the same declaration.
 
 ```proto
-service PetService {
-  rpc CreatePet(PetData) returns (Pet);
-  rpc ListPets(ListPetsRequest) returns (ListPetsResponse);
-}
+--8<-- "snippets/reference-graphql/petstore.proto:petservice"
 ```
 
 The rules:
@@ -128,36 +121,18 @@ The rules:
 - **Oneofs.** A oneof is one field of type `<Owner><Oneof>Input`, an input object marked `@oneOf` with one nullable field per member. The client sets exactly one member.
 - **Omitted.** An input has no `ref` edge fields (the raw ids stay) and no federation `@key`. A message with no input fields gets a `_: Boolean` placeholder, which the argument reader drops.
 
-The pet store generates these inputs (abridged):
+The pet store generates these inputs, among others:
 
 ```graphql
-input PetDataInput {
-  name: String
-  status: PetStatus
-  tags: [String!]
-  priceCents: Long
-  kind: PetDataKindInput
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:petdatainput"
 
-input PetDataKindInput @oneOf {
-  dog: DogInput
-  cat: CatInput
-  bird: BirdInput
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:kindinput"
 
-input PetIdInput {
-  id: String!
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:petidinput"
 
-input PlaceOrderRequestInput {
-  petIds: [PetIdInput!]
-  attributes: [PlaceOrderRequestAttributesEntryInput!]
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:placeorderinput"
 
-input PlaceOrderRequestAttributesEntryInput @recordbufMapEntry {
-  key: String!
-  value: String!
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:entryinput"
 ```
 
 The `@recordbufMapEntry` directive comes from the shared runtime schema, so load it with the scalars.
@@ -167,23 +142,13 @@ The `@recordbufMapEntry` directive comes from the shared runtime schema, so load
 The app writes the `Mutation` root. The pet store's `createPet` takes the `PetDataInput` from the list above:
 
 ```graphql
-type Mutation {
-  createPet(input: PetDataInput!): Pet!
-}
+--8<-- "snippets/reference-graphql/schema.graphqls:mutation"
 ```
 
 ```java
-@Controller
-class PetGraphQlController {
+--8<-- "snippets/reference-graphql/PetGraphQlController.java:head"
 
-  private final PetService pets;
-  private final Validator validator;
-
-  @MutationMapping
-  Pet createPet(DataFetchingEnvironment env) {
-    PetData data = Inputs.argument(env, "input", PetData.class);
-    return pets.create(GraphQlValidation.validated(validator, data));
-  }
+--8<-- "snippets/reference-graphql/PetGraphQlController.java:create"
 }
 ```
 
@@ -202,14 +167,7 @@ Only what Jackson enforces is checked there: `not_null`, and values that cannot 
 With Spring for GraphQL, an exception that no handler maps becomes an internal error. Map `GraphqlErrorException` in a `@GraphQlExceptionHandler`, as the pet store's `GraphQlErrorAdvice` does:
 
 ```java
-@GraphQlExceptionHandler
-GraphQLError unreadableInput(GraphqlErrorException e, DataFetchingEnvironment environment) {
-  return GraphqlErrorBuilder.newError(environment)
-      .errorType(ErrorType.BAD_REQUEST)
-      .message(e.getMessage())
-      .extensions(e.getExtensions())
-      .build();
-}
+--8<-- "snippets/reference-graphql/GraphQlErrorAdvice.java:unreadable"
 ```
 
 Match the outer exception, not its cause. The cause is the underlying violation, and a handler for it answers without the input path. Plain graphql-java reports the exception as a field error with the field's path, so it needs no mapping.
@@ -224,23 +182,14 @@ A composite, a message that flattens [views](options.md#views), is flat in Graph
 - **Flat input types.** A composite's input type is flat as well (`UpdatePetRequestInput` has `id`, `name`, `kind` and the rest), with no interfaces, since GraphQL input types have none. `Inputs.argument` reads it into the composite record through its flat JSON.
 - **Breaking.** Flattening an existing field keeps its protobuf wire, proto3 JSON and Avro shape, but changes its Jackson JSON, JSON Schema and GraphQL to the flat shape. Jackson input in the old nested shape is ignored, not rejected: a nullable view reads back null (a required one empty).
 
-From the pet store's schema (abridged):
+From the pet store's schema:
 
 ```graphql
-interface PetIdView {
-  id: String
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:petidview"
 
-type PetId implements PetIdView {
-  id: String
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:petid"
 
-type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id") {
-  id: String
-  name: String!
-  kind: PetDataKind
-  addedAt: DateTime
-}
+--8<-- "snippets/reference-graphql/petstore.graphqls:pet"
 ```
 
 **Interface type resolvers.** An interface is open: the types that implement it can be declared in other files, which no single file's wiring can see. Each generated wiring lists the interfaces it declares and the record class of each of its object types that implements one. `RecordbufGraphQl.configure(wiring, fileWirings...)` merges them and gives each interface one type resolver, which maps a record to its object type by class. Pass the wirings of every file of the schema to one `configure` call: a record whose file wiring was not passed fails to resolve, with an error that names the interface and the class.
