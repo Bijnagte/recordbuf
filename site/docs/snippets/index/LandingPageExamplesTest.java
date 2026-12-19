@@ -3,9 +3,6 @@ package io.github.bijnagte.petstore;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.example.greeting.Greeting;
-import io.github.bijnagte.petstore.model.Dog;
-import io.github.bijnagte.petstore.model.Pet;
-import io.github.bijnagte.petstore.model.PetStatus;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -13,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.apache.avro.util.ClassSecurityValidator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -22,7 +18,7 @@ import tutorial.v1.GreetingAvro;
 
 /**
  * The code and output the docs site's landing page shows. The page embeds the marked ranges of this
- * file and the JSON files under {@code docs/landing/} (through the snippets drift check), so the
+ * file and the JSON file under {@code docs/landing/} (through the snippets drift check), so the
  * examples there compile, run and print exactly what the page says.
  */
 class LandingPageExamplesTest {
@@ -67,24 +63,6 @@ class LandingPageExamplesTest {
     assertEquals(greeting, fromJson);
     assertEquals(greeting, fromAvro);
     assertEquals(resource("greeting.json"), pretty(greeting));
-  }
-
-  @Test
-  void aPetIsOneFlatJsonObject() throws IOException {
-    Pet pet =
-        Pet.builder()
-            .id(UUID.fromString("3f2b8c1e-9a4d-4e7b-8c21-5d6f0a1b2c3d"))
-            .name("Rex")
-            .kind(Dog.builder().breed("Beagle").goodBoy(true).build())
-            .status(PetStatus.PET_STATUS_AVAILABLE)
-            .tags(List.of("friendly"))
-            .priceCents(12_000)
-            .addedAt(Instant.parse("2026-12-01T10:15:30Z"))
-            .updatedAt(Instant.parse("2026-12-02T08:00:00Z"))
-            .build();
-
-    assertEquals(resource("pet.json"), pretty(pet));
-    assertEquals(pet, MAPPER.readValue(pretty(pet), Pet.class));
   }
 
   private static String pretty(Object value) {

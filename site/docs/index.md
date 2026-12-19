@@ -58,6 +58,9 @@ The JSON is the record's own, flat, with the oneof named by a discriminator:
 
 ## Pick a capability
 
+Each feature page follows the same worked example, the [pet store]({{ repo_url }}/blob/main/samples/proto/petstore/v1/petstore.proto)
+schema, from its `.proto` to the generated code and the app that uses it.
+
 <div class="grid cards" markdown>
 
 -   :material-shield-check-outline:{ .lg .middle } __Validation__
@@ -117,106 +120,6 @@ The JSON is the record's own, flat, with the oneof named by a discriminator:
     [:octicons-arrow-right-24: Evolution and compatibility](features/evolution.md)
 
 </div>
-
-## Go further: the pet store
-
-recordbuf's own options add views, federation entities, typed ids and validation. This is a slice
-of the [pet store]({{ repo_url }}/blob/main/samples/proto/petstore/v1/petstore.proto) schema, the
-example every feature page shares.
-
-**You write** the `Pet` message:
-
-``` proto title="petstore.proto"
---8<-- "snippets/index/petstore.proto:petid"
-
---8<-- "snippets/index/petstore.proto:pet"
-```
-{ .annotate }
-
-1. A GraphQL federation entity keyed by its id view: the schema marks the type with `@key(fields: "id")`.
-2. The record implements this interface; recordbuf only writes the `implements` clause.
-3. Flattened: the generated record gets flat accessors, and its JSON is flat.
-4. Declares a view, which generates the `PetIdView` interface.
-5. The wire stays a plain string, but the record holds a `UUID`.
-6. Adds a Jakarta validation constraint, enforced when the record is built.
-
-**recordbuf generates**
-
-=== "Java"
-
-    ``` java title="PetIdView.java"
-    --8<-- "snippets/index/PetIdView.java:petid"
-    ```
-
-    ``` java title="Pet.java"
-    --8<-- "snippets/index/Pet.java:pet"
-
-      --8<-- "snippets/index/Pet.java:constructor"
-
-      --8<-- "snippets/index/Pet.java:body"
-    ```
-    { .annotate }
-
-    1. The two unknown-data carriers: unknown JSON properties here, and unknown protobuf fields on
-       the next line. Both are written back out, so a client on an older schema keeps data it does
-       not understand.
-    2. A flat accessor for a field of the flattened `PetId` view; it is also a flat JSON property.
-
-    The record implements the view interfaces and exposes each view's fields as flat accessors:
-    `pet.id()` and `pet.name()` read the fields directly, while `pet.petId()` still returns the
-    whole `PetId` view. More in [Views and composition](features/views.md).
-
-=== "JSON"
-
-    ``` json title="a Pet as JSON"
-    --8<-- "snippets/index/pet.json"
-    ```
-
-    The three views a `Pet` flattens are one object, and the `kind` oneof is a discriminator next to
-    its member. More in [JSON](features/json.md).
-
-=== "gRPC"
-
-    ``` java title="PetGrpcService.java (written by the app)"
-    --8<-- "snippets/index/PetGrpcService.java:service"
-
-      --8<-- "snippets/index/PetGrpcService.java:create"
-    }
-    ```
-    { .annotate }
-
-    1. The server base class recordbuf generates from `service PetService`.
-    2. The rpc takes and returns the records: no protobuf-java classes, no conversion per call.
-
-    More in [gRPC stubs](reference/grpc.md).
-
-=== "Avro"
-
-    ``` json title="PetAvroSchema.avsc (two of its records)"
-    {
-      --8<-- "snippets/index/PetAvroSchema.avsc:petid"
-    }
-
-    {
-      --8<-- "snippets/index/PetAvroSchema.avsc:pet"
-    }
-    ```
-
-    Each view stays a nested record in Avro, as on the protobuf wire. The generated `PetAvro` wrapper
-    writes the record straight to Avro's encoder. More in [Avro](features/avro.md).
-
-=== "GraphQL"
-
-    ``` graphql title="petstore.graphqls"
-    --8<-- "snippets/index/petstore.graphqls:petid"
-
-    --8<-- "snippets/index/petstore.graphqls:pet"
-    ```
-    { .annotate }
-
-    1. The type implements the interfaces of its views, and `@key` makes it a federation entity.
-
-    The generated wiring reads each field from the record. More in [GraphQL](features/graphql.md).
 
 ## Compared with protobuf-java
 

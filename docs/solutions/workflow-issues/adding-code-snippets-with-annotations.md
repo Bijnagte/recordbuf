@@ -79,12 +79,11 @@ File names are conventionally tied to the **sample type** they mirror (`Pet.java
 
 ```json
 {
-  "index/petstore.proto": "../proto/petstore/v1/petstore.proto",
-  "index/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java",
-  "index/PetIdView.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetIdView.java",
-  "index/RecordbufUnknownField.java": "build/generated/sources/recordbuf/main/java/petstore/v1/RecordbufUnknownField.java",
-  "index/petstore.graphqls": "build/generated/resources/recordbuf/main/graphql/io/github/bijnagte/petstore/model/petstore.graphqls",
-  "index/PetAvroSchema.avsc": "build/generated/resources/recordbuf/main/petstore/v1/PetAvroSchema.avsc"
+  "validation/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "validation/PetData.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetData.java",
+  "graphql/PetGraphQlController.java": "src/main/java/io/github/bijnagte/petstore/graphql/PetGraphQlController.java",
+  "avro/OrderEventAvroSchema.avsc": "build/generated/resources/recordbuf/main/petstore/v1/OrderEventAvroSchema.avsc",
+  "index/greeting.json": "src/test/resources/docs/landing/greeting.json"
 }
 ```
 
@@ -107,7 +106,7 @@ A docs page pulls the file (or a named range of it) with the mkdocs-material Sni
 directive, resolved against the `docs` base path configured in `site/mkdocs.yml`:
 
 ```text
---8<-- "snippets/index/petstore.proto:petid"
+--8<-- "snippets/validation/petstore.proto:petid"
 ```
 
 The optional `:range` suffix selects a **named range** defined inside the snippet file
@@ -214,20 +213,23 @@ Inside the snippet file:
 ```proto
 // --8<-- [start:petid]
 message PetId {
-  option (recordbuf.view) = {}; // (4)
+  option (recordbuf.view) = {};
 
   string id = 1 [
-    (recordbuf.java_type) = "java.util.UUID", //(5)! Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
-    (recordbuf.constraints) = {not_null: true} // (6)
+    (recordbuf.java_type) = "java.util.UUID", // Identifier-shaped: the wire stays a plain string, but the record holds a UUID.
+    (recordbuf.constraints) = {not_null: true} // (1)
   ];
 }
 // --8<-- [end:petid]
 ```
 
+The `// Identifier-shaped: …` comment is the proto's own and stays in the copy; only the `// (1)`
+marker is the page's.
+
 On the docs page:
 
 ```text
---8<-- "snippets/index/petstore.proto:petid"
+--8<-- "snippets/validation/petstore.proto:petid"
 ```
 
 ## Related / meta
