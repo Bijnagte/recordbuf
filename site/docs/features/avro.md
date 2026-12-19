@@ -39,9 +39,9 @@ The pet store appends an event to an Avro log each time an order is placed:
 ## The generated schema
 
 ``` json title="OrderEventAvroSchema.avsc (the event record)"
-  {
---8<-- "snippets/avro/OrderEventAvroSchema.avsc:event"
-  }
+{
+  --8<-- "snippets/avro/OrderEventAvroSchema.avsc:event"
+}
 ```
 
 Every field a proto3 reader could see as absent is a `["null", …]` union; an enum is its constant
@@ -53,7 +53,7 @@ and the unknown-field record), so one file is enough to read the event.
 
 ``` java title="OrderEventAvro.java"
 --8<-- "snippets/avro/OrderEventAvro.java:class"
---8<-- "snippets/avro/OrderEventAvro.java:of"
+  --8<-- "snippets/avro/OrderEventAvro.java:of"
 ```
 { .annotate }
 

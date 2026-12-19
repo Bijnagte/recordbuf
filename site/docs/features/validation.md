@@ -76,9 +76,9 @@ Wire decode does not stop at the first bad field either. A nested record's viola
 under the field that holds it, and merged with the outer record's own:
 
 ``` java title="Pet.java"
---8<-- "snippets/validation/Pet.java:decode-nested"
-    ...
---8<-- "snippets/validation/Pet.java:decode-result"
+      --8<-- "snippets/validation/Pet.java:decode-nested"
+...
+  --8<-- "snippets/validation/Pet.java:decode-result"
 ```
 { .annotate }
 

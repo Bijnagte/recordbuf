@@ -148,7 +148,7 @@ The app writes the `Mutation` root. The pet store's `createPet` takes the `PetDa
 ```java
 --8<-- "snippets/reference-graphql/PetGraphQlController.java:head"
 
---8<-- "snippets/reference-graphql/PetGraphQlController.java:create"
+  --8<-- "snippets/reference-graphql/PetGraphQlController.java:create"
 }
 ```
 

@@ -45,6 +45,10 @@ markdown_extensions:
       base_path:
         - docs
       check_paths: true
+      # A named range is embedded without the indentation it has in its file (a method body,
+      # a nested class), so a page shows it from the left margin. A page that joins ranges of
+      # different depths in one block indents the deeper --8<-- lines to restore the nesting.
+      dedent_subsections: true
   - admonition
   - attr_list
   - md_in_html
