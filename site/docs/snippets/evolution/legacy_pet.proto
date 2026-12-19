@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package petstore.legacy.v1;
+
+option java_package = "io.github.bijnagte.petstore.legacy";
+option java_multiple_files = true;
+
+// What an older service knew about a pet: its id and its name, before kind, status, tags, price and
+// the metadata were added (see Pet and its views in petstore/v1/petstore.proto). The nesting and the
+// field numbers match the views', so Pet bytes decode into it: PetId is field 1, PetData field 2
+// with the name as its field 1, and the PetMetadata at field 3 is unknown here.
+// --8<-- [start:legacy]
+message LegacyPet {
+  LegacyPetId pet_id = 1;
+  LegacyPetData data = 2; // (1)
+}
+// --8<-- [end:legacy]
+
+// The older PetId.
+message LegacyPetId {
+  string id = 1;
+}
+
+// The older PetData: only the name.
+// --8<-- [start:legacydata]
+message LegacyPetData {
+  string name = 1; // (2)
+}
+// --8<-- [end:legacydata]

@@ -30,5 +30,9 @@
   "views/UpdatePetRequest.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/UpdatePetRequest.java",
   "views/PetRepository.java": "src/main/java/io/github/bijnagte/petstore/domain/PetRepository.java",
   "views/InMemoryPetRepository.java": "src/main/java/io/github/bijnagte/petstore/domain/InMemoryPetRepository.java",
-  "views/PetService.java": "src/main/java/io/github/bijnagte/petstore/domain/PetService.java"
+  "views/PetService.java": "src/main/java/io/github/bijnagte/petstore/domain/PetService.java",
+  "evolution/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "evolution/legacy_pet.proto": "src/test/proto/petstore/legacy/v1/legacy_pet.proto",
+  "evolution/LegacyPet.java": "build/generated/sources/recordbuf/test/java/io/github/bijnagte/petstore/legacy/LegacyPet.java",
+  "evolution/UnknownFieldsTest.java": "src/test/java/io/github/bijnagte/petstore/evolution/UnknownFieldsTest.java"
 }

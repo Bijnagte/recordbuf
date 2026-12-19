@@ -1,7 +1,143 @@
 # Evolution and compatibility
 
-Keep old clients working while your schema grows: an unknown-field carrier lets fields from a newer
-schema survive a decode/encode round trip, and a golden-file matrix proves the behaviour.
+Add fields without upgrading every service at once. A service built against an older schema reads a
+newer message, keeps what it does not understand, and writes it back out unchanged, so a message can
+pass through old code without losing data. And the bytes recordbuf writes are checked against
+protobuf-java's on every build.
 
-The full guide — the unknown-field carrier, the evolution tests, and how to see it for yourself —
-lands in the next increment.
+## How it works
+
+- **Every record carries what it did not recognize.** Each generated record has an
+  `unknownFields` component. Wire decode puts every field it has no slot for there, and encode writes
+  them back after the known fields.
+- **JSON has its own carrier.** `jsonExtras` holds the JSON properties a record does not know, and
+  Jackson writes them back out (see [JSON](json.md)).
+- **Avro carries the wire's unknowns.** The Avro wrapper writes `unknownFields` as an array in the
+  record, so wire fields survive a trip through Avro (see [Avro](avro.md)).
+- **The wire is protobuf's.** The codec writes the same bytes as protobuf-java 4.36.2, so recordbuf
+  and protobuf-java services can talk to each other, in either direction.
+
+## The `.proto`, then and now
+
+The pet store's test sources keep an older schema: a pet as an older service knew it, before kind,
+status, tags, price and the metadata were added.
+
+``` proto title="legacy_pet.proto (the older schema)"
+--8<-- "snippets/evolution/legacy_pet.proto:legacy"
+
+--8<-- "snippets/evolution/legacy_pet.proto:legacydata"
+```
+{ .annotate }
+
+1. The same field number as `Pet.data`, so the bytes line up.
+2. All the older `PetData` knew: the name.
+
+The current schema has grown on two levels:
+
+``` proto title="petstore.proto (the current schema)"
+--8<-- "snippets/evolution/petstore.proto:petdata"
+
+--8<-- "snippets/evolution/petstore.proto:pet"
+```
+{ .annotate }
+
+1. Fields 2 to 7 are new to the older `PetData`: they land in its carrier.
+2. The rules are protobuf's: new fields get new numbers, and a number is never reused.
+3. A whole new field on the outer message: the older `Pet` keeps it as one unknown field.
+
+## The generated Java
+
+Every record has the two carriers as components:
+
+``` java title="LegacyPet.java (generated from the older schema)"
+--8<-- "snippets/evolution/LegacyPet.java:record"
+```
+{ .annotate }
+
+1. Unknown JSON properties. JSON-only: never written to the wire.
+2. Unknown wire fields. Not part of the record's JSON.
+
+Decode keeps what it does not know, and encode writes it back:
+
+``` java title="LegacyPet.java"
+--8<-- "snippets/evolution/LegacyPet.java:decode"
+
+--8<-- "snippets/evolution/LegacyPet.java:encode"
+```
+{ .annotate }
+
+1. Any field number the schema does not declare (and a known number with an unexpected wire type,
+   as protobuf-java does) is kept, raw.
+2. Written back after the known fields.
+
+## The proof
+
+The pet store's evolution test sends a current `Pet` through the older code:
+
+``` java title="UnknownFieldsTest.java (in the sample's tests)"
+--8<-- "snippets/evolution/UnknownFieldsTest.java:test"
+```
+{ .annotate }
+
+1. The older service reads the newer bytes. It sees the name and the id.
+2. It writes the message back out, as a relay or a cache would.
+3. The newer service reads exactly the pet it sent: kind, status, tags, price and timestamps
+   included. The forwarded bytes are the same length as the original.
+
+Beyond the sample, the `recordbuf-fixtures` module checks compatibility as a **golden matrix**: each
+case is one record, and each of five formats — protobuf binary, proto3 JSON, Jackson JSON, Avro
+binary and Avro JSON — has a committed golden file for it. A golden is seeded once from the library
+that produces that format (protobuf-java for the protobuf bytes and proto3 JSON, Avro's encoders for
+Avro) and never rewritten by the suite; the Jackson goldens are recordbuf's own output, reviewed by
+hand. Every build checks each case against its goldens in both directions, and constructs not
+supported yet are listed, one row each, in a gap ledger. Protobuf compatibility is also measured
+against the official conformance suite. The
+[compatibility suite]({{ repo_url }}#compatibility-suite) section of the README has the details.
+
+## The failure shape
+
+Evolution does not fail by itself: unknown data is kept, not rejected. What can fail is what any
+reader would reject:
+
+- **A field that became required.** Adding `not_null` (or a required flattened view) to an existing
+  field makes older messages that leave it out a violation on decode. Add it as optional, or with
+  `{nullable: true}` for a view.
+- **A changed field type or a reused number.** As in protobuf, the bytes then mean something else.
+  recordbuf keeps a known number with an unexpected wire type as an unknown field, as protobuf-java
+  does, rather than failing.
+- **Malformed bytes** stay an `IOException` (`InvalidProtocolBufferException`).
+
+## See it for yourself
+
+The evolution test runs in the Spring sample's build:
+
+```bash
+cd samples/petstore
+./gradlew test --tests '*UnknownFieldsTest'
+```
+
+Or with any two versions of your own schema: encode with the newer record, decode with the older,
+re-encode, and compare.
+
+```java
+byte[] wire = newer.toByteArray();
+byte[] forwarded = OlderRecord.fromBytes(wire).toByteArray();
+NewerRecord.fromBytes(forwarded).equals(newer); // true
+```
+
+## What it does not do
+
+- **Carriers do not cross formats.** Wire unknowns are not written to Jackson JSON, and `jsonExtras`
+  is not written to the wire. A message read from the wire and written as JSON loses what its schema
+  did not know.
+- **No schema registry or compatibility checker.** recordbuf keeps unknown data at runtime; checking
+  that a schema change is safe (no reused numbers, no type changes) is up to your review or a tool
+  such as `buf breaking`.
+- **No automatic migration.** An older record does not gain accessors for the new fields; it only
+  carries them.
+
+## Next steps
+
+- [JSON](json.md) for `jsonExtras`, and [Avro](avro.md) for the `unknownFields` array.
+- [Validation](validation.md), for what `not_null` means to older messages.
+- [Coming from protobuf-java](../guides/protobuf-java.md), for interop with protobuf-java services.
