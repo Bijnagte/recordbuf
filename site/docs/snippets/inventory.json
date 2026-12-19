@@ -22,5 +22,13 @@
   "json/PetData.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetData.java",
   "json/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java",
   "json/PetController.java": "src/main/java/io/github/bijnagte/petstore/rest/PetController.java",
-  "json/RestExceptionHandler.java": "src/main/java/io/github/bijnagte/petstore/rest/RestExceptionHandler.java"
+  "json/RestExceptionHandler.java": "src/main/java/io/github/bijnagte/petstore/rest/RestExceptionHandler.java",
+  "views/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "views/PetDataView.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetDataView.java",
+  "views/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java",
+  "views/PetId.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetId.java",
+  "views/UpdatePetRequest.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/UpdatePetRequest.java",
+  "views/PetRepository.java": "src/main/java/io/github/bijnagte/petstore/domain/PetRepository.java",
+  "views/InMemoryPetRepository.java": "src/main/java/io/github/bijnagte/petstore/domain/InMemoryPetRepository.java",
+  "views/PetService.java": "src/main/java/io/github/bijnagte/petstore/domain/PetService.java"
 }
