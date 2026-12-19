@@ -14,7 +14,7 @@ Use the Gradle plugin when you build with Gradle. Use the command line to try re
 1. **protoc** itself, ideally the managed one the build plugin downloads (the recipes pin `4.36.2`).
 2. **The recordbuf generator.** The Gradle plugin resolves it from Maven Central (`recordbuf-generator`, the thin jar). Every other setup runs it as an executable, which protoc needs: the per-platform zip from the GitHub release, with a bundled Java runtime.
 3. **The runtime libraries** on the compile classpath. See the table below.
-4. **Optionally `recordbuf_options.proto`** on protoc's include path, if your `.proto` files use `recordbuf.*` options. The [`recordbuf-options`](../modules/index.md#recordbuf-options) jar contains it.
+4. **`recordbuf_options.proto`**, if your `.proto` files use `recordbuf.*` options. The Gradle plugin and the command line provide it. With Maven or `protoc` directly, put the [`recordbuf-options`](../modules/index.md#recordbuf-options) jar's content on protoc's include path.
 5. **A JDK 25 to compile the generated records.** The plugin zip bundles its own Java runtime, so the generator itself needs no JDK there. The Gradle plugin runs the generator on a Java 25 toolchain.
 
 ## Which libraries do I need?
@@ -27,7 +27,8 @@ Generated code never depends on the generator. What it needs depends on the bind
 | JSON surface (default on) | `recordbuf-json` (brings Jackson 3 databind and the annotations) |
 | Avro bridge (default on) | `recordbuf-avro` (brings `org.apache.avro:avro`) |
 | GraphQL bridge (opt-in) | `recordbuf-graphql` (brings graphql-java and `recordbuf-json`). Federated apps also add `com.apollographql.federation:federation-graphql-java-support` |
-| `protobuf_java` interop | protobuf-java classes generated from the same `.proto` (keep the protobuf-java built-in output on) |
+| gRPC stubs (default on for a `.proto` that declares a `service`) | `recordbuf-grpc` (brings grpc-java's `grpc-api` and `grpc-stub`), plus a grpc-java transport such as `grpc-netty-shaded` to run a server or channel |
+| `protobuf_java` interop | protobuf-java classes generated from the same `.proto` (`protobufJava = true` in the Gradle plugin, or keep protoc's built-in `java` output on) |
 
 ## Plugin parameters
 

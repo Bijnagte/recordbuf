@@ -51,8 +51,8 @@ curl localhost:8080/graphql -H 'content-type: application/json' \
   -d '{"query":"{ pets { name priceCents kind { __typename ... on Dog { breed } } } }"}'
 ```
 
-!!! note "The sample builds the plugin from source"
-    Inside this repository the sample points `protoc` at the launcher built from the repository. In your own project use the released plugin, as shown in [Build setup](../setup/index.md).
+!!! note "The sample builds recordbuf from source"
+    Inside this repository the sample applies the recordbuf Gradle plugin from the repository's `gradle-plugin/` build, and substitutes the generator and the libraries with the repository's own projects, so it always runs the current code. In your own project apply the released plugin and depend on the released libraries, as shown in [Build setup](../setup/index.md).
 
 ## The shape: views
 

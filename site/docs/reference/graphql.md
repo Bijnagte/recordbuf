@@ -109,7 +109,7 @@ message PlaceOrderRequest {
 }
 ```
 
-Every request type of an rpc is an input root without any declaration. `CreatePet(PetData)` makes `PetData` an input root, and `PetDataInput` is generated next to `PetData`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The `service` declaration is read for its request types only; the generator writes no service code.
+Every request type of an rpc is an input root without any declaration. `CreatePet(PetData)` makes `PetData` an input root, and `PetDataInput` is generated next to `PetData`. A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar. A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation. The GraphQL bridge reads the `service` declaration for its request types only and writes no GraphQL resolvers for it; the [gRPC stubs](grpc.md), on by default, are generated from the same declaration.
 
 ```proto
 service PetService {

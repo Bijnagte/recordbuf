@@ -19,7 +19,7 @@ Generated code never depends on the generator. Your application needs only the l
 
 The [bill of materials](#recordbuf-bom) (`recordbuf-bom`) has no code. Import it as a platform and the modules above, plus the third-party libraries they share, resolve to matching versions.
 
-To get output that depends only on `recordbuf-runtime`, turn off both default-on bindings (`jackson = false` and `avro=off`).
+To get output that depends only on `recordbuf-runtime`, turn off the default-on bindings: the Jackson surface with the file option `option (recordbuf.jackson) = false;`, Avro with the plugin parameter `avro=off`, and, if your protos declare services, gRPC with `grpc=off`.
 
 ## recordbuf-runtime
 
