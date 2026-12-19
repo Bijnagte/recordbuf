@@ -159,6 +159,24 @@ user ada
 - The unknown field was kept in `unknownFields()` and written back on encode, so a service on the old schema does not drop data written by a service on the new one.
 - No DTO or mapper sits between the wire, the JSON and your code.
 
+## The same steps on a bigger schema
+
+The [feature pages](index.md#pick-a-capability) take what you just did further, on the
+[pet store]({{ repo_url }}/blob/main/samples/proto/petstore/v1/petstore.proto) schema, the worked
+example every page shares. Each step here has a page there:
+
+| In this tutorial | On the pet store |
+|---|---|
+| `sent_at` became an `Instant`, `tags` a `List` | [JSON](features/json.md): the JSON every type produces, and how unknown properties are kept |
+| The `audience` oneof became a sealed interface | [GraphQL](features/graphql.md): the same oneof as a union and a `@oneOf` input |
+| The record round-tripped through protobuf and JSON | [Avro](features/avro.md): a third format for the same record |
+| The unknown field survived a decode and encode | [Evolution and compatibility](features/evolution.md): an older schema relaying a newer message |
+| `Greeting` was one flat message | [Views and composition](features/views.md): one record built from several messages |
+| Any value was accepted | [Validation](features/validation.md): required and constrained fields |
+
+The pet store uses recordbuf's own options (`recordbuf_options.proto`), which the
+[options reference](reference/options.md) explains, and which this tutorial did not need.
+
 ## Next steps
 
 - Turn bindings on or off, and rename things, with [Options](reference/options.md) and [Plugin parameters](reference/plugin-parameters.md).
