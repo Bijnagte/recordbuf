@@ -86,10 +86,15 @@ File names are conventionally tied to the **sample type** they mirror (`Pet.java
 }
 ```
 
-The value points at the **generated** location (never committed — it is produced by the
-sample's build), which is what the drift test reads. The test also enforces the inventory is
-bidirectional: every snippet on disk must be inventoried, and every inventory entry must
+The value is usually a **generated** location (never committed: it is produced by the
+sample's build), which is what the drift test reads. A value may also name one of the sample's
+own sources (`src/main/java/...`, `src/test/...`) when a page shows the app code that uses the
+generated output; the drift test checks those the same way. The test also enforces the inventory
+is bidirectional: every snippet on disk must be inventoried, and every inventory entry must
 exist on disk.
+
+The `.avsc` schemas are JSON, which has no comments, so they carry neither annotation markers
+nor named ranges: embed them with a line range (`--8<-- "snippets/avro/X.avsc:121:148"`).
 
 ### Embed the snippet in a docs page
 
