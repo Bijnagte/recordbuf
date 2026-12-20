@@ -55,8 +55,7 @@ plugin and the libraries, then builds the sample), or you install them yourself:
 
 ```bash
 # From the repository root (JDK 25): install the in-repo generator, plugin and libraries.
-./gradlew mavenPluginBuild :recordbuf-runtime:publishToMavenLocal :recordbuf-json:publishToMavenLocal \
-  :recordbuf-avro:publishToMavenLocal :recordbuf-grpc:publishToMavenLocal
+./gradlew mavenPluginBuild
 ```
 
 Then run it from this directory (JDK 25). `-Drecordbuf.version=x.y.z` builds against a released recordbuf

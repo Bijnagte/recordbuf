@@ -6,8 +6,9 @@ nothing about the framework that serves it, so one set of assertions checks that
 Micronaut and Quarkus all serve the same contract from the same `.proto` (Quarkus from a copy with
 the same shapes, see the [matrix](#coverage-matrix)).
 
-It is **test source, not a Gradle project**: there is no build file and no jar. Each sample adds the
-directories it needs to its own test source set and compiles them there. That way the scenarios use
+It is **test source, not a build project**: there is no build file and no jar. Each sample adds the
+directories it needs to its own test source set (Gradle `srcDir`, or build-helper's `add-test-source` in
+the Maven Quarkus sample) and compiles them there. That way the scenarios use
 that sample's own generated records (`Pet.builder()`, `Order`, ...) as the client model, with no
 second copy of the generated classes on the classpath.
 

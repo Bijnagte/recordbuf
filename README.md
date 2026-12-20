@@ -55,7 +55,9 @@ plugins {
 }
 ```
 
-For `protoc`, Maven and the command line, the generator is a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux, macOS and Windows). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
+With Maven, the recordbuf Maven plugin does the same: add `io.github.bijnagte.recordbuf:recordbuf-maven-plugin` with its `generate` goal to `<build><plugins>`, and it resolves `protoc` and the generator from Maven Central, with no other plugin, extension or per-OS profile.
+
+For `protoc` and the command line, the generator is a per-platform zip with a bundled Java runtime from the [GitHub releases](https://github.com/Bijnagte/recordbuf/releases) (Linux, macOS and Windows). Copy-paste setups for [Gradle](https://bijnagte.github.io/recordbuf/setup/gradle/), [Maven](https://bijnagte.github.io/recordbuf/setup/maven/) and [`protoc` directly](https://bijnagte.github.io/recordbuf/setup/protoc/) are in the docs.
 
 ### Try it from the command line
 
@@ -127,7 +129,7 @@ Use the launcher under `generator/build/install/protoc-gen-recordbuf/bin/`. `ins
 
 The fixtures and benchmarks generate through the recordbuf Gradle plugin built from this repository ([`gradle-plugin/`](./gradle-plugin), an included build), so no build here needs a release. [`fixtures/build.gradle`](./fixtures/build.gradle) also applies `com.google.protobuf` (protobuf-gradle-plugin) for the protobuf-java, grpc-java and parity reference outputs. For a project outside this repository use the released artifacts, as the [build setup](https://bijnagte.github.io/recordbuf/setup/) pages show.
 
-There are four pet store samples under [`samples/`](./samples): [Spring Boot](./samples/petstore/README.md), [Netflix DGS](./samples/petstore-dgs/README.md), [Micronaut](./samples/petstore-micronaut/README.md) and [Quarkus](./samples/petstore-quarkus/README.md). Each is a standalone Kotlin DSL build that applies the recordbuf Gradle plugin and includes this repository, and `./gradlew build` runs them all (one `<name>Sample` task each, such as `petstoreSample`). They share one proto and one black-box [scenario suite](./samples/scenarios/README.md); the [site guide](https://bijnagte.github.io/recordbuf/guides/petstore/) compares them.
+There are four pet store samples under [`samples/`](./samples): [Spring Boot](./samples/petstore/README.md), [Netflix DGS](./samples/petstore-dgs/README.md), [Micronaut](./samples/petstore-micronaut/README.md) and [Quarkus](./samples/petstore-quarkus/README.md). Spring, DGS and Micronaut are standalone Kotlin DSL builds that apply the recordbuf Gradle plugin and include this repository. Quarkus is a standalone Maven build (with its own `mvnw`) that applies the recordbuf Maven plugin, which it resolves, with the recordbuf libraries, from your local Maven repository, where the root build installs them first. `./gradlew build` runs them all (one `<name>Sample` task each, such as `petstoreSample`). They share one proto and one black-box [scenario suite](./samples/scenarios/README.md); the [site guide](https://bijnagte.github.io/recordbuf/guides/petstore/) compares them.
 
 ## Docs site
 
@@ -307,7 +309,7 @@ branch 0.7 (raised from the pre-restructure baseline). Those minimums do not go 
 ## Project layout
 
 Thirteen co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
-repo root, next to the `gradle-plugin/` included build. The root `build.gradle.kts` is an aggregator that also applies the shared quality gates.
+repo root, next to the `gradle-plugin/` included build and the `maven-plugin/` Maven build. The root `build.gradle.kts` is an aggregator that also applies the shared quality gates.
 
 | Dir | Project | Role |
 |---|---|---|
@@ -325,8 +327,9 @@ repo root, next to the `gradle-plugin/` included build. The root `build.gradle.k
 | `fixtures/` | `:recordbuf-fixtures` | Per-feature `.proto` fixtures generated through the recordbuf Gradle plugin (with the real launcher as the parity reference), and the [compatibility suite](#compatibility-suite): a golden matrix over five formats, checked against protobuf-java 4.36.2 and Avro, plus a protobuf conformance mirror. Its Gradle script is Groovy because of the protobuf-gradle-plugin's DSL, which stays for the reference outputs. |
 | `fixtures-avro-native/` | `:recordbuf-fixtures-avro-native` | Verifies the native Avro mode (`avroNative = true`) against the fixtures' Avro goldens, reading the fixtures' protos, golden framework and goldens in place. Not published. |
 | `gradle-plugin/` | included build, not a subproject | The `io.github.bijnagte.recordbuf` Gradle plugin (`bijnagte.recordbuf.gradle`): the `recordbuf` extension, the per-source-set generate task and the worker that runs the generator in a Java 25 process. It runs in Gradle's JVM, so it targets Java 17, the one exception to the Java 25 rule, and carries its own Spotless, Checkstyle, Error Prone and `-Werror` gates. Check it with `./gradlew -p gradle-plugin check`; `gradle-plugin/smoke` is an adopter-style build that applies it (`./gradlew -p gradle-plugin/smoke check`). |
+| `maven-plugin/` | standalone Maven build, not a subproject | The `recordbuf-maven-plugin` (`bijnagte.recordbuf.maven`): the `generate` and `generate-test` goals, which resolve `protoc` and the generator and run the generator on a forked JVM through its embedded entry point. It runs in Maven's JVM, so it targets Java 17, and carries its own Spotless, Checkstyle, Error Prone and `-Werror` gates. Check it with `cd maven-plugin && ./mvnw verify` (unit tests, and functional tests that run the real plugin against a stub generator); the root `check` runs it as `mavenPluginBuild`. |
 
-`samples/` holds the four pet store samples, standalone builds outside this table's subprojects. `site/` is the MkDocs source of the [docs site](#docs-site), also outside the Gradle build.
+`samples/` holds the four pet store samples (Quarkus built with Maven, the others with Gradle), standalone builds outside this table's subprojects. `site/` is the MkDocs source of the [docs site](#docs-site), also outside the Gradle build.
 
 Other files: `gradle/libs.versions.toml` (the version catalog, where versions are bumped),
 `config/checkstyle/checkstyle.xml` (shared Checkstyle config), `docs/plans/` (implementation plans),
@@ -366,7 +369,7 @@ plugin's debug logs, set `-Dorg.slf4j.simpleLogger.defaultLogLevel=debug` (they 
 
 The modules a consumer puts on a classpath publish to Maven Central through the Central Portal under `io.github.bijnagte.recordbuf`:
 `recordbuf-runtime`, `recordbuf-json`, `recordbuf-avro`, `recordbuf-graphql`, `recordbuf-grpc`, `recordbuf-options`,
-the thin `recordbuf-generator` and its `recordbuf-codegen` dependency, and the Gradle plugin (`recordbuf-gradle-plugin` and its plugin marker),
+the thin `recordbuf-generator` and its `recordbuf-codegen` dependency, the Gradle plugin (`recordbuf-gradle-plugin` and its plugin marker) and the Maven plugin (`recordbuf-maven-plugin`, which needs no marker),
 plus the `recordbuf-bom` platform (a POM that lists the modules and the aligned third-party versions, with no jars of its own).
 `fixtures/` is never published. The executable fat jar and the per-platform zips of the CLI and protoc plugin stay on the GitHub release, which keeps their large jars (the fat jar alone is about 20 MB) off Central.
 `recordbuf-options` is a jar whose only content is `recordbuf_options.proto` at its root. Consumers who import
@@ -374,8 +377,9 @@ plus the `recordbuf-bom` platform (a POM that lists the modules and the aligned 
 a directory and pass that directory with `-I`). It imports `google/protobuf/descriptor.proto`, which protoc provides itself.
 Publishing uses Gradle's built-in `maven-publish` to stage every module into one directory (wiring in the root
 `build.gradle.kts`), and [JReleaser](https://jreleaser.org/guide/latest/reference/deploy/maven/maven-central.html) to sign
-the staged files and upload them to the Central Portal (wiring at the end of `generator/build.gradle.kts`). There is no other
-publishing plugin.
+the staged files and upload them to the Central Portal (wiring at the end of `generator/build.gradle.kts`). The Maven plugin stages
+through its own `distributionManagement` repository (the root's `mavenPluginStage` task runs `maven-plugin/mvnw deploy` into the same
+directory). There is no other publishing plugin.
 
 To release, push a version tag. The tag is the version, so `v0.0.2` publishes `0.0.2`:
 
