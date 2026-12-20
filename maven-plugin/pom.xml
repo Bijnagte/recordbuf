@@ -193,6 +193,28 @@
         </executions>
       </plugin>
 
+      <!-- The functional tests live in their own source directory, beside src/test, and run under
+           failsafe (the Gradle plugin's functionalTest suite). -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.9.0</version>
+        <executions>
+          <execution>
+            <id>add-functional-test-source</id>
+            <phase>generate-test-sources</phase>
+            <goals>
+              <goal>add-test-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>src/functionalTest/java</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
       <!-- The compiler: -Werror, the deprecation/unchecked lints, and Error Prone + NullAway.
            Error Prone is activated through the -Xplugin javac flag; its plugin jar and
            NullAway ride on the annotation-processor path. The promoted advisory checks are
@@ -270,6 +292,9 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>${maven.surefire.plugin.version}</version>
         <configuration>
+          <excludes>
+            <exclude>**/*FunctionalTest.java</exclude>
+          </excludes>
           <trimStackTrace>false</trimStackTrace>
         </configuration>
       </plugin>
@@ -286,7 +311,18 @@
               <goal>verify</goal>
             </goals>
             <configuration>
+              <includes>
+                <include>**/*FunctionalTest.java</include>
+              </includes>
               <trimStackTrace>false</trimStackTrace>
+              <systemPropertyVariables>
+                <recordbuf.stubGeneratorSource>${project.basedir}/src/functionalTest/stub-generator</recordbuf.stubGeneratorSource>
+                <recordbuf.pluginJar>${project.build.directory}/${project.build.finalName}.jar</recordbuf.pluginJar>
+                <recordbuf.pluginPom>${project.basedir}/.flattened-pom.xml</recordbuf.pluginPom>
+                <recordbuf.pluginVersion>${project.version}</recordbuf.pluginVersion>
+                <recordbuf.protocVersion>${protobuf.version}</recordbuf.protocVersion>
+                <recordbuf.mvnw>${project.basedir}/mvnw</recordbuf.mvnw>
+              </systemPropertyVariables>
             </configuration>
           </execution>
         </executions>
@@ -325,6 +361,10 @@
           <configLocation>${project.basedir}/../config/checkstyle/checkstyle.xml</configLocation>
           <propertyExpansion>config_loc=${project.basedir}/../config/checkstyle</propertyExpansion>
           <includeTestSourceDirectory>true</includeTestSourceDirectory>
+          <testSourceDirectories>
+            <testSourceDirectory>${project.basedir}/src/test/java</testSourceDirectory>
+            <testSourceDirectory>${project.basedir}/src/functionalTest/java</testSourceDirectory>
+          </testSourceDirectories>
           <consoleOutput>true</consoleOutput>
           <violationSeverity>warning</violationSeverity>
         </configuration>
@@ -346,6 +386,9 @@
         <version>${spotless.maven.plugin.version}</version>
         <configuration>
           <java>
+            <includes>
+              <include>src/**/*.java</include>
+            </includes>
             <googleJavaFormat>
               <version>${googleJavaFormat.version}</version>
               <style>GOOGLE</style>
