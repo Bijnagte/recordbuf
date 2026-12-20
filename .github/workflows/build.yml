@@ -54,7 +54,7 @@ jobs:
   # The Maven plugin on every OS it supports: its unit tests, quality gates and functional tests, which
   # run the real plugin through its own Maven Wrapper against a stub generator. The Linux job above
   # already covers the root build, which includes the plugin's `install` and the Quarkus sample built
-  # with it. The plugin runs the generator from the local Maven repository, so the in-repo generator is
+  # with it. The plugin runs the generator from the local Maven repository, so the in-repo modules are
   # installed there first.
   maven-plugin:
     name: maven-plugin (${{ matrix.os }})
@@ -73,12 +73,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Install the in-repo generator
+      # Every published module, not only the generator: the generator's POM names the others (runtime,
+      # json, ...) at the same version, and Maven resolves them from the local repository too. An
+      # unqualified task name runs in each module that defines it.
+      - name: Install the in-repo modules
         shell: bash
-        run: >
-          ./gradlew --console=plain
-          :recordbuf-generator:publishToMavenLocal :recordbuf-codegen:publishToMavenLocal
-          :recordbuf-options:publishToMavenLocal
+        run: ./gradlew --console=plain publishToMavenLocal
 
       - name: Plugin build
         if: runner.os != 'Windows'
