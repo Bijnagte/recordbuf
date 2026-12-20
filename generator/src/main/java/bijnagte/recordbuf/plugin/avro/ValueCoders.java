@@ -637,7 +637,10 @@ final class ValueCoders {
     }
   }
 
-  /** A well-known {@code FieldMask}, its paths joined by commas; an empty mask is absent. */
+  /**
+   * A well-known {@code FieldMask}, its paths joined by commas. An empty mask is the empty string,
+   * so it stays apart from an absent one (the null branch).
+   */
   enum FieldMaskValue implements ValueCoder {
     INSTANCE;
 
@@ -670,14 +673,13 @@ final class ValueCoders {
       return "string";
     }
 
+    /**
+     * An empty mask is written as the empty string, but data an older writer produced holds it as
+     * null, so a reader keeps accepting null and reads it as the empty mask.
+     */
     @Override
     public boolean mayBeAbsent() {
       return true;
-    }
-
-    @Override
-    public RawExpr present(RawExpr value) {
-      return J.raw("@E0 != null && !@E0.isEmpty()", value);
     }
 
     @Override

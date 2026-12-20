@@ -17,9 +17,7 @@
   },
   "metadata" : {
     "bijnagte.recordbuf.fixture.view.ItemMetadataAvro" : {
-      "added_at" : {
-        "long" : 0
-      },
+      "added_at" : null,
       "revision" : 0,
       "unknownFields" : [ ]
     }

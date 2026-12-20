@@ -1,13 +1,6 @@
 {
-  "at" : {
-    "long" : 0
-  },
-  "span" : {
-    "bijnagte.recordbuf.avro.wkt.Duration" : {
-      "seconds" : 0,
-      "nanos" : 0
-    }
-  },
+  "at" : null,
+  "span" : null,
   "mask" : null,
   "i32" : null,
   "i64" : null,
@@ -16,9 +9,7 @@
   "flag" : null,
   "text" : null,
   "blob" : null,
-  "empty" : {
-    "bijnagte.recordbuf.avro.wkt.Empty" : { }
-  },
+  "empty" : null,
   "whens" : [ {
     "long" : 0
   }, {

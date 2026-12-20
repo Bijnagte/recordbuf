@@ -1,14 +1,7 @@
 {
-  "span" : {
-    "bijnagte.recordbuf.avro.wkt.Duration" : {
-      "seconds" : 0,
-      "nanos" : 0
-    }
-  },
+  "span" : null,
   "blob" : null,
-  "at" : {
-    "long" : 0
-  },
+  "at" : null,
   "text" : null,
   "unknownFields" : [ ]
 }

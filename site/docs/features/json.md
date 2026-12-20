@@ -52,15 +52,14 @@ A `Pet`, written by a plain `JsonMapper`:
     "breed" : "Beagle",
     "goodBoy" : true
   },
-  "addedAt" : "2026-12-01T10:15:30Z",
-  "updatedAt" : "1970-01-01T00:00:00Z"
+  "addedAt" : "2026-12-01T10:15:30Z"
 }
 ```
 
 The three views a `Pet` flattens (`PetId`, `PetData`, `PetMetadata`) are one flat object. The UUID
-and the timestamps are strings, the enum is its constant name, and the oneof is the `"kind"`
-discriminator next to the member it names. An unset `Timestamp` is its zero value, the epoch, so
-`updatedAt` is written rather than left out.
+and the timestamp are strings, the enum is its constant name, and the oneof is the `"kind"`
+discriminator next to the member it names. The unset `updatedAt` is left out: a well-known type is
+a message field, so it is absent, not its zero value.
 
 ## The generated Java
 
@@ -176,7 +175,6 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
   views are flattened. Use the protobuf-java interop when you need the canonical mapping.
 - **One error at a time.** Jackson stops at the first failure; wire decode collects them all.
 - **No Jackson 2.** The generated annotations and `recordbuf-json` are Jackson 3 (`tools.jackson`).
-- **No absent timestamps.** An unset `Timestamp` is written as its zero value, the epoch.
 
 ## Next steps
 

@@ -34,8 +34,7 @@
 //      time, each with a `// GAP(<id>): <reason>` line above it and a matching row in
 //      fixtures/src/test/resources/golden/gap-ledger.md. Commenting a field out leaves its field
 //      number free, so a payload that carries it still round-trips as an unknown field.
-//      A gap that does not stop generation (`singular-wkt-default-present`,
-//      `enum-unknown-number-map-value`) keeps
+//      A gap that does not stop generation (`enum-unknown-number-map-value`) keeps
 //      its fields active and carries only the marker comment above one representative field.
 // -----------------------------------------------------------------------------
 
@@ -241,7 +240,6 @@ message TestAllTypesProto3 {
   repeated google.protobuf.StringValue repeated_string_wrapper = 218;
   repeated google.protobuf.BytesValue repeated_bytes_wrapper = 219;
 
-  // GAP(singular-wkt-default-present): a present-but-default singular Duration, Timestamp, FieldMask or Empty is the unset value, so the encoder and Interop converter cannot write it; the field generates fine and stays active.
   google.protobuf.Duration optional_duration = 301;
   google.protobuf.Timestamp optional_timestamp = 302;
   google.protobuf.FieldMask optional_field_mask = 303;

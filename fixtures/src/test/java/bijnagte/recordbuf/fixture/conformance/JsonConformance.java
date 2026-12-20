@@ -78,12 +78,7 @@ final class JsonConformance {
    * half runs and aborts with its id; a half that passes fails the test, so closing the gap forces
    * removing its entry.
    */
-  static final Map<String, String> KNOWN_GAPS =
-      Map.of(
-          "EmptyFieldMask", "singular-wkt-default-present",
-          "TimestampEpochValue", "singular-wkt-default-present",
-          "TimestampZeroNormalized", "singular-wkt-default-present",
-          "TimestampHasZeroFractionalDigit", "singular-wkt-default-present");
+  static final Map<String, String> KNOWN_GAPS = Map.of();
 
   static final Descriptor REFERENCE =
       com.google.protobuf_test_messages.proto3.TestAllTypesProto3.getDescriptor();

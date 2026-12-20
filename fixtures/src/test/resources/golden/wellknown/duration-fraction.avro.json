@@ -1,7 +1,5 @@
 {
-  "at" : {
-    "long" : 0
-  },
+  "at" : null,
   "span" : {
     "bijnagte.recordbuf.avro.wkt.Duration" : {
       "seconds" : 3600,
@@ -16,9 +14,7 @@
   "flag" : null,
   "text" : null,
   "blob" : null,
-  "empty" : {
-    "bijnagte.recordbuf.avro.wkt.Empty" : { }
-  },
+  "empty" : null,
   "whens" : [ ],
   "unknownFields" : [ ]
 }

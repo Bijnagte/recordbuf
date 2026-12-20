@@ -47,7 +47,10 @@ interface ValueCoder {
     return true;
   }
 
-  /** Whether a non-null value can still be absent on the wire: an empty {@code FieldMask}. */
+  /**
+   * Whether a reader may meet a null value for a member that is set: an empty {@code FieldMask},
+   * which writers before presence tracking wrote as null. {@link #present} decides what is written.
+   */
   default boolean mayBeAbsent() {
     return false;
   }

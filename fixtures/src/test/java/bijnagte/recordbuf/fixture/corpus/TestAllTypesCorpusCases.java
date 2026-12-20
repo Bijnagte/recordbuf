@@ -137,6 +137,7 @@ public final class TestAllTypesCorpusCases implements GoldenCaseSource {
         wireGapFields(),
         uint32NegativeCarrierCase(),
         wktDefaultElementsCase(),
+        wktDefaultPresentCase(),
         interopMessage("foreign-message", ForeignMessage.builder().c(Integer.MIN_VALUE).build()),
         interopMessage("nested-message", NestedMessage.builder().a(Integer.MAX_VALUE).build()));
   }
@@ -469,6 +470,31 @@ public final class TestAllTypesCorpusCases implements GoldenCaseSource {
         .build(formats());
   }
 
+  /**
+   * The case {@code all-types-wkt-default-present}: singular Duration, Timestamp, FieldMask and
+   * Empty fields set to the type's default. A well-known type is a message field, so each one is
+   * present: it is written as an empty message, as protobuf-java writes it, and it reads back as
+   * the default, not as absent.
+   */
+  private GoldenCase wktDefaultPresentCase() {
+    TestAllTypesProto3 record =
+        TestAllTypesProto3.builder()
+            .optionalDuration(Duration.ZERO)
+            .optionalTimestamp(Instant.EPOCH)
+            .optionalFieldMask(FieldMask.empty())
+            .optionalEmpty(Empty.INSTANCE)
+            .build();
+    // Avro keeps the four fields; afterAvro only fills the unset enums, which Avro cannot leave
+    // unset.
+    return GoldenCase.builder(FAMILY, "all-types-wkt-default-present", record)
+        .lossless(protobufBinary)
+        .lossless(proto3Json)
+        .lossless(jackson)
+        .expectedAfterTrip(avroJson, afterAvro(record))
+        .expectedAfterTrip(avroBinary, afterAvro(record))
+        .build(formats());
+  }
+
   private GoldenCase interopMessage(String name, Object record) {
     return GoldenCase.builder(FAMILY, name, record)
         .lossless(protobufBinary)
@@ -584,10 +610,8 @@ public final class TestAllTypesCorpusCases implements GoldenCaseSource {
         .repeatedDoubleWrapper(List.of(Double.MAX_VALUE, 0d, -0.25))
         .repeatedStringWrapper(List.of("", "wrapped", TEXT))
         .repeatedBytesWrapper(List.of(Bytes.empty(), NON_EMPTY_BYTES))
-        // well-known structured types; the default-valued singular and repeated elements are left
-        // out: a default Duration, Timestamp, FieldMask or Empty is the unset value, not a
-        // present-but-empty message (a singular default is not written: gap
-        // singular-wkt-default-present)
+        // well-known structured types; default-valued singular fields live in case
+        // all-types-wkt-default-present
         .optionalDuration(Duration.ofSeconds(-3, -500_000_000))
         .optionalTimestamp(Instant.parse("2023-11-14T22:13:20.123456789Z"))
         .optionalFieldMask(FieldMask.of("foo_bar.baz", "qux"))

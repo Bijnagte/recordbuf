@@ -73,15 +73,12 @@ final class CompactConstructorDocTest {
   }
 
   @Test
-  void jackson_addsTheWellKnownTypeAndJsonExtrasClause() {
+  void jackson_addsTheJsonExtrasClause() {
     String doc = compactConstructorDoc(true, plainString("label"));
 
     assertTrue(
         doc.contains(
-            STRICT
-                + " null well-known-type components with a zero value become that zero, the"
-                + " retained-JSON-properties map becomes a fresh mutable map,"
-                + CARRIER),
+            STRICT + " the retained-JSON-properties map becomes a fresh mutable map," + CARRIER),
         doc);
     assertTrue(doc.endsWith(THROWS), doc);
   }

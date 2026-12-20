@@ -147,22 +147,13 @@
       "repeated_double_wrapper" : [ ],
       "repeated_string_wrapper" : [ ],
       "repeated_bytes_wrapper" : [ ],
-      "optional_duration" : {
-        "bijnagte.recordbuf.avro.wkt.Duration" : {
-          "seconds" : 0,
-          "nanos" : 0
-        }
-      },
-      "optional_timestamp" : {
-        "long" : 0
-      },
+      "optional_duration" : null,
+      "optional_timestamp" : null,
       "optional_field_mask" : null,
       "optional_struct" : null,
       "optional_any" : null,
       "optional_value" : null,
-      "optional_empty" : {
-        "bijnagte.recordbuf.avro.wkt.Empty" : { }
-      },
+      "optional_empty" : null,
       "repeated_duration" : [ ],
       "repeated_timestamp" : [ ],
       "repeated_fieldmask" : [ ],
@@ -512,9 +503,7 @@
       "payload" : "{\"k\":[1.5,\"x\",null,true],\"o\":{\"z\":-0.25}}"
     }
   },
-  "optional_empty" : {
-    "bijnagte.recordbuf.avro.wkt.Empty" : { }
-  },
+  "optional_empty" : null,
   "repeated_duration" : [ {
     "bijnagte.recordbuf.avro.wkt.Duration" : {
       "seconds" : 315576000000,

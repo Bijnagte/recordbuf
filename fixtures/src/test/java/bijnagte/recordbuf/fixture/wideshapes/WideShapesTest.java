@@ -198,6 +198,7 @@ class WideShapesTest {
         .setColor(bijnagte.recordbuf.fixture.wideshapes.Color.COLOR_GREEN)
         .setSpan(com.google.protobuf.Duration.newBuilder().setSeconds(3).setNanos(500))
         .setMask(com.google.protobuf.FieldMask.newBuilder().addPaths("a.b").addPaths("c"))
+        .setMarker(com.google.protobuf.Empty.getDefaultInstance())
         .setMaybeCount(Int32Value.of(0))
         .setMaybeText(StringValue.of(""))
         .setMaybeBlob(BytesValue.of(ByteString.copyFrom(new byte[] {1, 2})))
@@ -290,16 +291,16 @@ class WideShapesTest {
   }
 
   @Test
-  void aPresentEmptyDecodesToTheZeroDefaultAndIsNotWrittenBack() throws IOException {
-    // Empty has no zero/absent distinction on the record (a structured WKT is non-null), so the
-    // marker (19) that protobuf-java writes when set is dropped on re-encode.
+  void aPresentEmptyDecodesAsPresentAndIsWrittenBack() throws IOException {
+    // A well-known type is a message field, so it has presence: the marker (19) protobuf-java
+    // writes when set decodes as Empty, not as absent, and is written back.
     byte[] wire = concat(minimalWide().toByteArray(), message(19, new byte[0]));
 
     Wide decoded = Wide.fromBytes(wire);
 
     assertEquals(Empty.INSTANCE, decoded.marker());
-    assertEquals(minimalWide(), decoded);
-    assertArrayEquals(minimalWide().toByteArray(), decoded.toByteArray());
+    assertNull(minimalWide().marker());
+    assertArrayEquals(wire, decoded.toByteArray());
     assertTrue(bijnagte.recordbuf.fixture.wideshapes.Wide.parseFrom(wire).hasMarker());
   }
 

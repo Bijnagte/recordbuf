@@ -187,9 +187,8 @@ public final class InteropSourceMapping {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     String local = "_" + f.javaName();
     List<Element> out = new ArrayList<>();
-    NativeWkt wkt = nativeWkt(f);
-    if (wkt != null) {
-      return nativeWktFrom(f, wkt);
+    if (nativeWkt(f) != null) {
+      return nativeWktFrom(f);
     }
     if (dynamicWkt(f) != null) {
       return dynamicWktFrom(f);
@@ -324,23 +323,20 @@ public final class InteropSourceMapping {
 
   /**
    * A natively mapped well-known type field, read from protobuf-java through {@link
-   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}. A singular wrapper is {@code null} when
-   * absent; a singular structured WKT reads as its zero default when absent; a repeated field
-   * converts every element.
+   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}. A singular field is {@code null} when absent
+   * (a well-known type is a message, so it has presence); a repeated field converts every element.
    */
-  private static List<Element> nativeWktFrom(Field f, NativeWkt wkt) {
+  private static List<Element> nativeWktFrom(Field f) {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
-    RawExpr absent = wkt.entry().hasZeroDefault() ? zeroDefault(wkt) : J.raw("null");
     return List.of(
         J.var(
             "_" + f.javaName(),
-            "x.has@N0() ? @E1 : @E2",
+            "x.has@N0() ? @E1 : null",
             cap,
-            valueFrom(f, J.raw("x.get@N0()", cap)),
-            absent));
+            valueFrom(f, J.raw("x.get@N0()", cap))));
   }
 
   /**
@@ -430,9 +426,8 @@ public final class InteropSourceMapping {
   private static Element toStmt(Field f) {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     RawExpr src = J.raw("r.@N0()", f.javaName());
-    NativeWkt wkt = nativeWkt(f);
-    if (wkt != null) {
-      return nativeWktTo(f, wkt);
+    if (nativeWkt(f) != null) {
+      return nativeWktTo(f);
     }
     if (dynamicWkt(f) != null) {
       return dynamicWktTo(f);
@@ -514,22 +509,15 @@ public final class InteropSourceMapping {
 
   /**
    * A natively mapped well-known type field, written to protobuf-java through {@link
-   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}. A singular wrapper is set when present. A
-   * singular structured WKT is set only when it differs from its zero default, as the binary
-   * encoder skips the default. A repeated field converts every element, defaults included.
+   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}. A singular field is set when present, a zero
+   * value included, as the binary encoder writes it. A repeated field converts every element.
    */
-  private static Element nativeWktTo(Field f, NativeWkt wkt) {
+  private static Element nativeWktTo(Field f) {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     RawExpr src = J.raw("r.@N0()", f.javaName());
     if (f.isRepeated()) {
       return J.forEachVar("_e", "@E0", src)
           .body(J.expr("_b.add@N0(@E1)", cap, valueTo(f, J.raw("_e"))))
-          .build();
-    }
-    if (wkt.entry().hasZeroDefault()) {
-      // The record component is @Nullable (its constructor normalizes null to the zero default).
-      return J.ifThen("@E0 != null && !@E1.equals(@E0)", src, zeroDefault(wkt))
-          .body(J.expr("_b.set@N0(@E1)", cap, valueTo(f, src)))
           .build();
     }
     // Use a local variable so NullAway can track the non-null guard
@@ -713,11 +701,6 @@ public final class InteropSourceMapping {
       case BYTES_VALUE -> new NativeWkt(entry, "toBytes", "bytesValue");
       case STRUCT, VALUE, LIST_VALUE, ANY, NULL_VALUE -> null;
     };
-  }
-
-  /** The zero default of a structured WKT, as the record's field initializer spells it. */
-  private static RawExpr zeroDefault(NativeWkt wkt) {
-    return J.raw(Objects.requireNonNull(wkt.entry().zeroDefault()));
   }
 
   /**

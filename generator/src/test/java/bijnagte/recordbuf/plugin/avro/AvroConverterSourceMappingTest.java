@@ -414,8 +414,8 @@ class AvroConverterSourceMappingTest {
 
   @Test
   void repeatedFieldMaskReadsAnAbsentElementBackAsTheEmptyMask() {
-    // An empty mask is written as a null element, and a list element gets no constructor
-    // normalization, so the read-back maps the null element to the empty mask, not to null.
+    // A null element (from data an older writer produced, which wrote an empty mask as null) gets
+    // no constructor normalization, so the read-back maps it to the empty mask, not to null.
     Message m =
         Message.builder()
             .name("Sample")

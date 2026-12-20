@@ -8,19 +8,10 @@
   "double_wrapper" : null,
   "string_wrapper" : null,
   "bytes_wrapper" : null,
-  "duration" : {
-    "bijnagte.recordbuf.avro.wkt.Duration" : {
-      "seconds" : 0,
-      "nanos" : 0
-    }
-  },
-  "timestamp" : {
-    "long" : 0
-  },
+  "duration" : null,
+  "timestamp" : null,
   "field_mask" : null,
-  "empty" : {
-    "bijnagte.recordbuf.avro.wkt.Empty" : { }
-  },
+  "empty" : null,
   "repeated_bool_wrapper" : [ ],
   "repeated_int32_wrapper" : [ ],
   "repeated_uint32_wrapper" : [ ],

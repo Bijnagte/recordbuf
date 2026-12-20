@@ -18,8 +18,8 @@ import java.util.function.Function;
  * bijnagte.recordbuf.runtime.wkt.Wkt} bridge (or {@code DynamicWkt} for the dynamic family).
  *
  * <p>Each WKT has a {@code WellKnownType} that supplies the Java type name, the {@code Wkt} static
- * methods to call, and (optionally) a zero-default expression. Decoding one cannot report a
- * violation.
+ * methods to call. A singular field is presence-tracked: null when absent, and written whenever
+ * set, a zero value included. Decoding one cannot report a violation.
  */
 final class WktCodec implements FieldCodec {
 
@@ -103,8 +103,10 @@ final class WktCodec implements FieldCodec {
     throw new UnsupportedOperationException("not a well-known-type field: " + f.name());
   }
 
-  // Local default initializer, e.g. "Instant at = Instant.EPOCH;",
-  // "List<Instant> whens = new ArrayList<>();" or "Integer i32 = null;".
+  // Local default initializer, e.g. "Instant at = null;" or
+  // "List<Instant> whens = new ArrayList<>();". A singular WKT field is a message field, so it
+  // has presence: null until the field is read. A present field with no inner fields reads as the
+  // type's zero value (Instant.EPOCH, ...), which the parse method returns for empty bytes.
 
   static Element localInitElement(Field f, WellKnownType entry) {
     if (entry.nodeType() != null) {
@@ -116,16 +118,12 @@ final class WktCodec implements FieldCodec {
       TypeRef namedList = TypeRefs.LIST.withGenerics(requireType(entry));
       return J.local(namedList, name, "new @T0<>()", TypeRefs.ARRAY_LIST);
     }
-    if (entry.hasZeroDefault()) {
-      return J.local(type, name, "@E0", zeroDefault(entry));
-    }
-    // Wrapper WKT (nullable)
     return J.local(type, name, "null");
   }
 
-  // Encode arm. Structured WKT: "if (!v.field().equals(ZERO)) out.writeByteArray(n,
-  // Wkt.method(v.field()));". Wrapper WKT: "if (v.field() != null) out.writeByteArray(n,
-  // Wkt.wrap(Wkt.Wrap.KIND, v.field()));". Repeated: "for (var e : v.field()) out.writeByteArray(n,
+  // Encode arm. Structured WKT: "if (v.field() != null) Wkt.writeXxx(out, n, v.field());", so a
+  // present zero value (Instant.EPOCH) is written, as protobuf-java writes it. Wrapper WKT: "if
+  // (v.field() != null) Wkt.writeWrap(out, n, Wkt.Wrap.KIND, v.field());". Repeated: "for (var e :
   // Wkt.method(e));".
 
   static Element emitEncode(Field f, WellKnownType entry, String out, String v) {
@@ -137,7 +135,7 @@ final class WktCodec implements FieldCodec {
     RawExpr g = J.raw("@N0.@N1()", v, f.javaName());
 
     if (f.label() == FieldLabel.REPEATED) {
-      if (entry.hasZeroDefault()) {
+      if (entry.isStructured()) {
         // for (var e : v.field()) Wkt.writeXxx(out, n, e); a default element is still written
         return J.forEachVar("e", "@E0", g)
             .body(
@@ -156,9 +154,9 @@ final class WktCodec implements FieldCodec {
                     "@T2.writeWrap(@N0, @L1, @T2.Wrap.@N3, e)", out, num, wktRef, wrapKind(entry)))
             .build();
       }
-    } else if (entry.hasZeroDefault()) {
-      // if (v.field() != null && !def.equals(v.field())) Wkt.writeXxx(out, n, v.field());
-      return J.ifThen("@E0 != null && !@E1.equals(@E0)", g, zeroDefault(entry))
+    } else if (entry.isStructured()) {
+      // if (v.field() != null) Wkt.writeXxx(out, n, v.field());
+      return J.ifThen("@E0 != null", g)
           .body(
               J.expr(
                   "@T2.@N3(@N0, @L1, @E4)",
@@ -196,7 +194,7 @@ final class WktCodec implements FieldCodec {
 
     Element assignment;
     if (f.label() == FieldLabel.REPEATED) {
-      if (entry.hasZeroDefault()) {
+      if (entry.isStructured()) {
         // field.add(Wkt.parseName(in.readByteArray()));
         assignment =
             J.expr(
@@ -217,7 +215,7 @@ final class WktCodec implements FieldCodec {
                 castRef,
                 wrapKind(entry));
       }
-    } else if (entry.hasZeroDefault()) {
+    } else if (entry.isStructured()) {
       // field = Wkt.parseName(in.readByteArray());
       assignment =
           J.expr(
@@ -303,7 +301,7 @@ final class WktCodec implements FieldCodec {
     if (entry.nodeType() != null) {
       return J.raw("@T0.encode(@S1, @E2)", TypeRefs.DYNAMIC_WKT, entry.fqn(), value);
     }
-    if (entry.hasZeroDefault()) {
+    if (entry.isStructured()) {
       return J.raw(
           "@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.encodeMethod()), value);
     }
@@ -316,7 +314,7 @@ final class WktCodec implements FieldCodec {
       // Dynamic WKT: no size method yet; fall back to encode().length.
       return J.raw("@T0.encode(@S1, @E2).length", TypeRefs.DYNAMIC_WKT, entry.fqn(), value);
     }
-    if (entry.hasZeroDefault()) {
+    if (entry.isStructured()) {
       return J.raw("@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.sizeMethod()), value);
     }
     return J.raw("@T0.wrapSize(@T0.Wrap.@N1, @E2)", TypeRefs.WKT, wrapKind(entry), value);
@@ -335,7 +333,7 @@ final class WktCodec implements FieldCodec {
           ? J.raw("@T0.decode(@S1, @E2)", TypeRefs.DYNAMIC_WKT, entry.fqn(), bytes)
           : J.raw("(@T2) @T0.decode(@S1, @E3)", TypeRefs.DYNAMIC_WKT, entry.fqn(), nodeType, bytes);
     }
-    if (entry.hasZeroDefault()) {
+    if (entry.isStructured()) {
       return J.raw(
           "@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.parseMethod()), bytes);
     }
@@ -370,7 +368,7 @@ final class WktCodec implements FieldCodec {
     }
     String methodName = entry.sizeMethod();
     if (f.label() == FieldLabel.REPEATED) {
-      if (entry.hasZeroDefault()) {
+      if (entry.isStructured()) {
         return J.forEachVar("e", "@E0", getter)
             .body(
                 J.expr(
@@ -390,8 +388,8 @@ final class WktCodec implements FieldCodec {
                   kind))
           .build();
     }
-    if (entry.hasZeroDefault()) {
-      return J.ifThen("@E0 != null && !@E0.equals(@E1)", getter, zeroDefault(entry))
+    if (entry.isStructured()) {
+      return J.ifThen("@E0 != null", getter)
           .body(
               J.expr(
                   "size += Wire.lenDelimSize(@L0, @T1.@N2(@E3))",
@@ -411,11 +409,6 @@ final class WktCodec implements FieldCodec {
                 kind,
                 getter))
         .build();
-  }
-
-  /** The zero value of a structured WKT, such as {@code Instant.EPOCH} or {@code Duration.ZERO}. */
-  private static RawExpr zeroDefault(WellKnownType entry) {
-    return J.raw(Objects.requireNonNull(entry.zeroDefault()));
   }
 
   private static TypeRef requireType(WellKnownType entry) {
