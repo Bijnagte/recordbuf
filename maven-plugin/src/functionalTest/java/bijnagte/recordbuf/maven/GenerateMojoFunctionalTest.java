@@ -141,7 +141,10 @@ class GenerateMojoFunctionalTest {
         Files.exists(
             projectDir.resolve("target/generated-test-sources/recordbuf/stub/FixtureStub.java")));
     assertTrue(Files.exists(projectDir.resolve("target/test-classes/t/UsesStub.class")));
-    assertTrue(args(project, "generated-test-resources/recordbuf").contains("src/test/proto"));
+    // Built from segments, so the expected path uses the platform's separator (src\test\proto on
+    // Windows), as the plugin passes it.
+    String testArgs = args(project, "generated-test-resources/recordbuf");
+    assertTrue(testArgs.contains(Path.of("src", "test", "proto").toString()), testArgs);
   }
 
   @Test
