@@ -200,6 +200,13 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
         ProtoRoots.existingDirectories(includeDirectories != null ? includeDirectories : List.of());
     ProtoRoots.checkRoots(sourceRoots, includeRoots);
 
+    File javaCommand = java();
+    JavaVersions.require(
+        javaExecutable == null
+            ? Runtime.version().feature()
+            : JavaVersions.featureVersion(javaCommand, project.getBasedir()),
+        javaCommand);
+
     File protocExecutable = protocExecutable();
     List<File> generatorClasspath = generatorClasspath();
     List<String> jvmArgs = GeneratorLauncher.jvmArgs(generatorClasspath);
@@ -218,7 +225,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
             protobufJavaOut,
             flags);
     List<String> command =
-        GeneratorLauncher.command(java(), jvmArgs, classpath, cacheDirectory, args);
+        GeneratorLauncher.command(javaCommand, jvmArgs, classpath, cacheDirectory, args);
     getLog().debug("recordbuf: " + command);
     GeneratorLauncher.Result result = GeneratorLauncher.execute(command, project.getBasedir());
     if (result.exitCode() != 0) {

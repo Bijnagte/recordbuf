@@ -126,7 +126,7 @@ The plugin also sets the project property `recordbuf.protoc.executable` to the `
 
 ## Which Java runs the generator
 
-The generator needs Java 25. The plugin runs it in a separate JVM, started with the flags the generator declares, so the plugin itself runs on whatever JDK runs Maven, from 17. By default the generator uses that same JDK, so run Maven on JDK 25. To run Maven on an older JDK, point the plugin at a JDK 25 with `<javaExecutable>` (or `-Drecordbuf.java=...`). You need the same JDK 25 to compile the generated records.
+The generator needs Java 25 or newer: any later JDK works too. The plugin runs it in a separate JVM, started with the flags the generator declares, so the plugin itself runs on whatever JDK runs Maven, from 17. By default the generator uses that same JDK, so run Maven on JDK 25 or newer. To run Maven on an older JDK, point the plugin at a JDK 25 or newer with `<javaExecutable>` (or `-Drecordbuf.java=...`). The plugin checks the version before it starts the generator and fails with that hint when it is too old. You need a JDK 25 or newer to compile the generated records too.
 
 ## Variations
 

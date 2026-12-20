@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.jar.JarFile;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -188,6 +189,25 @@ class GenerateMojoFunctionalTest {
     assertTrue(
         result.output().contains("protoc publishes no binary for this platform"), result.output());
     assertTrue(result.output().contains("<protoc>"), result.output());
+  }
+
+  @Test
+  void aJavaOlderThanTheGeneratorNeedsFailsBeforeTheForkWithTheOverrideHint() throws Exception {
+    Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+    Path fakeJava = projectDir.resolve("fake-java");
+    Files.writeString(fakeJava, "#!/bin/sh\necho '    java.specification.version = 17' >&2\n");
+    assertTrue(fakeJava.toFile().setExecutable(true));
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <javaExecutable>" + fakeJava + "</javaExecutable>\n",
+                "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources");
+    assertFalse(result.succeeded(), result.output());
+    assertTrue(result.output().contains("needs Java 25 or newer"), result.output());
+    assertTrue(result.output().contains("is Java 17"), result.output());
   }
 
   @Test
