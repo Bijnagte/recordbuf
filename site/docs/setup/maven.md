@@ -1,4 +1,7 @@
-# Maven
+---
+icon: simple/apachemaven
+---
+#:simple-apachemaven: Maven
 
 The recordbuf Maven plugin generates the records for you. It resolves `protoc` and the recordbuf generator from Maven Central, runs them on your `.proto` files, and adds the generated sources and resources to the build. You add one plugin declaration, the runtime libraries and any settings you want. No other Maven plugin, extension or per-OS profile is needed, and Maven 3.9 or newer is.
 

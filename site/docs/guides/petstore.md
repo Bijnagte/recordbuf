@@ -1,4 +1,7 @@
-# Pet store samples
+---
+icon: material/paw
+---
+#:material-paw: Pet store samples
 
 There are four pet store samples, one per framework: [Spring Boot]({{ repo_url }}/tree/main/samples/petstore), [Netflix DGS]({{ repo_url }}/tree/main/samples/petstore-dgs), [Micronaut]({{ repo_url }}/tree/main/samples/petstore-micronaut) and [Quarkus]({{ repo_url }}/tree/main/samples/petstore-quarkus). Each serves **one set of generated records** with no DTOs and no mappers between the transports, and they all serve the same contract from the same `.proto`. The Spring sample is the reference: it serves REST, gRPC, GraphQL and Avro, and has a schema-evolution test. The others show what each framework needs to take the records and the GraphQL wiring recordbuf generates.
 
@@ -14,7 +17,7 @@ There are four pet store samples, one per framework: [Spring Boot]({{ repo_url }
 
 The GraphQL schema and wiring come from the `graphql=on` [plugin parameter](../reference/graphql.md) in every sample except Quarkus, which does not use them. The Micronaut and Quarkus samples need a framework release that runs on Jackson 3, because recordbuf's JSON support is a Jackson 3 module.
 
-## Spring Boot sample
+##:simple-springboot: Spring Boot sample
 
 The Spring Boot application serves **one set of generated records** over REST, gRPC, GraphQL and Avro. There are no DTOs and no mappers between the transports.
 
@@ -82,27 +85,27 @@ The proto splits a pet into three views: `PetId` (what identifies it), `PetData`
 
 recordbuf generates the [gRPC stubs](../reference/grpc.md) from the proto's `service`s. The sample's gRPC services extend the generated server base classes, its client calls the generated stubs, and `grpc/GrpcCalls` holds the app's own error policy.
 
-The sample's own [README]({{ repo_url }}/blob/main/samples/petstore/README.md) goes deeper on how the gRPC side, the GraphQL side, batch loaders, federation and validation work.
+The sample's own [README]({{ repo_url }}/blob/main/samples/petstore/README{{ ".md" }}) goes deeper on how the gRPC side, the GraphQL side, batch loaders, federation and validation work.
 
 **Schema evolution.** `evolution/UnknownFieldsTest` decodes a message written by a newer schema with an older one and shows that the fields it does not know survive a decode, encode round trip. See [Generated output](../reference/generated-output.md) for the unknown-field carrier.
 
 ## One proto, one scenario suite
 
-All four samples generate from `samples/proto/petstore/v1/petstore.proto` (Quarkus from a copy with the same shapes plus annotation options, kept in step by a test). The black-box suite in [`samples/scenarios`]({{ repo_url }}/blob/main/samples/scenarios/README.md) talks to a running pet store over HTTP, gRPC and GraphQL subscriptions and knows nothing about the framework, so one set of assertions proves that every framework serves the same wire shapes, JSON, error bodies and GraphQL behaviour.
+All four samples generate from `samples/proto/petstore/v1/petstore.proto` (Quarkus from a copy with the same shapes plus annotation options, kept in step by a test). The black-box suite in [`samples/scenarios`]({{ repo_url }}/blob/main/samples/scenarios/README{{ ".md" }}) talks to a running pet store over HTTP, gRPC and GraphQL subscriptions and knows nothing about the framework, so one set of assertions proves that every framework serves the same wire shapes, JSON, error bodies and GraphQL behaviour.
 
 The suite is test source, not a build project. A sample compiles the directories for the transports it serves (`common`, `rest`, `grpc`, `graphql`) into its own test source set, so the scenarios use that sample's generated records as the client model. It then binds each abstract scenario class to its app by implementing one method, `target()`: once in the framework's test harness, for `check`, and once through `ExternalTarget` for an app that is already running, such as a native executable. DGS compiles only the GraphQL scenarios, and Quarkus disables the scenarios SmallRye cannot run, each with a reason. The README holds the coverage matrix.
 
-## Netflix DGS sample
+##:simple-netflix: Netflix DGS sample
 
-The [DGS sample]({{ repo_url }}/blob/main/samples/petstore-dgs/README.md) serves GraphQL only, and asks the generator for nothing else (`grpc=off`, `avro=off`). DGS builds the schema itself, so the generated schema, the shared scalars and the federation `@link` file are loaded through its schema locations and a `@DgsTypeDefinitionRegistry` method, and the generated wiring is applied in a `@DgsRuntimeWiring` method. DGS runs its own federation transform, so the sample plugs recordbuf's `_entities` fetcher and entity type resolver into a `DgsFederationResolver`.
+The [DGS sample]({{ repo_url }}/blob/main/samples/petstore-dgs/README{{ ".md" }}) serves GraphQL only, and asks the generator for nothing else (`grpc=off`, `avro=off`). DGS builds the schema itself, so the generated schema, the shared scalars and the federation `@link` file are loaded through its schema locations and a `@DgsTypeDefinitionRegistry` method, and the generated wiring is applied in a `@DgsRuntimeWiring` method. DGS runs its own federation transform, so the sample plugs recordbuf's `_entities` fetcher and entity type resolver into a `DgsFederationResolver`.
 
-## Micronaut sample
+##:custom-micronaut: Micronaut sample
 
-The [Micronaut sample]({{ repo_url }}/blob/main/samples/petstore-micronaut/README.md) has full parity with the Spring one. The key wiring point is JSON: it uses Jackson databind with `RecordbufJsonModule` registered as a bean, not Micronaut Serde, because Serde needs introspection metadata that the generated records do not carry (an opt-in Serde variant is written up in its `SERDE.md`). GraphQL is a `GraphQL` bean built from the generated schema and wiring, and `micronaut-grpc` binds the generated service base classes as beans.
+The [Micronaut sample]({{ repo_url }}/blob/main/samples/petstore-micronaut/README{{ ".md" }}) has full parity with the Spring one. The key wiring point is JSON: it uses Jackson databind with `RecordbufJsonModule` registered as a bean, not Micronaut Serde, because Serde needs introspection metadata that the generated records do not carry (an opt-in Serde variant is written up in its `SERDE.md`). GraphQL is a `GraphQL` bean built from the generated schema and wiring, and `micronaut-grpc` binds the generated service base classes as beans.
 
-## Quarkus sample
+##:simple-quarkus: Quarkus sample
 
-The [Quarkus sample]({{ repo_url }}/blob/main/samples/petstore-quarkus/README.md) also serves all three transports, with SmallRye GraphQL, which is code-first. It is the one sample with a Maven build: it applies the [Maven plugin](../setup/maven.md), where the others apply the Gradle plugin. There is no generated schema: the records are the GraphQL types, and recordbuf's [annotation options](../reference/options.md) write the SmallRye annotations (`@Union` for `PetData.kind`, `@Key` for federation, and `@Query` on every view field) on them from the proto. That is why the sample generates from its own annotated copy of the proto. SmallRye makes a GraphQL field of a getter or a `@Query` method only, and a record's accessors are neither, so `field_java_annotation` puts `@Query` on each view field: recordbuf copies it onto the view interface's method and onto `Pet`'s and `Order`'s flat accessors. SmallRye reads a record's public `@JsonCreator` as its input type, and recordbuf's `fromJson` has no carrier parameter, so `createPet` takes a `PetData`, `updatePet` an `UpdatePetRequest`, and `placeOrder` and `advanceOrder` their request records. Two gaps remain, each disabling the scenarios it affects by name against `docs/known-findings.md`: SmallRye reads the `kind` oneof input flat (`kind: String`, `dog`, `cat`, `bird`, not a `@oneOf` `kind`), and it cannot bind a `Map` field of a record input, so `placeOrder` cannot take order `attributes`.
+The [Quarkus sample]({{ repo_url }}/blob/main/samples/petstore-quarkus/README{{ ".md" }}) also serves all three transports, with SmallRye GraphQL, which is code-first. It is the one sample with a Maven build: it applies the [Maven plugin](../setup/maven.md), where the others apply the Gradle plugin. There is no generated schema: the records are the GraphQL types, and recordbuf's [annotation options](../reference/options.md) write the SmallRye annotations (`@Union` for `PetData.kind`, `@Key` for federation, and `@Query` on every view field) on them from the proto. That is why the sample generates from its own annotated copy of the proto. SmallRye makes a GraphQL field of a getter or a `@Query` method only, and a record's accessors are neither, so `field_java_annotation` puts `@Query` on each view field: recordbuf copies it onto the view interface's method and onto `Pet`'s and `Order`'s flat accessors. SmallRye reads a record's public `@JsonCreator` as its input type, and recordbuf's `fromJson` has no carrier parameter, so `createPet` takes a `PetData`, `updatePet` an `UpdatePetRequest`, and `placeOrder` and `advanceOrder` their request records. Two gaps remain, each disabling the scenarios it affects by name against `docs/known-findings.md`: SmallRye reads the `kind` oneof input flat (`kind: String`, `dog`, `cat`, `bird`, not a `@oneOf` `kind`), and it cannot bind a `Map` field of a record input, so `placeOrder` cannot take order `attributes`.
 
 ## Native image
 

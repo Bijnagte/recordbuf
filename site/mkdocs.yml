@@ -5,10 +5,11 @@ repo_url: https://github.com/Bijnagte/recordbuf
 repo_name: Bijnagte/recordbuf
 edit_uri: edit/main/site/docs/
 docs_dir: docs
-site_dir: ../build/site
+site_dir: build/site
 
 theme:
-  name: material
+  custom_dir: overrides
+  variant: classic
   logo: assets/logo.svg
   favicon: assets/logo.svg
   features:
@@ -65,8 +66,13 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.emoji:
-      emoji_index: !!python/name:material.extensions.emoji.twemoji
-      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+      emoji_index: !!python/name:zensical.extensions.emoji.twemoji
+      emoji_generator: !!python/name:zensical.extensions.emoji.to_svg
+      # Brand icons with no theme entry (gRPC, Micronaut); also served to the nav via theme.custom_dir.
+      # custom_icons is an option of the emoji index, not of the extension itself.
+      options:
+        custom_icons:
+          - overrides/.icons
 nav:
   - Home: index.md
   - Get started:

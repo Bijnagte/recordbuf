@@ -1,4 +1,7 @@
-# Views and composition
+---
+icon: material/layers-triple-outline
+---
+#:material-layers-triple-outline: Views and composition
 
 Build a message out of smaller ones and still work with it as one flat record. A **view** is a
 message other messages can **flatten**: the composite's record exposes the view's fields as its own,

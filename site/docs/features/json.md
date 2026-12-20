@@ -1,4 +1,7 @@
-# JSON
+---
+icon: simple/json
+---
+#:simple-json: JSON
 
 Read and write your records as JSON with a plain Jackson 3 `JsonMapper`: no module to register, no
 DTOs, no mixins. Every generated record carries its own Jackson annotations, so the JSON shape is

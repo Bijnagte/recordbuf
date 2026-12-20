@@ -1,4 +1,7 @@
-# Options (`recordbuf_options.proto`)
+---
+icon: material/cog
+---
+#:material-cog: Options (`recordbuf_options.proto`)
 
 Import `recordbuf_options.proto` to use these. The [`recordbuf-options`](../modules/index.md#recordbuf-options) jar ships it, and [build setup](../setup/index.md) shows how to put it on protoc's include path.
 Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recordbuf.java_interface)`.

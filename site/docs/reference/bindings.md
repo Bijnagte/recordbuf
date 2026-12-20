@@ -1,4 +1,7 @@
-# Bindings
+---
+icon: material/link
+---
+#:material-link: Bindings
 
 - **Protobuf wire.** Always on. The codec is byte-identical to protobuf-java 4.36.2, and
   `runtime.ProtobufMarshaller` adapts any record to a gRPC-style marshaller.
@@ -93,4 +96,4 @@ still turns the bridge on or off. See [Plugin parameters](plugin-parameters.md).
 Or set `avroNative = true` to keep the previous classes and converters.
 
 Throughput of the wrappers against the converter path and native Avro classes is recorded in
-[`benchmarks/results/avro-wrappers.md`]({{ repo_url }}/blob/main/benchmarks/results/avro-wrappers.md).
+[`benchmarks/results/avro-wrappers.md`]({{ repo_url }}/blob/main/benchmarks/results/avro-wrappers{{ ".md" }}).

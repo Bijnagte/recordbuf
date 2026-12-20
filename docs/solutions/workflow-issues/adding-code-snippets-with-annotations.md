@@ -11,7 +11,7 @@ tags:
   - snippets
   - documentation
   - testing
-  - mkdocs
+  - zensical
 applies_when:
   - "Adding a generated file as a code example to the documentation site"
   - "Showing recordbuf output (Java, proto, GraphQL, Avro) in a feature page"
@@ -20,7 +20,7 @@ causes:
   - "A hand-written code block in a feature page drifts from the generator's real output"
   - "Committed example files show shapes that no longer match what the plugin emits"
 resolved_by:
-  - "mkdocs-material Snippets extension reads the committed file at build time"
+  - "Zensical Snippets extension reads the committed file at build time"
   - "SnippetDriftTest compares the stripped committed file against the fresh generator output"
 related_components:
   - "site/docs/snippets/"
@@ -48,7 +48,7 @@ metadata:
 ## Context
 
 The docs site shows generated output so readers can see what the plugin produces for a
-`.proto`. But the docs build (`mkdocs build`, run by `.github/workflows/docs.yml`) does not
+`.proto`. But the docs build (`zensical build`, run by `.github/workflows/docs.yml`) does not
 run Gradle — it has no way to invoke the generator. So the example code cannot be generated
 at docs-build time; it is **committed**, like any other source in the repo.
 
@@ -102,7 +102,7 @@ shifts, a line range silently selects different lines while the drift test still
 
 ### Embed the snippet in a docs page
 
-A docs page pulls the file (or a named range of it) with the mkdocs-material Snippets
+A docs page pulls the file (or a named range of it) with the Zensical Snippets
 directive, resolved against the `docs` base path configured in `site/mkdocs.yml`:
 
 ```text
@@ -116,7 +116,7 @@ snippet file; the docs page just names the range.
 
 ### Add annotation markers
 
-mkdocs-material's `content.code.annotate` feature turns comments of the form `(n)` into
+Zensical's `content.code.annotate` feature turns comments of the form `(n)` into
 numbered callouts that render beside the code line. Two forms are used, and the comment
 token depends on the file type (`//` in `.java` and `.proto`, `#` in `.graphqls`/`.graphql`;
 other file types such as `.avsc` carry no annotation markers):

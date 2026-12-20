@@ -1,4 +1,7 @@
-# Validation
+---
+icon: material/shield-check-outline
+---
+#:material-shield-check-outline: Validation
 
 Constrain your records at the boundary — required, not-blank, in-range — and write the rules once,
 on the `.proto`. recordbuf puts the matching Jakarta Bean Validation annotations on the generated

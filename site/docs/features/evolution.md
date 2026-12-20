@@ -1,4 +1,7 @@
-# Evolution and compatibility
+---
+icon: material/update
+---
+#:material-update: Evolution and compatibility
 
 Add fields without upgrading every service at once. A service built against an older schema reads a
 newer message, keeps what it does not understand, and writes it back out unchanged, so a message can

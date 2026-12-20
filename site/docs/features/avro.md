@@ -1,4 +1,7 @@
-# Avro
+---
+icon: simple/apacheavro
+---
+#:simple-apacheavro: Avro
 
 Write the same records to Avro — a file, a Kafka topic, a schema registry — without a second set of
 classes to map to. For each message recordbuf generates an `.avsc` schema and an Avro **wrapper**: a

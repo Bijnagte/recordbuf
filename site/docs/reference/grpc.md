@@ -1,4 +1,7 @@
-# gRPC stubs
+---
+icon: custom/grpc
+---
+#:custom-grpc: gRPC stubs
 
 For every `service` in a generated `.proto`, recordbuf emits a `<Service>Grpc` class next to the records. It has the shape protoc-gen-grpc-java generates, with the records as the messages: there are no protobuf-java classes and no conversion per call. The stubs run on [`recordbuf-grpc`](../modules/index.md#recordbuf-grpc) and grpc-java.
 
