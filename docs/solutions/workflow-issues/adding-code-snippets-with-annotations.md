@@ -161,8 +161,8 @@ under about 85 characters: the page's code column is narrower than Google Java F
 
 The `SnippetDriftTest` in `samples/petstore` compares each committed snippet against the
 sample's generated output: it strips the annotation markers from both sides and fails the
-build with a diff on any mismatch. Each sample is a standalone Gradle build, so run it from
-the sample directory:
+build with a diff on any mismatch. The pet store sample is a standalone Gradle build (the Quarkus sample is the one Maven build), so
+run it from the sample directory:
 
 ```bash
 cd samples/petstore

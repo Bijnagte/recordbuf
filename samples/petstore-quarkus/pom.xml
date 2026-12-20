@@ -1,0 +1,401 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  An ordinary Quarkus project, plus the recordbuf Maven plugin, which generates the records from the
+  protos and puts the generated sources and the native-image metadata on the build.
+
+  The recordbuf artifacts come from the local Maven repository at the version of this repository
+  (recordbuf.version), so the sample always builds against the current generator: the repository's
+  Gradle build installs them there before it runs this build. Pass -Drecordbuf.version=x.y.z to build
+  against a release from Maven Central instead.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>io.github.bijnagte.petstore</groupId>
+  <artifactId>petstore-quarkus</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+
+  <properties>
+    <maven.compiler.release>25</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+    <!-- The recordbuf version: this repository's, unless overridden with -Drecordbuf.version. -->
+    <recordbuf.version>0.0.1-SNAPSHOT</recordbuf.version>
+    <!-- Quarkus 4 is the line on Jackson 3 (tools.jackson), which recordbuf-json targets; Quarkus 3
+         is on Jackson 2 and cannot register recordbuf's module. -->
+    <quarkus.platform.version>4.0.1</quarkus.platform.version>
+    <!-- grpc-java and protobuf-java as recordbuf builds against them. The Quarkus platform manages
+         older ones, so the grpc BOM is imported before it and protobuf-java is managed directly. -->
+    <grpc.version>1.84.1</grpc.version>
+    <protobuf.version>4.36.2</protobuf.version>
+    <jspecify.version>1.0.1</jspecify.version>
+
+    <maven.compiler.plugin.version>3.16.0</maven.compiler.plugin.version>
+    <maven.surefire.plugin.version>3.7.0</maven.surefire.plugin.version>
+    <maven.failsafe.plugin.version>3.7.0</maven.failsafe.plugin.version>
+    <maven.dependency.plugin.version>3.8.1</maven.dependency.plugin.version>
+    <build.helper.plugin.version>3.9.0</build.helper.plugin.version>
+    <exec.plugin.version>3.5.1</exec.plugin.version>
+    <spotless.plugin.version>2.44.5</spotless.plugin.version>
+    <google.java.format.version>2.0.0</google.java.format.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- Before the Quarkus BOM: the first import wins, and this keeps every io.grpc artifact on
+           the version recordbuf-grpc builds against. -->
+      <dependency>
+        <groupId>io.grpc</groupId>
+        <artifactId>grpc-bom</artifactId>
+        <version>${grpc.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>io.quarkus.platform</groupId>
+        <artifactId>quarkus-bom</artifactId>
+        <version>${quarkus.platform.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.google.protobuf</groupId>
+        <artifactId>protobuf-java</artifactId>
+        <version>${protobuf.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <!-- recordbuf: the generated records call into the runtime; JSON and Avro are default-on
+         bindings, so their support libraries must be on the compile classpath too. There is no
+         recordbuf-graphql: this sample does not use the generated schema (SmallRye is code-first). -->
+    <dependency>
+      <groupId>io.github.bijnagte.recordbuf</groupId>
+      <artifactId>recordbuf-runtime</artifactId>
+      <version>${recordbuf.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.bijnagte.recordbuf</groupId>
+      <artifactId>recordbuf-json</artifactId>
+      <version>${recordbuf.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.bijnagte.recordbuf</groupId>
+      <artifactId>recordbuf-avro</artifactId>
+      <version>${recordbuf.version}</version>
+    </dependency>
+    <!-- The gRPC stubs recordbuf generates for the proto's services run on this module (it brings
+         grpc-java). Generation is on by default for any file that declares a service. -->
+    <dependency>
+      <groupId>io.github.bijnagte.recordbuf</groupId>
+      <artifactId>recordbuf-grpc</artifactId>
+      <version>${recordbuf.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jspecify</groupId>
+      <artifactId>jspecify</artifactId>
+      <version>${jspecify.version}</version>
+    </dependency>
+    <!-- The generated codecs read and write the wire format with protobuf-java. -->
+    <dependency>
+      <groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-arc</artifactId>
+    </dependency>
+    <!-- REST with Jackson. Quarkus 4's Jackson is Jackson 3, the line recordbuf-json targets. -->
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest-jackson</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-grpc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-smallrye-graphql</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-hibernate-validator</artifactId>
+    </dependency>
+    <!-- Serves gRPC server reflection from the descriptors the generated stubs embed. -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-services</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-junit</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-inprocess</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- The launcher API, for NativeAppSessionListener. -->
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-launcher</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- The generator comes from the plugin's own dependency, whose default is the generator
+           release matching the plugin version, so no generator is declared here. -->
+      <plugin>
+        <groupId>io.github.bijnagte.recordbuf</groupId>
+        <artifactId>recordbuf-maven-plugin</artifactId>
+        <version>${recordbuf.version}</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <!-- This sample's copy of the pet store proto (the shared one is samples/proto, with the
+               same shapes and no SmallRye annotations; PetStoreProtoShapeTest compares them). It
+               lives outside src/main/proto on purpose: Quarkus's own gRPC code generation scans
+               that directory, and recordbuf generates the gRPC stubs here instead. -->
+          <protoSourceDirectories>
+            <directory>${project.basedir}/src/main/recordbuf-proto</directory>
+          </protoSourceDirectories>
+          <!-- No graphql: SmallRye GraphQL is code-first and reads the records, so the generated
+               schema and wiring are not used here. GraalVM native-image metadata for the generated
+               records and Avro wrappers (see "Native" in the README) lands in the resources
+               (META-INF/native-image/recordbuf-generated/**), and native-image reads it from the
+               class path. -->
+          <nativeImage>true</nativeImage>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>io.quarkus.platform</groupId>
+        <artifactId>quarkus-maven-plugin</artifactId>
+        <version>${quarkus.platform.version}</version>
+        <extensions>true</extensions>
+        <executions>
+          <execution>
+            <goals>
+              <goal>build</goal>
+              <goal>generate-code</goal>
+              <goal>generate-code-tests</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>${maven.compiler.plugin.version}</version>
+        <configuration>
+          <parameters>true</parameters>
+        </configuration>
+      </plugin>
+
+      <!-- The black-box scenario suite shared by every sample: this sample serves every transport,
+           so it compiles all four directories. See ../scenarios/README.md. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>${build.helper.plugin.version}</version>
+        <executions>
+          <execution>
+            <id>add-scenario-sources</id>
+            <phase>generate-test-sources</phase>
+            <goals>
+              <goal>add-test-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>../scenarios/src/common/java</source>
+                <source>../scenarios/src/rest/java</source>
+                <source>../scenarios/src/grpc/java</source>
+                <source>../scenarios/src/graphql/java</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- PetStoreProtoShapeTest compares two descriptor sets, which protoc writes from this sample's
+           proto and from the shared one. The protoc is the one the recordbuf plugin resolved and
+           published as recordbuf.protoc.executable; the options proto and the well-known types are its
+           import roots. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>${maven.dependency.plugin.version}</version>
+        <executions>
+          <execution>
+            <id>unpack-well-known-types</id>
+            <phase>generate-test-resources</phase>
+            <goals>
+              <goal>unpack-dependencies</goal>
+            </goals>
+            <configuration>
+              <includeArtifactIds>protobuf-java</includeArtifactIds>
+              <includes>google/protobuf/*.proto</includes>
+              <outputDirectory>${project.build.directory}/shape/include</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>${exec.plugin.version}</version>
+        <executions>
+          <execution>
+            <id>describe-shared-proto</id>
+            <phase>generate-test-resources</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>${recordbuf.protoc.executable}</executable>
+              <arguments>
+                <argument>-I${project.basedir}/../proto</argument>
+                <argument>-I${project.basedir}/../../options/src/main/proto</argument>
+                <argument>-I${project.build.directory}/shape/include</argument>
+                <argument>--include_imports</argument>
+                <argument>--descriptor_set_out=${project.build.directory}/shape/shared.desc</argument>
+                <argument>petstore/v1/petstore.proto</argument>
+              </arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>describe-quarkus-proto</id>
+            <phase>generate-test-resources</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>${recordbuf.protoc.executable}</executable>
+              <arguments>
+                <argument>-I${project.basedir}/src/main/recordbuf-proto</argument>
+                <argument>-I${project.basedir}/../../options/src/main/proto</argument>
+                <argument>-I${project.build.directory}/shape/include</argument>
+                <argument>--include_imports</argument>
+                <argument>--descriptor_set_out=${project.build.directory}/shape/quarkus.desc</argument>
+                <argument>petstore/v1/petstore.proto</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- The External*ScenariosIT classes need a running app, so the ordinary test run leaves them
+           out: surefire never matches them, and failsafe only runs in the native profile. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>${maven.surefire.plugin.version}</version>
+        <configuration>
+          <systemPropertyVariables>
+            <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
+            <!-- PetStoreProtoShapeTest compares these two descriptor sets. -->
+            <petstore.shape.shared>${project.build.directory}/shape/shared.desc</petstore.shape.shared>
+            <petstore.shape.quarkus>${project.build.directory}/shape/quarkus.desc</petstore.shape.quarkus>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>${spotless.plugin.version}</version>
+        <configuration>
+          <java>
+            <includes>
+              <include>src/**/*.java</include>
+              <include>../scenarios/src/**/*.java</include>
+            </includes>
+            <googleJavaFormat>
+              <version>${google.java.format.version}</version>
+              <style>GOOGLE</style>
+            </googleJavaFormat>
+          </java>
+        </configuration>
+        <executions>
+          <execution>
+            <id>spotless-check</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!--
+      Native image: ./mvnw verify -Pnative builds the native executable (quarkus:build with
+      quarkus.native.enabled), then runs the External*ScenariosIT classes against it: the test
+      NativeAppSessionListener launches it on a free port (Quarkus 4 serves HTTP, GraphQL and gRPC on
+      the same one) and stops it. The JDK that
+      builds the image is the one GRAALVM_HOME names (GraalVM for JDK 25), not the JDK that runs
+      Maven. An ordinary build never needs GraalVM and still packages the JVM app.
+    -->
+    <profile>
+      <id>native</id>
+      <properties>
+        <quarkus.native.enabled>true</quarkus.native.enabled>
+      </properties>
+      <build>
+        <plugins>
+          <!-- The JVM suite runs in every ordinary build; this profile is only the native one. -->
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <skip>true</skip>
+            </configuration>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <version>${maven.failsafe.plugin.version}</version>
+            <executions>
+              <execution>
+                <goals>
+                  <goal>integration-test</goal>
+                  <goal>verify</goal>
+                </goals>
+                <configuration>
+                  <includes>
+                    <include>**/External*ScenariosIT.java</include>
+                  </includes>
+                  <failIfNoSpecifiedTests>true</failIfNoSpecifiedTests>
+                  <systemPropertyVariables>
+                    <!-- NativeAppSessionListener launches the executable on a free port, points the
+                         scenarios at it, and stops it when the test session ends. -->
+                    <petstore.native.executable>${project.build.directory}/${project.artifactId}-${project.version}-runner</petstore.native.executable>
+                    <petstore.native.log>${project.build.directory}/native-scenarios/app.log</petstore.native.log>
+                    <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
+                  </systemPropertyVariables>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

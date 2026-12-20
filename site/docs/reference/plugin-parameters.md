@@ -2,9 +2,9 @@
 
 Pass these as comma-separated `key=value` pairs, e.g. `--recordbuf_out=package_suffix=.rec,avro=off:src/main/java`.
 
-With the [Gradle plugin](../setup/gradle.md#settings) every parameter below has a typed property in the `recordbuf` block, named in the second column. Switches take `true` and `false` there instead of `on` and `off`. A parameter the plugin does not yet have a property for can still be passed with `option("key=value")`, written as here.
+With the [Gradle plugin](../setup/gradle.md#settings) every parameter below has a typed property in the `recordbuf` block, named in the second column. Switches take `true` and `false` there instead of `on` and `off`. A parameter the plugin does not yet have a property for can still be passed with `option("key=value")`, written as here. The [Maven plugin](../setup/maven.md#settings) has the same settings under the same names, in its `<configuration>` (and as `-Drecordbuf.<name>` properties), and takes the other parameters as `<option>key=value</option>` entries.
 
-| Parameter | Gradle property | Effect |
+| Parameter | Gradle property and Maven setting | Effect |
 |---|---|---|
 | `package_suffix=.rec` | `packageSuffix` | Appends a suffix to every file's Java package, so records can live next to protobuf-java classes generated from the same `.proto`. |
 | `avro=on\|off` | `avro` | Global default for the Avro bridge (built-in default: **on**). A per-file `recordbuf.avro` option overrides it. |
