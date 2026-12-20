@@ -106,10 +106,10 @@ class WellKnownTypeTest {
   }
 
   @Test
-  void hasZeroDefaultIsTrueExactlyForTheStructuredConstants() {
+  void isStructuredIsTrueExactlyForTheStructuredConstants() {
     for (WellKnownType wkt : WellKnownType.values()) {
-      assertEquals(STRUCTURED.contains(wkt), wkt.hasZeroDefault(), wkt.name());
-      assertEquals(STRUCTURED.contains(wkt), wkt.zeroDefault() != null, wkt.name());
+      assertEquals(STRUCTURED.contains(wkt), wkt.isStructured(), wkt.name());
+      assertEquals(STRUCTURED.contains(wkt), wkt.runtimeStem() != null, wkt.name());
     }
   }
 

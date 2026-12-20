@@ -29,7 +29,6 @@ import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ViewNames;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
-import bijnagte.recordbuf.plugin.types.WellKnownType;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -303,10 +302,6 @@ public final class RecordSourceMapping {
         // null is bad data (the JSON creator turns a JSON null on an unconstrained field into
         // the default before it gets here).
         cc.body(checkNotNull(n, recordRef));
-      } else if (jackson && !hasNullDefault(f) && !(f.type() instanceof TypeRef.Primitive)) {
-        // A @Nullable well-known-type component with a zero value (Instant.EPOCH, ...): a JSON
-        // null is that zero, as on the wire.
-        cc.body(J.expr("@N0 = @N0 == null ? @E1 : @N0", n, defaultFor(f)));
       }
     }
     if (hasStrict) {
@@ -413,10 +408,7 @@ public final class RecordSourceMapping {
             .sentenceIf(
                 hasCollections,
                 "null repeated and map components become immutable empty collections,")
-            .sentenceIf(
-                jackson,
-                "null well-known-type components with a zero value become that zero, the"
-                    + " retained-JSON-properties map becomes a fresh mutable map,")
+            .sentenceIf(jackson, "the retained-JSON-properties map becomes a fresh mutable map,")
             .sentence("and a null carrier becomes empty().");
     return hasStrict
         ? doc.blockTag(
@@ -1235,17 +1227,8 @@ public final class RecordSourceMapping {
   private static RawExpr defaultFor(Field f) {
     boolean repeated = f.label() == FieldLabel.REPEATED;
     return switch (f.shape()) {
-      case FieldShape.Wkt(WellKnownType wkt) -> {
-        if (repeated) {
-          yield J.raw("new @T0<>()", TypeRefs.ARRAY_LIST);
-        }
-        // A not_null well-known type has no default: it must be set.
-        if (CodecTraits.isRequired(f)) {
-          yield J.raw("null");
-        }
-        var z = wkt.zeroDefault();
-        yield z != null ? J.raw(z) : J.raw("null");
-      }
+      // A singular well-known type is a message field: presence-tracked, null when absent.
+      case FieldShape.Wkt _ -> repeated ? J.raw("new @T0<>()", TypeRefs.ARRAY_LIST) : J.raw("null");
       case FieldShape.Scalar(ProtoScalar proto, var _) -> {
         if (f.isNullable()) {
           // Optional scalar: null default, not a boxed 0.
@@ -1273,23 +1256,6 @@ public final class RecordSourceMapping {
           repeated ? J.raw("new @T0<>()", TypeRefs.ARRAY_LIST) : J.raw("null");
       // Map field: empty mutable map default.
       case FieldShape.Map _ -> J.raw("new @T0<>()", TypeRefs.HASH_MAP);
-    };
-  }
-
-  /**
-   * The inverse of the non-null branches of {@link #defaultFor(Field)}: true when that method would
-   * emit {@code null} (a presence-tracked singular message/enum, an explicit {@code optional}, or a
-   * WKT whose zero is absent). The compact constructor skips null-normalizing exactly these fields
-   * — there null means "absent" and must survive construction.
-   */
-  private static boolean hasNullDefault(Field f) {
-    boolean repeated = f.label() == FieldLabel.REPEATED;
-    return switch (f.shape()) {
-      // A repeated WKT defaults to a fresh list; a singular WKT defaults to its zero or null.
-      case FieldShape.Wkt(WellKnownType wkt) -> !repeated && wkt.zeroDefault() == null;
-      case FieldShape.Scalar _ -> f.isNullable();
-      case FieldShape.Message _, FieldShape.Enum _ -> !repeated;
-      case FieldShape.Map _ -> false;
     };
   }
 

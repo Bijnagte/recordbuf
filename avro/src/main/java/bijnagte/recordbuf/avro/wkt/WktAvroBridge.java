@@ -175,10 +175,10 @@ public final class WktAvroBridge {
     return new long[] {v.seconds(), v.nanos()};
   }
 
-  // FieldMask: paths <-> [null, string]; null == empty mask.
+  // FieldMask: paths <-> [null, string]; null is an absent mask, "" an empty one.
   @Nullable
   public static String fieldMaskToAvro(@Nullable List<String> paths) {
-    return (paths == null || paths.isEmpty()) ? null : String.join(",", paths);
+    return paths == null ? null : String.join(",", paths);
   }
 
   public static List<String> fieldMaskFromAvro(@Nullable String avro) {

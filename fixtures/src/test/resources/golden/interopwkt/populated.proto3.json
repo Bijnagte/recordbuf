@@ -11,6 +11,8 @@
   "duration": "-1.500s",
   "timestamp": "2023-11-14T22:13:20.123Z",
   "fieldMask": "a,b.c",
+  "empty": {
+  },
   "repeatedBoolWrapper": [true, true],
   "repeatedInt32Wrapper": [-1, 7],
   "repeatedUint32Wrapper": [1, 2000000000],

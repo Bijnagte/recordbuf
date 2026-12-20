@@ -43,19 +43,19 @@ The pattern is **three coordinated layers**:
 
 ### 1. A generator-side WKT registry (the single source of truth)
 
-Each constant of the `WellKnownType` enum is one registry row: its FQN, `Kind`, native Java type, wire scalar (wrappers), zero default, Jackson node type (dynamic WKTs) and runtime method stem (structured WKTs). The four `Kind`s are:
+Each constant of the `WellKnownType` enum is one registry row: its FQN, `Kind`, native Java type, wire scalar (wrappers), Jackson node type (dynamic WKTs) and runtime method stem (structured WKTs). The four `Kind`s are:
 
-| WKT | Kind | Native Java type | zero default |
-|-----|------|------------------|--------------|
-| `Timestamp` | STRUCTURED | `java.time.Instant` | `Instant.EPOCH` |
-| `Duration` | STRUCTURED | `java.time.Duration` | `Duration.ZERO` |
-| `FieldMask` | STRUCTURED | `bijnagte.recordbuf.runtime.FieldMask` | `FieldMask.empty()` |
-| `Empty` | STRUCTURED | `bijnagte.recordbuf.runtime.Empty` | `Empty.INSTANCE` |
+| WKT | Kind | Native Java type | singular field when absent |
+|-----|------|------------------|----------------------------|
+| `Timestamp` | STRUCTURED | `java.time.Instant` | `null` |
+| `Duration` | STRUCTURED | `java.time.Duration` | `null` |
+| `FieldMask` | STRUCTURED | `bijnagte.recordbuf.runtime.FieldMask` | `null` |
+| `Empty` | STRUCTURED | `bijnagte.recordbuf.runtime.Empty` | `null` |
 | `BoolValue` / `FloatValue` / `DoubleValue` / `Int32Value` / `UInt32Value` / `Int64Value` / `UInt64Value` / `StringValue` | WRAPPER | native `Boolean`/`Float`/`Double`/`Integer`/`Long`/`String` (the 32-bit int wrappers are `Integer`, the 64-bit ones `Long`) | `@Nullable` (proto3 presence) |
 | `BytesValue` | BYTES_WRAPPER | `bijnagte.recordbuf.runtime.Bytes` | `null` |
 | `Struct` / `Value` / `ListValue` / `Any` / `NullValue` | DYNAMIC_UNSUPPORTED | Jackson node on a `recordbuf.jackson` file (`ObjectNode` / `JsonNode` / `ArrayNode`); fails loud with `recordbuf.jackson = false`; `NullValue` is unsupported | _(none)_ |
 
-- **STRUCTURED** WKTs carry a non-null zero value when absent; `zeroDefault` is that expression, built from the field's *imported* simple type name.
+- **STRUCTURED** WKTs are written through their own `Wkt` method family. A singular field is `@Nullable` presence, like a wrapper: null when absent, and written whenever set, so a present zero value (`Instant.EPOCH`, `Duration.ZERO`, an empty `FieldMask`, `Empty`) survives a round trip as protobuf-java keeps it. A present field with no inner fields decodes to that zero value. (Until the `singular-wkt-default-present` gap was closed, an absent field held the zero value and a present zero was dropped on encode.)
 - **WRAPPER / BYTES_WRAPPER** fields are `@Nullable` presence — proto3 singular-wrapper semantics: null when the wrapper is absent on the wire.
 - **DYNAMIC_UNSUPPORTED** WKTs have no canonical native encoding and no native Java type. On a `recordbuf.jackson` file (the default) a field of one holds its Jackson node type; with `recordbuf.jackson = false` a reference **fails loud at generation** (rule R11), and `NullValue` always does, since it is unsupported.
 
@@ -173,8 +173,8 @@ Generator registry constants (abbreviated):
 
 ```java
 // generator/.../types/WellKnownType.java
-TIMESTAMP("google.protobuf.Timestamp", TypeRefs.INSTANT, "Instant.EPOCH", "timestamp"),
-DURATION("google.protobuf.Duration", TypeRefs.DURATION, "Duration.ZERO", "duration"),
+TIMESTAMP("google.protobuf.Timestamp", TypeRefs.INSTANT, "timestamp"),
+DURATION("google.protobuf.Duration", TypeRefs.DURATION, "duration"),
 DOUBLE_VALUE("google.protobuf.DoubleValue", Kind.WRAPPER, TypeRef.DOUBLE, WireScalar.DOUBLE),
 // ... one constant per WKT; Struct/Value/ListValue/Any/NullValue are dynamic (no native type).
 ```

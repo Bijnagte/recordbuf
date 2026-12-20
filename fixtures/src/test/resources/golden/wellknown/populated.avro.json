@@ -32,9 +32,7 @@
   "blob" : {
     "bytes" : "\u0001\u0002\u0003"
   },
-  "empty" : {
-    "bijnagte.recordbuf.avro.wkt.Empty" : { }
-  },
+  "empty" : null,
   "whens" : [ {
     "long" : 1000000
   }, {

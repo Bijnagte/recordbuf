@@ -94,7 +94,8 @@ class WktAvroBridgeTest {
 
   @Test
   void fieldMaskEmptyAndNullRoundTrip() {
-    assertNull(WktAvroBridge.fieldMaskToAvro(List.of()));
+    // An empty mask is present: the empty string, apart from an absent (null) one.
+    assertEquals("", WktAvroBridge.fieldMaskToAvro(List.of()));
     assertNull(WktAvroBridge.fieldMaskToAvro(null));
     assertTrue(WktAvroBridge.fieldMaskFromAvro(null).isEmpty());
     assertTrue(WktAvroBridge.fieldMaskFromAvro("").isEmpty());

@@ -1,7 +1,9 @@
 {
   "durations" : [ ],
   "timestamps" : [ ],
-  "masks" : [ null, {
+  "masks" : [ {
+    "string" : ""
+  }, {
     "string" : "a"
   } ],
   "empties" : [ ],

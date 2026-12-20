@@ -27,10 +27,10 @@ import org.jspecify.annotations.Nullable;
  */
 @SuppressWarnings("ImmutableEnumChecker")
 public enum WellKnownType {
-  TIMESTAMP("google.protobuf.Timestamp", TypeRefs.INSTANT, "Instant.EPOCH", "timestamp"),
-  DURATION("google.protobuf.Duration", TypeRefs.DURATION, "Duration.ZERO", "duration"),
-  FIELD_MASK("google.protobuf.FieldMask", TypeRefs.FIELD_MASK, "FieldMask.empty()", "fieldMask"),
-  EMPTY("google.protobuf.Empty", TypeRefs.EMPTY, "Empty.INSTANCE", "empty"),
+  TIMESTAMP("google.protobuf.Timestamp", TypeRefs.INSTANT, "timestamp"),
+  DURATION("google.protobuf.Duration", TypeRefs.DURATION, "duration"),
+  FIELD_MASK("google.protobuf.FieldMask", TypeRefs.FIELD_MASK, "fieldMask"),
+  EMPTY("google.protobuf.Empty", TypeRefs.EMPTY, "empty"),
 
   BOOL_VALUE("google.protobuf.BoolValue", Kind.WRAPPER, TypeRef.BOOLEAN, WireScalar.BOOL),
   INT32_VALUE("google.protobuf.Int32Value", Kind.WRAPPER, TypeRef.INTEGER, WireScalar.INT32),
@@ -52,17 +52,15 @@ public enum WellKnownType {
   private final Kind kind;
   private final @Nullable TypeRef javaType;
   private final @Nullable WireScalar wire;
-  private final @Nullable String zeroDefault;
   private final @Nullable TypeRef nodeType;
   private final @Nullable String runtimeStem;
 
-  /** A structured WKT: a native type, a non-null zero default and a runtime method stem. */
-  WellKnownType(String fqn, TypeRef javaType, String zeroDefault, String runtimeStem) {
+  /** A structured WKT: a native type and a runtime method stem. */
+  WellKnownType(String fqn, TypeRef javaType, String runtimeStem) {
     this.fqn = fqn;
     this.kind = Kind.STRUCTURED;
     this.javaType = javaType;
     this.wire = null;
-    this.zeroDefault = zeroDefault;
     this.nodeType = null;
     this.runtimeStem = runtimeStem;
   }
@@ -73,7 +71,6 @@ public enum WellKnownType {
     this.kind = kind;
     this.javaType = javaType;
     this.wire = wire;
-    this.zeroDefault = null;
     this.nodeType = null;
     this.runtimeStem = null;
   }
@@ -84,7 +81,6 @@ public enum WellKnownType {
     this.kind = Kind.DYNAMIC_UNSUPPORTED;
     this.javaType = null;
     this.wire = null;
-    this.zeroDefault = null;
     this.nodeType = nodeType;
     this.runtimeStem = null;
   }
@@ -107,15 +103,6 @@ public enum WellKnownType {
   /** The scalar a wrapper or bytes wrapper frames on the wire; {@code null} otherwise. */
   public @Nullable WireScalar wire() {
     return wire;
-  }
-
-  /**
-   * The non-null zero value expression used as this WKT's record-field default and decode default.
-   * Uses the field's resolved (imported) simple type name. Null when the field is {@code @Nullable}
-   * instead.
-   */
-  public @Nullable String zeroDefault() {
-    return zeroDefault;
   }
 
   /** The Jackson node type on a jackson-enabled file; {@code null} for a non-dynamic WKT. */
@@ -156,10 +143,11 @@ public enum WellKnownType {
   }
 
   /**
-   * Whether the record's field for this WKT holds a non-null zero value when absent (a structured /
-   * empty WKT), as opposed to a {@code @Nullable} presence value (a wrapper / bytes wrapper).
+   * Whether this WKT is structured (Timestamp, Duration, FieldMask, Empty): written through its own
+   * {@code Wkt} method family rather than as a framed wrapper scalar. A singular field of any
+   * non-dynamic WKT is presence-tracked, null when absent.
    */
-  public boolean hasZeroDefault() {
+  public boolean isStructured() {
     return kind == Kind.STRUCTURED;
   }
 

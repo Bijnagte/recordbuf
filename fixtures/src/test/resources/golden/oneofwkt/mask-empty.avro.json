@@ -2,7 +2,9 @@
   "v" : {
     "bijnagte.recordbuf.fixture.oneofwkt.RecordbufOneofValue" : {
       "tag" : 7,
-      "value" : null
+      "value" : {
+        "string" : ""
+      }
     }
   },
   "unknownFields" : [ ]

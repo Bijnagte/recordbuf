@@ -124,10 +124,6 @@
     "repeatedDoubleWrapper" : [ ],
     "repeatedStringWrapper" : [ ],
     "repeatedBytesWrapper" : [ ],
-    "optionalDuration" : "PT0S",
-    "optionalTimestamp" : "1970-01-01T00:00:00Z",
-    "optionalFieldMask" : [ ],
-    "optionalEmpty" : { },
     "repeatedDuration" : [ ],
     "repeatedTimestamp" : [ ],
     "repeatedFieldmask" : [ ],
@@ -326,7 +322,6 @@
       "z" : -0.25
     }
   },
-  "optionalEmpty" : { },
   "repeatedDuration" : [ "PT87660000H0.999999999S", "PT-87660000H-0.999999999S", "PT0.000000001S" ],
   "repeatedTimestamp" : [ "0001-01-01T00:00:00Z", "9999-12-31T23:59:59.999999999Z", "1969-12-31T23:59:59.000000001Z" ],
   "repeatedFieldmask" : [ [ "a" ], [ "b.c", "d" ] ],

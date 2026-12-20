@@ -9,6 +9,5 @@
   "flag" : true,
   "text" : "hi",
   "blob" : "AQID",
-  "empty" : { },
   "whens" : [ "1970-01-01T00:00:01Z", "1970-01-01T00:00:02Z" ]
 }

@@ -115,7 +115,8 @@ each native type to and from the WKT wire shape so the record stays
 wire-compatible with a protoc reference. A WKT with no canonical native encoding
 (see Dynamic WKT) is never emitted as an opaque nested record: it is a Jackson
 node on a file with the Jackson surface, and generation fails loudly otherwise. The generator
-lists every well-known type once, with its native type, wire framing and zero default. Each format
+lists every well-known type once, with its native type and wire framing. A singular field of one
+is presence-tracked: null when absent, its zero value when present but empty. Each format
 decides how it renders one, and a per-format table records which formats generate and which fail
 loudly.
 
