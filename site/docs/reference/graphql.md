@@ -62,7 +62,7 @@ flowchart TB
   class sdl,wiring,rt internal
 ```
 
-The [pet store sample]({{ repo_url }}/blob/main/samples/petstore/README.md#how-the-graphql-side-works) runs all of this: edges, federation entities keyed by id views and a `watchOrder` subscription.
+The [pet store sample]({{ repo_url }}/blob/main/samples/petstore/README{{ ".md" }}#how-the-graphql-side-works) runs all of this: edges, federation entities keyed by id views and a `watchOrder` subscription.
 
 ## Scalars as arguments
 

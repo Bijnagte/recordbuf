@@ -14,6 +14,7 @@ and offline builds.
 
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -49,6 +50,23 @@ ATTEMPTS = 5
 RETRYABLE = {429, 500, 502, 503, 504}
 
 
+# Zensical re-executes this module for every rendered page (MkDocs loaded it once per
+# build), so module-level state does not survive between pages. Stashing the cache in
+# sys.modules keeps one cache alive for the whole build process: the release lookups
+# run once per build, not once per page.
+_MEMO = sys.modules.setdefault("_recordbuf_docs_memo", {})
+
+
+def _memoized(fn):
+    def wrapper(*args):
+        key = (fn.__name__, args)
+        if key not in _MEMO:
+            _MEMO[key] = fn(*args)
+        return _MEMO[key]
+
+    return wrapper
+
+
 def _get(url, headers=None):
     request = urllib.request.Request(url, headers=headers or {})
     for attempt in range(1, ATTEMPTS + 1):
@@ -68,6 +86,7 @@ def _get(url, headers=None):
     raise AssertionError("unreachable")
 
 
+@_memoized
 def _central_version():
     override = os.environ.get("RECORDBUF_VERSION")
     if override:
@@ -79,6 +98,7 @@ def _central_version():
     return release
 
 
+@_memoized
 def _has_plugin(artifact, override_variable, maven_version):
     """Whether a build plugin (``artifact``) is on Central at ``maven_version``.
 
@@ -110,6 +130,7 @@ def _has_maven_plugin(maven_version):
     return _has_plugin("recordbuf-maven-plugin", "RECORDBUF_MAVEN_PLUGIN", maven_version)
 
 
+@_memoized
 def _latest_release():
     headers = {"Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN")

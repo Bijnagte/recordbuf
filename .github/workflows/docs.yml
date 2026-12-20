@@ -1,6 +1,6 @@
 name: docs
 
-# Builds the adopter docs site (MkDocs, in site/) and publishes it to GitHub Pages.
+# Builds the adopter docs site (Zensical, in site/) and publishes it to GitHub Pages.
 #
 # The site shows the latest Maven Central version and the latest GitHub release's download links,
 # resolved at build time by site/main.py. So it must rebuild after every release:
@@ -53,17 +53,17 @@ jobs:
 
       - run: pip install -r site/requirements.txt
 
-      # --strict: a broken link or a missing page fails the build. The macros hook also fails it when
+      # --strict: a broken link or a missing page fails the build. The macros extension also fails it when
       # Central or the GitHub release cannot be read, so no placeholder version is ever published.
       - name: Build
         working-directory: site
-        run: mkdocs build --strict
+        run: zensical build --strict
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: build/site
+          path: site/build/site
 
   deploy:
     needs: build
