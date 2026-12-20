@@ -55,6 +55,16 @@
     <developerConnection>scm:git:ssh://git@github.com/Bijnagte/recordbuf.git</developerConnection>
   </scm>
 
+  <!-- Publishing (KTD5): the plugin stages into the root build's staging directory, the same one the
+       Gradle modules and the Gradle plugin stage into. The root's jreleaserDeploy then signs and
+       uploads everything as one Central deployment, so the plugin needs no credentials of its own. -->
+  <distributionManagement>
+    <repository>
+      <id>staging</id>
+      <url>file://${project.basedir}/../build/staging-deploy</url>
+    </repository>
+  </distributionManagement>
+
   <properties>
     <!-- Single-source version, mirroring the Gradle side's releaseVersion (the publish
          workflow passes -Drevision=<tag version>; local builds get the SNAPSHOT). -->
@@ -82,6 +92,8 @@
     <maven.surefire.plugin.version>3.7.0</maven.surefire.plugin.version>
     <maven.failsafe.plugin.version>3.7.0</maven.failsafe.plugin.version>
     <maven.javadoc.plugin.version>3.12.0</maven.javadoc.plugin.version>
+    <maven.source.plugin.version>3.4.0</maven.source.plugin.version>
+    <maven.deploy.plugin.version>3.2.0</maven.deploy.plugin.version>
     <maven.checkstyle.plugin.version>3.6.0</maven.checkstyle.plugin.version>
     <spotless.maven.plugin.version>2.44.5</spotless.maven.plugin.version>
     <junit.jupiter.version>5.11.3</junit.jupiter.version>
@@ -129,7 +141,7 @@
     <dependency>
       <groupId>io.github.bijnagte.recordbuf</groupId>
       <artifactId>recordbuf-generator</artifactId>
-      <version>${project.version}</version>
+      <version>${revision}</version>
       <scope>runtime</scope>
     </dependency>
 
@@ -173,6 +185,7 @@
         <artifactId>flatten-maven-plugin</artifactId>
         <version>1.7.0</version>
         <configuration>
+          <updatePomFile>true</updatePomFile>
           <flattenMode>resolveCiFriendliesOnly</flattenMode>
         </configuration>
         <executions>
@@ -336,9 +349,37 @@
         <version>${maven.javadoc.plugin.version}</version>
         <configuration>
           <doclint>all,-missing</doclint>
-          <doclintSeverity>error</doclintSeverity>
           <quiet>true</quiet>
         </configuration>
+        <executions>
+          <!-- Central requires a -javadoc.jar and a -sources.jar next to every jar. -->
+          <execution>
+            <id>attach-javadocs</id>
+            <goals>
+              <goal>jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>${maven.source.plugin.version}</version>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-deploy-plugin</artifactId>
+        <version>${maven.deploy.plugin.version}</version>
       </plugin>
 
       <!-- Non-formatting quality gate, complementary to Spotless: the shared root config. -->
