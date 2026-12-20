@@ -127,24 +127,38 @@ final class GeneratorLauncher {
    * The outcome of a forked run.
    *
    * @param exitCode the process exit code
-   * @param output what the process wrote to standard output and standard error, interleaved
+   * @param output what the process wrote to standard output
+   * @param error what the process wrote to standard error: diagnostics and warnings
    */
-  record Result(int exitCode, String output) {}
+  record Result(int exitCode, String output, String error) {
+    /** Both streams, standard output first. */
+    String combined() {
+      return output + error;
+    }
+  }
 
-  /** Runs the command and waits for it; its standard error is merged into its output. */
+  /** Runs the command and waits for it, keeping its standard output and standard error apart. */
   static Result execute(List<String> command, File workingDirectory) throws IOException {
-    ProcessBuilder builder = new ProcessBuilder(command);
-    builder.directory(workingDirectory);
-    builder.redirectErrorStream(true);
-    Process process = builder.start();
+    Path errorFile = Files.createTempFile("recordbuf-fork", ".err");
     try {
-      process.getOutputStream().close();
-      String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-      return new Result(process.waitFor(), output);
-    } catch (InterruptedException e) {
-      process.destroyForcibly();
-      Thread.currentThread().interrupt();
-      throw new UncheckedIOException(new IOException("recordbuf: interrupted", e));
+      ProcessBuilder builder = new ProcessBuilder(command);
+      builder.directory(workingDirectory);
+      // A file, not a pipe: a process that fills one pipe while this one reads the other would
+      // hang.
+      builder.redirectError(errorFile.toFile());
+      Process process = builder.start();
+      try {
+        process.getOutputStream().close();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        int exit = process.waitFor();
+        return new Result(exit, output, Files.readString(errorFile, StandardCharsets.UTF_8));
+      } catch (InterruptedException e) {
+        process.destroyForcibly();
+        Thread.currentThread().interrupt();
+        throw new UncheckedIOException(new IOException("recordbuf: interrupted", e));
+      }
+    } finally {
+      Files.deleteIfExists(errorFile);
     }
   }
 }

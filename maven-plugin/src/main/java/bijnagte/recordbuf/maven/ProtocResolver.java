@@ -63,13 +63,19 @@ final class ProtocResolver {
   }
 
   /**
-   * Copies a resolved protoc into {@code dir} and makes the copy executable, because files in the
-   * local repository are not.
+   * Copies a resolved protoc into {@code dir}, keeping its modification time, and makes the copy
+   * executable, because files in the local repository are not.
    */
   static File copyExecutable(File source, Path dir) throws IOException {
     Path target = dir.resolve(source.getName());
     Files.createDirectories(dir);
-    Files.copy(source.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
+    // Attributes too: the copy keeps the source's modification time, so a build can tell a changed
+    // protoc from one that was only copied again.
+    Files.copy(
+        source.toPath(),
+        target,
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.COPY_ATTRIBUTES);
     if (!target.toFile().setExecutable(true)) {
       throw new IOException("recordbuf: cannot make " + target + " executable");
     }

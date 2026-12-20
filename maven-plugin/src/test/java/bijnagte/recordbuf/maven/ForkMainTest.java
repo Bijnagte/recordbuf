@@ -70,6 +70,6 @@ class ForkMainTest {
             GeneratorLauncher.command(java, List.of(), List.of(self), null, List.of("generate")),
             dir.toFile());
     assertEquals(ForkMain.NO_ENTRY_POINT, result.exitCode());
-    assertTrue(result.output().contains("no embedded entry point"), result.output());
+    assertTrue(result.error().contains("no embedded entry point"), result.error());
   }
 }

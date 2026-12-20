@@ -47,7 +47,7 @@ final class JavaVersions {
         GeneratorLauncher.execute(
             List.of(java.getAbsolutePath(), "-XshowSettings:properties", "-version"),
             workingDirectory);
-    return parseFeatureVersion(result.output());
+    return parseFeatureVersion(result.combined());
   }
 
   /**

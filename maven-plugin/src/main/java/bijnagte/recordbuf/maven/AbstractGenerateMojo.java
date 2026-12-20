@@ -5,12 +5,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.model.Resource;
@@ -37,6 +41,8 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
    */
   static final String PROTOC_EXECUTABLE_PROPERTY = "recordbuf.protoc.executable";
 
+  private static final String CLAIMED_OUTPUTS = "recordbuf.claimedOutputs";
+
   private static final String PLUGIN_PROPERTIES = "/META-INF/recordbuf/plugin.properties";
 
   private final RepositorySystem repositorySystem;
@@ -56,6 +62,10 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   /** Skips generation. */
   @Parameter(property = "recordbuf.skip", defaultValue = "false")
   private boolean skip;
+
+  /** Generates even when nothing the last run read has changed. */
+  @Parameter(property = "recordbuf.force", defaultValue = "false")
+  private boolean force;
 
   /** Include-only directories: imported, not generated. One that does not exist is skipped. */
   @Parameter private @Nullable List<File> includeDirectories;
@@ -185,14 +195,13 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     if (protobufJavaOut != null) {
       outputs.add(protobufJavaOut);
     }
-    // A deleted proto must not leave its generated files behind, also when no proto is left.
-    for (File output : outputs) {
-      deleteTree(output.toPath());
-      Files.createDirectories(output.toPath());
-    }
+    claim(outputs);
+    Path stateFile = stateFile(javaOut);
 
     List<File> sourceRoots = ProtoRoots.protoRoots(protoSourceDirectories());
     if (sourceRoots.isEmpty()) {
+      // A deleted proto must not leave its generated files behind, also when no proto is left.
+      reset(outputs, stateFile);
       getLog().info("recordbuf: no .proto files in " + protoSourceDirectories() + ", skipped");
       return;
     }
@@ -214,7 +223,6 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     classpath.add(pluginJar());
     classpath.addAll(generatorClasspath);
 
-    List<String> flags = settings().flags();
     List<String> args =
         GeneratorLauncher.arguments(
             sourceRoots,
@@ -223,16 +231,37 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
             javaOut,
             resourcesOut,
             protobufJavaOut,
-            flags);
+            settings().flags());
     List<String> command =
         GeneratorLauncher.command(javaCommand, jvmArgs, classpath, cacheDirectory, args);
     getLog().debug("recordbuf: " + command);
-    GeneratorLauncher.Result result = GeneratorLauncher.execute(command, project.getBasedir());
-    if (result.exitCode() != 0) {
-      throw new MojoExecutionException(failureMessage(result));
-    }
-    if (!result.output().isBlank()) {
-      getLog().info(result.output().strip());
+
+    // The command holds the settings and the output directories; the rest is what it reads.
+    String fingerprint =
+        new Fingerprint()
+            .strings(command)
+            .protos(sourceRoots)
+            .protos(includeRoots)
+            .tools(classpath)
+            .tools(List.of(protocExecutable))
+            .hash();
+    if (!force && upToDate(stateFile, fingerprint, outputs)) {
+      getLog().info("recordbuf: up to date, nothing generated");
+    } else {
+      reset(outputs, stateFile);
+      GeneratorLauncher.Result result = GeneratorLauncher.execute(command, project.getBasedir());
+      if (result.exitCode() != 0) {
+        throw new MojoExecutionException(failureMessage(result));
+      }
+      if (!result.output().isBlank()) {
+        getLog().info(result.output().strip());
+      }
+      if (!result.error().isBlank()) {
+        getLog().warn(result.error().strip());
+      }
+      Files.createDirectories(stateFile.getParent());
+      Files.writeString(
+          stateFile, fingerprint + "\n" + outputListing(outputs), StandardCharsets.UTF_8);
     }
 
     addSourceRoot(project, javaOut.getAbsolutePath());
@@ -244,7 +273,83 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     addResourceRoot(project, resources);
   }
 
+  /**
+   * Fails when another execution of this plugin in the project already writes to one of the
+   * directories: each run deletes its output first, so the second would erase the first's files.
+   */
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  private void claim(List<File> outputs) throws MojoExecutionException {
+    Map context = getPluginContext();
+    if (context == null) {
+      return;
+    }
+    Set<String> claimed =
+        (Set<String>) context.computeIfAbsent(CLAIMED_OUTPUTS, k -> new HashSet<String>());
+    for (File output : outputs) {
+      if (!claimed.add(output.getAbsolutePath())) {
+        throw new MojoExecutionException(
+            "recordbuf: another execution of the recordbuf plugin in this project already writes to "
+                + output
+                + ". Each execution deletes its output directories before it runs, so give this"
+                + " execution its own javaOutputDirectory, resourcesOutputDirectory and"
+                + " protobufJavaOutputDirectory.");
+      }
+    }
+  }
+
+  /** Where this execution remembers what its last run read, named for its output directory. */
+  private Path stateFile(File javaOut) {
+    String name = Integer.toHexString(javaOut.getAbsolutePath().hashCode()) + ".fingerprint";
+    return Path.of(project.getBuild().getDirectory(), "recordbuf", "state", name);
+  }
+
+  /**
+   * Whether the last run read exactly this, and every file it wrote is still there with the size it
+   * had.
+   */
+  private static boolean upToDate(Path stateFile, String fingerprint, List<File> outputs)
+      throws IOException {
+    if (!Files.isRegularFile(stateFile)) {
+      return false;
+    }
+    String state = Files.readString(stateFile, StandardCharsets.UTF_8);
+    String expected = fingerprint + "\n";
+    // A run that wrote nothing is not remembered as up to date: there is nothing to vouch for it.
+    return state.startsWith(expected)
+        && state.length() > expected.length()
+        && state.equals(expected + outputListing(outputs));
+  }
+
+  /** The files under the output directories with their sizes, one per line, in a fixed order. */
+  private static String outputListing(List<File> outputs) throws IOException {
+    StringBuilder listing = new StringBuilder();
+    for (File output : outputs) {
+      Path base = output.toPath();
+      if (!Files.isDirectory(base)) {
+        continue;
+      }
+      List<Path> files;
+      try (Stream<Path> walk = Files.walk(base)) {
+        files = walk.filter(Files::isRegularFile).sorted().toList();
+      }
+      for (Path file : files) {
+        listing.append(file).append('\t').append(Files.size(file)).append('\n');
+      }
+    }
+    return listing.toString();
+  }
+
+  /** Empties the output directories and forgets the last run. */
+  private static void reset(List<File> outputs, Path stateFile) throws IOException {
+    Files.deleteIfExists(stateFile);
+    for (File output : outputs) {
+      deleteTree(output.toPath());
+      Files.createDirectories(output.toPath());
+    }
+  }
+
   private static String failureMessage(GeneratorLauncher.Result result) {
+    String details = (result.error() + result.output()).strip();
     if (result.exitCode() == ForkMain.NO_ENTRY_POINT) {
       return "recordbuf: the generator has no embedded entry point ("
           + GeneratorLauncher.ENTRY_POINT_CLASS
@@ -252,12 +357,9 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
           + pluginProperty("version")
           + " or newer: remove the recordbuf-generator dependency of the plugin to use that"
           + " version, or declare a newer one.\n"
-          + result.output().strip();
+          + details;
     }
-    return "recordbuf: generation failed (exit code "
-        + result.exitCode()
-        + "):\n"
-        + result.output().strip();
+    return "recordbuf: generation failed (exit code " + result.exitCode() + "):\n" + details;
   }
 
   private GeneratorSettings settings() {

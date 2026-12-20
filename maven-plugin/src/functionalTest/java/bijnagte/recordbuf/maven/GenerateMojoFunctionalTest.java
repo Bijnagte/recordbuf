@@ -211,6 +211,89 @@ class GenerateMojoFunctionalTest {
   }
 
   @Test
+  void aSecondRunWithNothingChangedGeneratesNothingButStillRegistersTheOutputs() throws Exception {
+    TestProject project =
+        project()
+            .defaultPom()
+            .file("src/main/proto/p/pet.proto", PROTO)
+            .file(
+                "src/main/java/app/Main.java",
+                "package app;\npublic class Main { String v = stub.PetStub.VARIANT; }\n");
+    TestProject.Result first = project.run("compile");
+    assertTrue(first.succeeded(), first.output());
+    assertFalse(first.output().contains("up to date"), first.output());
+    Path generated = projectDir.resolve("target/generated-sources/recordbuf/stub/PetStub.java");
+    long stamp = Files.getLastModifiedTime(generated).toMillis();
+    Thread.sleep(1100);
+
+    TestProject.Result second = project.run("compile");
+    assertTrue(second.succeeded(), second.output());
+    assertTrue(second.output().contains("up to date, nothing generated"), second.output());
+    // Not rewritten, yet on the compile path: the app that uses it compiled.
+    assertEquals(stamp, Files.getLastModifiedTime(generated).toMillis());
+    assertTrue(Files.exists(projectDir.resolve("target/classes/app/Main.class")));
+  }
+
+  @Test
+  void aChangedProtoOrForceGeneratesAgain() throws Exception {
+    TestProject project = project().defaultPom().file("src/main/proto/p/pet.proto", PROTO);
+    assertTrue(project.run("generate-sources").succeeded());
+
+    project.file(
+        "src/main/proto/p/owner.proto", "syntax = \"proto3\";\npackage p;\nmessage Owner {}\n");
+    TestProject.Result changed = project.run("generate-sources");
+    assertTrue(changed.succeeded(), changed.output());
+    assertFalse(changed.output().contains("up to date"), changed.output());
+    assertTrue(
+        Files.exists(projectDir.resolve("target/generated-sources/recordbuf/stub/OwnerStub.java")));
+
+    assertTrue(project.run("generate-sources").output().contains("up to date"));
+    TestProject.Result forced = project.run("generate-sources", "-Drecordbuf.force=true");
+    assertTrue(forced.succeeded(), forced.output());
+    assertFalse(forced.output().contains("up to date"), forced.output());
+  }
+
+  @Test
+  void aDeletedOutputIsGeneratedAgainEvenWhenTheInputsAreTheSame() throws Exception {
+    TestProject project = project().defaultPom().file("src/main/proto/p/pet.proto", PROTO);
+    assertTrue(project.run("generate-sources").succeeded());
+    Path generated = projectDir.resolve("target/generated-sources/recordbuf/stub/PetStub.java");
+    Files.delete(generated);
+    Files.delete(projectDir.resolve("target/generated-resources/recordbuf/stub/args.txt"));
+    Files.delete(projectDir.resolve("target/generated-resources/recordbuf/stub/variant.txt"));
+    TestProject.Result again = project.run("generate-sources");
+    assertTrue(again.succeeded(), again.output());
+    assertFalse(again.output().contains("up to date"), again.output());
+    assertTrue(Files.exists(generated));
+  }
+
+  @Test
+  void twoExecutionsWritingToTheSameDirectoryFailInsteadOfErasingEachOther() throws Exception {
+    TestProject project =
+        project()
+            .pom("              <goal>generate</goal>\n", "", "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    // A second execution of the same goal with the default output directory.
+    String pom = Files.readString(projectDir.resolve("pom.xml"));
+    String secondExecution =
+        """
+          <execution>
+            <id>second</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+          </execution>
+        </executions>\
+        """;
+    Files.writeString(
+        projectDir.resolve("pom.xml"), pom.replace("        </executions>", secondExecution));
+    TestProject.Result result = project.run("generate-sources");
+    assertFalse(result.succeeded(), result.output());
+    assertTrue(result.output().contains("already writes to"), result.output());
+    assertTrue(result.output().contains("javaOutputDirectory"), result.output());
+  }
+
+  @Test
   void aFullPackageRunPutsTheGeneratedClassesAndResourcesInTheJar() throws Exception {
     TestProject project =
         project()
