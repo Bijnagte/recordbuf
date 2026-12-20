@@ -1,6 +1,6 @@
 # Docs site source
 
-The adopter docs for recordbuf, built with [MkDocs](https://www.mkdocs.org/) and the Material theme, published to GitHub Pages by `.github/workflows/docs.yml`. `docs/` at the repo root is something else: it is the internal plans and notes store and is not published.
+The adopter docs for recordbuf, built with [Zensical](https://zensical.org/), published to GitHub Pages by `.github/workflows/docs.yml`. `docs/` at the repo root is something else: it is the internal plans and notes store and is not published.
 
 ```text
 site/
@@ -15,11 +15,11 @@ site/
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-mkdocs serve        # http://127.0.0.1:8000
-mkdocs build --strict
+zensical serve        # http://127.0.0.1:8000
+zensical build --strict
 ```
 
-The build writes to `../build/site`, which is gitignored.
+The build writes to `build/site` (inside `site/`), which is gitignored.
 
 ## Release data
 
@@ -31,7 +31,7 @@ Pages never hard-code a version. `main.py` provides these Jinja macros and varia
 | `release_version`, `release_tag`, `downloads`, `checksums_url` | latest GitHub release and its asset list | platform zip links (only assets that exist) |
 | `gradle(module)`, `gradle_groovy(module)`, `maven(module)`, `javadoc(module)` | built from `maven_version` | dependency snippets and Javadoc URLs |
 
-The build fails if either source cannot be read. To build offline or against a specific version, set `RECORDBUF_VERSION` and `RECORDBUF_RELEASE_TAG` (for example `RECORDBUF_VERSION=0.3.0 RECORDBUF_RELEASE_TAG=v0.3.0 mkdocs build --strict`). Setting `RECORDBUF_RELEASE_TAG` skips the asset check and lists all four platform zips.
+The build fails if either source cannot be read. To build offline or against a specific version, set `RECORDBUF_VERSION` and `RECORDBUF_RELEASE_TAG` (for example `RECORDBUF_VERSION=0.3.0 RECORDBUF_RELEASE_TAG=v0.3.0 zensical build --strict --clean`). Setting `RECORDBUF_RELEASE_TAG` skips the asset check and lists all four platform zips. Zensical caches build state, so a rebuild that changes only these variables (not the files) needs `--clean` to pick the new version up.
 
 Code samples in the pages contain real values at build time, so any literal `{{` or `{%` in a page must be escaped for Jinja.
 

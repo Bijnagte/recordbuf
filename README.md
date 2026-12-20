@@ -133,7 +133,7 @@ There are four pet store samples under [`samples/`](./samples): [Spring Boot](./
 
 ## Docs site
 
-The adopter docs are a MkDocs site in [`site/`](./site/README.md), published to GitHub Pages. Release versions and download links are filled in at build time from Maven Central and the latest GitHub release.
+The adopter docs are a Zensical site in [`site/`](./site/README.md), published to GitHub Pages. Release versions and download links are filled in at build time from Maven Central and the latest GitHub release.
 
 ## How it works
 
@@ -329,7 +329,7 @@ repo root, next to the `gradle-plugin/` included build and the `maven-plugin/` M
 | `gradle-plugin/` | included build, not a subproject | The `io.github.bijnagte.recordbuf` Gradle plugin (`bijnagte.recordbuf.gradle`): the `recordbuf` extension, the per-source-set generate task and the worker that runs the generator in a Java 25 process. It runs in Gradle's JVM, so it targets Java 17, the one exception to the Java 25 rule, and carries its own Spotless, Checkstyle, Error Prone and `-Werror` gates. Check it with `./gradlew -p gradle-plugin check`; `gradle-plugin/smoke` is an adopter-style build that applies it (`./gradlew -p gradle-plugin/smoke check`). |
 | `maven-plugin/` | standalone Maven build, not a subproject | The `recordbuf-maven-plugin` (`bijnagte.recordbuf.maven`): the `generate` and `generate-test` goals, which resolve `protoc` and the generator and run the generator on a forked JVM through its embedded entry point. It runs in Maven's JVM, so it targets Java 17, and carries its own Spotless, Checkstyle, Error Prone and `-Werror` gates. Check it with `cd maven-plugin && ./mvnw verify` (unit tests, and functional tests that run the real plugin against a stub generator); the root `check` runs it as `mavenPluginBuild`. |
 
-`samples/` holds the four pet store samples (Quarkus built with Maven, the others with Gradle), standalone builds outside this table's subprojects. `site/` is the MkDocs source of the [docs site](#docs-site), also outside the Gradle build.
+`samples/` holds the four pet store samples (Quarkus built with Maven, the others with Gradle), standalone builds outside this table's subprojects. `site/` is the Zensical source of the [docs site](#docs-site), also outside the Gradle build.
 
 Other files: `gradle/libs.versions.toml` (the version catalog, where versions are bumped),
 `config/checkstyle/checkstyle.xml` (shared Checkstyle config), `docs/plans/` (implementation plans),
