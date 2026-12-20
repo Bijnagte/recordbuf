@@ -3,6 +3,7 @@ package bijnagte.recordbuf.maven;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,5 +94,58 @@ final class GeneratorLauncher {
       }
     }
     return List.of();
+  }
+
+  /**
+   * The command that starts the forked generator JVM: the JVM arguments the generator declares,
+   * the cache directory when one is given, the classpath, {@link ForkMain} and the {@code generate}
+   * command line.
+   *
+   * @param classpath this plugin's jar first, then the generator and its dependencies
+   */
+  static List<String> command(
+      File java,
+      List<String> jvmArgs,
+      List<File> classpath,
+      @Nullable File cacheDir,
+      List<String> generateArgs) {
+    List<String> command = new ArrayList<>();
+    command.add(java.getAbsolutePath());
+    command.addAll(jvmArgs);
+    if (cacheDir != null) {
+      command.add("-Drecordbuf.cache.dir=" + cacheDir.getAbsolutePath());
+    }
+    command.add("-cp");
+    command.add(
+        String.join(
+            File.pathSeparator, classpath.stream().map(File::getAbsolutePath).toList()));
+    command.add(ForkMain.class.getName());
+    command.addAll(generateArgs);
+    return command;
+  }
+
+  /**
+   * The outcome of a forked run.
+   *
+   * @param exitCode the process exit code
+   * @param output what the process wrote to standard output and standard error, interleaved
+   */
+  record Result(int exitCode, String output) {}
+
+  /** Runs the command and waits for it; its standard error is merged into its output. */
+  static Result execute(List<String> command, File workingDirectory) throws IOException {
+    ProcessBuilder builder = new ProcessBuilder(command);
+    builder.directory(workingDirectory);
+    builder.redirectErrorStream(true);
+    Process process = builder.start();
+    try {
+      process.getOutputStream().close();
+      String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      return new Result(process.waitFor(), output);
+    } catch (InterruptedException e) {
+      process.destroyForcibly();
+      Thread.currentThread().interrupt();
+      throw new UncheckedIOException(new IOException("recordbuf: interrupted", e));
+    }
   }
 }
