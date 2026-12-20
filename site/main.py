@@ -5,6 +5,7 @@ Two independent sources, because the two release channels publish independently:
 * ``maven_version``: the latest version on Maven Central (``maven-metadata.xml`` of
   ``recordbuf-runtime``), so a coordinate never points at an unpublished version.
 * ``release_*``: the latest GitHub release and its assets, so a download link never 404s.
+* ``has_gradle_plugin`` and ``has_maven_plugin``: whether each build plugin is on Central at that version.
 
 The build fails when a source cannot be read: a site with a stale or placeholder version is worse
 than no deploy. ``RECORDBUF_VERSION`` and ``RECORDBUF_RELEASE_TAG`` override the lookups for local
@@ -78,21 +79,35 @@ def _central_version():
     return release
 
 
-def _has_gradle_plugin(maven_version):
-    """Whether the Gradle plugin is on Central at ``maven_version`` (it first ships after 0.x releases did)."""
-    override = os.environ.get("RECORDBUF_GRADLE_PLUGIN")
+def _has_plugin(artifact, override_variable, maven_version):
+    """Whether a build plugin (``artifact``) is on Central at ``maven_version``.
+
+    The plugins first ship after 0.x releases of the libraries did, so a page about one says so until it does.
+    ``override_variable`` (``true`` or ``false``) forces the answer for local and offline builds.
+    """
+    override = os.environ.get(override_variable)
     if override:
         return override.lower() == "true"
     if os.environ.get("RECORDBUF_VERSION"):
         return True
     try:
-        xml = _get(f"{CENTRAL}/recordbuf-gradle-plugin/maven-metadata.xml")
+        xml = _get(f"{CENTRAL}/{artifact}/maven-metadata.xml")
     except RuntimeError as error:
         if "HTTP Error 404" in str(error):
             return False
         raise
     versions = [v.text for v in ET.fromstring(xml).findall("./versioning/versions/version")]
     return maven_version in versions
+
+
+def _has_gradle_plugin(maven_version):
+    """Whether the Gradle plugin is on Central at ``maven_version``."""
+    return _has_plugin("recordbuf-gradle-plugin", "RECORDBUF_GRADLE_PLUGIN", maven_version)
+
+
+def _has_maven_plugin(maven_version):
+    """Whether the Maven plugin is on Central at ``maven_version``."""
+    return _has_plugin("recordbuf-maven-plugin", "RECORDBUF_MAVEN_PLUGIN", maven_version)
 
 
 def _latest_release():
@@ -141,6 +156,8 @@ def define_env(env):
     env.variables["modules"] = MODULES
     # Whether the latest Central version includes the Gradle plugin: until it does, the Gradle page says so.
     env.variables["has_gradle_plugin"] = _has_gradle_plugin(maven_version)
+    # The same for the Maven plugin.
+    env.variables["has_maven_plugin"] = _has_maven_plugin(maven_version)
 
     @env.macro
     def javadoc(module):

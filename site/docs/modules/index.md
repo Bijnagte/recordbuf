@@ -181,12 +181,16 @@ A resource-only jar. Its single content is `recordbuf_options.proto` at the jar 
 
 The Gradle plugin, with the plugin id `{{ group }}`. It generates the records for each source set, resolving `protoc` and `recordbuf-generator` from Maven Central. It is a build-time tool, applied in the `plugins` block rather than declared as a dependency, and it is published to Maven Central, not the Gradle Plugin Portal. Setup and settings are on the [Gradle](../setup/gradle.md) page.
 
+## recordbuf-maven-plugin
+
+The Maven plugin, `{{ group }}:recordbuf-maven-plugin`. Its `generate` and `generate-test` goals generate the records for the main and test protos, resolving `protoc` and `recordbuf-generator` from Maven Central and running the generator in a separate JVM. It is a build-time tool, declared in `<build><plugins>` rather than as a dependency, and it is not in the BOM. Setup and settings are on the [Maven](../setup/maven.md) page.
+
 ## recordbuf-generator
 
 The generator itself. It is a build-time tool and never goes on your application's classpath. It comes in two forms:
 
-- **The thin jar, on Maven Central.** A plain library jar with its dependencies, which build plugins resolve and run. The [Gradle plugin](../setup/gradle.md) resolves the one that matches its own version on its own; you only name it to override the default. It does not include `protoc`.
-- **The protoc plugin and command line, as a GitHub release zip.** `protoc-gen-recordbuf` reads a `CodeGeneratorRequest` from standard input and writes a `CodeGeneratorResponse` to standard output, like any protoc plugin, and the same executable is the [command line](../setup/cli.md). The zip has a bundled Java runtime and `protoc` for its platform. Get it from the [GitHub release]({{ release_url }}); the [Maven](../setup/maven.md) recipe downloads and unpacks it for you, and all downloads are listed on [Install and downloads](../install.md).
+- **The thin jar, on Maven Central.** A plain library jar with its dependencies, which build plugins resolve and run. The [Gradle plugin](../setup/gradle.md) and the [Maven plugin](../setup/maven.md) resolve the one that matches their own version on their own; you only name it to override the default. It does not include `protoc`.
+- **The protoc plugin and command line, as a GitHub release zip.** `protoc-gen-recordbuf` reads a `CodeGeneratorRequest` from standard input and writes a `CodeGeneratorResponse` to standard output, like any protoc plugin, and the same executable is the [command line](../setup/cli.md). The zip has a bundled Java runtime and `protoc` for its platform. Get it from the [GitHub release]({{ release_url }}); all downloads are listed on [Install and downloads](../install.md).
 
 Plugin parameters are in [Plugin parameters](../reference/plugin-parameters.md).
 

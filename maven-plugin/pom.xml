@@ -65,6 +65,11 @@
     </repository>
   </distributionManagement>
 
+  <!-- The plugin registers its goals through Maven 3.9's JSR 330 constructor injection. -->
+  <prerequisites>
+    <maven>3.9.0</maven>
+  </prerequisites>
+
   <properties>
     <!-- Single-source version, mirroring the Gradle side's releaseVersion (the publish
          workflow passes -Drevision=<tag version>; local builds get the SNAPSHOT). -->
