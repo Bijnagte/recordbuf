@@ -69,6 +69,8 @@
     <errorProne.version>2.51.0</errorProne.version>
     <nullaway.version>0.14.3</nullaway.version>
     <jspecify.version>1.0.1</jspecify.version>
+    <!-- The protoc the plugin resolves by default: the catalog's protobuf pin. -->
+    <protobuf.version>4.36.2</protobuf.version>
     <googleJavaFormat.version>2.0.0</googleJavaFormat.version>
     <checkstyle.version>14.4.0</checkstyle.version>
 
@@ -101,6 +103,36 @@
       <scope>provided</scope>
     </dependency>
 
+    <dependency>
+      <groupId>org.apache.maven</groupId>
+      <artifactId>maven-core</artifactId>
+      <version>3.9.9</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.maven.resolver</groupId>
+      <artifactId>maven-resolver-api</artifactId>
+      <version>1.9.22</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>javax.inject</groupId>
+      <artifactId>javax.inject</artifactId>
+      <version>1</version>
+      <scope>provided</scope>
+    </dependency>
+
+    <!-- The generator the plugin runs (KTD3): at the plugin's own version by default, and an
+         adopter overrides it by declaring this dependency on the plugin with another version.
+         The plugin never compiles against it: it runs on a forked JVM through its embedded
+         entry point. -->
+    <dependency>
+      <groupId>io.github.bijnagte.recordbuf</groupId>
+      <artifactId>recordbuf-generator</artifactId>
+      <version>${project.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+
     <!-- JSpecify nullability annotations, same as the Gradle plugin's compileOnly. -->
     <dependency>
       <groupId>org.jspecify</groupId>
@@ -126,6 +158,12 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+      </resource>
+    </resources>
     <plugins>
       <!-- Version single source: resolve ${revision} into the installed/deployed POM so a
            consumer never sees the placeholder, while -Drevision=<version> from the release
@@ -172,7 +210,7 @@
             <arg>-Werror</arg>
             <arg>-XDcompilePolicy=simple</arg>
             <arg>--should-stop=ifError=FLOW</arg>
-            <arg>-Xplugin:ErrorProne -Xep:NullAway:ERROR -Xep:UnnecessarilyFullyQualified:ERROR -Xep:ConstantField:ERROR -Xep:FieldCanBeStatic:ERROR -Xep:FieldCanBeFinal:ERROR -Xep:FieldCanBeLocal:ERROR -Xep:MethodCanBeStatic:ERROR -Xep:MissingBraces:ERROR -Xep:MixedArrayDimensions:ERROR -Xep:MultiVariableDeclaration:ERROR -Xep:MultipleTopLevelClasses:ERROR -Xep:PublicApiNamedStreamShouldReturnStream:ERROR -Xep:SwitchDefault:ERROR -Xep:SymbolToString:ERROR -Xep:ThrowsUncheckedException:ERROR -Xep:TypeParameterNaming:ERROR -Xep:TypeToString:ERROR -Xep:UnnecessaryBoxedAssignment:ERROR -Xep:UnnecessaryBoxedVariable:ERROR -Xep:UseEnumSwitch:ERROR -Xep:VarWithPrimitive:ERROR -XepOpt:NullAway:OnlyNullMarked=true</arg>
+            <arg>-Xplugin:ErrorProne -Xep:NullAway:ERROR -Xep:UnnecessarilyFullyQualified:ERROR -Xep:ConstantField:ERROR -Xep:FieldCanBeStatic:ERROR -Xep:FieldCanBeFinal:ERROR -Xep:FieldCanBeLocal:ERROR -Xep:MethodCanBeStatic:ERROR -Xep:MissingBraces:ERROR -Xep:MixedArrayDimensions:ERROR -Xep:MultiVariableDeclaration:ERROR -Xep:MultipleTopLevelClasses:ERROR -Xep:PublicApiNamedStreamShouldReturnStream:ERROR -Xep:SwitchDefault:ERROR -Xep:SymbolToString:ERROR -Xep:ThrowsUncheckedException:ERROR -Xep:TypeParameterNaming:ERROR -Xep:TypeToString:ERROR -Xep:UnnecessaryBoxedAssignment:ERROR -Xep:UnnecessaryBoxedVariable:ERROR -Xep:UseEnumSwitch:ERROR -Xep:VarWithPrimitive:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:ExcludedFieldAnnotations=org.apache.maven.plugins.annotations.Parameter,javax.inject.Inject</arg>
           </compilerArgs>
           <annotationProcessorPaths>
             <path>

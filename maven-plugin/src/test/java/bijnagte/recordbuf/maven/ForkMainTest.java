@@ -16,12 +16,15 @@ import org.junit.jupiter.api.io.TempDir;
 class ForkMainTest {
 
   @Test
-  void withoutAnEntryPointRunReportsItAndReturnsTheDedicatedCode() {
+  void runDelegatesToTheGeneratorsEntryPointAndReturnsItsExitCode() {
     StringWriter err = new StringWriter();
+    StringWriter out = new StringWriter();
+    // The generator is on the test classpath; an unknown command is a usage error (exit 2).
     int exit =
-        ForkMain.run(new String[] {"generate"}, new PrintWriter(new StringWriter()), new PrintWriter(err));
-    assertEquals(ForkMain.NO_ENTRY_POINT, exit);
-    assertTrue(err.toString().contains("no embedded entry point"), err.toString());
+        ForkMain.run(
+            new String[] {"no-such-command"}, new PrintWriter(out), new PrintWriter(err));
+    assertEquals(2, exit);
+    assertTrue(err.toString().contains("no-such-command"), err.toString());
   }
 
   @Test
