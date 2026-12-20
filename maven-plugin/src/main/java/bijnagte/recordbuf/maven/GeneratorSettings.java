@@ -5,9 +5,9 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The generator settings of one execution. An unset (null) setting passes nothing to the
- * generator, so the generator's own default applies. Each typed setting becomes the matching
- * {@code generate} flag of the recordbuf CLI.
+ * The generator settings of one execution. An unset (null) setting passes nothing to the generator,
+ * so the generator's own default applies. Each typed setting becomes the matching {@code generate}
+ * flag of the recordbuf CLI.
  *
  * @param avro the Avro bridge ({@code --avro})
  * @param avroLogicalTypes Avro logical types for format fields ({@code --avro-logical-types})
@@ -20,8 +20,7 @@ import org.jspecify.annotations.Nullable;
  * @param jsonSchemaVersion the JSON Schema specification version ({@code --jsonschema-version})
  * @param micronautSerde Micronaut Serialization surface ({@code --micronaut-serde})
  * @param nativeImage GraalVM native-image metadata ({@code --native-image})
- * @param packageSuffix a suffix appended to every generated Java package ({@code
- *     --package-suffix})
+ * @param packageSuffix a suffix appended to every generated Java package ({@code --package-suffix})
  * @param viewPrefix the prefix of generated view interface names ({@code view_prefix})
  * @param viewSuffix the suffix of generated view interface names ({@code view_suffix})
  * @param options raw {@code key=value} plugin parameters, which win over a typed setting with the

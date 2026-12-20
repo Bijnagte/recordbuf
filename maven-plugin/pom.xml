@@ -323,11 +323,15 @@
                through ${config_loc}, which resolves against the config file's own
                directory, so the shared config/checkstyle/suppressions.xml loads. -->
           <configLocation>${project.basedir}/../config/checkstyle/checkstyle.xml</configLocation>
+          <propertyExpansion>config_loc=${project.basedir}/../config/checkstyle</propertyExpansion>
+          <includeTestSourceDirectory>true</includeTestSourceDirectory>
+          <consoleOutput>true</consoleOutput>
+          <violationSeverity>warning</violationSeverity>
         </configuration>
         <executions>
           <execution>
             <id>checkstyle</id>
-            <phase>check</phase>
+            <phase>verify</phase>
             <goals>
               <goal>check</goal>
             </goals>
@@ -351,7 +355,7 @@
         <executions>
           <execution>
             <id>spotless-check</id>
-            <phase>check</phase>
+            <phase>verify</phase>
             <goals>
               <goal>check</goal>
             </goals>

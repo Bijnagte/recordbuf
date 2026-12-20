@@ -21,8 +21,7 @@ class ForkMainTest {
     StringWriter out = new StringWriter();
     // The generator is on the test classpath; an unknown command is a usage error (exit 2).
     int exit =
-        ForkMain.run(
-            new String[] {"no-such-command"}, new PrintWriter(out), new PrintWriter(err));
+        ForkMain.run(new String[] {"no-such-command"}, new PrintWriter(out), new PrintWriter(err));
     assertEquals(2, exit);
     assertTrue(err.toString().contains("no-such-command"), err.toString());
   }
@@ -63,7 +62,8 @@ class ForkMainTest {
   @Test
   void aRealForkWithoutAGeneratorExitsWithTheEntryPointCodeAndItsMessage(@TempDir Path dir)
       throws IOException, URISyntaxException {
-    File self = new File(ForkMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    File self =
+        new File(ForkMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
     File java = new File(System.getProperty("java.home"), "bin/java");
     GeneratorLauncher.Result result =
         GeneratorLauncher.execute(

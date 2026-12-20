@@ -45,7 +45,19 @@ class GeneratorSettingsTest {
   void viewNamingThenRawOptionsFollowTheTypedFlagsSoALaterKeyWins() {
     GeneratorSettings settings =
         new GeneratorSettings(
-            true, null, null, null, null, null, null, null, null, null, null, "I", "View",
+            true,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "I",
+            "View",
             List.of("view_suffix=Shape", "x=y"));
     assertEquals(
         List.of(

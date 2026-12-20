@@ -97,8 +97,8 @@ final class GeneratorLauncher {
   }
 
   /**
-   * The command that starts the forked generator JVM: the JVM arguments the generator declares,
-   * the cache directory when one is given, the classpath, {@link ForkMain} and the {@code generate}
+   * The command that starts the forked generator JVM: the JVM arguments the generator declares, the
+   * cache directory when one is given, the classpath, {@link ForkMain} and the {@code generate}
    * command line.
    *
    * @param classpath this plugin's jar first, then the generator and its dependencies
@@ -117,8 +117,7 @@ final class GeneratorLauncher {
     }
     command.add("-cp");
     command.add(
-        String.join(
-            File.pathSeparator, classpath.stream().map(File::getAbsolutePath).toList()));
+        String.join(File.pathSeparator, classpath.stream().map(File::getAbsolutePath).toList()));
     command.add(ForkMain.class.getName());
     command.addAll(generateArgs);
     return command;

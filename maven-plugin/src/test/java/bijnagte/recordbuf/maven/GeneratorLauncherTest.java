@@ -71,8 +71,9 @@ class GeneratorLauncherTest {
     try (OutputStream out = Files.newOutputStream(jar);
         JarOutputStream jos = new JarOutputStream(out)) {
       jos.putNextEntry(new JarEntry(GeneratorLauncher.JVM_ARGS_RESOURCE));
-      jos.write("--add-exports=a/b=ALL-UNNAMED\n\n  --add-opens=c/d=ALL-UNNAMED  \n"
-          .getBytes(StandardCharsets.UTF_8));
+      jos.write(
+          "--add-exports=a/b=ALL-UNNAMED\n\n  --add-opens=c/d=ALL-UNNAMED  \n"
+              .getBytes(StandardCharsets.UTF_8));
       jos.closeEntry();
     }
     assertEquals(

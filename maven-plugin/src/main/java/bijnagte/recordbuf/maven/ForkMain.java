@@ -1,10 +1,10 @@
 package bijnagte.recordbuf.maven;
 
 import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.nio.charset.StandardCharsets;
 
 /**
  * The main class of the forked generator JVM: runs the generator's embedded entry point with the
@@ -39,8 +39,7 @@ public final class ForkMain {
     MethodHandle run;
     try {
       Class<?> embedded =
-          Class.forName(
-              GeneratorLauncher.ENTRY_POINT_CLASS, true, ForkMain.class.getClassLoader());
+          Class.forName(GeneratorLauncher.ENTRY_POINT_CLASS, true, ForkMain.class.getClassLoader());
       run =
           MethodHandles.publicLookup()
               .findStatic(
