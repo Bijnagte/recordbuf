@@ -11,7 +11,7 @@ generated schema, and that is where the [gaps](#gaps-smallrye-graphql-and-the-ge
 
 ```mermaid
 flowchart TB
-  proto["petstore.proto<br/>(this sample's copy, with SmallRye annotations)"] -->|"recordbuf Gradle plugin<br/>(no graphql)"| rec["Records, Avro wrappers, gRPC stubs"]
+  proto["petstore.proto<br/>(this sample's copy, with SmallRye annotations)"] -->|"recordbuf Maven plugin<br/>(no graphql)"| rec["Records, Avro wrappers, gRPC stubs"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST resources<br/>(Jackson 3 + RecordbufJsonModule, @Valid)"]
   svc --> grpc["gRPC services, bound to Quarkus<br/>as @GrpcService beans (Vert.x gRPC server)"]
@@ -28,9 +28,9 @@ flowchart TB
 
 | Feature | Where to look |
 |---|---|
-| Records generated from one schema, with no GraphQL schema (the sample is code-first) | `src/main/recordbuf-proto/petstore/v1/petstore.proto` (a copy of the shared `samples/proto/petstore/v1/petstore.proto`, with annotations), the `recordbuf` block of `build.gradle.kts`, which leaves `graphql` off |
+| Records generated from one schema, with no GraphQL schema (the sample is code-first) | `src/main/recordbuf-proto/petstore/v1/petstore.proto` (a copy of the shared `samples/proto/petstore/v1/petstore.proto`, with annotations), the recordbuf plugin's `configuration` in `pom.xml`, which leaves `graphql` off |
 | recordbuf's annotation options (`java_annotation`, `oneof_java_annotation`, `field_java_annotation`) configuring SmallRye from the proto: the `PetDataKind` union, the federation `@Key` and `@Query` on the view fields | the options in `src/main/recordbuf-proto/.../petstore.proto`, [Annotating the proto](#annotating-the-proto-for-smallrye) |
-| A guard that the annotated copy keeps the shared proto's shapes | `PetStoreProtoShapeTest`, the `protoShapeDescriptors` task in `build.gradle.kts` |
+| A guard that the annotated copy keeps the shared proto's shapes | `PetStoreProtoShapeTest`, the `exec-maven-plugin` executions that run protoc in `pom.xml` |
 | REST with the records as bodies, through Jackson (Jackson 3, as Quarkus 4 uses) | `rest/`, `config/JsonConfig` |
 | The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
 | Validation: `@Valid` on REST bodies, a validator with its own message interpolator on gRPC | `rest/PetResource`, `config/ValidationConfig`, `grpc/GrpcCalls` |
@@ -47,11 +47,23 @@ flowchart TB
 
 ## Run it
 
-The sample is a standalone Gradle build that includes the recordbuf repository two directories up,
-so it always builds against the current generator and runtime. Run it from this directory (JDK 25):
+The sample is a standalone Maven build (with its own Maven Wrapper) that applies the recordbuf Maven
+plugin. It resolves the plugin and the recordbuf libraries from your local Maven repository at this
+repository's version, so it always builds against the current generator and runtime. The repository's
+Gradle build installs them there, so the first build goes through the repository root (it installs the
+plugin and the libraries, then builds the sample), or you install them yourself:
 
 ```bash
-./gradlew quarkusDev
+# From the repository root (JDK 25): install the in-repo generator, plugin and libraries.
+./gradlew mavenPluginBuild :recordbuf-runtime:publishToMavenLocal :recordbuf-json:publishToMavenLocal \
+  :recordbuf-avro:publishToMavenLocal :recordbuf-grpc:publishToMavenLocal
+```
+
+Then run it from this directory (JDK 25). `-Drecordbuf.version=x.y.z` builds against a released recordbuf
+from Maven Central instead:
+
+```bash
+./mvnw quarkus:dev
 ```
 
 REST, GraphQL and gRPC are all on port 8080: Quarkus 4 serves gRPC on the HTTP server's port. The app
@@ -72,9 +84,9 @@ websocat -E --protocol graphql-transport-ws ws://localhost:8080/graphql   # then
 #   {"id":"1","type":"subscribe","payload":{"query":"subscription { watchOrder(orderId: \"<an order id>\") { status } }"}}
 ```
 
-Tests: `./gradlew build` (this also runs Spotless; `./gradlew spotlessApply` fixes formatting).
-Most tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md): `build.gradle.kts`
-compiles its four source directories into the test source set, and the `scenarios/Quarkus*ScenariosTest`
+Tests: `./mvnw verify` (this also checks formatting with Spotless; `./mvnw spotless:apply` fixes it).
+Most tests are the shared scenario suite in [`../scenarios`](../scenarios/README.md):
+`pom.xml` adds its four source directories to the test sources (build-helper), and the `scenarios/Quarkus*ScenariosTest`
 classes are `@QuarkusTest`s that bind each scenario class to the app (`quarkus.http.test-port=0` picks a
 random port; gRPC is on the same one). `@QuarkusTest` starts the application once for the whole run, not
 once per class. A scenario SmallRye or Quarkus cannot run is overridden and `@Disabled` with a reason
@@ -92,8 +104,8 @@ several orders, and the watcher count after a cancel).
 
 **Quarkus 4, because of Jackson.** recordbuf's JSON support is built on Jackson 3 (`tools.jackson`).
 Quarkus 3 is on Jackson 2, which cannot register a Jackson 3 module, so this sample uses Quarkus 4.0.1
-(the platform BOM and the Gradle plugin share the version), whose `quarkus-jackson` is Jackson 3. It
-runs on the repository's Gradle 9.9.1 and the Java 25 toolchain unchanged.
+(the platform BOM and the Maven plugin share the version), whose `quarkus-jackson` is Jackson 3. It
+runs on Maven 3.9 (through the wrapper) and Java 25 unchanged.
 
 **JSON: a `JsonMapperBuilderCustomizer`.** `quarkus-rest-jackson` builds the `JsonMapper` and hands its
 builder to every `JsonMapperBuilderCustomizer` bean, so `config/JsonConfig` is one bean that adds
@@ -133,9 +145,8 @@ each service definition with wrapped marshallers.)
 Both services run on the event loop (neither `@Blocking`): the services are in-memory and nothing blocks.
 A service that does needs `@Blocking`. Reflection is one property,
 `quarkus.grpc.server.enable-reflection-service=true`, and it reads the descriptors the generated stubs
-embed. The Quarkus platform manages grpc-java 1.81 and recordbuf-grpc builds against 1.84, so `build.gradle.kts`
-imports the Quarkus BOM and the `grpc-bom` as plain platforms (not `enforcedPlatform`, which would pin the
-older one) and Gradle takes 1.84.1 for every `io.grpc` artifact. protobuf-java is aligned the same way, by
+embed. The Quarkus platform manages grpc-java 1.81 and recordbuf-grpc builds against 1.84, so `pom.xml`
+imports the `grpc-bom` before the Quarkus BOM (the first import wins) and Maven takes 1.84.1 for every `io.grpc` artifact. protobuf-java is aligned the same way, by
 the direct dependency.
 
 **GraphQL: SmallRye, code-first.** `quarkus-smallrye-graphql` builds the schema from `@GraphQLApi` classes
@@ -169,29 +180,31 @@ exceptions whose messages SmallRye may show.
 The app also builds as a GraalVM native executable (GraalVM for JDK 25) and passes the same scenario
 suite as a launched process, with the same scenarios disabled as in the JVM run. Neither `check` nor
 `build` needs GraalVM. `GRAALVM_HOME` names the JDK that builds the image (a local build, not a container
-build), so Gradle can keep running on any JDK:
+build), so Maven can keep running on any JDK:
 
 ```bash
 export GRAALVM_HOME=/path/to/graalvm-for-jdk-25
-./gradlew nativeScenarioTest     # builds build/petstore-quarkus-<version>-runner, launches it, runs the scenarios, stops it
+./mvnw verify -Pnative     # builds target/petstore-quarkus-<version>-runner, launches it, runs the scenarios, stops it
 ```
 
-`nativeScenarioTest` (group `verification`) turns `quarkus.native.enabled` on for the build it is part of
-(a plain `build` still packages the JVM app), starts the executable on a free port (HTTP, GraphQL and gRPC
-share it), waits until it answers on `/pets`, and runs only the `scenarios/External*ScenariosIT` classes
-against it. Each one binds a scenario class through `ExternalTarget.fromSystemProperties`, with the
-addresses the task passes as `petstore.http.url`, `petstore.grpc.host`, `petstore.grpc.port` (the same
-port) and `petstore.subscriptions=graphql-ws`. The executable is stopped afterwards, also when a test
-fails; its output is in `build/native-scenarios/app.log`. The JVM `test` task leaves the `External*`
-classes out. (The task is a launcher of its own rather than `@QuarkusIntegrationTest`, so this sample and the
-Micronaut one keep one contract: the shared scenario classes, bound through `ExternalTarget`.)
+The `native` profile turns `quarkus.native.enabled` on for the build it is part of (a plain `verify` still
+packages the JVM app), and runs only the `scenarios/External*ScenariosIT` classes, under failsafe. The test
+`NativeAppSessionListener`, a JUnit Platform launcher session listener that only acts when the profile sets
+`petstore.native.executable`, starts the executable on a free port (HTTP, GraphQL and gRPC share it), waits
+until it answers on `/pets`, and sets the addresses the scenarios read: `petstore.http.url`,
+`petstore.grpc.host`, `petstore.grpc.port` (the same port) and `petstore.subscriptions=graphql-ws`. Each
+`External*ScenariosIT` binds a scenario class through `ExternalTarget.fromSystemProperties`. The executable
+is stopped when the test session ends, also when a test fails; its output is in
+`target/native-scenarios/app.log`. The ordinary `test` run leaves the `External*` classes out. (The
+listener is a launcher of its own rather than `@QuarkusIntegrationTest`, so this sample and the Micronaut one
+keep one contract: the shared scenario classes, bound through `ExternalTarget`.)
 
 Quarkus registers most of what a native image needs for reflection itself: the record types that REST and
 GraphQL serve, their Jackson serializers and the validation metadata. What the sample adds:
 
 | Metadata | Where | What it is for |
 |---|---|---|
-| `--initialize-at-run-time=petstore.v1`: the generated Avro wrappers (`OrderEventAvro`, `OrderAvro`, ...) | Written by the generator (`nativeImage = true` in `build.gradle.kts`) to `META-INF/native-image/recordbuf-generated/**` in the generated resources, as `native-image.properties`; the recordbuf plugin puts them in the jar's resources | Each wrapper builds an Avro `BinaryMessageDecoder`, and with it a `SpecificDatumReader`, in its static initializer. GraalVM runs that initializer while it builds the image, and the reader holds a build-time thread, so the build fails with "Type is not available in this platform: NativeImageForkJoinWorkerThread". |
+| `--initialize-at-run-time=petstore.v1`: the generated Avro wrappers (`OrderEventAvro`, `OrderAvro`, ...) | Written by the generator (`<nativeImage>true</nativeImage>` in `pom.xml`) to `META-INF/native-image/recordbuf-generated/**` in the generated resources, as `native-image.properties`; the recordbuf plugin puts them in the jar's resources | Each wrapper builds an Avro `BinaryMessageDecoder`, and with it a `SpecificDatumReader`, in its static initializer. GraalVM runs that initializer while it builds the image, and the reader holds a build-time thread, so the build fails with "Type is not available in this platform: NativeImageForkJoinWorkerThread". |
 | The generated records and the Avro wrappers that `AvroEventLog` decodes: constructors (and, for the records, methods and fields) | The same generated resources directory, as `reachability-metadata.json` | Avro's `SpecificData` finds the wrapper by name and instantiates it. Without the entry it decodes a `GenericData.Record` and the cast to the wrapper fails. Quarkus registers the records itself; the generated entries are redundant for them. See [Native image](https://bijnagte.github.io/recordbuf/reference/native-image/). |
 | `config/ValidationConfig` opens the gRPC validator from Quarkus's `ValidatorFactory` | The sample's code | `Validation.byProvider(HibernateValidator.class)` fails at startup in a native executable: the provider has no reachable constructor, and registering it pulls in the standard provider's constraint set, which does not link. |
 
@@ -257,19 +270,18 @@ to the proto, and the mutations take the records directly. Three things stay on 
 
 **The shape guard.** The copy and the shared proto must have identical shapes: the black-box scenarios
 send the same wire and JSON bytes to every sample. Each proto's header says so, and
-`PetStoreProtoShapeTest` enforces it. `build.gradle.kts` has a small task (`protoShapeDescriptors`) run the protoc the plugin resolves
-(`recordbufProtoc`) to write a descriptor set for each proto (this sample's copy and the shared one), and the
+`PetStoreProtoShapeTest` enforces it. `pom.xml` has two `exec-maven-plugin` executions run the protoc the recordbuf plugin resolved
+(it publishes the path as the project property `recordbuf.protoc.executable`) to write a descriptor set for each proto (this sample's copy and the shared one), and the
 test compares them with every option stripped: messages, fields (name, number, type, label, type name, JSON
 name, oneof index), enums, services and methods. Adding or renumbering a field in one file and not the other
-fails `./gradlew test` (so `check` and `build`). Options are free to differ, which is what lets the copy
+fails `./mvnw test` (so `verify`). Options are free to differ, which is what lets the copy
 carry annotations.
 
-**The build.** The recordbuf Gradle plugin and the Quarkus plugin work together with no workaround: the
-recordbuf plugin does not use the protobuf Gradle plugin, whose lookup of the configurations of Quarkus's
-hyphenated source sets (`native-test`, `quarkus-generated-sources`) used to fail here. The proto sits in
+**The build.** The recordbuf Maven plugin and the Quarkus plugin work together with no workaround: the
+recordbuf plugin adds its generated sources to the compile source roots and its other outputs to the
+resources itself, so `pom.xml` needs no build-helper for them. The proto sits in
 `src/main/recordbuf-proto`, not `src/main/proto`, where Quarkus's own gRPC code generation scans, so only
-recordbuf generates stubs; `setSrcDirs(...)` in the `recordbuf` block points the plugin at it, and its output
-is on the main source set like any generated source.
+recordbuf generates stubs; `protoSourceDirectories` in the plugin's `configuration` points the plugin at it.
 
 ## Gaps: SmallRye GraphQL and the generated records
 
@@ -314,7 +326,7 @@ watcher released on cancel.
 
 This build is the template; see the [Spring sample](../petstore/README.md#using-recordbuf-in-your-own-project)
 for the two differences (depend on the released `io.github.bijnagte.recordbuf` artifacts and plugin
-instead of including this repository, and let the plugin resolve the released generator). Versions: Quarkus 4.0.1 (platform BOM and Gradle plugin), Gradle 9.9.1.
+instead of including this repository, and let the plugin resolve the released generator). Versions: Quarkus 4.0.1 (platform BOM and Maven plugin).
 Keep the proto outside `src/main/proto` and annotate the services that extend the generated `ImplBase` classes with `@GrpcService`.
 The annotated copy of the proto and the shape guard are for a project that shares a proto between
 frameworks; a project with one proto just annotates it.

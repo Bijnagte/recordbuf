@@ -36,3 +36,4 @@ __pycache__/
 # Maven plugin module build output
 maven-plugin/target/
 maven-plugin/.flattened-pom.xml
+samples/*/target/

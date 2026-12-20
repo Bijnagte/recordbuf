@@ -1,5 +1,6 @@
 # samples-native: builds each native sample (Micronaut, Quarkus) with GraalVM for JDK 25 and runs its
-# External*ScenariosIT suite against the launched native executable (`nativeScenarioTest`).
+# External*ScenariosIT suite against the launched native executable (`nativeScenarioTest` for the Gradle
+# Micronaut sample, `mvnw verify -Pnative` for the Maven Quarkus sample).
 #
 # It proves that both samples still compile to working native images and that the shared scenario
 # suite passes against them. `check` and `build` never need GraalVM: build.yml runs `./gradlew build`
@@ -25,6 +26,7 @@ on:
       - "codegen/**"
       - "options/**"
       - "gradle-plugin/**"
+      - "maven-plugin/**"
       - "gradle/**"
       - "gradle.properties"
       - "*.gradle.kts"
@@ -43,6 +45,7 @@ on:
       - "codegen/**"
       - "options/**"
       - "gradle-plugin/**"
+      - "maven-plugin/**"
       - "gradle/**"
       - "gradle.properties"
       - "*.gradle.kts"
@@ -96,8 +99,26 @@ jobs:
           java -version
 
       - name: nativeScenarioTest
+        if: matrix.sample == 'petstore-micronaut'
         working-directory: samples/${{ matrix.sample }}
         run: ./gradlew nativeScenarioTest --console=plain
+
+      # The Quarkus sample is a Maven build: it resolves the recordbuf Maven plugin and the recordbuf
+      # libraries from the local Maven repository, so the repository's Gradle build installs the
+      # in-repo ones there first (mavenPluginBuild also tests the plugin). Then the sample's
+      # native profile builds the native executable and runs the External*ScenariosIT classes
+      # against it (see NativeAppSessionListener).
+      - name: Install the in-repo recordbuf artifacts
+        if: matrix.sample == 'petstore-quarkus'
+        run: >
+          ./gradlew --console=plain mavenPluginBuild
+          :recordbuf-runtime:publishToMavenLocal :recordbuf-json:publishToMavenLocal
+          :recordbuf-avro:publishToMavenLocal :recordbuf-grpc:publishToMavenLocal
+
+      - name: Native scenario tests (Maven)
+        if: matrix.sample == 'petstore-quarkus'
+        working-directory: samples/${{ matrix.sample }}
+        run: ./mvnw verify -Pnative --batch-mode --no-transfer-progress
 
       - name: Upload native scenario log and test reports
         if: failure()
@@ -107,4 +128,6 @@ jobs:
           path: |
             samples/${{ matrix.sample }}/build/native-scenarios/app.log
             samples/${{ matrix.sample }}/build/reports/tests
+            samples/${{ matrix.sample }}/target/native-scenarios/app.log
+            samples/${{ matrix.sample }}/target/failsafe-reports
           if-no-files-found: warn

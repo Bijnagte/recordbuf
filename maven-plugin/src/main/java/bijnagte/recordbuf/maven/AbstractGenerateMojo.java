@@ -31,6 +31,12 @@ import org.jspecify.annotations.Nullable;
  * <p>The output directories are deleted before every run, so outputs of deleted protos disappear.
  */
 abstract class AbstractGenerateMojo extends AbstractMojo {
+  /**
+   * The project property the plugin sets to the protoc executable it runs, so later steps of the
+   * build (an exec step, a test) can run the same one.
+   */
+  static final String PROTOC_EXECUTABLE_PROPERTY = "recordbuf.protoc.executable";
+
   private static final String PLUGIN_PROPERTIES = "/META-INF/recordbuf/plugin.properties";
 
   private final RepositorySystem repositorySystem;
@@ -277,8 +283,12 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
               System.getProperty("os.name", ""),
               System.getProperty("os.arch", ""));
     }
-    return ProtocResolver.copyExecutable(
-        source, Path.of(project.getBuild().getDirectory(), "recordbuf", "protoc"));
+    File executable =
+        ProtocResolver.copyExecutable(
+            source, Path.of(project.getBuild().getDirectory(), "recordbuf", "protoc"));
+    // For the rest of the build: an exec step can run the protoc the generator uses.
+    project.getProperties().setProperty(PROTOC_EXECUTABLE_PROPERTY, executable.getAbsolutePath());
+    return executable;
   }
 
   /** The plugin's dependencies: the generator and what it needs, in the plugin's own order. */
