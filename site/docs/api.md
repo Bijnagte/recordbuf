@@ -1,4 +1,7 @@
-# API (Javadoc)
+---
+icon: material/api
+---
+#:material-api: API (Javadoc)
 
 Javadoc for each library is hosted by [javadoc.io](https://javadoc.io), which serves the Javadoc jar published next to every artifact on Maven Central. These links point at the latest published version, **`{{ maven_version }}`**.
 

@@ -1,4 +1,7 @@
-# Bindings
+---
+icon: material/link
+---
+#:material-link: Bindings
 
 - **Protobuf wire.** Always on. The codec is byte-identical to protobuf-java 4.36.2, and
   `runtime.ProtobufMarshaller` adapts any record to a gRPC-style marshaller.

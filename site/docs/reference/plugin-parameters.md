@@ -1,4 +1,7 @@
-# Plugin parameters
+---
+icon: material/tune
+---
+#:material-tune: Plugin parameters
 
 Pass these as comma-separated `key=value` pairs, e.g. `--recordbuf_out=package_suffix=.rec,avro=off:src/main/java`.
 

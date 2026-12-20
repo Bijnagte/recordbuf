@@ -4,10 +4,10 @@
 
 # recordbuf
 
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.bijnagte.recordbuf/recordbuf-runtime?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.bijnagte.recordbuf/recordbuf-runtime)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.bijnagte.recordbuf/recordbuf-runtime?label=Maven%20Central&color=009688)](https://central.sonatype.com/artifact/io.github.bijnagte.recordbuf/recordbuf-runtime)
 [![build](https://github.com/Bijnagte/recordbuf/actions/workflows/build.yml/badge.svg)](https://github.com/Bijnagte/recordbuf/actions/workflows/build.yml)
-[![GitHub release](https://img.shields.io/github/v/release/Bijnagte/recordbuf)](https://github.com/Bijnagte/recordbuf/releases)
-[![License: MIT](https://img.shields.io/github/license/Bijnagte/recordbuf)](LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/Bijnagte/recordbuf?color=009688)](https://github.com/Bijnagte/recordbuf/releases)
+[![License: MIT](https://img.shields.io/github/license/Bijnagte/recordbuf?color=009688)](LICENSE)
 
 > A `protoc` plugin that turns `.proto` files into idiomatic Java records that act as
 > your domain model, with deterministic, generated bindings to the protobuf wire format,

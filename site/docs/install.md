@@ -1,8 +1,14 @@
-# Install and downloads
+---
+icon: material/download
+---
+#:material-download: Install and downloads
 
 recordbuf has two parts: a **protoc plugin** that generates code at build time, and a few small **runtime libraries** that the generated code calls. You need both.
 
-Libraries, latest on Maven Central: **`{{ maven_version }}`**. Plugin zips, latest GitHub release: **`{{ release_version }}`**.
+<div style="text-align: center" markdown>
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.bijnagte.recordbuf/recordbuf-runtime?label=Maven%20Central&color=009688)](https://central.sonatype.com/artifact/io.github.bijnagte.recordbuf/recordbuf-runtime)
+[![GitHub release](https://img.shields.io/github/v/release/Bijnagte/recordbuf?color=009688)](https://github.com/Bijnagte/recordbuf/releases)
+</div>
 
 ## Libraries (Maven Central)
 

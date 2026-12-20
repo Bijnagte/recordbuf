@@ -1,36 +1,50 @@
-# What you can do with recordbuf
+---
+icon: material/home
+---
+#:material-home: What you can do with recordbuf
 
 recordbuf is a `protoc` plugin that turns your `.proto` files into validated Java records, with the
 codecs and schemas for each format you serve, so there is no hand-written adapter left to drift.
 
 <div style="text-align: center" markdown>
-:fontawesome-brands-java: __Java__ • :fontawesome-solid-square-binary: __protobuf / gRPC__ • :material-code-json: __JSON__ • :fontawesome-solid-paper-plane: __Avro__ • :simple-graphql: __GraphQL__
+:fontawesome-brands-java: __Java__ • :material-protocol: __protobuf__ • :custom-grpc: __gRPC__ • :simple-json: __JSON__ • :simple-apacheavro: __Avro__ • :simple-graphql: __GraphQL__
 </div>
 
-**Latest release: `{{ release_version }}`** on [GitHub]({{ release_url }}). **Latest on Maven Central: `{{ maven_version }}`.**
-
-[Install and downloads](install.md){ .md-button .md-button--primary }
-[Tutorial](tutorial.md){ .md-button }
+<div style="text-align: center" markdown>
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.bijnagte.recordbuf/recordbuf-runtime?label=Maven%20Central&color=009688)](https://central.sonatype.com/artifact/io.github.bijnagte.recordbuf/recordbuf-runtime)
+[![GitHub release](https://img.shields.io/github/v/release/Bijnagte/recordbuf?color=009688)](https://github.com/Bijnagte/recordbuf/releases)
+[![License: MIT](https://img.shields.io/github/license/Bijnagte/recordbuf?color=009688)](https://github.com/Bijnagte/recordbuf/blob/main/LICENSE)
+</div>
 
 ## What one `.proto` produces
 
 ```mermaid
+%%{init: {'flowchart': {'curve': 'linear'}, 'themeVariables': {'fontSize': '15px'}}}%%
 flowchart TB
-  proto(["file.proto"])
+  proto(["file.proto"]):::hub
   proto --> java & pb & grpc
   proto --> json & avro & gql
   java ~~~ json
   pb ~~~ avro
   grpc ~~~ gql
-  java["<b>Java</b> · always<br/>record + Builder<br/>sealed interface per oneof<br/>enum<br/>MessageView · opt-in"]
-  pb["<b>Protobuf</b> · always<br/>MessageCodec<br/>unknownFields carrier<br/>Interop · opt-in"]
-  grpc["<b>gRPC</b> · per service<br/>ServiceGrpc<br/>base class + stubs"]
-  json["<b>JSON</b> · on<br/>Jackson annotations<br/>jsonExtras carrier<br/>.schema.json · opt-in"]
-  avro["<b>Avro</b> · on<br/>MessageAvro wrapper<br/>.avsc schema"]
-  gql["<b>GraphQL</b> · opt-in<br/>.graphqls schema<br/>GraphQlWiring"]
+  java["<b>Java</b> · always<br/>record + Builder"]:::java
+  pb["<b>Protobuf</b> · always<br/>MessageCodec · unknownFields"]:::pb
+  grpc["<b>gRPC</b> · per service<br/>ServiceGrpc stubs"]:::grpc
+  json["<b>JSON</b> · on<br/>Jackson annotations"]:::json
+  avro["<b>Avro</b> · on<br/>MessageAvro wrapper"]:::avro
+  gql["<b>GraphQL</b> · opt-in<br/>.graphqls + wiring"]:::gql
+  classDef hub fill:#ffffff,stroke:#00695c,stroke-width:3px
+  classDef java fill:#fffde7,stroke:#f9a825,stroke-width:2px
+  classDef pb fill:#f5f5f5,stroke:#9e9e9e,stroke-width:2px
+  classDef grpc fill:#e8f5f3,stroke:#26a69a,stroke-width:2px
+  classDef json fill:#e8eaf6,stroke:#7986cb,stroke-width:2px
+  classDef avro fill:#fbe9e7,stroke:#ff8a65,stroke-width:2px
+  classDef gql fill:#e0f2f1,stroke:#00897b,stroke-width:2px
 ```
 
-*Always* is part of every record. *On* is generated unless you turn it off; *per service* is on for
+Each record also gets a sealed interface per oneof and a `MessageView` projection when one is declared.
+The protobuf codec carries `unknownFields`; JSON and Avro gain their `.schema.json` / `.avsc` files when
+opted in. *Always* is part of every record. *On* is generated unless you turn it off; *per service* is on for
 a `.proto` that declares a `service`; *opt-in* is off until you turn it on. Each switch is a
 [plugin parameter](reference/plugin-parameters.md) or a [file option](reference/options.md).
 
@@ -79,7 +93,7 @@ schema, from its `.proto` to the generated code and the app that uses it.
 
     [:octicons-arrow-right-24: GraphQL](features/graphql.md)
 
--   :fontawesome-solid-paper-plane:{ .lg .middle } __Avro__
+-   :simple-apacheavro:{ .lg .middle } __Avro__
 
     ---
 
@@ -87,7 +101,7 @@ schema, from its `.proto` to the generated code and the app that uses it.
 
     [:octicons-arrow-right-24: Avro](features/avro.md)
 
--   :material-code-json:{ .lg .middle } __JSON__
+-   :simple-json:{ .lg .middle } __JSON__
 
     ---
 
@@ -95,7 +109,7 @@ schema, from its `.proto` to the generated code and the app that uses it.
 
     [:octicons-arrow-right-24: JSON](features/json.md)
 
--   :material-lan-connect:{ .lg .middle } __gRPC__
+-   :custom-grpc:{ .lg .middle } __gRPC__
 
     ---
 

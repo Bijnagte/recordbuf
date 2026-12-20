@@ -1,4 +1,7 @@
-# Build setup
+---
+icon: material/tools
+---
+#:material-tools: Build setup
 
 Pick the way to run recordbuf that fits your build. Each recipe gets the libraries from Maven Central, with no clone of this repository.
 

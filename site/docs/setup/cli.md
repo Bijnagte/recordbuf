@@ -1,4 +1,7 @@
-# Command line
+---
+icon: material/console
+---
+#:material-console: Command line
 
 The plugin zip is also a command line tool, so you can try recordbuf without installing `protoc` or wiring a build. It carries its own `protoc` and Java runtime.
 

@@ -1,4 +1,7 @@
-# Coming from protobuf-java
+---
+icon: fontawesome/brands/java
+---
+#:fontawesome/brands/java: Coming from protobuf-java
 
 recordbuf replaces the protobuf-java **message classes** with Java records, and keeps the **wire format**. Existing protobuf data and existing protobuf-java peers keep working.
 

@@ -1,4 +1,7 @@
-# GraphQL bridge
+---
+icon: simple/graphql
+---
+#:simple-graphql: GraphQL bridge
 
 The GraphQL bridge is opt-in, because its generated wiring references graphql-java. Turn it on for every file with the plugin parameter `graphql=on`, or for one file with `option (recordbuf.graphql) = true;`. The file option wins over the parameter, so `option (recordbuf.graphql) = false;` opts one file out. GraphQL needs the Jackson surface: a file with the bridge on and `recordbuf.jackson = false` fails generation, and the error names both options.
 

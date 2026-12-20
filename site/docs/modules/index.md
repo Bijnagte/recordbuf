@@ -1,4 +1,7 @@
-# Modules
+---
+icon: material/cube-outline
+---
+#:material-cube-outline: Modules
 
 The libraries are published to Maven Central under `{{ group }}`, co-versioned: they always share one version number. The latest is **`{{ maven_version }}`**.
 

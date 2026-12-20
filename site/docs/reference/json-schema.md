@@ -1,4 +1,7 @@
-# JSON Schema bridge
+---
+icon: simple/json
+---
+#:simple-json: JSON Schema bridge
 
 The JSON Schema bridge is opt-in. For each proto file it writes one JSON Schema document that describes the JSON the file's records read and write through the [Jackson surface](bindings.md). Clients can generate models from it or use it to check a payload before sending it.
 

@@ -1,4 +1,7 @@
-# Gradle
+---
+icon: simple/gradle
+---
+#:simple-gradle: Gradle
 
 The recordbuf Gradle plugin generates the records for you. It resolves `protoc` and the recordbuf generator from Maven Central, runs them for every source set that has protos, and puts the generated sources and resources where the build picks them up. You add a plugin, the runtime libraries and any settings you want. No other Gradle plugin is needed, and Gradle 9.0 or newer is.
 

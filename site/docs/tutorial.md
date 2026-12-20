@@ -1,4 +1,7 @@
-# Tutorial
+---
+icon: material/book-open-variant
+---
+#:material-book-open-variant: Tutorial
 
 This takes about ten minutes. You write one `.proto`, generate Java records from it with the released plugin, and check a protobuf round trip, a JSON round trip, and schema evolution. It uses release `{{ maven_version }}` (the plugin and the libraries come from Maven Central) and needs Gradle 9 or newer (the wrapper is fine) and a Java 25 toolchain for the generator and for compiling.
 

@@ -1,4 +1,7 @@
-# GraphQL
+---
+icon: simple/graphql
+---
+#:simple-graphql: GraphQL
 
 Serve a GraphQL endpoint over the same records you use for protobuf and JSON. recordbuf generates
 the schema's types and inputs from the `.proto`, and the wiring that reads them from your records,

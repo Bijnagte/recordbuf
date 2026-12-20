@@ -1,4 +1,7 @@
-# protoc directly
+---
+icon: material/protocol
+---
+#:material-protocol: protoc directly
 
 For shell scripts, Bazel-style setups and anything else that calls `protoc` itself. You need a current `protoc` on the `PATH` ([releases](https://github.com/protocolbuffers/protobuf/releases)).
 

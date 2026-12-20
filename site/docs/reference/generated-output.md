@@ -1,4 +1,7 @@
-# What gets generated
+---
+icon: material/file-code-outline
+---
+#:material-file-code-outline: What gets generated
 
 Given:
 
