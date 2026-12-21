@@ -255,12 +255,12 @@ tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
             limit {
                 counter = "LINE"
                 value = "COVEREDRATIO"
-                minimum = BigDecimal("0.75")
+                minimum = BigDecimal("0.80")
             }
             limit {
                 counter = "BRANCH"
                 value = "COVEREDRATIO"
-                minimum = BigDecimal("0.63")
+                minimum = BigDecimal("0.73")
             }
         }
     }
@@ -273,3 +273,50 @@ tasks.named("check") {
 tasks.named("test") {
     finalizedBy(tasks.named("jacocoTestReport"))
 }
+
+// The reference descriptor set the tests read as their protobuf-java reference
+// (ReferenceMessages): the main and test protos with their imports, so tests name messages
+// dynamically instead of compiling against generated protobuf-java classes.
+val descriptorWktProtos = configurations.create("descriptorWktProtos")
+descriptorWktProtos.isCanBeResolved = true
+descriptorWktProtos.isCanBeConsumed = false
+dependencies { add("descriptorWktProtos", libs.protobuf) }
+val descriptorWktDir = layout.buildDirectory.dir("descriptor-wkt-include")
+val extractDescriptorWkt =
+    tasks.register<Copy>("extractDescriptorWkt") {
+        from(configurations.named<Configuration>("descriptorWktProtos").map { c -> zipTree(c.singleFile) })
+        include("google/protobuf/*.proto")
+        into(descriptorWktDir)
+    }
+val descriptorOut = layout.buildDirectory.dir("reference-descriptors")
+val mainDescriptorProtos = fileTree("../fixtures/src/main/proto") { include("*.proto") }
+val testDescriptorProtos = fileTree("../fixtures/src/test/proto") { include("*.proto") }
+tasks.register<Exec>("generateReferenceDescriptorSet") {
+    description = "Generates reference/fixtures.dsc from the main and test protos."
+    dependsOn(extractDescriptorWkt)
+    inputs.files(mainDescriptorProtos)
+    inputs.files(testDescriptorProtos)
+    inputs.dir(project(":recordbuf-options").layout.projectDirectory.dir("src/main/proto"))
+    inputs.files(fileTree(descriptorWktDir.get().asFile) { include("google/protobuf/*.proto") })
+    outputs.file(descriptorOut.get().file("reference/fixtures.dsc"))
+    doFirst { descriptorOut.get().asFile.mkdirs() }
+    commandLine(
+        listOf(
+            configurations.named<Configuration>("recordbufProtoc").get().files.first().absolutePath,
+            "--descriptor_set_out=${descriptorOut.get().file("reference/fixtures.dsc").asFile.absolutePath}",
+            "--include_imports",
+            "-I",
+            "../fixtures/src/main/proto",
+            "-I",
+            "../fixtures/src/test/proto",
+            "-I",
+            project(":recordbuf-options").layout.projectDirectory.dir("src/main/proto").asFile.absolutePath,
+            "-I",
+            descriptorWktDir.get().asFile.absolutePath,
+        ) +
+            (mainDescriptorProtos.files.sorted() + testDescriptorProtos.files.sorted())
+                .map { relativePath(it) },
+    )
+}
+sourceSets.getByName("test").resources.srcDir(descriptorOut)
+tasks.named("processTestResources") { dependsOn("generateReferenceDescriptorSet") }

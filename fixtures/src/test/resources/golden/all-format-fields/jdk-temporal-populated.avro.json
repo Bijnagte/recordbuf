@@ -1,0 +1,36 @@
+{
+  "date" : {
+    "int" : 18321
+  },
+  "time" : {
+    "long" : 36930250000
+  },
+  "date_time" : {
+    "long" : 1577873730123456
+  },
+  "offset_date_time" : {
+    "string" : "2020-01-01T10:15:00+01:00"
+  },
+  "zoned_date_time" : {
+    "string" : "2020-07-01T12:00:00+02:00[Europe/Paris]"
+  },
+  "instant" : {
+    "long" : 1577873730123456
+  },
+  "span" : {
+    "string" : "PT1H30M"
+  },
+  "period" : {
+    "string" : "P1Y2M3D"
+  },
+  "year" : {
+    "string" : "2020"
+  },
+  "year_month" : {
+    "string" : "2020-02"
+  },
+  "month_day" : {
+    "string" : "--12-03"
+  },
+  "unknownFields" : [ ]
+}

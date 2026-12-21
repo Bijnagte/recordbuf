@@ -1,42 +1,19 @@
 package bijnagte.recordbuf.fixture.golden;
 
-import bijnagte.recordbuf.fixture.annotations.AnnotationsCases;
-import bijnagte.recordbuf.fixture.avroenum.AvroEnumCases;
-import bijnagte.recordbuf.fixture.avrologicaltypes.AvroLogicalCases;
-import bijnagte.recordbuf.fixture.avromapvalues.AvroMapValuesCases;
-import bijnagte.recordbuf.fixture.avrooneof.AvroOneofCases;
-import bijnagte.recordbuf.fixture.avrorecursive.AvroRecursiveCases;
-import bijnagte.recordbuf.fixture.avrosingular.AvroSingularCases;
-import bijnagte.recordbuf.fixture.avrostructured.AvroStructuredCases;
-import bijnagte.recordbuf.fixture.avrowrappers.AvroWrappersCases;
-import bijnagte.recordbuf.fixture.bytes.BytesCases;
-import bijnagte.recordbuf.fixture.combined.CompatCases;
-import bijnagte.recordbuf.fixture.edgenames.EdgeNamesCases;
-import bijnagte.recordbuf.fixture.enumalias.EnumAliasCases;
-import bijnagte.recordbuf.fixture.fixed.FixedCases;
-import bijnagte.recordbuf.fixture.i32.IntCases;
+import bijnagte.recordbuf.fixture.all.CollectionCases;
+import bijnagte.recordbuf.fixture.all.CombinedCases;
+import bijnagte.recordbuf.fixture.all.EnumCases;
+import bijnagte.recordbuf.fixture.all.FormatFieldCases;
+import bijnagte.recordbuf.fixture.all.OneofCases;
+import bijnagte.recordbuf.fixture.all.ScalarCases;
+import bijnagte.recordbuf.fixture.all.SurfaceCases;
+import bijnagte.recordbuf.fixture.all.WktCases;
 import bijnagte.recordbuf.fixture.identity.IdentityCases;
-import bijnagte.recordbuf.fixture.jackson.JacksonDynamicWktCases;
 import bijnagte.recordbuf.fixture.jackson.JacksonKnobsCases;
-import bijnagte.recordbuf.fixture.jackson.JacksonOneofCases;
 import bijnagte.recordbuf.fixture.jackson.JacksonRoundTripCases;
-import bijnagte.recordbuf.fixture.jacksonformat.JacksonFormatCases;
 import bijnagte.recordbuf.fixture.javatype.FormatCases;
-import bijnagte.recordbuf.fixture.map.MapCases;
-import bijnagte.recordbuf.fixture.mapvalues.MapValuesCases;
-import bijnagte.recordbuf.fixture.message.MessageCases;
-import bijnagte.recordbuf.fixture.oneof.OneofCases;
-import bijnagte.recordbuf.fixture.oneofnames.OneofNamesCases;
-import bijnagte.recordbuf.fixture.oneoforder.OneofOrderCases;
-import bijnagte.recordbuf.fixture.oneofwkt.OneofWktCases;
-import bijnagte.recordbuf.fixture.optional.OptionalCases;
-import bijnagte.recordbuf.fixture.order.OrderCases;
-import bijnagte.recordbuf.fixture.packed.PackedCases;
-import bijnagte.recordbuf.fixture.repeated.RepeatedCases;
-import bijnagte.recordbuf.fixture.string.StringCases;
 import bijnagte.recordbuf.fixture.view.ViewCases;
 import bijnagte.recordbuf.fixture.viewcross.ViewCrossCases;
-import bijnagte.recordbuf.fixture.wellknown.WktCases;
 import java.util.List;
 
 /**
@@ -50,41 +27,18 @@ public final class GoldenCaseRegistry {
   /** Returns every registered case source, in the order the seeder walks them. */
   public static List<GoldenCaseSource> sources() {
     return List.of(
+        new ScalarCases(),
+        new CollectionCases(),
+        new CombinedCases(),
+        new EnumCases(),
+        new OneofCases(),
+        new WktCases(),
+        new FormatFieldCases(),
+        new SurfaceCases(),
         new AdapterGoldenCases(),
         new JacksonRoundTripCases(),
-        new JacksonDynamicWktCases(),
-        new JacksonOneofCases(),
-        new JacksonFormatCases(),
         new JacksonKnobsCases(),
-        new IntCases(),
-        new FixedCases(),
-        new StringCases(),
-        new BytesCases(),
-        new PackedCases(),
-        new RepeatedCases(),
-        new OptionalCases(),
-        new OrderCases(),
-        new MessageCases(),
-        new MapCases(),
-        new WktCases(),
-        new OneofCases(),
-        new OneofOrderCases(),
-        new OneofWktCases(),
-        new CompatCases(),
-        new EdgeNamesCases(),
-        new EnumAliasCases(),
-        new OneofNamesCases(),
-        new MapValuesCases(),
-        new AnnotationsCases(),
-        new AvroEnumCases(),
-        new AvroMapValuesCases(),
-        new AvroOneofCases(),
-        new AvroWrappersCases(),
-        new AvroStructuredCases(),
-        new AvroSingularCases(),
-        new AvroRecursiveCases(),
         new FormatCases(),
-        new AvroLogicalCases(),
         new ViewCases(),
         new ViewCrossCases(),
         new IdentityCases());

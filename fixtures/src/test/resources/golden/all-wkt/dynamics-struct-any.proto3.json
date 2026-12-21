@@ -1,0 +1,19 @@
+{
+  "name": "d",
+  "doc": {
+    "a": {
+      "b": true
+    }
+  },
+  "value": {
+    "k": [1.5, "x", null]
+  },
+  "items": [2.25],
+  "payload": {
+    "@type": "type.googleapis.com/google.protobuf.Struct",
+    "value": {
+      "k": "v"
+    }
+  },
+  "values": ["s", []]
+}

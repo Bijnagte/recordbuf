@@ -1,0 +1,40 @@
+{
+  "name": "populated",
+  "doc": {
+    "count": 2.5,
+    "items": [-0.25, "a"],
+    "missing": null,
+    "name": "recordbuf",
+    "nested": {
+      "flag": true
+    }
+  },
+  "value": -0.5,
+  "items": ["x", 3.5],
+  "payload": {
+    "@type": "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+    "note": "hello",
+    "n": 7
+  },
+  "docs": [{
+    "k": "v"
+  }, {
+    "n": 1.5
+  }],
+  "values": [null, 2.5, "s", false, {
+    "k": true
+  }, [1.25]],
+  "lists": [["x", 3.5, null], [true, {
+    "a": null
+  }]],
+  "payloads": [{
+    "@type": "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+    "note": "a",
+    "n": 1
+  }, {
+    "@type": "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+    "note": "b",
+    "n": -2
+  }],
+  "label": "labelled"
+}

@@ -3,9 +3,10 @@ package bijnagte.recordbuf.fixture.golden.format;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import bijnagte.recordbuf.fixture.combined.rec.Compat.MEntry;
+import bijnagte.recordbuf.fixture.all.rec.Hue;
+import bijnagte.recordbuf.fixture.all.rec.Maps.ByNameEntry;
+import bijnagte.recordbuf.fixture.iface.Sample;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Full;
-import bijnagte.recordbuf.fixture.oneof.rec.Color;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -15,23 +16,23 @@ class ReferenceTypesTest {
   @Test
   void topLevelRecord_mapsToTheNaturalPackageMessage() {
     assertEquals(
-        Optional.of(bijnagte.recordbuf.fixture.i32.Sample.class),
-        ReferenceTypes.referenceFor(bijnagte.recordbuf.fixture.i32.rec.Sample.class));
+        Optional.of(bijnagte.recordbuf.fixture.all.Scalars.class),
+        ReferenceTypes.referenceFor(bijnagte.recordbuf.fixture.all.rec.Scalars.class));
     assertEquals(
         Optional.empty(),
-        ReferenceTypes.missingReason(bijnagte.recordbuf.fixture.i32.rec.Sample.class));
+        ReferenceTypes.missingReason(bijnagte.recordbuf.fixture.all.rec.Scalars.class));
   }
 
   @Test
   void nestedRecord_mapsToTheNestedMessage() {
     assertEquals(
-        Optional.of(bijnagte.recordbuf.fixture.optional.Sample.Fixed.class),
-        ReferenceTypes.referenceFor(bijnagte.recordbuf.fixture.optional.rec.Sample.Fixed.class));
+        Optional.of(bijnagte.recordbuf.fixture.all.Maps.Nested.class),
+        ReferenceTypes.referenceFor(bijnagte.recordbuf.fixture.all.rec.Maps.Nested.class));
   }
 
   @Test
   void recordOutsideARecPackage_hasNoReference() {
-    Class<?> ifaceSample = bijnagte.recordbuf.fixture.iface.Sample.class;
+    Class<?> ifaceSample = Sample.class;
 
     assertEquals(Optional.empty(), ReferenceTypes.referenceFor(ifaceSample));
     assertTrue(
@@ -49,12 +50,12 @@ class ReferenceTypesTest {
 
   @Test
   void mapEntryRecord_hasNoReference() {
-    assertEquals(Optional.empty(), ReferenceTypes.referenceFor(MEntry.class));
+    assertEquals(Optional.empty(), ReferenceTypes.referenceFor(ByNameEntry.class));
   }
 
   @Test
   void enum_hasNoReferenceBecauseItIsNotAMessage() {
-    Optional<String> reason = ReferenceTypes.missingReason(Color.class);
+    Optional<String> reason = ReferenceTypes.missingReason(Hue.class);
 
     assertTrue(reason.orElseThrow().contains("not a protobuf-java message"), reason.toString());
   }

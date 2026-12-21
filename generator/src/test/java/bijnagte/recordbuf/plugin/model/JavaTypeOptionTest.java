@@ -1,9 +1,6 @@
 package bijnagte.recordbuf.plugin.model;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,9 +12,7 @@ import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
-import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.UnknownFieldSet;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -70,10 +65,6 @@ class JavaTypeOptionTest {
   }
 
   /** The format Java type of a string field; null for a plain string. */
-  private static @Nullable String formatJavaType(Field f) {
-    return ((FieldShape.Scalar) f.shape()).formatJavaType();
-  }
-
   private static FileDescriptorProto fileWith(String name, DescriptorProto message) {
     return FileDescriptorProto.newBuilder()
         .setName(name)
@@ -95,42 +86,6 @@ class JavaTypeOptionTest {
   // --- model assertions --------------------------------------------------------------
 
   @Test
-  void singularStringWithJavaTypeCarriesType() {
-    DescriptorProto doc =
-        DescriptorProto.newBuilder()
-            .setName("Doc")
-            .addField(fieldWithJavaType("id", 1, "java.util.UUID"))
-            .build();
-    Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
-
-    assertEquals("java.util.UUID", formatJavaType(f));
-    assertEquals("java.util.UUID", f.type().fqn());
-    assertTrue(f.isNullable(), "a format field is presentable regardless of `optional`");
-  }
-
-  @Test
-  void optionalStringWithJavaTypeCarriesType() {
-    FieldDescriptorProto field =
-        fieldWithJavaType("id", 1, "java.util.UUID").toBuilder().setProto3Optional(true).build();
-    DescriptorProto doc = DescriptorProto.newBuilder().setName("Doc").addField(field).build();
-    Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
-
-    assertEquals("java.util.UUID", formatJavaType(f));
-    assertTrue(f.isNullable());
-  }
-
-  @Test
-  void plainStringFieldIsUnaffected() {
-    DescriptorProto doc =
-        DescriptorProto.newBuilder().setName("Doc").addField(stringField("id", 1)).build();
-    Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
-
-    assertNull(formatJavaType(f));
-    assertEquals("java.lang.String", f.type().fqn());
-    assertFalse(f.isNullable());
-  }
-
-  @Test
   void javaTypeOnInt32FailsLoud() {
     FieldDescriptorProto field =
         FieldDescriptorProto.newBuilder()
@@ -144,24 +99,6 @@ class JavaTypeOptionTest {
 
     assertJavaTypeError(
         assertThrows(IllegalStateException.class, () -> load(fileWith("doc.proto", doc))));
-  }
-
-  @Test
-  void repeatedStringWithJavaTypeCarriesElementType() {
-    FieldDescriptorProto field =
-        stringField("tags", 1).toBuilder()
-            .setLabel(Label.LABEL_REPEATED)
-            .setOptions(javaTypeOption("java.util.UUID"))
-            .build();
-    DescriptorProto doc = DescriptorProto.newBuilder().setName("Doc").addField(field).build();
-    Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
-
-    assertEquals("java.util.UUID", formatJavaType(f));
-    assertTrue(f.isRepeated());
-    assertTrue(
-        f.type().fqn().contains("List"),
-        "the component type is a List of the named type: " + f.type().fqn());
-    assertFalse(f.isNullable(), "a repeated format field's list is always present");
   }
 
   @Test
@@ -201,24 +138,6 @@ class JavaTypeOptionTest {
 
     assertJavaTypeError(
         assertThrows(IllegalStateException.class, () -> load(fileWith("doc.proto", doc))));
-  }
-
-  @Test
-  void javaTypeOnOneofMemberCarriesType() {
-    FieldDescriptorProto member =
-        fieldWithJavaType("id", 1, "java.net.URI").toBuilder().setOneofIndex(0).build();
-    DescriptorProto doc =
-        DescriptorProto.newBuilder()
-            .setName("Doc")
-            .addField(member)
-            .addOneofDecl(OneofDescriptorProto.newBuilder().setName("choice").build())
-            .build();
-    ProtoFile file = load(fileWith("doc.proto", doc));
-    Message m = file.messages().get(0);
-    Field f = m.oneofs().get(0).members().get(0);
-
-    assertEquals("java.net.URI", formatJavaType(f));
-    assertEquals("java.net.URI", f.type().fqn());
   }
 
   private static DescriptorProto messageWithProtobufJava(

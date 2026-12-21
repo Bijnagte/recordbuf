@@ -5,14 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.all.rec.Combined;
+import bijnagte.recordbuf.fixture.all.rec.Nesting;
+import bijnagte.recordbuf.fixture.all.rec.Part;
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenFormat;
 import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
-import bijnagte.recordbuf.fixture.i32.rec.Sample;
 import bijnagte.recordbuf.fixture.jackson.off.rec.Off;
-import bijnagte.recordbuf.fixture.message.rec.Item;
 import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -39,14 +40,14 @@ class ProtobufBinaryFormatTest {
 
   private final ProtobufBinaryFormat format = new ProtobufBinaryFormat();
 
-  private static Sample int32Min() {
-    return Sample.builder().a(0x8000_0000).build();
+  private static Combined int32Min() {
+    return Combined.builder().i(Integer.MIN_VALUE).build();
   }
 
-  private static bijnagte.recordbuf.fixture.message.rec.Sample nestedMessage() {
-    return bijnagte.recordbuf.fixture.message.rec.Sample.builder()
-        .single(Item.builder().id(7).name("ab").build())
-        .items(List.of(Item.builder().id(1).name("x").build()))
+  private static Nesting nestedMessage() {
+    return Nesting.builder()
+        .single(Part.builder().id(7).name("ab").build())
+        .items(List.of(Part.builder().id(1).name("x").build()))
         .build();
   }
 
@@ -66,11 +67,14 @@ class ProtobufBinaryFormatTest {
   @Test
   void committedGoldens_equalProtobufJavaToByteArray() {
     byte[] int32 =
-        bijnagte.recordbuf.fixture.i32.Sample.newBuilder().setA(0x8000_0000).build().toByteArray();
+        bijnagte.recordbuf.fixture.all.Combined.newBuilder()
+            .setI(Integer.MIN_VALUE)
+            .build()
+            .toByteArray();
     byte[] nested =
-        bijnagte.recordbuf.fixture.message.Sample.newBuilder()
-            .setSingle(bijnagte.recordbuf.fixture.message.Item.newBuilder().setId(7).setName("ab"))
-            .addItems(bijnagte.recordbuf.fixture.message.Item.newBuilder().setId(1).setName("x"))
+        bijnagte.recordbuf.fixture.all.Nesting.newBuilder()
+            .setSingle(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(7).setName("ab"))
+            .addItems(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(1).setName("x"))
             .build()
             .toByteArray();
 
@@ -105,12 +109,12 @@ class ProtobufBinaryFormatTest {
       throws Exception {
     byte[] overLongVarint = {0x08, (byte) 0x81, 0x00};
     assertEquals(
-        Sample.builder().a(1).build(),
-        Sample.Interop.from(bijnagte.recordbuf.fixture.i32.Sample.parseFrom(overLongVarint)));
+        Combined.builder().i(1).build(),
+        Combined.Interop.from(bijnagte.recordbuf.fixture.all.Combined.parseFrom(overLongVarint)));
 
     AssertionFailedError error =
         assertThrows(
-            AssertionFailedError.class, () -> format.deserialize(overLongVarint, Sample.class));
+            AssertionFailedError.class, () -> format.deserialize(overLongVarint, Combined.class));
 
     assertTrue(error.getMessage().contains("protobuf-java oracle"), error.getMessage());
   }
@@ -146,17 +150,17 @@ class ProtobufBinaryFormatTest {
 
     assertThrows(
         InvalidProtocolBufferException.class,
-        () -> format.deserialize(truncatedVarint, Sample.class));
+        () -> format.deserialize(truncatedVarint, Combined.class));
   }
 
   @Test
   void deserialize_returnsTheDecodedRecord() throws Exception {
-    assertEquals(int32Min(), format.deserialize(int32Bytes(), Sample.class));
+    assertEquals(int32Min(), format.deserialize(int32Bytes(), Combined.class));
   }
 
   private static byte[] int32Bytes() {
-    return bijnagte.recordbuf.fixture.i32.Sample.newBuilder()
-        .setA(0x8000_0000)
+    return bijnagte.recordbuf.fixture.all.Combined.newBuilder()
+        .setI(Integer.MIN_VALUE)
         .build()
         .toByteArray();
   }

@@ -1,5 +1,0 @@
-{
-  "a": "\"quoted\" back\\slash",
-  "b": "tab\tnewline\nnul\u0000",
-  "c": "\u003c/script\u003e"
-}

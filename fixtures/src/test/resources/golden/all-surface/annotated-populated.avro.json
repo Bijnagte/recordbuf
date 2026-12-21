@@ -1,0 +1,18 @@
+{
+  "id" : 7,
+  "note" : {
+    "string" : "hello <tag> & friends"
+  },
+  "content" : {
+    "bijnagte.recordbuf.fixture.all.ContentAvro" : {
+      "body" : "body",
+      "unknownFields" : [ ]
+    }
+  },
+  "tags" : {
+    "j" : -2,
+    "k" : 1
+  },
+  "stage" : "STAGE_ACTIVE",
+  "unknownFields" : [ ]
+}

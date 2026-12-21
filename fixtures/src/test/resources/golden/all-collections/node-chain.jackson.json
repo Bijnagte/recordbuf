@@ -1,0 +1,33 @@
+{
+  "label" : "root",
+  "child" : {
+    "label" : "mid",
+    "child" : {
+      "label" : "leaf",
+      "ping" : {
+        "n" : 3
+      },
+      "kids" : [ ]
+    },
+    "ping" : {
+      "n" : 2
+    },
+    "kids" : [ ]
+  },
+  "ping" : {
+    "n" : 1,
+    "pong" : {
+      "s" : "b",
+      "ping" : {
+        "n" : 4
+      }
+    }
+  },
+  "kids" : [ {
+    "label" : "kid",
+    "ping" : {
+      "n" : 5
+    },
+    "kids" : [ ]
+  } ]
+}

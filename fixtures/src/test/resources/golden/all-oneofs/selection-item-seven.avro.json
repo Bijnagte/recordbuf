@@ -1,0 +1,10 @@
+{
+  "choice" : {
+    "bijnagte.recordbuf.fixture.all.PartAvro" : {
+      "id" : 7,
+      "name" : "seven",
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

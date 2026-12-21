@@ -1,0 +1,35 @@
+{
+  "at" : null,
+  "span" : null,
+  "mask" : null,
+  "i32" : {
+    "int" : 0
+  },
+  "i64" : {
+    "long" : 0
+  },
+  "dbl" : {
+    "double" : 0.0
+  },
+  "flt" : {
+    "float" : 0.0
+  },
+  "flag" : {
+    "boolean" : false
+  },
+  "text" : {
+    "string" : ""
+  },
+  "blob" : {
+    "bytes" : ""
+  },
+  "empty" : null,
+  "whens" : [ ],
+  "u32" : {
+    "int" : 0
+  },
+  "u64" : {
+    "long" : 0
+  },
+  "unknownFields" : [ ]
+}

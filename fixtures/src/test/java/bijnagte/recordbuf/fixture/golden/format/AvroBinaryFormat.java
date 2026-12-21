@@ -22,7 +22,7 @@ import org.apache.avro.specific.SpecificData;
  * <p>The encoding is Avro's <em>single-object</em> encoding: the two marker bytes {@code C3 01},
  * the 8-byte CRC-64-AVRO fingerprint of the writer schema, then the raw binary datum. It is the
  * encoding the former {@code avro/dyn-representative.avro} golden was written in, so that golden's
- * bytes were reused unchanged (now {@code _adapters/dyn-representative.avro.hex}). The fingerprint
+ * bytes were reused unchanged (now the {@code all-wkt/dynamics-struct-any} golden). The fingerprint
  * prefix makes a golden depend on the schema as well as the data, which is wanted here: a schema
  * change must show up as a golden change.
  *

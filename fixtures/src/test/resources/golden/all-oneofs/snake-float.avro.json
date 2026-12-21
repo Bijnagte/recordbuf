@@ -1,0 +1,11 @@
+{
+  "oneof_field" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufOneofValue" : {
+      "tag" : 117,
+      "value" : {
+        "float" : 1.5
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

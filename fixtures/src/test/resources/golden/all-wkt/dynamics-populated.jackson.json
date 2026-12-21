@@ -1,0 +1,37 @@
+{
+  "name" : "populated",
+  "doc" : {
+    "name" : "recordbuf",
+    "nested" : {
+      "flag" : true
+    },
+    "items" : [ -0.25, "a" ],
+    "count" : 2.5,
+    "missing" : null
+  },
+  "value" : -0.5,
+  "items" : [ "x", 3.5 ],
+  "payload" : {
+    "typeUrl" : "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+    "value" : "CgVoZWxsbxAH"
+  },
+  "docs" : [ {
+    "k" : "v"
+  }, {
+    "n" : 1.5
+  } ],
+  "values" : [ null, 2.5, "s", false, {
+    "k" : true
+  }, [ 1.25 ] ],
+  "lists" : [ [ "x", 3.5, null ], [ true, {
+    "a" : null
+  } ] ],
+  "payloads" : [ {
+    "typeUrl" : "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+    "value" : "CgFhEAE="
+  }, {
+    "typeUrl" : "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+    "value" : "CgFiEP7//////////wE="
+  } ],
+  "label" : "labelled"
+}

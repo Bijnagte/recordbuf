@@ -1,0 +1,10 @@
+{
+  "count" : null,
+  "label" : null,
+  "flag" : null,
+  "part" : null,
+  "opt_shade" : null,
+  "plain_shade" : "SHADE_ZERO",
+  "n" : 0,
+  "unknownFields" : [ ]
+}

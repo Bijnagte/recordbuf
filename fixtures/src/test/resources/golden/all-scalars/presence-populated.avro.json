@@ -1,0 +1,22 @@
+{
+  "count" : {
+    "int" : 42
+  },
+  "label" : {
+    "string" : "hello"
+  },
+  "flag" : {
+    "boolean" : true
+  },
+  "part" : {
+    "bijnagte.recordbuf.fixture.all.PartAvro" : {
+      "id" : 1,
+      "name" : "",
+      "unknownFields" : [ ]
+    }
+  },
+  "opt_shade" : null,
+  "plain_shade" : "SHADE_ZERO",
+  "n" : 0,
+  "unknownFields" : [ ]
+}

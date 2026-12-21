@@ -1,0 +1,11 @@
+{
+  "hue" : "HUE_GREEN",
+  "kind" : "BETA",
+  "packedKinds" : [ ],
+  "packedHues" : [ ],
+  "unpackedKinds" : [ "ALPHA", "NEG", "KIND_ZERO" ],
+  "unpackedHues" : [ "HUE_RED" ],
+  "flavors" : [ ],
+  "choice" : "picked",
+  "picked" : "NEG"
+}

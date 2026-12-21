@@ -1,0 +1,19 @@
+{
+  "hue" : "HUE_GREEN",
+  "kind" : "BETA",
+  "packed_kinds" : [ ],
+  "packed_hues" : [ ],
+  "unpacked_kinds" : [ "ALPHA", "NEG", "KIND_ZERO" ],
+  "unpacked_hues" : [ "HUE_RED" ],
+  "flavor" : "FLAVOR_ZERO",
+  "flavors" : [ ],
+  "choice" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufOneofValue" : {
+      "tag" : 9,
+      "value" : {
+        "int" : -1
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

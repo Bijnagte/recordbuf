@@ -1,5 +1,0 @@
-{
-  "singular_flavor" : "FOO",
-  "repeated_flavors" : [ "BAR", "FOO" ],
-  "unknownFields" : [ ]
-}

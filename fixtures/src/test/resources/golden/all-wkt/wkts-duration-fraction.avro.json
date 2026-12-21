@@ -1,0 +1,22 @@
+{
+  "at" : null,
+  "span" : {
+    "bijnagte.recordbuf.avro.wkt.Duration" : {
+      "seconds" : 3600,
+      "nanos" : 500000000
+    }
+  },
+  "mask" : null,
+  "i32" : null,
+  "i64" : null,
+  "dbl" : null,
+  "flt" : null,
+  "flag" : null,
+  "text" : null,
+  "blob" : null,
+  "empty" : null,
+  "whens" : [ ],
+  "u32" : null,
+  "u64" : null,
+  "unknownFields" : [ ]
+}

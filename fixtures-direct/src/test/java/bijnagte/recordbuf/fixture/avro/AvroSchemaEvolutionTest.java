@@ -2,9 +2,9 @@ package bijnagte.recordbuf.fixture.avro;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import bijnagte.recordbuf.fixture.avrowrappers.RecordbufUnknownField;
-import bijnagte.recordbuf.fixture.avrowrappers.SampleAvro;
-import bijnagte.recordbuf.fixture.avrowrappers.rec.Sample;
+import bijnagte.recordbuf.fixture.all.RecordbufUnknownField;
+import bijnagte.recordbuf.fixture.all.RepeatedWktsAvro;
+import bijnagte.recordbuf.fixture.all.rec.RepeatedWkts;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -28,12 +28,12 @@ import org.junit.jupiter.api.Test;
  * schema resolution (R3): a writer schema one field short, one field longer, and a field of a
  * narrower type. The writer's bytes are made generically under the changed schema and read by the
  * wrapper's own reader, on the custom-coder path and, in a second run of each, on {@code
- * SpecificData.get()}'s indexed path. The wrapper is {@code avrowrappers.SampleAvro}, whose fields
- * are arrays of nullable scalars.
+ * SpecificData.get()}'s indexed path. The wrapper is {@code RepeatedWktsAvro}, whose fields are
+ * arrays of nullable scalars.
  */
 class AvroSchemaEvolutionTest {
 
-  private static final Schema CURRENT = SampleAvro.getClassSchema();
+  private static final Schema CURRENT = RepeatedWktsAvro.getClassSchema();
 
   @BeforeAll
   static void trustTheWrapper() {
@@ -41,8 +41,11 @@ class AvroSchemaEvolutionTest {
         ClassSecurityValidator.composite(
             ClassSecurityValidator.getGlobal(),
             ClassSecurityValidator.builder()
-                .add(SampleAvro.class)
+                .add(RepeatedWktsAvro.class)
                 .add(RecordbufUnknownField.class)
+                .add("bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt")
+                .add("bijnagte.recordbuf.avro.wkt.Duration")
+                .add("bijnagte.recordbuf.avro.wkt.Empty")
                 .build()));
   }
 
@@ -73,17 +76,17 @@ class AvroSchemaEvolutionTest {
     return datum;
   }
 
-  private static List<Sample> readBothPaths(Schema writer, byte[] bytes) throws IOException {
-    SampleReader custom = new SampleReader(new SpecificDatumReader<>(writer, CURRENT));
-    SampleReader indexed =
-        new SampleReader(new SpecificDatumReader<>(writer, CURRENT, SpecificData.get()));
+  private static List<RepeatedWkts> readBothPaths(Schema writer, byte[] bytes) throws IOException {
+    RepeatedWktsReader custom = new RepeatedWktsReader(new SpecificDatumReader<>(writer, CURRENT));
+    RepeatedWktsReader indexed =
+        new RepeatedWktsReader(new SpecificDatumReader<>(writer, CURRENT, SpecificData.get()));
     return List.of(custom.read(bytes), indexed.read(bytes));
   }
 
   /** Reads one wrapper from bytes with one datum reader. */
-  private record SampleReader(SpecificDatumReader<SampleAvro> reader) {
+  private record RepeatedWktsReader(SpecificDatumReader<RepeatedWktsAvro> reader) {
 
-    Sample read(byte[] bytes) throws IOException {
+    RepeatedWkts read(byte[] bytes) throws IOException {
       return reader.read(null, DecoderFactory.get().binaryDecoder(bytes, null)).record();
     }
   }
@@ -93,12 +96,12 @@ class AvroSchemaEvolutionTest {
     // unknownFields has the default [], so a writer from before the field existed is compatible.
     Schema writer = withoutUnknownFields();
     GenericRecord datum = datum(writer);
-    datum.put("strings", Arrays.asList("s", null));
-    datum.put("int32s", Arrays.asList(1, 2));
+    datum.put("texts", Arrays.asList("s", null));
+    datum.put("i32s", Arrays.asList(1, 2));
 
-    for (Sample read : readBothPaths(writer, write(writer, datum))) {
-      assertEquals(Arrays.asList("s", null), read.strings());
-      assertEquals(Arrays.asList(1, 2), read.int32s());
+    for (RepeatedWkts read : readBothPaths(writer, write(writer, datum))) {
+      assertEquals(Arrays.asList("s", null), read.texts());
+      assertEquals(Arrays.asList(1, 2), read.i32s());
       assertEquals(List.of(), read.unknownFields().fields());
     }
   }
@@ -107,12 +110,12 @@ class AvroSchemaEvolutionTest {
   void aNewerWriterSchemaWithAnExtraFieldDecodesAndSkipsIt() throws IOException {
     Schema writer = withExtraField();
     GenericRecord datum = datum(writer);
-    datum.put("strings", Arrays.asList("s", null));
+    datum.put("texts", Arrays.asList("s", null));
     datum.put("extra", 99);
     datum.put("bools", Arrays.asList(true, false));
 
-    for (Sample read : readBothPaths(writer, write(writer, datum))) {
-      assertEquals(Arrays.asList("s", null), read.strings());
+    for (RepeatedWkts read : readBothPaths(writer, write(writer, datum))) {
+      assertEquals(Arrays.asList("s", null), read.texts());
       assertEquals(Arrays.asList(true, false), read.bools());
     }
   }
@@ -121,13 +124,13 @@ class AvroSchemaEvolutionTest {
   void anIntWrittenWhereTheReaderHasALongPromotes() throws IOException {
     Schema writer =
         writerSchema(
-            "{\"name\":\"int64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"long\"]}}",
-            "{\"name\":\"int64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"int\"]}}");
+            "{\"name\":\"i64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"long\"]}}",
+            "{\"name\":\"i64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"int\"]}}");
     GenericRecord datum = datum(writer);
-    datum.put("int64s", Arrays.asList(1, null, Integer.MAX_VALUE));
+    datum.put("i64s", Arrays.asList(1, null, Integer.MAX_VALUE));
 
-    for (Sample read : readBothPaths(writer, write(writer, datum))) {
-      assertEquals(Arrays.asList(1L, null, (long) Integer.MAX_VALUE), read.int64s());
+    for (RepeatedWkts read : readBothPaths(writer, write(writer, datum))) {
+      assertEquals(Arrays.asList(1L, null, (long) Integer.MAX_VALUE), read.i64s());
     }
   }
 
@@ -145,7 +148,7 @@ class AvroSchemaEvolutionTest {
   private static Schema withExtraField() {
     List<Schema.Field> fields = new ArrayList<>();
     for (Schema.Field field : CURRENT.getFields()) {
-      if (field.name().equals("strings")) {
+      if (field.name().equals("texts")) {
         fields.add(new Schema.Field("extra", Schema.create(Schema.Type.INT), null, 0));
       }
       fields.add(new Schema.Field(field, field.schema()));

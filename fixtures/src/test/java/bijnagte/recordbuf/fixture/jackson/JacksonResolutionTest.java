@@ -2,14 +2,14 @@ package bijnagte.recordbuf.fixture.jackson;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import bijnagte.recordbuf.fixture.fixed.rec.Sample;
-import bijnagte.recordbuf.fixture.jacksonformat.rec.Probe;
-import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.fixture.all.rec.Scalars;
+import bijnagte.recordbuf.fixture.all.rec.JsonKnobs;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import bijnagte.recordbuf.fixture.all.rec.Wkts;
 
 /**
  * JSON is not held to the proto3 JSON mapping, but a record round-tripped through it must come back
@@ -25,20 +25,20 @@ class JacksonResolutionTest {
     return M.readValue(M.writeValueAsString(value), type);
   }
 
-  private static Sample scalars(int i32, long i64, double dbl, float flt) {
-    return Sample.builder()
-        .a(i32)
-        .b(i32)
-        .c(i64)
-        .d(i64)
-        .e(i32)
-        .f(i64)
-        .g(i32)
-        .h(i64)
-        .i(dbl)
-        .j(flt)
-        .k(i32)
-        .l(i64)
+  private static Scalars scalars(int i32, long i64, double dbl, float flt) {
+    return Scalars.builder()
+        .u32(i32)
+        .i32(i32)
+        .i64(i64)
+        .u64(i64)
+        .f32(i32)
+        .f64(i64)
+        .sf32(i32)
+        .sf64(i64)
+        .dbl(dbl)
+        .flt(flt)
+        .s32(i32)
+        .s64(i64)
         .build();
   }
 
@@ -47,8 +47,8 @@ class JacksonResolutionTest {
     // -1 is the uint32 / uint64 / fixed maximum in its signed Java carrier.
     for (int i32 : new int[] {Integer.MIN_VALUE, Integer.MAX_VALUE, -1, 0}) {
       for (long i64 : new long[] {Long.MIN_VALUE, Long.MAX_VALUE, -1L, (1L << 53) + 1}) {
-        Sample s = scalars(i32, i64, 0, 0);
-        assertEquals(s, roundTrip(s, Sample.class));
+        Scalars s = scalars(i32, i64, 0, 0);
+        assertEquals(s, roundTrip(s, Scalars.class));
       }
     }
   }
@@ -63,10 +63,10 @@ class JacksonResolutionTest {
     };
     for (double dbl : doubles) {
       for (float flt : floats) {
-        Sample s = scalars(0, 0, dbl, flt);
+        Scalars s = scalars(0, 0, dbl, flt);
         // Record equality compares double/float components bit-wise (Double.compare), so -0.0
         // must come back as -0.0.
-        assertEquals(s, roundTrip(s, Sample.class), dbl + " / " + flt);
+        assertEquals(s, roundTrip(s, Scalars.class), dbl + " / " + flt);
       }
     }
   }
@@ -75,23 +75,22 @@ class JacksonResolutionTest {
   void nonFiniteFloatingPointRoundTrips() {
     for (double dbl :
         new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
-      Sample s = scalars(0, 0, dbl, (float) dbl);
-      assertEquals(s, roundTrip(s, Sample.class), Double.toString(dbl));
+      Scalars s = scalars(0, 0, dbl, (float) dbl);
+      assertEquals(s, roundTrip(s, Scalars.class), Double.toString(dbl));
     }
   }
 
   @Test
   void temporalsKeepNanosecondsInBothRenderings() {
     // at: ISO string; span: the canonical {seconds, nanos} object; whens: ISO strings.
-    Probe p =
-        new Probe(
-            Instant.ofEpochSecond(-62_135_596_800L, 1),
-            Duration.ofSeconds(-1, 999_999_999),
-            List.of(Instant.MIN, Instant.MAX, Instant.ofEpochSecond(0, 1)),
-            null,
-            UnknownFields.empty());
+    JsonKnobs p =
+        JsonKnobs.builder()
+            .at(Instant.ofEpochSecond(-62_135_596_800L, 1))
+            .span(Duration.ofSeconds(-1, 999_999_999))
+            .whens(List.of(Instant.MIN, Instant.MAX, Instant.ofEpochSecond(0, 1)))
+            .build();
 
-    assertEquals(p, roundTrip(p, Probe.class));
+    assertEquals(p, roundTrip(p, JsonKnobs.class));
   }
 
   @Test
@@ -101,20 +100,19 @@ class JacksonResolutionTest {
             Duration.ofSeconds(Long.MIN_VALUE),
             Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
             Duration.ofNanos(-1))) {
-      var sample = bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().span(span).build();
+      var sample = Wkts.builder().span(span).build();
 
-      assertEquals(
-          sample, roundTrip(sample, bijnagte.recordbuf.fixture.wellknown.rec.Sample.class));
+      assertEquals(sample, roundTrip(sample, Wkts.class));
     }
   }
 
   /** A missing or null scalar is its proto3 default, as on the wire. */
   @Test
   void missingAndNullPrimitivesReadAsTheirDefaults() {
-    Sample defaults = Sample.builder().build();
+    Scalars defaults = Scalars.builder().build();
 
-    assertEquals(defaults, M.readValue("{}", Sample.class));
-    assertEquals(defaults, M.readValue("{\"c\":null,\"i\":null,\"j\":null}", Sample.class));
+    assertEquals(defaults, M.readValue("{}", Scalars.class));
+    assertEquals(defaults, M.readValue("{\"i64\":null,\"dbl\":null,\"flt\":null}", Scalars.class));
   }
 
   /** The canonical {seconds, nanos} Duration renders at any length, not just under ~292 years. */
@@ -126,17 +124,17 @@ class JacksonResolutionTest {
             Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
             Duration.ofDays(365 * 1000L),
             Duration.ofMillis(-1500))) {
-      Probe p = new Probe(Instant.EPOCH, span, List.of(), null, UnknownFields.empty());
+      JsonKnobs p = JsonKnobs.builder().at(Instant.EPOCH).span(span).whens(List.of()).build();
 
-      assertEquals(p, roundTrip(p, Probe.class), span.toString());
+      assertEquals(p, roundTrip(p, JsonKnobs.class), span.toString());
     }
   }
 
   /** The canonical Duration object is the proto same-sign pair, as on the wire. */
   @Test
   void canonicalDurationIsTheSameSignPair() {
-    Probe p =
-        new Probe(Instant.EPOCH, Duration.ofMillis(-1500), List.of(), null, UnknownFields.empty());
+    JsonKnobs p =
+        JsonKnobs.builder().at(Instant.EPOCH).span(Duration.ofMillis(-1500)).whens(List.of()).build();
 
     var span = M.readTree(M.writeValueAsString(p)).get("span");
 
@@ -145,6 +143,6 @@ class JacksonResolutionTest {
     // ... and the floor pair a previous version wrote still reads back to the same value.
     assertEquals(
         Duration.ofMillis(-1500),
-        M.readValue("{\"span\":{\"seconds\":\"-2\",\"nanos\":500000000}}", Probe.class).span());
+        M.readValue("{\"span\":{\"seconds\":\"-2\",\"nanos\":500000000}}", JsonKnobs.class).span());
   }
 }

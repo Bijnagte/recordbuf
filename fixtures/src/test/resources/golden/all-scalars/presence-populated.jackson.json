@@ -1,0 +1,10 @@
+{
+  "count" : 42,
+  "label" : "hello",
+  "flag" : true,
+  "part" : {
+    "id" : 1,
+    "name" : ""
+  },
+  "n" : 0
+}

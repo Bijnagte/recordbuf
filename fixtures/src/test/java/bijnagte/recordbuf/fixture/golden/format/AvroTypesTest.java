@@ -3,8 +3,8 @@ package bijnagte.recordbuf.fixture.golden.format;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import bijnagte.recordbuf.fixture.map.SampleAvro;
-import bijnagte.recordbuf.fixture.map.rec.Sample;
+import bijnagte.recordbuf.fixture.all.MapsAvro;
+import bijnagte.recordbuf.fixture.all.rec.Maps;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,19 +61,19 @@ class AvroTypesTest {
     return map;
   }
 
-  private static Sample sample(boolean descending) {
-    return Sample.builder()
-        .a(stringKeyed(descending))
-        .b(intKeyed(descending))
-        .c(Map.of("on", true, "off", false))
+  private static Maps sample(boolean descending) {
+    return Maps.builder()
+        .byName(stringKeyed(descending))
+        .byNumber(intKeyed(descending))
+        .flags(Map.of("on", true, "off", false))
         .build();
   }
 
   /** Maps given in opposite insertion orders, and across runs, give identical text and bytes. */
   @Test
   void differentlyOrderedMaps_encodeIdentically() throws Exception {
-    Sample ascending = sample(false);
-    Sample descending = sample(true);
+    Maps ascending = sample(false);
+    Maps descending = sample(true);
 
     assertEquals(ascending, descending);
     assertEquals(json.serialize(ascending), json.serialize(descending));
@@ -87,31 +87,32 @@ class AvroTypesTest {
   /** String-keyed maps and the entry arrays of an int-keyed map come out key-sorted in the text. */
   @Test
   void json_listsMapMembersInKeyOrder() throws Exception {
-    Sample sample =
-        Sample.builder()
-            .a(Map.of("x", 1, "k", -2, "z", 7))
-            .b(Map.of(2, "two", 1, "one", -3, "minus"))
-            .c(Map.of("on", true, "off", false))
+    Maps sample =
+        Maps.builder()
+            .byName(Map.of("x", 1, "k", -2, "z", 7))
+            .byNumber(Map.of(2, "two", 1, "one", -3, "minus"))
+            .flags(Map.of("on", true, "off", false))
             .build();
 
     assertEquals(
-        "{\"a\":{\"k\":-2,\"x\":1,\"z\":7},"
-            + "\"b\":[{\"key\":-3,\"value\":\"minus\"},{\"key\":1,\"value\":\"one\"},"
+        "{\"by_name\":{\"k\":-2,\"x\":1,\"z\":7},"
+            + "\"by_number\":[{\"key\":-3,\"value\":\"minus\"},{\"key\":1,\"value\":\"one\"},"
             + "{\"key\":2,\"value\":\"two\"}],"
-            + "\"c\":{\"off\":false,\"on\":true},\"unknownFields\":[]}",
+            + "\"flags\":{\"off\":false,\"on\":true},\"blobs\":{},\"nested\":{},\"colors\":{},"
+            + "\"nested_by_number\":[],\"unknownFields\":[]}",
         json.serialize(sample));
   }
 
   /** The binary golden equals what Avro writes for the same value built by hand in key order. */
   @Test
   void binary_equalsAvroEncodingOfTheKeySortedDatum() throws Exception {
-    Sample sample =
-        Sample.builder()
-            .a(Map.of("x", 1, "k", -2, "z", 7))
-            .b(Map.of(2, "two", 1, "one"))
-            .c(Map.of("on", true, "off", false))
+    Maps sample =
+        Maps.builder()
+            .byName(Map.of("x", 1, "k", -2, "z", 7))
+            .byNumber(Map.of(2, "two", 1, "one"))
+            .flags(Map.of("on", true, "off", false))
             .build();
-    Schema schema = SampleAvro.getClassSchema();
+    Schema schema = MapsAvro.getClassSchema();
     GenericRecord expected = new GenericData.Record(schema);
     Map<CharSequence, Integer> sortedA = new LinkedHashMap<>();
     sortedA.put("k", -2);
@@ -120,16 +121,20 @@ class AvroTypesTest {
     Map<CharSequence, Boolean> sortedC = new LinkedHashMap<>();
     sortedC.put("off", false);
     sortedC.put("on", true);
-    Schema entry = schema.getField("b").schema().getElementType();
+    Schema entry = schema.getField("by_number").schema().getElementType();
     GenericRecord one = new GenericData.Record(entry);
     one.put("key", 1);
     one.put("value", "one");
     GenericRecord two = new GenericData.Record(entry);
     two.put("key", 2);
     two.put("value", "two");
-    expected.put("a", sortedA);
-    expected.put("b", List.of(one, two));
-    expected.put("c", sortedC);
+    expected.put("by_name", sortedA);
+    expected.put("by_number", List.of(one, two));
+    expected.put("flags", sortedC);
+    expected.put("blobs", Map.of());
+    expected.put("nested", Map.of());
+    expected.put("colors", Map.of());
+    expected.put("nested_by_number", List.of());
     expected.put("unknownFields", List.of());
     ByteBuffer encoded =
         new BinaryMessageEncoder<GenericRecord>(GenericData.get(), schema).encode(expected);
@@ -142,12 +147,12 @@ class AvroTypesTest {
   /** The record rebuilt for wrapping has every map in key order, at any depth. */
   @Test
   void orderedRecordMaps_orderTheMapsOfARecord() {
-    Sample ordered = (Sample) OrderedRecordMaps.of(sample(true));
+    Maps ordered = (Maps) OrderedRecordMaps.of(sample(true));
 
     assertEquals(sample(false), ordered);
     assertEquals(
-        stringKeyed(false).keySet().stream().sorted().toList(), List.copyOf(ordered.a().keySet()));
-    assertEquals(List.of(-20, -19, -18), List.copyOf(ordered.b().keySet()).subList(0, 3));
+        stringKeyed(false).keySet().stream().sorted().toList(), List.copyOf(ordered.byName().keySet()));
+    assertEquals(List.of(-20, -19, -18), List.copyOf(ordered.byNumber().keySet()).subList(0, 3));
   }
 
   private static final Schema NESTED =

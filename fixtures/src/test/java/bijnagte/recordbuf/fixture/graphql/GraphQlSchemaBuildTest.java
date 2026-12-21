@@ -32,7 +32,7 @@ class GraphQlSchemaBuildTest {
 
   @Test
   void everyFixtureFileWithTheBridgeOnIsGenerated() {
-    assertTrue(FILES.size() > 40, "generated schema files: " + FILES.keySet());
+    assertTrue(FILES.size() > 20, "generated schema files: " + FILES.keySet());
     assertTrue(FILES.containsKey(CONFORMANCE), "the vendored conformance proto: " + FILES.keySet());
     assertTrue(
         FILES.containsKey(

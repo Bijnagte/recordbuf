@@ -7,14 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import bijnagte.recordbuf.fixture.combined.rec.Compat;
-import bijnagte.recordbuf.fixture.combined.rec.Sub;
+import bijnagte.recordbuf.fixture.all.rec.Combined;
+import bijnagte.recordbuf.fixture.all.rec.Part;
+import bijnagte.recordbuf.fixture.all.rec.Scalars;
 import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
 import bijnagte.recordbuf.fixture.golden.format.AvroJsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.JacksonFormat;
 import bijnagte.recordbuf.fixture.golden.format.Proto3JsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
-import bijnagte.recordbuf.fixture.i32.rec.Sample;
 import bijnagte.recordbuf.runtime.Bytes;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.util.JsonFormat;
@@ -49,33 +49,33 @@ class GoldenSeederTest {
       List.of(protobufBinary, proto3Json, jackson, avroJson, avroBinary);
 
   /** A record every format applies to; one map entry keeps the wire order deterministic. */
-  private static Compat populated() {
-    return Compat.builder()
+  private static Combined populated() {
+    return Combined.builder()
         .i(42)
         .fx(1_000_000L)
         .s("h\u00e9llo-\u4e16")
         .b(Bytes.of(new byte[] {(byte) 0x7f, (byte) 0x80, -1}))
         .packed(List.of(1, -2, 0, 100))
-        .nested(Sub.builder().id(7).label("seven").build())
+        .nested(Part.builder().id(7).name("seven").build())
         .subs(
             List.of(
-                Sub.builder().id(1).label("one").build(), Sub.builder().id(2).label("two").build()))
+                Part.builder().id(1).name("one").build(), Part.builder().id(2).name("two").build()))
         .m(Map.of("x", 1))
         .presence(7)
         .build();
   }
 
   /** The same message as {@link #populated()}, built straight from protobuf-java. */
-  private static bijnagte.recordbuf.fixture.combined.Compat protobufJavaPopulated() {
-    return bijnagte.recordbuf.fixture.combined.Compat.newBuilder()
+  private static bijnagte.recordbuf.fixture.all.Combined protobufJavaPopulated() {
+    return bijnagte.recordbuf.fixture.all.Combined.newBuilder()
         .setI(42)
         .setFx(1_000_000L)
         .setS("h\u00e9llo-\u4e16")
         .setB(ByteString.copyFrom(new byte[] {(byte) 0x7f, (byte) 0x80, -1}))
         .addAllPacked(List.of(1, -2, 0, 100))
-        .setNested(bijnagte.recordbuf.fixture.combined.Sub.newBuilder().setId(7).setLabel("seven"))
-        .addSubs(bijnagte.recordbuf.fixture.combined.Sub.newBuilder().setId(1).setLabel("one"))
-        .addSubs(bijnagte.recordbuf.fixture.combined.Sub.newBuilder().setId(2).setLabel("two"))
+        .setNested(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(7).setName("seven"))
+        .addSubs(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(1).setName("one"))
+        .addSubs(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(2).setName("two"))
         .putM("x", 1)
         .setPresence(7)
         .build();
@@ -199,7 +199,7 @@ class GoldenSeederTest {
   @Test
   void notApplicablePair_writesNothing(@TempDir Path root) throws Exception {
     GoldenCase noInterop =
-        GoldenCase.builder(FAMILY, "int32", Sample.builder().a(1).build())
+        GoldenCase.builder(FAMILY, "int32", Scalars.builder().i32(1).build())
             .lossless(protobufBinary)
             .notApplicable(proto3Json, "the message has no Interop")
             .build(List.of(protobufBinary, proto3Json));

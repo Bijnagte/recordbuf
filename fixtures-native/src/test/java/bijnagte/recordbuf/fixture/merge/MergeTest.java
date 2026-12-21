@@ -2,9 +2,10 @@ package bijnagte.recordbuf.fixture.merge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import bijnagte.recordbuf.fixture.combined.rec.Compat;
-import bijnagte.recordbuf.fixture.combined.rec.Sub;
-import bijnagte.recordbuf.fixture.oneof.rec.Compat.Interop;
+import bijnagte.recordbuf.fixture.all.Selection;
+import bijnagte.recordbuf.fixture.all.rec.Combined;
+import bijnagte.recordbuf.fixture.all.rec.Part;
+import bijnagte.recordbuf.fixture.all.rec.Selection.Interop;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import com.google.protobuf.CodedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -36,7 +37,7 @@ class MergeTest {
     return bytes.toByteArray();
   }
 
-  /** {@code Sub{id, label}} on the wire, either part optional. */
+  /** {@code Part{id, name}} on the wire, either part optional. */
   private static byte[] sub(Integer id, String label, Integer unknownVarint) throws IOException {
     return bytes(out -> {
       if (id != null) {
@@ -59,16 +60,16 @@ class MergeTest {
           out.writeByteArray(6, sub(null, "eight", 2));
         });
 
-    Compat decoded =
-        Compat.Interop.from(bijnagte.recordbuf.fixture.combined.Compat.parseFrom(wire));
+    Combined decoded =
+        Combined.Interop.from(bijnagte.recordbuf.fixture.all.Combined.parseFrom(wire));
 
-    Sub nested = decoded.nested();
+    Part nested = decoded.nested();
     assertEquals(7, nested.id(), "the first occurrence's id survives");
-    assertEquals("eight", nested.label(), "the second occurrence overrides the label");
+    assertEquals("eight", nested.name(), "the second occurrence overrides the name");
     assertEquals(2, nested.unknownFields().fields().size(), "both unknown fields are kept");
     assertEquals(
-        bijnagte.recordbuf.fixture.combined.Compat.parseFrom(wire),
-        Compat.Interop.to(decoded),
+        bijnagte.recordbuf.fixture.all.Combined.parseFrom(wire),
+        Combined.Interop.to(decoded),
         "protobuf-java merges the same way");
   }
 
@@ -76,26 +77,26 @@ class MergeTest {
   void oneofMessageMember_mergesIntoTheMemberAlreadyHeld() throws Exception {
     byte[] wire =
         bytes(out -> {
-          out.writeByteArray(3, bytes(o -> o.writeString(1, "abc")));
+          out.writeByteArray(3, bytes(o -> o.writeString(2, "abc")));
           out.writeByteArray(3, bytes(o -> o.writeInt32(99, 5)));
         });
 
-    var decoded = Interop.from(bijnagte.recordbuf.fixture.oneof.Compat.parseFrom(wire));
+    var decoded = Interop.from(Selection.parseFrom(wire));
 
-    var item = (bijnagte.recordbuf.fixture.oneof.rec.Sub) decoded.choice();
-    assertEquals("abc", item.text(), "the second, empty occurrence keeps the text");
+    var item = (Part) decoded.choice();
+    assertEquals("abc", item.name(), "the second, empty occurrence keeps the name");
     assertEquals(1, item.unknownFields().fields().size());
-    assertEquals(bijnagte.recordbuf.fixture.oneof.Compat.parseFrom(wire), Interop.to(decoded));
+    assertEquals(Selection.parseFrom(wire), Interop.to(decoded));
   }
 
   @Test
   void decodeInto_startsFromTheBaseRecord() throws Exception {
-    Compat base =
-        Compat.builder()
+    Combined base =
+        Combined.builder()
             .i(1)
             .s("base")
             .packed(List.of(1, 2))
-            .subs(List.of(Sub.builder().id(1).build()))
+            .subs(List.of(Part.builder().id(1).build()))
             .m(Map.of("a", 1))
             .presence(5)
             .build();
@@ -107,7 +108,7 @@ class MergeTest {
           out.writeInt32(98, 9);
         });
 
-    Compat merged = mergeInto(base, more);
+    Combined merged = mergeInto(base, more);
 
     assertEquals(2, merged.i(), "a field set in the later bytes overrides");
     assertEquals("base", merged.s(), "a field the later bytes leave out keeps the base");
@@ -124,7 +125,7 @@ class MergeTest {
     byte[] wire = bytes(out -> out.writeInt32(1, 3));
 
     assertEquals(
-        Compat.Interop.from(bijnagte.recordbuf.fixture.combined.Compat.parseFrom(wire)),
+        Combined.Interop.from(bijnagte.recordbuf.fixture.all.Combined.parseFrom(wire)),
         mergeInto(null, wire));
     assertEquals(UnknownFields.empty(), mergeInto(null, wire).unknownFields());
   }
@@ -134,13 +135,13 @@ class MergeTest {
    * codec's {@code decodeInto}: parse the base, merge the new bytes, cross back through {@code
    * Interop}.
    */
-  private static Compat mergeInto(Compat base, byte[] more) throws IOException {
-    bijnagte.recordbuf.fixture.combined.Compat.Builder builder =
+  private static Combined mergeInto(Combined base, byte[] more) throws IOException {
+    bijnagte.recordbuf.fixture.all.Combined.Builder builder =
         base == null
-            ? bijnagte.recordbuf.fixture.combined.Compat.newBuilder()
-            : bijnagte.recordbuf.fixture.combined.Compat.newBuilder(Compat.Interop.to(base));
+            ? bijnagte.recordbuf.fixture.all.Combined.newBuilder()
+            : bijnagte.recordbuf.fixture.all.Combined.newBuilder(Combined.Interop.to(base));
     builder.mergeFrom(more);
-    return Compat.Interop.from(builder.build());
+    return Combined.Interop.from(builder.build());
   }
 
   private static void entryOf(CodedOutputStream out, String key, int value) throws IOException {

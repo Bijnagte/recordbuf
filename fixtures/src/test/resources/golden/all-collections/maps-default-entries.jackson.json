@@ -1,0 +1,29 @@
+{
+  "byName" : {
+    "" : 0
+  },
+  "byNumber" : {
+    "0" : ""
+  },
+  "flags" : {
+    "" : false
+  },
+  "blobs" : {
+    "k" : ""
+  },
+  "nested" : {
+    "k" : {
+      "a" : 0,
+      "label" : ""
+    }
+  },
+  "colors" : {
+    "k" : "RED"
+  },
+  "nestedByNumber" : {
+    "0" : {
+      "a" : 0,
+      "label" : ""
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "uid" : null,
+  "ref" : null,
+  "token" : null,
+  "dur" : null,
+  "label" : "",
+  "contact" : null,
+  "owner" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufOneofValue" : {
+      "tag" : 8,
+      "value" : {
+        "string" : "0f8fad5b-d9cb-469f-a165-70867728950e"
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

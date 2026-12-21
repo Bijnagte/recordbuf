@@ -1,0 +1,15 @@
+{
+  "v" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufOneofValue" : {
+      "tag" : 4,
+      "value" : {
+        "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+          "format" : "json",
+          "contentType" : "google.protobuf.Value",
+          "payload" : "{\"k\":\"v\"}"
+        }
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

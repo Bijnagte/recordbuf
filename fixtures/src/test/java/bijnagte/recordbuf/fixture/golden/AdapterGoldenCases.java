@@ -1,7 +1,7 @@
 package bijnagte.recordbuf.fixture.golden;
 
 import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
-import bijnagte.recordbuf.fixture.i32.rec.Sample;
+import bijnagte.recordbuf.fixture.all.rec.Presence;
 import java.util.List;
 
 /**
@@ -20,7 +20,7 @@ public final class AdapterGoldenCases implements GoldenCaseSource {
   @Override
   public List<GoldenCase> cases() {
     return List.of(
-        GoldenCase.builder("_adapters", "int32-min", Sample.builder().a(0x8000_0000).build())
+        GoldenCase.builder("_adapters", "int32-min", Presence.builder().count(Integer.MIN_VALUE).build())
             .lossless(protobufBinary)
             .build(formats()));
   }

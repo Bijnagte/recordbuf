@@ -78,11 +78,13 @@ sourceSets {
                 "bijnagte/recordbuf/fixture/combined/UnknownFieldRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/doccomments/DocCommentsDoclintTest.java",
                 "bijnagte/recordbuf/fixture/mapvalues/MapValuesEntryTest.java",
-                "bijnagte/recordbuf/fixture/oneof/OneofRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/validation/ConstrainedRecordRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/view/ViewStructureTest.java",
                 "bijnagte/recordbuf/fixture/view/ViewTest.java",
                 "bijnagte/recordbuf/fixture/validation/WireTypeSweepTest.java",
+                "bijnagte/recordbuf/fixture/all/AllCasesCollectionsTest.java",
+                "bijnagte/recordbuf/fixture/all/AllCasesJsonTest.java",
+                "bijnagte/recordbuf/fixture/all/AllCasesUnknownFieldsTest.java",
             )
         }
         resources {
@@ -280,6 +282,39 @@ tasks.register<Exec>("generateGrpcReferenceStubs") {
             mainProtos.files.sorted().map { relativePath(it) },
     )
 }
+
+// The reference descriptor set the tests read as their protobuf-java reference
+// (ReferenceMessages): the main and test protos with their imports, so tests name messages
+// dynamically instead of compiling against generated protobuf-java classes.
+val referenceDescriptorOut = layout.buildDirectory.dir("reference-descriptors")
+tasks.register<Exec>("generateReferenceDescriptorSet") {
+    description = "Generates reference/fixtures.dsc from the main and test protos."
+    dependsOn(extractWkt)
+    inputs.files(mainProtos)
+    inputs.files(fileTree("../fixtures/src/test/proto") { include("*.proto") })
+    inputs.dir(optionsProtoDir)
+    inputs.files(fileTree(wktIncludeDir.get().asFile) { include("google/protobuf/*.proto") })
+    outputs.file(referenceDescriptorOut.get().file("reference/fixtures.dsc"))
+    doFirst { referenceDescriptorOut.get().asFile.mkdirs() }
+    commandLine(
+        listOf(
+            protocExe.absolutePath,
+            "--descriptor_set_out=${referenceDescriptorOut.get().file("reference/fixtures.dsc").asFile.absolutePath}",
+            "--include_imports",
+            "-I",
+            "../fixtures/src/main/proto",
+            "-I",
+            "../fixtures/src/test/proto",
+            "-I",
+            optionsProtoDir.asFile.absolutePath,
+            "-I",
+            wktIncludeDir.get().asFile.absolutePath,
+        ) +
+            (mainProtos.files.sorted() + fileTree("../fixtures/src/test/proto") { include("*.proto") }.files.sorted()).map { relativePath(it) },
+    )
+}
+sourceSets.getByName("test").resources.srcDir(referenceDescriptorOut)
+tasks.named("processTestResources") { dependsOn("generateReferenceDescriptorSet") }
 sourceSets.getByName("main").java.srcDir(grpcReferenceOut)
 tasks.named<JavaCompile>("compileJava") { dependsOn("generateGrpcReferenceStubs") }
 
@@ -306,7 +341,11 @@ tasks.register<Exec>("generateParityReference") {
     inputs.dir(optionsProtoDir)
     inputs.files(fileTree(wktIncludeDir.get().asFile) { include("google/protobuf/*.proto") })
     outputs.dir(parityReferenceOut)
-    doFirst { parityReferenceOut.get().asFile.mkdirs() }
+    doFirst {
+        // Clear the previous tree: a deleted proto's files must not linger in the reference.
+        parityReferenceOut.get().asFile.deleteRecursively()
+        parityReferenceOut.get().asFile.mkdirs()
+    }
     commandLine(
         listOf(
                 protocExe.absolutePath,
@@ -521,8 +560,9 @@ tasks.named<JacocoReport>("jacocoTestReport") {
 
 // Measured 2026-12-21 after the proto_mode=native switch: the native module generates no
 // record codec, so the codec-only tests run in direct/both and the Interop path covers less
-// generated code than the pre-modes module did. Locked at the measured levels with a margin,
-// per the fixture-split precedent (each module's gate is measured from its own tests).
+// Re-measured 2026-12-21 after the U4/U5 retirements: LINE 0.6641, BRANCH 0.5453.
+// Locked just below the measured levels with a margin, per the fixture-split
+// precedent (each module's gate is measured from its own tests).
 tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
     dependsOn(tasks.named("test"))
     executionData(tasks.named<Test>("test").get())
@@ -533,12 +573,12 @@ tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
             limit {
                 counter = "LINE"
                 value = "COVEREDRATIO"
-                minimum = BigDecimal("0.63")
+                minimum = BigDecimal("0.65")
             }
             limit {
                 counter = "BRANCH"
                 value = "COVEREDRATIO"
-                minimum = BigDecimal("0.50")
+                minimum = BigDecimal("0.53")
             }
         }
     }

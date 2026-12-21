@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import bijnagte.recordbuf.fixture.combined.rec.Compat;
-import bijnagte.recordbuf.fixture.combined.rec.Sub;
+import bijnagte.recordbuf.fixture.all.rec.Combined;
+import bijnagte.recordbuf.fixture.all.rec.Part;
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenFormat;
@@ -35,40 +35,40 @@ import tools.jackson.databind.json.JsonMapper;
 class Proto3JsonFormatTest {
 
   private static final String FAMILY = "_adapters";
-  private static final String CASE_NAME = "compat-populated";
+  private static final String CASE_NAME = "combined-populated";
 
   private final Proto3JsonFormat format = new Proto3JsonFormat();
 
   /** A record with no generated {@code Interop} nested class. */
   private record NoInterop(int a) {}
 
-  private static Compat populated() {
-    return Compat.builder()
+  private static Combined populated() {
+    return Combined.builder()
         .i(42)
         .fx(1_000_000L)
         .s("h\u00e9llo-\u4e16-\ud83c\udf89")
         .b(Bytes.of(new byte[] {(byte) 0x7f, (byte) 0x80, -1}))
         .packed(List.of(1, -2, 0, 100))
-        .nested(Sub.builder().id(7).label("seven").build())
+        .nested(Part.builder().id(7).name("seven").build())
         .subs(
             List.of(
-                Sub.builder().id(1).label("one").build(), Sub.builder().id(2).label("two").build()))
+                Part.builder().id(1).name("one").build(), Part.builder().id(2).name("two").build()))
         .m(Map.of("x", 1, "z", -2))
         .presence(7)
         .build();
   }
 
   /** The same message as {@link #populated()}, built straight from protobuf-java. */
-  private static bijnagte.recordbuf.fixture.combined.Compat protobufJavaPopulated() {
-    return bijnagte.recordbuf.fixture.combined.Compat.newBuilder()
+  private static bijnagte.recordbuf.fixture.all.Combined protobufJavaPopulated() {
+    return bijnagte.recordbuf.fixture.all.Combined.newBuilder()
         .setI(42)
         .setFx(1_000_000L)
         .setS("h\u00e9llo-\u4e16-\ud83c\udf89")
         .setB(ByteString.copyFrom(new byte[] {(byte) 0x7f, (byte) 0x80, -1}))
         .addAllPacked(List.of(1, -2, 0, 100))
-        .setNested(bijnagte.recordbuf.fixture.combined.Sub.newBuilder().setId(7).setLabel("seven"))
-        .addSubs(bijnagte.recordbuf.fixture.combined.Sub.newBuilder().setId(1).setLabel("one"))
-        .addSubs(bijnagte.recordbuf.fixture.combined.Sub.newBuilder().setId(2).setLabel("two"))
+        .setNested(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(7).setName("seven"))
+        .addSubs(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(1).setName("one"))
+        .addSubs(bijnagte.recordbuf.fixture.all.Part.newBuilder().setId(2).setName("two"))
         .putM("x", 1)
         .putM("z", -2)
         .setPresence(7)
@@ -78,9 +78,9 @@ class Proto3JsonFormatTest {
   /** The committed golden: forward and reverse both pass. */
   @TestFactory
   Stream<DynamicNode> committedGolden_passesForwardAndReverse() {
-    GoldenCase compat =
+    GoldenCase combined =
         GoldenCase.builder(FAMILY, CASE_NAME, populated()).lossless(format).build(List.of(format));
-    return GoldenMatrix.of(GoldenStore.classpath(), List.of(format)).tests(List.of(compat));
+    return GoldenMatrix.of(GoldenStore.classpath(), List.of(format)).tests(List.of(combined));
   }
 
   /** The committed golden is what protobuf-java itself prints, with no Interop involved. */
@@ -111,7 +111,7 @@ class Proto3JsonFormatTest {
   void deserialize_malformedJson_surfacesTheParserException() {
     assertThrows(
         InvalidProtocolBufferException.class,
-        () -> format.deserialize("{\"fx\": \"not a number\"}", Compat.class));
+        () -> format.deserialize("{\"fx\": \"not a number\"}", Combined.class));
   }
 
   @Test

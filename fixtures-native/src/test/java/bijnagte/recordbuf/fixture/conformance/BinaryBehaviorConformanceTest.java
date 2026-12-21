@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import bijnagte.recordbuf.fixture.oneof.rec.Compat;
+import bijnagte.recordbuf.fixture.all.rec.Selection;
 import bijnagte.recordbuf.runtime.UnknownField;
 import bijnagte.recordbuf.runtime.WireType;
 import com.google.protobuf.Descriptors.OneofDescriptor;
@@ -73,7 +73,7 @@ import org.opentest4j.TestAbortedException;
  *   <li>{@code TestMergeOneofMessage} merges the {@code oneof_nested_message} arm of {@code
  *       TestAllTypesProto3}. The mirror runs the same payload shape (two occurrences of one oneof
  *       message arm, the second adding an unknown field) against the {@code item} arm of the {@code
- *       oneof.Compat} fixture, which has the same semantics: a oneof arm of message type.
+ *       all.Selection} fixture, which has the same semantics: a oneof arm of message type.
  *   <li>{@code MergeSingularMessage} has no upstream case: it runs the same merge against the
  *       singular {@code optional_nested_message} field of {@code TestAllTypesProto3}, so the gap
  *       behind the oneof case is probed on the vendored message too.
@@ -106,11 +106,12 @@ class BinaryBehaviorConformanceTest {
   private static final int RECURSIVE_MESSAGE = 27;
 
   /**
-   * Field number of the {@code item} oneof arm of {@code oneof.Compat}, and of its {@code text}.
+   * Field number of the {@code item} oneof arm of {@code all.Selection}, and of its {@code id}
+   * (field 1 of {@code Part}).
    */
   private static final int COMPAT_ITEM = 3;
 
-  private static final int SUB_TEXT = 1;
+  private static final int PART_ID = 1;
 
   /** An unknown field, as the merge scenarios carry one ({@code field89_data} upstream). */
   private static final byte[] FIELD_89 = cat(tag(89, WIRETYPE_VARINT), varint(1));
@@ -409,27 +410,27 @@ class BinaryBehaviorConformanceTest {
   }
 
   /**
-   * {@code TestMergeOneofMessage}, on {@code oneof.Compat.item} (a message arm), and the same merge
-   * on the singular {@code optional_nested_message}. Upstream's payload carries the same field
-   * twice; the second occurrence adds a field and an unknown field to the first, and the parser
-   * must merge them.
+   * {@code TestMergeOneofMessage}, on {@code all.Selection.item} (a message arm), and the same
+   * merge on the singular {@code optional_nested_message}. Upstream's payload carries the same
+   * field twice; the second occurrence adds a field and an unknown field to the first, and the
+   * parser must merge them.
    */
   private static List<Scenario> mergeScenarios() {
-    // First occurrence: text and an unknown field. Second: an unknown field only. Merged: the text
+    // First occurrence: id and an unknown field. Second: an unknown field only. Merged: the id
     // survives and both unknown fields are kept.
-    byte[] text = len(SUB_TEXT, ascii("abc"));
-    byte[] itemInput = cat(len(COMPAT_ITEM, cat(text, FIELD_89)), len(COMPAT_ITEM, FIELD_89));
-    byte[] itemMerged = len(COMPAT_ITEM, cat(text, FIELD_89, FIELD_89));
+    byte[] id = cat(tag(PART_ID, WIRETYPE_VARINT), varint(1));
+    byte[] itemInput = cat(len(COMPAT_ITEM, cat(id, FIELD_89)), len(COMPAT_ITEM, FIELD_89));
+    byte[] itemMerged = len(COMPAT_ITEM, cat(id, FIELD_89, FIELD_89));
 
     byte[] a = cat(tag(1, WIRETYPE_VARINT), varint(1));
     byte[] nestedInput =
         cat(len(OPTIONAL_NESTED_MESSAGE, cat(a, FIELD_89)), len(OPTIONAL_NESTED_MESSAGE, FIELD_89));
     byte[] nestedMerged = len(OPTIONAL_NESTED_MESSAGE, cat(a, FIELD_89, FIELD_89));
 
-    Parser<? extends Message> compatReference = bijnagte.recordbuf.fixture.oneof.Compat.parser();
+    Parser<? extends Message> compatReference = bijnagte.recordbuf.fixture.all.Selection.parser();
     Parser<? extends Message> allTypesReference =
         com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parser();
-    RecordRoundTrip compatRecord = bytes -> encode(CodecOrInterop.decode(Compat.class, bytes));
+    RecordRoundTrip compatRecord = bytes -> encode(CodecOrInterop.decode(Selection.class, bytes));
     RecordRoundTrip allTypesRecord =
         bytes -> encode(CodecOrInterop.decode(TestAllTypesProto3.class, bytes));
     return List.of(
@@ -588,7 +589,7 @@ class BinaryBehaviorConformanceTest {
     return CodecOrInterop.encode(record);
   }
 
-  private static byte[] encode(Compat record) throws IOException {
+  private static byte[] encode(Selection record) throws IOException {
     return CodecOrInterop.encode(record);
   }
 
