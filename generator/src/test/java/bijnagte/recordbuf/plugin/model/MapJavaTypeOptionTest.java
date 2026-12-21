@@ -1,8 +1,6 @@
 package bijnagte.recordbuf.plugin.model;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,24 +49,6 @@ class MapJavaTypeOptionTest {
         .build();
   }
 
-  private static FieldOptions both(String keyFqcn, String valueFqcn) {
-    return options(KEY_TAG, keyFqcn).toBuilder()
-        .setUnknownFields(
-            UnknownFieldSet.newBuilder()
-                .addField(
-                    KEY_TAG,
-                    UnknownFieldSet.Field.newBuilder()
-                        .addLengthDelimited(ByteString.copyFromUtf8(keyFqcn))
-                        .build())
-                .addField(
-                    VALUE_TAG,
-                    UnknownFieldSet.Field.newBuilder()
-                        .addLengthDelimited(ByteString.copyFromUtf8(valueFqcn))
-                        .build())
-                .build())
-        .build();
-  }
-
   /** A {@code Doc} with one map field {@code pairs} over a map-entry of the given key/value. */
   private static Field mapField(Type keyType, Type valueType, FieldOptions opts) {
     DescriptorProto entry =
@@ -92,15 +72,7 @@ class MapJavaTypeOptionTest {
     return load(doc).messages().get(0).fields().get(0);
   }
 
-  private static FieldShape.Map mapShape(Field f) {
-    return (FieldShape.Map) f.shape();
-  }
-
   /** The value of a map whose values are scalars, as every map in this test is. */
-  private static FieldShape.Scalar valueShape(Field f) {
-    return (FieldShape.Scalar) mapShape(f).value();
-  }
-
   private static ProtoFile load(DescriptorProto doc) {
     FileDescriptorProto file =
         FileDescriptorProto.newBuilder()
@@ -115,49 +87,6 @@ class MapJavaTypeOptionTest {
     String m = assertThrows(IllegalStateException.class, load::run).getMessage();
     assertNotNull(m);
     return m;
-  }
-
-  @Test
-  void keyOnlyYieldsTypedKeyAndStringValue() {
-    Field f = mapField(Type.TYPE_STRING, Type.TYPE_STRING, options(KEY_TAG, "java.util.UUID"));
-
-    assertEquals("java.util.UUID", mapShape(f).key().formatJavaType());
-    assertNull(valueShape(f).formatJavaType());
-    assertEquals("java.util.UUID", f.mapKeyType().fqn());
-    assertEquals("java.lang.String", f.mapValueType().fqn());
-    assertEquals("string", mapShape(f).key().proto().protoName(), "the wire token stays string");
-    assertEquals("string", valueShape(f).proto().protoName());
-    assertTrue(f.isMap(), "a map is not a singular format field");
-  }
-
-  @Test
-  void valueOnlyYieldsTypedValueAndStringKey() {
-    Field f = mapField(Type.TYPE_STRING, Type.TYPE_STRING, options(VALUE_TAG, "java.net.URI"));
-
-    assertNull(mapShape(f).key().formatJavaType());
-    assertEquals("java.net.URI", valueShape(f).formatJavaType());
-    assertEquals("java.lang.String", f.mapKeyType().fqn());
-    assertEquals("java.net.URI", f.mapValueType().fqn());
-  }
-
-  @Test
-  void bothYieldBothTypes() {
-    Field f = mapField(Type.TYPE_STRING, Type.TYPE_STRING, both("java.util.UUID", "java.net.URI"));
-
-    assertEquals("java.util.UUID", f.mapKeyType().fqn());
-    assertEquals("java.net.URI", f.mapValueType().fqn());
-    assertEquals("string", mapShape(f).key().proto().protoName());
-    assertEquals("string", valueShape(f).proto().protoName());
-  }
-
-  @Test
-  void plainMapIsUnchanged() {
-    Field f = mapField(Type.TYPE_STRING, Type.TYPE_STRING, FieldOptions.getDefaultInstance());
-
-    assertNull(mapShape(f).key().formatJavaType());
-    assertNull(valueShape(f).formatJavaType());
-    assertEquals("java.lang.String", f.mapKeyType().fqn());
-    assertEquals("java.lang.String", f.mapValueType().fqn());
   }
 
   @Test

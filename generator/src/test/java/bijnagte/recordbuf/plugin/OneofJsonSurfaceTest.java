@@ -1,6 +1,5 @@
 package bijnagte.recordbuf.plugin;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,9 +18,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * U7 (2026-11-21-005): the flat JSON surface of a oneof on a jackson file -- the unwrapped
- * component, the renamed wrapper values (with their member's (de)serializer pair), the
- * discriminator method, and the {@code @JsonCreator} factory -- and its absence on an opt-out file.
+ * The oneof JSON discriminator collision cases the fixture suite does not set: a discriminator
+ * colliding with a field's JSON name fails generation, while a Java-only accessor collision renames
+ * the discriminator method. The ordinary flat oneof JSON surface is proved end to end by the {@code
+ * Happening} all-oneofs goldens and {@code AllCasesOneofTest}.
  */
 class OneofJsonSurfaceTest {
 
@@ -111,88 +111,6 @@ class OneofJsonSurfaceTest {
       }
     }
     throw new AssertionError("no Event.java in " + resp.getFileList());
-  }
-
-  @Test
-  void componentIsUnwrappedAndWrappersCarryTheMemberNameAndPair() {
-    String src = render(event(true, null, ""));
-
-    assertTrue(
-        src.contains("@JsonUnwrapped @JsonProperty(\"when$\") @Nullable When when"),
-        "the oneof component is @JsonUnwrapped and carries an internal @JsonProperty so the bare"
-            + " oneof name is free for the discriminator: "
-            + src);
-    assertTrue(
-        src.contains(
-            "record AtValue(@JsonProperty(\"at\") @JsonSerialize(using ="
-                + " JavaTimeTemporal.InstantIsoSerializer.class"),
-        "a Timestamp member carries the temporal pair: " + src);
-    assertTrue(
-        src.contains(
-            "record BlobValue(@JsonProperty(\"blob\") @JsonSerialize(using ="
-                + " JsonBytes.B64Serializer.class"),
-        "a bytes member carries the base64 pair: " + src);
-    assertTrue(src.contains("record LabelValue(@JsonProperty(\"label\") String value)"), src);
-  }
-
-  @Test
-  void jacksonRecordsOmitNullProperties() {
-    assertTrue(
-        render(event(true, null, ""))
-            .contains("@JsonInclude(JsonInclude.Include.NON_NULL) public record Event("));
-    assertFalse(render(event(false, null, "")).contains("JsonInclude"));
-  }
-
-  @Test
-  void discriminatorDefaultsToTheOneofNameAndHonorsTheOverride() {
-    String byDefault = render(event(true, null, ""));
-    assertTrue(
-        byDefault.contains("@JsonProperty(\"when\") @Nullable" + " public String whenType()"),
-        byDefault);
-
-    String overridden = render(event(true, "kind", ""));
-    assertTrue(
-        overridden.contains("@JsonProperty(\"kind\") @Nullable" + " public String whenType()"),
-        overridden);
-    assertTrue(
-        overridden.contains("@JsonProperty(\"kind\") @Nullable String whenType,"),
-        "the factory binds the overridden property: " + overridden);
-  }
-
-  @Test
-  void factoryTakesFieldsMembersAndDiscriminatorButNoExtras() {
-    String src = render(event(true, null, ""));
-
-    assertTrue(
-        src.contains(
-            "@JsonCreator public static Event fromJson(@JsonProperty(\"id\") int id, @JsonProperty(\"when\") @Nullable String whenType, @JsonProperty(\"at\")"
-                + " @JsonSerialize(using = JavaTimeTemporal.InstantIsoSerializer.class"),
-        src);
-    assertTrue(
-        src.contains(
-            "@JsonProperty(\"blob\") @JsonSerialize(using = JsonBytes.B64Serializer.class,"
-                + " contentUsing = JsonBytes.B64Serializer.class) @JsonDeserialize(using ="
-                + " JsonBytes.B64Deserializer.class, contentUsing ="
-                + " JsonBytes.B64Deserializer.class) @Nullable Bytes blob,"),
-        src);
-    assertTrue(src.contains("@JsonProperty(\"label\") @Nullable String label) {"), src);
-    assertFalse(src.contains("@JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras)"), src);
-    assertTrue(
-        src.contains(
-            "JsonOneof.select(\"when\", whenType, List.of(\"at\", \"blob\", \"label\"), at, blob,"
-                + " label)"),
-        src);
-    assertTrue(src.contains("return new Event(id, when, null, UnknownFields.empty());"), src);
-  }
-
-  @Test
-  void optOutFileRendersNoOneofJsonSurface() {
-    String src = render(event(false, null, ""));
-
-    assertFalse(src.contains("JsonUnwrapped"), src);
-    assertFalse(src.contains("fromJson"), src);
-    assertFalse(src.contains("whenType"), src);
-    assertTrue(src.contains("record LabelValue(String value)"), src);
   }
 
   @Test
