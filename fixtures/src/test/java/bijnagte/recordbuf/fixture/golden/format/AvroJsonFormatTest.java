@@ -11,7 +11,7 @@ import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.jackson.avro.DynAvro;
 import bijnagte.recordbuf.fixture.jackson.avro.rec.Dyn;
-import bijnagte.recordbuf.fixture.mapvalues.rec.MapValues;
+import bijnagte.recordbuf.fixture.all.rec.Hue;
 import bijnagte.recordbuf.json.DynamicWkt;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
@@ -156,15 +156,15 @@ class AvroJsonFormatTest {
     }
   }
 
-  /** A message of a proto generated without Avro has no converter, so the format is skipped. */
+  /** An enum has no Avro converter, so the format is skipped. */
   @Test
   void recordWithoutConverter_reportsNotApplicable() {
-    MapValues noConverter = MapValues.builder().build();
+    Hue noConverter = Hue.HUE_RED;
 
     String reason = format.notApplicableReason(noConverter).orElseThrow();
 
-    assertTrue(reason.contains("MapValuesAvroConverter"), reason);
-    assertTrue(reason.contains(MapValues.class.getName()), reason);
+    assertTrue(reason.contains("HueAvroConverter"), reason);
+    assertTrue(reason.contains(Hue.class.getName()), reason);
 
     GoldenCase goldenCase =
         GoldenCase.builder(FAMILY, "no-converter", noConverter)
@@ -183,7 +183,7 @@ class AvroJsonFormatTest {
   @Test
   void recordWithoutConverter_declaredApplicable_failsConstruction() {
     GoldenCase.Builder builder =
-        GoldenCase.builder(FAMILY, "no-converter", MapValues.builder().build());
+        GoldenCase.builder(FAMILY, "no-converter", Hue.HUE_RED);
     builder.lossless(format);
 
     IllegalStateException error =

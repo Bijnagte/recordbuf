@@ -2,7 +2,7 @@ package bijnagte.recordbuf.fixture.jackson;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import bijnagte.recordbuf.fixture.fixed.rec.Sample;
+import bijnagte.recordbuf.fixture.all.rec.Scalars;
 import bijnagte.recordbuf.fixture.jacksonformat.rec.Probe;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import java.time.Duration;
@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import bijnagte.recordbuf.fixture.wellknown.rec.Sample;
 
 /**
  * JSON is not held to the proto3 JSON mapping, but a record round-tripped through it must come back
@@ -25,20 +26,20 @@ class JacksonResolutionTest {
     return M.readValue(M.writeValueAsString(value), type);
   }
 
-  private static Sample scalars(int i32, long i64, double dbl, float flt) {
-    return Sample.builder()
-        .a(i32)
-        .b(i32)
-        .c(i64)
-        .d(i64)
-        .e(i32)
-        .f(i64)
-        .g(i32)
-        .h(i64)
-        .i(dbl)
-        .j(flt)
-        .k(i32)
-        .l(i64)
+  private static Scalars scalars(int i32, long i64, double dbl, float flt) {
+    return Scalars.builder()
+        .u32(i32)
+        .i32(i32)
+        .i64(i64)
+        .u64(i64)
+        .f32(i32)
+        .f64(i64)
+        .sf32(i32)
+        .sf64(i64)
+        .dbl(dbl)
+        .flt(flt)
+        .s32(i32)
+        .s64(i64)
         .build();
   }
 
@@ -47,8 +48,8 @@ class JacksonResolutionTest {
     // -1 is the uint32 / uint64 / fixed maximum in its signed Java carrier.
     for (int i32 : new int[] {Integer.MIN_VALUE, Integer.MAX_VALUE, -1, 0}) {
       for (long i64 : new long[] {Long.MIN_VALUE, Long.MAX_VALUE, -1L, (1L << 53) + 1}) {
-        Sample s = scalars(i32, i64, 0, 0);
-        assertEquals(s, roundTrip(s, Sample.class));
+        Scalars s = scalars(i32, i64, 0, 0);
+        assertEquals(s, roundTrip(s, Scalars.class));
       }
     }
   }
@@ -63,10 +64,10 @@ class JacksonResolutionTest {
     };
     for (double dbl : doubles) {
       for (float flt : floats) {
-        Sample s = scalars(0, 0, dbl, flt);
+        Scalars s = scalars(0, 0, dbl, flt);
         // Record equality compares double/float components bit-wise (Double.compare), so -0.0
         // must come back as -0.0.
-        assertEquals(s, roundTrip(s, Sample.class), dbl + " / " + flt);
+        assertEquals(s, roundTrip(s, Scalars.class), dbl + " / " + flt);
       }
     }
   }
@@ -75,8 +76,8 @@ class JacksonResolutionTest {
   void nonFiniteFloatingPointRoundTrips() {
     for (double dbl :
         new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
-      Sample s = scalars(0, 0, dbl, (float) dbl);
-      assertEquals(s, roundTrip(s, Sample.class), Double.toString(dbl));
+      Scalars s = scalars(0, 0, dbl, (float) dbl);
+      assertEquals(s, roundTrip(s, Scalars.class), Double.toString(dbl));
     }
   }
 
@@ -101,20 +102,20 @@ class JacksonResolutionTest {
             Duration.ofSeconds(Long.MIN_VALUE),
             Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
             Duration.ofNanos(-1))) {
-      var sample = bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().span(span).build();
+      var sample = Sample.builder().span(span).build();
 
       assertEquals(
-          sample, roundTrip(sample, bijnagte.recordbuf.fixture.wellknown.rec.Sample.class));
+          sample, roundTrip(sample, Sample.class));
     }
   }
 
   /** A missing or null scalar is its proto3 default, as on the wire. */
   @Test
   void missingAndNullPrimitivesReadAsTheirDefaults() {
-    Sample defaults = Sample.builder().build();
+    Scalars defaults = Scalars.builder().build();
 
-    assertEquals(defaults, M.readValue("{}", Sample.class));
-    assertEquals(defaults, M.readValue("{\"c\":null,\"i\":null,\"j\":null}", Sample.class));
+    assertEquals(defaults, M.readValue("{}", Scalars.class));
+    assertEquals(defaults, M.readValue("{\"i64\":null,\"dbl\":null,\"flt\":null}", Scalars.class));
   }
 
   /** The canonical {seconds, nanos} Duration renders at any length, not just under ~292 years. */

@@ -31,6 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import bijnagte.recordbuf.fixture.all.rec.Scalars;
 
 /**
  * R9/KTD7 (GraphQL bridge, U5): a select-all query over records of existing fixture families
@@ -160,33 +161,32 @@ class GraphQlJacksonParityTest {
   @Test
   void everyNumericScalarIncludingInt64MinAndUint64MaxRendersAsJackson() {
     assertParity(
-        bijnagte.recordbuf.fixture.fixed.rec.Sample.builder()
-            .a(-1) // uint32 max: the signed bit pattern
-            .b(Integer.MIN_VALUE)
-            .c(Long.MIN_VALUE)
-            .d(-1L) // uint64 max: the signed bit pattern
-            .e(7)
-            .f(Long.MAX_VALUE)
-            .g(-5)
-            .h(Long.MIN_VALUE + 1)
-            .i(1.5)
-            .j(2.5f)
-            .k(-3)
-            .l(Long.MAX_VALUE)
+        Scalars.builder()
+            .u32(-1) // uint32 max: the signed bit pattern
+            .i32(Integer.MIN_VALUE)
+            .i64(Long.MIN_VALUE)
+            .u64(-1L) // uint64 max: the signed bit pattern
+            .f32(7)
+            .f64(Long.MAX_VALUE)
+            .sf32(-5)
+            .sf64(Long.MIN_VALUE + 1)
+            .dbl(1.5)
+            .flt(2.5f)
+            .s32(-3)
+            .s64(Long.MAX_VALUE)
             .build());
   }
 
   @Test
   void aRecordOfDefaultsRendersAsJackson() {
-    assertParity(bijnagte.recordbuf.fixture.fixed.rec.Sample.builder().build());
+    assertParity(Scalars.builder().build());
   }
 
   @Test
   void bytesRenderAsBase64() {
     assertParity(
-        bijnagte.recordbuf.fixture.bytes.rec.Sample.builder()
-            .a(Bytes.of(new byte[] {0, 1, 127, (byte) 128, (byte) 255}))
-            .b(Bytes.of(new byte[0]))
+        Scalars.builder()
+            .blob(Bytes.of(new byte[] {0, 1, 127, (byte) 128, (byte) 255}))
             .build());
   }
 

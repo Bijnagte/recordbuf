@@ -1,6 +1,6 @@
 package bijnagte.recordbuf.fixture.jackson;
 
-import bijnagte.recordbuf.fixture.bytes.rec.Sample;
+import bijnagte.recordbuf.fixture.all.rec.Scalars;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Full;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Inner;
@@ -14,6 +14,7 @@ import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import bijnagte.recordbuf.fixture.wellknown.rec.Sample;
 
 /**
  * The golden cases of family {@code jackson-roundtrip}, migrated from {@code JacksonRoundTripTest}:
@@ -42,7 +43,7 @@ public final class JacksonRoundTripCases extends JacksonGoldenCases {
     return List.of(
         build(jacksonLossless(FAMILY, "full", full())),
         fullWithExtrasCase(),
-        build(jacksonLossless(FAMILY, "bytes-sample", bytesSample())),
+        build(jacksonLossless("all-scalars", "scalars-blob-invalid-utf8", bytesSample())),
         build(jacksonLossless(FAMILY, "wellknown-sample", wellKnownSample())),
         build(jacksonLossless(FAMILY, "wellknown-sparse", wellKnownSparse())));
   }
@@ -87,14 +88,14 @@ public final class JacksonRoundTripCases extends JacksonGoldenCases {
         .build();
   }
 
-  /** A {@code bytes} sample with an invalid-UTF-8 value and an empty one. */
-  public static Sample bytesSample() {
-    return Sample.builder().a(Bytes.of(new byte[] {(byte) 0xc3, 0x28})).b(Bytes.empty()).build();
+  /** A {@code bytes} sample with an invalid-UTF-8 value. */
+  public static Scalars bytesSample() {
+    return Scalars.builder().blob(Bytes.of(new byte[] {(byte) 0xc3, 0x28})).build();
   }
 
   /** A {@code wellknown} sample with every field set, among them a negative duration. */
-  public static bijnagte.recordbuf.fixture.wellknown.rec.Sample wellKnownSample() {
-    return bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder()
+  public static Sample wellKnownSample() {
+    return Sample.builder()
         .at(AT)
         .span(Duration.ofMillis(-1500))
         .mask(FieldMask.of("id", "user.display_name"))
@@ -111,7 +112,7 @@ public final class JacksonRoundTripCases extends JacksonGoldenCases {
   }
 
   /** A {@code wellknown} sample with only {@code at} set: absent values are omitted. */
-  public static bijnagte.recordbuf.fixture.wellknown.rec.Sample wellKnownSparse() {
-    return bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().at(AT).build();
+  public static Sample wellKnownSparse() {
+    return Sample.builder().at(AT).build();
   }
 }

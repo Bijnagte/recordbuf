@@ -1,9 +1,0 @@
-{
-  "singularColor" : "GREEN",
-  "singularKind" : "BETA",
-  "repeatedKinds" : [ ],
-  "repeatedColors" : [ ],
-  "unpackedKinds" : [ "ALPHA", "NEG", "KIND_ZERO" ],
-  "choice" : "picked",
-  "picked" : "NEG"
-}

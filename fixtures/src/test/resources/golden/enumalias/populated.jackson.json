@@ -1,4 +1,0 @@
-{
-  "singularFlavor" : "FOO",
-  "repeatedFlavors" : [ "BAR", "FOO" ]
-}

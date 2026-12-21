@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import bijnagte.recordbuf.fixture.combined.rec.Compat;
+import bijnagte.recordbuf.fixture.all.rec.Combined;
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenFormat;
@@ -120,9 +120,9 @@ class JacksonFormatTest {
         Map.of(
             "zulu", 8, "mike", 4, "bravo", 2, "papa", 6, "alpha", 1, "tango", 7, "charlie", 3,
             "echo", 5);
-    Compat compat = Compat.builder().m(unordered).build();
+    Combined combined = Combined.builder().m(unordered).build();
 
-    JsonNode m = new JsonMapper().readTree(format.serialize(compat)).get("m");
+    JsonNode m = new JsonMapper().readTree(format.serialize(combined)).get("m");
 
     assertEquals(
         List.of("alpha", "bravo", "charlie", "echo", "mike", "papa", "tango", "zulu"),

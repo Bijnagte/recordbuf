@@ -6,13 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import bijnagte.recordbuf.avro.wrapper.RecordWrapper;
+import bijnagte.recordbuf.fixture.all.ScalarsAvro;
+import bijnagte.recordbuf.fixture.all.rec.Scalars;
+import bijnagte.recordbuf.fixture.all.rec.ScalarsAvroConverter;
 import bijnagte.recordbuf.fixture.graphqledges.DuoAvro;
 import bijnagte.recordbuf.fixture.graphqledges.parts.rec.Badge;
 import bijnagte.recordbuf.fixture.graphqledges.rec.Duo;
 import bijnagte.recordbuf.fixture.graphqledges.rec.DuoAvroConverter;
-import bijnagte.recordbuf.fixture.i32.SampleAvro;
-import bijnagte.recordbuf.fixture.i32.rec.Sample;
-import bijnagte.recordbuf.fixture.i32.rec.SampleAvroConverter;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
@@ -25,20 +25,20 @@ class NativeAvroModeTest {
 
   @Test
   void aRecordConvertsToTheSpecificRecordAndBackThroughItsConverter() throws IOException {
-    Sample original = Sample.builder().a(42).build();
+    Scalars original = Scalars.builder().i32(42).build();
 
-    SampleAvro specific = SampleAvroConverter.fromRecord(original);
+    ScalarsAvro specific = ScalarsAvroConverter.fromRecord(original);
 
-    assertEquals(42, specific.getA());
-    assertEquals(original, SampleAvroConverter.toRecord(specific));
+    assertEquals(42, specific.getI32());
+    assertEquals(original, ScalarsAvroConverter.toRecord(specific));
     ByteBuffer encoded = specific.toByteBuffer();
-    assertEquals(original, SampleAvroConverter.toRecord(SampleAvro.fromByteBuffer(encoded)));
+    assertEquals(original, ScalarsAvroConverter.toRecord(ScalarsAvro.fromByteBuffer(encoded)));
   }
 
   @Test
   void nativeModeGeneratesNoWrapper() {
-    assertFalse(RecordWrapper.class.isAssignableFrom(SampleAvro.class));
-    assertThrows(NoSuchMethodException.class, () -> SampleAvro.class.getMethod("record"));
+    assertFalse(RecordWrapper.class.isAssignableFrom(ScalarsAvro.class));
+    assertThrows(NoSuchMethodException.class, () -> ScalarsAvro.class.getMethod("record"));
   }
 
   /**
