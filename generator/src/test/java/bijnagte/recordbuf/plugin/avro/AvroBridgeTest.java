@@ -27,6 +27,7 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -204,15 +205,42 @@ class AvroBridgeTest {
         });
     BridgeContext wrapperMode = contextWith(BridgeContext.parse("avro_mode=direct"));
 
-    List<String> names =
-        bridge.emit(holderFile(), wrapperMode).stream()
-            .map(CodeGeneratorResponse.File::getName)
-            .toList();
+    Map<String, String> files = byName(bridge.emit(holderFile(), wrapperMode));
 
-    assertTrue(names.contains("a/HolderAvro.java"), names.toString());
-    assertTrue(names.contains("b/FarAvro.java"), names.toString());
-    assertTrue(names.contains("b/RecordbufUnknownField.java"), names.toString());
-    assertTrue(names.stream().noneMatch(name -> name.endsWith("Converter.java")), names.toString());
+    assertWrapper(required(files, "a/HolderAvro.java"), "a/HolderAvro.java");
+    assertWrapper(required(files, "b/FarAvro.java"), "b/FarAvro.java");
+    assertTrue(files.containsKey("b/RecordbufUnknownField.java"), files.keySet().toString());
+    assertTrue(
+        files.keySet().stream().noneMatch(name -> name.endsWith("Converter.java")),
+        files.keySet().toString());
+  }
+
+  @Test
+  void nativeModeEmitsSpecificCompilerClassesAndConvertersAndNoWrappers() {
+    // The SpecificCompiler triple per message: the specific class, its converter and its .avsc.
+    // A wrapper and a specific class share the <Name>Avro.java file name, so the shapes are told
+    // apart by content: SpecificCompiler marks its classes and extends SpecificRecordBase, while
+    // a wrapper extends RecordWrapper and carries no such mark.
+    Map<String, String> files = byName(new AvroBridge().emit(holderFile(), context()));
+
+    assertSpecific(required(files, "a/HolderAvro.java"), "a/HolderAvro.java");
+    assertSpecific(required(files, "b/FarAvro.java"), "b/FarAvro.java");
+    assertSpecific(required(files, "b/RecordbufUnknownField.java"), "b/RecordbufUnknownField.java");
+    for (String converter : List.of("a/HolderAvroConverter.java", "b/FarAvroConverter.java")) {
+      String source = required(files, converter);
+      assertTrue(source.contains("fromRecord("), converter);
+      assertTrue(source.contains("toRecord("), converter);
+      assertFalse(source.contains("Avro wrapper of the"), converter);
+    }
+    assertTrue(files.containsKey("a/HolderAvroSchema.avsc"), files.keySet().toString());
+    // A reached (non-root) message's schema is named after its specific record, not its package.
+    assertTrue(files.containsKey("a/FarAvroAvroSchema.avsc"), files.keySet().toString());
+    files.forEach((name, content) -> {
+      if (name.endsWith(".java") && !name.endsWith("Converter.java")) {
+        assertFalse(content.contains("Avro wrapper of the"), name + " is a wrapper");
+        assertFalse(content.contains("RecordWrapper"), name + " is a wrapper");
+      }
+    });
   }
 
   @Test
@@ -222,14 +250,44 @@ class AvroBridgeTest {
           throw new AssertionError("SpecificCompiler ran with no avro_mode setting");
         });
 
-    List<String> names =
-        bridge.emit(holderFile(), contextWith(BridgeContext.empty())).stream()
-            .map(CodeGeneratorResponse.File::getName)
-            .toList();
+    Map<String, String> files =
+        byName(bridge.emit(holderFile(), contextWith(BridgeContext.empty())));
 
-    assertTrue(names.contains("a/HolderAvro.java"), names.toString());
-    assertTrue(names.contains("b/FarAvro.java"), names.toString());
-    assertTrue(names.stream().noneMatch(name -> name.endsWith("Converter.java")), names.toString());
+    assertWrapper(required(files, "a/HolderAvro.java"), "a/HolderAvro.java");
+    assertWrapper(required(files, "b/FarAvro.java"), "b/FarAvro.java");
+    assertTrue(
+        files.keySet().stream().noneMatch(name -> name.endsWith("Converter.java")),
+        files.keySet().toString());
+  }
+
+  private static Map<String, String> byName(List<CodeGeneratorResponse.File> files) {
+    Map<String, String> out = new LinkedHashMap<>();
+    for (CodeGeneratorResponse.File file : files) {
+      out.put(file.getName(), file.getContent());
+    }
+    return out;
+  }
+
+  private static String required(Map<String, String> files, String name) {
+    return Objects.requireNonNull(files.get(name), name + " in " + files.keySet());
+  }
+
+  private static void assertWrapper(String source, String name) {
+    assertTrue(source.contains("Avro wrapper of the"), name + " is not a wrapper");
+    assertTrue(source.contains("RecordWrapper"), name + " does not extend RecordWrapper");
+    assertFalse(
+        source.contains("@org.apache.avro.specific.AvroGenerated"),
+        name + " came from SpecificCompiler");
+    assertFalse(source.contains("SpecificRecordBase"), name + " is a specific record");
+  }
+
+  private static void assertSpecific(String source, String name) {
+    assertTrue(
+        source.contains("@org.apache.avro.specific.AvroGenerated"),
+        name + " did not come from SpecificCompiler");
+    assertTrue(source.contains("SpecificRecordBase"), name + " does not extend SpecificRecordBase");
+    assertFalse(source.contains("Avro wrapper of the"), name + " is a wrapper");
+    assertFalse(source.contains("RecordWrapper"), name + " is a wrapper");
   }
 
   @Test

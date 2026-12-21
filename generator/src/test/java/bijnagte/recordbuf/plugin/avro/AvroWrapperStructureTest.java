@@ -228,10 +228,21 @@ class AvroWrapperStructureTest {
           files.containsKey(SMALL_PACKAGE + "/rec/" + message + "AvroConverter.java"),
           files.keySet().toString());
       assertTrue(files.containsKey(SMALL_PACKAGE + "/" + message + "Avro.java"));
+      // A wrapper and a specific class share the <Name>Avro.java file name: the specific class
+      // is marked by SpecificCompiler and extends SpecificRecordBase, a wrapper does not.
+      String specific =
+          Objects.requireNonNull(files.get(SMALL_PACKAGE + "/" + message + "Avro.java"));
+      assertTrue(
+          specific.contains("@org.apache.avro.specific.AvroGenerated"), message + "Avro.java");
+      assertTrue(specific.contains("SpecificRecordBase"), message + "Avro.java");
+      assertFalse(specific.contains("Avro wrapper of the"), message + "Avro.java");
+      assertFalse(specific.contains("RecordWrapper"), message + "Avro.java");
+      String converter =
+          Objects.requireNonNull(
+              files.get(SMALL_PACKAGE + "/rec/" + message + "AvroConverter.java"));
+      assertTrue(converter.contains("fromRecord("), message + "AvroConverter.java");
+      assertTrue(converter.contains("toRecord("), message + "AvroConverter.java");
     }
-    assertTrue(
-        Objects.requireNonNull(files.get(SMALL_PACKAGE + "/PairAvro.java"))
-            .contains("@org.apache.avro.specific.AvroGenerated"));
   }
 
   @Test
