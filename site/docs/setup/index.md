@@ -31,7 +31,7 @@ Generated code never depends on the generator. What it needs depends on the bind
 | Avro bridge (default on) | `recordbuf-avro` (brings `org.apache.avro:avro`) |
 | GraphQL bridge (opt-in) | `recordbuf-graphql` (brings graphql-java and `recordbuf-json`). Federated apps also add `com.apollographql.federation:federation-graphql-java-support` |
 | gRPC stubs (default on for a `.proto` that declares a `service`) | `recordbuf-grpc` (brings grpc-java's `grpc-api` and `grpc-stub`), plus a grpc-java transport such as `grpc-netty-shaded` to run a server or channel |
-| `protobuf_java` interop | protobuf-java classes generated from the same `.proto` (`protobufJava = true` in the Gradle plugin, or keep protoc's built-in `java` output on) |
+| protobuf-java interop | protobuf-java classes generated from the same `.proto` (`protoMode = "both"` in the Gradle plugin, or keep protoc's built-in `java` output on) |
 
 ## Plugin parameters
 

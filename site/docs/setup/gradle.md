@@ -111,8 +111,8 @@ Settings live in a `recordbuf` block. The ones in the block itself apply to ever
             named("main") {
                 // Add a proto directory (src/main/proto stays), or replace the list with setSrcDirs(...).
                 srcDir("../proto")
-                // Also generate protoc's own Java classes, for the protobuf_java interop.
-                protobufJava = true
+                // Also generate protoc's own Java classes, for the Interop converter.
+                protoMode = "both"
             }
             named("test") {
                 // Override a project-wide setting for this source set only.
@@ -137,8 +137,8 @@ Settings live in a `recordbuf` block. The ones in the block itself apply to ever
             named('main') {
                 // Add a proto directory (src/main/proto stays), or replace the list with setSrcDirs(...).
                 srcDir '../proto'
-                // Also generate protoc's own Java classes, for the protobuf_java interop.
-                protobufJava = true
+                // Also generate protoc's own Java classes, for the Interop converter.
+                protoMode = "both"
             }
             named('test') {
                 // Override a project-wide setting for this source set only.
@@ -148,9 +148,10 @@ Settings live in a `recordbuf` block. The ones in the block itself apply to ever
     }
     ```
 
-- **Typed properties.** Each [plugin parameter](../reference/plugin-parameters.md) with a switch or a value has a property of the same meaning: `avro`, `avroLogicalTypes`, `avroNative`, `graphql`, `graphqlPlainTypes`, `grpc`, `jsonSchema`, `jsonSchemaVersion`, `micronautSerde`, `nativeImage`, `packageSuffix`, `viewPrefix` and `viewSuffix`. Switches take `true` and `false`, not `on` and `off`. A property you do not set passes nothing, so the generator's own default applies. The [parameter table](../reference/plugin-parameters.md) names the property for each parameter.
+- **Typed properties.** Each [plugin parameter](../reference/plugin-parameters.md) with a switch or a value has a property of the same meaning: `avro`, `avroLogicalTypes`, `avroMode`, `protoMode`, `graphql`, `graphqlPlainTypes`, `grpc`, `jsonSchema`, `jsonSchemaVersion`, `micronautSerde`, `nativeImage`, `packageSuffix`, `viewPrefix` and `viewSuffix`. Switches take `true` and `false`, not `on` and `off`. A property you do not set passes nothing, so the generator's own default applies. The [parameter table](../reference/plugin-parameters.md) names the property for each parameter.
 - **`option("key=value")`.** Passes a plugin parameter as it is written in the table, for any parameter the typed properties do not cover. A raw option wins over a typed property with the same key, and a source set's own options win over the project-wide ones.
-- **`protobufJava`.** Off by default. When on, the same run also writes protoc's built-in Java classes for your protos, which the [`protobuf_java` interop](../guides/protobuf-java.md) needs. Use `packageSuffix` so the records and those classes do not share a package.
+- **`protoMode`.** `direct` (the default), `native` or `both`. `both` also writes protoc's built-in Java classes for your protos and a nested `Interop` converter per message, for the [protobuf-java interop](../guides/protobuf-java.md); `native` writes those without the recordbuf codec. When unset, `native` and `both` default `packageSuffix` to `.rec` so the records and those classes do not share a package.
+- **`avroMode`.** `direct` (the default) or `native`: Avro wrappers, or Avro's own `SpecificCompiler` classes plus converters.
 - **`srcDir(...)` and `setSrcDirs(...)`.** A source set's protos default to `src/<sourceSet>/proto`. Each directory is an import root. A directory that does not exist is skipped.
 - **`protocVersion`.** The `protoc` the plugin runs, as `recordbuf { protocVersion = "..." }`. It defaults to the protobuf version this plugin release was built with.
 - **Include-only protos.** To import protos you do not want to generate, add a directory with `include(...)` inside a source set, or put a dependency on the source set's import configuration: `recordbufImport` for `main` and `<sourceSet>RecordbufImport` (`testRecordbufImport`) for the others. A jar on it has its `.proto` files extracted and put on the include path.
@@ -183,7 +184,7 @@ For each source set the plugin registers a `generate<SourceSet>Recordbuf` task (
 | Output | Directory | Registered as |
 |---|---|---|
 | Generated records, codecs and the Java for the other bridges | `build/generated/sources/recordbuf/<sourceSet>/java` | Java sources |
-| protoc's Java classes (only with `protobufJava`) | `build/generated/sources/recordbuf/<sourceSet>/protobuf-java` | Java sources |
+| protoc's Java classes (only with `protoMode` of `native` or `both`) | `build/generated/sources/recordbuf/<sourceSet>/protobuf-java` | Java sources |
 | Every file that is not Java: `.graphqls`, `.schema.json`, `META-INF/native-image/**` | `build/generated/resources/recordbuf/<sourceSet>` | resources |
 
 Resources are on the classpath and in the jar with no copy step. The task is incremental and cacheable, and it deletes its output first, so the output of a deleted proto goes away with it.
@@ -203,7 +204,7 @@ The generator needs Java 25. The plugin runs it in a separate worker process on 
 
 ## Already using `com.google.protobuf`
 
-Projects that already generate through the [protobuf Gradle plugin](https://github.com/google/protobuf-gradle-plugin) can keep doing so with the recipe below. The recordbuf plugin does not need it, and the two can be applied to the same project: their task and extension names do not clash. A common split is to leave protoc's Java and gRPC classes to the protobuf plugin and let recordbuf generate the records, with `protobufJava` off.
+Projects that already generate through the [protobuf Gradle plugin](https://github.com/google/protobuf-gradle-plugin) can keep doing so with the recipe below. The recordbuf plugin does not need it, and the two can be applied to the same project: their task and extension names do not clash. A common split is to leave protoc's Java and gRPC classes to the protobuf plugin and let recordbuf generate the records, with `protoMode` left at `direct`.
 
 This recipe uses the protobuf plugin to download `protoc`, and the build downloads the recordbuf generator, a per-platform zip on the GitHub release, unpacks it, and points the protobuf plugin at its launcher. The libraries come from Maven Central.
 
@@ -354,7 +355,7 @@ Run `./gradlew build`. The generated records are under `build/generated/sources/
 ### Variations
 
 - **Plugin parameters.** Set `option("avro=off")` inside the plugin block, for example `plugins { create("recordbuf") { option("package_suffix=.rec") } }`. Parameters are listed under [Plugin parameters](../reference/plugin-parameters.md).
-- **Keep protobuf-java classes too.** Drop the `builtins { remove … }` line. This is needed for the `protobuf_java` [interop](../guides/protobuf-java.md). Add `com.google.protobuf:protobuf-java` as an `implementation` dependency if you do not already get it from `recordbuf-runtime`.
+- **Keep protobuf-java classes too.** Drop the `builtins { remove … }` line, or set `protoMode = "both"` so the recordbuf run writes them itself. This is what the [interop](../guides/protobuf-java.md) needs. Add `com.google.protobuf:protobuf-java` as an `implementation` dependency if you do not already get it from `recordbuf-runtime`.
 - **GraphQL.** Add `recordbuf-graphql` and pass the plugin parameter `graphql=on`.
 - **gRPC.** If a `.proto` declares a `service`, add `recordbuf-grpc`: its [gRPC stubs](../reference/grpc.md) are generated by default. Pass `grpc=off` to skip them.
 - **JSON Schema.** Pass the plugin parameter `jsonschema=on` (and optionally `jsonschema_version=2020-12`). It needs no extra dependency: the output is a `.schema.json` file. See [JSON Schema bridge](../reference/json-schema.md).

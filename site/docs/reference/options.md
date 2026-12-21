@@ -10,7 +10,6 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 |---|---|---|
 | `java_interface` (repeated) | message | Adds `implements <fqn>` to the record |
 | `java_enum_interface` (repeated) | enum | Adds `implements <fqn>` to the enum |
-| `protobuf_java = "<java_package>"` | message | Generates a nested `Interop` with `from(X)` / `to(R)` to the protobuf-java class `X` in that package |
 | `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
 | `avro_logical_types = true\|false` | file | Switches Avro logical types for the file's [format fields](#format-fields) (default: the `avro_logical_types` plugin parameter, else **on**). `false` opts out. See [Avro logical types](#avro-logical-types) |
 | `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |

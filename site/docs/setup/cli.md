@@ -36,7 +36,8 @@ Both commands take the same options. The bridge flags are three-valued: leave on
 |---|---|
 | `--avro[=false]` | `avro` |
 | `--avro-logical-types[=false]` | `avro_logical_types` |
-| `--avro-native[=false]` | `avro_native` |
+| `--proto-mode <direct\|native\|both>` | `proto_mode` |
+| `--avro-mode <direct\|native>` | `avro_mode` |
 | `--graphql[=false]` | `graphql` |
 | `--graphql-plain-types <Type+Type>` | `graphql_plain_types` |
 | `--grpc[=false]` | `grpc` |

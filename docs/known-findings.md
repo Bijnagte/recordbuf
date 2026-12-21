@@ -53,7 +53,7 @@ should either rename the interface or fail generation with a clear message.
 
 ## Avro specific records are not reproducible byte for byte (fixed)
 
-Native mode only (`avro_native=on`): the default wrapper mode runs no `SpecificCompiler`, so it has
+Native mode only (`avro_mode=native`): the default wrapper mode runs no `SpecificCompiler`, so it has
 no such source to scramble. In native mode the plugin runs Avro's `SpecificCompiler` in-process and
 ships the `<Name>Avro` source it produces. For a record with logical-type fields, the compiler emits the
 `addLogicalTypeConversion` lines in hash-set order, scrambled relative to the schema (seen on

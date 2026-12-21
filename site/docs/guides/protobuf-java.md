@@ -31,22 +31,11 @@ recordbuf replaces the protobuf-java **message classes** with Java records, and 
 Two ways to avoid a big-bang migration:
 
 1. **A package suffix.** Pass the plugin parameter `package_suffix=.rec` (`packageSuffix = ".rec"` in the Gradle plugin's `recordbuf` block). Records are then generated into `<java_package>.rec`, next to protobuf-java classes generated from the same `.proto` in the natural package.
-2. **Keep the protobuf-java output on.** With the [Gradle plugin](../setup/gradle.md#settings), set `protobufJava = true` on the source set. With the [protobuf Gradle plugin](../setup/gradle.md#already-using-comgoogleprotobuf) or [Maven](../setup/maven.md) recipe, leave the built-in `java` output enabled instead of removing it. `recordbuf-runtime` already brings `com.google.protobuf:protobuf-java`.
+2. **Generate both surfaces.** Set `protoMode = "both"` on the source set (Gradle), `<protoMode>both</protoMode>` (Maven), or `--proto-mode both` (CLI). The same run then writes records, the codec, protobuf-java classes and the `Interop` converter for every message. `recordbuf-runtime` already brings `com.google.protobuf:protobuf-java`.
 
 ## The interop converter
 
-Opt a message in with the `protobuf_java` option, naming the Java package of the protobuf-java class:
-
-```proto
-import "recordbuf_options.proto";
-
-message Sub {
-  option (recordbuf.protobuf_java) = "com.example.pb";
-  string text = 1;
-}
-```
-
-recordbuf then generates a nested `Interop` on the record that converts field by field, including oneofs:
+`proto_mode=native` and `proto_mode=both` generate a nested `Interop` on every record that converts field by field, including oneofs:
 
 ```java
 SubOuterClass.Sub pb = ...;                  // protobuf-java message
@@ -58,9 +47,8 @@ Use it at the seams of a gradual migration: keep calling protobuf-java APIs at t
 
 ## Moving a codebase
 
-1. Add the build setup ([Gradle](../setup/gradle.md) or [Maven](../setup/maven.md)) with `package_suffix=.rec` and the protobuf-java output on, as above.
-2. Opt messages into the interop converter with `protobuf_java`.
-3. Switch services over one at a time, converting at the boundary with `Interop`.
-4. Once nothing references the protobuf-java classes, drop the suffix and the protobuf-java output (`protobufJava`, or the built-in `java` output).
+1. Add the build setup ([Gradle](../setup/gradle.md) or [Maven](../setup/maven.md)) with `protoMode = "both"` (which defaults the package suffix to `.rec`), as above.
+2. Switch services over one at a time, converting at the boundary with `Interop`.
+3. Once nothing references the protobuf-java classes, switch to `protoMode = "direct"` and drop the suffix.
 
 See [Options](../reference/options.md) for every `recordbuf.*` option, and [Generated output](../reference/generated-output.md) for how each proto shape maps to Java.

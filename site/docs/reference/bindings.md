@@ -8,7 +8,7 @@ icon: material/link
 - **gRPC.** Default on for files that declare a `service`. Each service gets a `<Service>Grpc`
   class (server base class, blocking and async stubs) over the records, served by
   `recordbuf-grpc`. See [gRPC stubs](grpc.md).
-- **protobuf-java interop.** Turned on per message with `protobuf_java`. `Sub.Interop.from(x)` / `Sub.Interop.to(r)`
+- **protobuf-java interop.** Generated for every message when `proto_mode` is `native` or `both`. `Sub.Interop.from(x)` / `Sub.Interop.to(r)`
   convert field by field, including oneofs.
 - **Avro.** Default on. For each message it emits a `.avsc` schema and a generated **wrapper**,
   `SubAvro`, in the message's proto package: a specific record that wraps the record and writes and
@@ -78,8 +78,8 @@ message type gets a dedicated value record for that oneof.
 
 ### Native mode
 
-`avro_native=on` (plugin parameter; `--avro-native` on the [command line](../setup/cli.md);
-`avroNative = true` in the [Gradle plugin](../setup/gradle.md)) switches the whole run to Avro's own
+`avro_mode=native` (plugin parameter; `--avro-mode native` on the [command line](../setup/cli.md);
+`avroMode = "native"` in the [Gradle plugin](../setup/gradle.md)) switches the whole run to Avro's own
 classes: the `SpecificCompiler` output `SubAvro`, plus a `SubAvroConverter` (`toRecord` /
 `fromRecord`) next to the record. The wire output is identical. The switch is run-wide and has no file
 option, because a wrapper and a native class would claim the same name; the per-file `avro` option
@@ -93,7 +93,7 @@ still turns the bridge on or off. See [Plugin parameters](plugin-parameters.md).
 | `SubAvroConverter.toRecord(a)` | `a.record()` |
 | `a.toByteBuffer()`, `SubAvro.fromByteBuffer(b)` | the same calls, on the wrapper |
 
-Or set `avroNative = true` to keep the previous classes and converters.
+Or set `avroMode = "native"` to keep the previous classes and converters.
 
 Throughput of the wrappers against the converter path and native Avro classes is recorded in
 [`benchmarks/results/avro-wrappers.md`]({{ repo_url }}/blob/main/benchmarks/results/avro-wrappers{{ ".md" }}).

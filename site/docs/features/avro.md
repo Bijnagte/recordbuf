@@ -163,7 +163,7 @@ assert back.equals(event);
   configure them.
 - **No Avro IDL or `.avsc` input.** The `.proto` is the source; the schema is generated from it.
 - **Flattened views are not flat in Avro.** They stay nested records, matching the protobuf wire.
-- **One mode per run.** `avro_native=on` generates Avro's own `SpecificCompiler` classes with
+- **One mode per run.** `avro_mode=native` generates Avro's own `SpecificCompiler` classes with
   converters instead of wrappers. The bytes are identical, but a run is one mode or the other.
 
 ## Next steps
