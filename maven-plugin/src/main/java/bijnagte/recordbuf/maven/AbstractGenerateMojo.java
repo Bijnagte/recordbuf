@@ -17,12 +17,16 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.execution.MavenSession;
+import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginExecution;
 import org.apache.maven.model.Resource;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
+import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.eclipse.aether.RepositorySystem;
 import org.eclipse.aether.RepositorySystemSession;
 import org.eclipse.aether.repository.RemoteRepository;
@@ -58,6 +62,9 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
 
   @Parameter(defaultValue = "${project.remoteProjectRepositories}", readonly = true)
   private List<RemoteRepository> repositories;
+
+  @Parameter(defaultValue = "${session}", readonly = true, required = true)
+  private MavenSession session;
 
   /** Skips generation. */
   @Parameter(property = "recordbuf.skip", defaultValue = "false")
@@ -97,9 +104,12 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   @Parameter(property = "recordbuf.avroLogicalTypes")
   private @Nullable Boolean avroLogicalTypes;
 
-  /** Native Avro output instead of wrapper classes ({@code --avro-native}). */
-  @Parameter(property = "recordbuf.avroNative")
-  private @Nullable Boolean avroNative;
+  /**
+   * Avro output mode: {@code direct} (the default) for wrapper classes, or {@code native} for
+   * SpecificCompiler classes and converters ({@code --avro-mode}).
+   */
+  @Parameter(property = "recordbuf.avroMode")
+  private @Nullable String avroMode;
 
   /** The GraphQL bridge ({@code --graphql}). */
   @Parameter(property = "recordbuf.graphql")
@@ -141,9 +151,14 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   @Parameter(property = "recordbuf.viewSuffix")
   private @Nullable String viewSuffix;
 
-  /** Also generates protobuf-java's classes for the protos in the same run. Off when unset. */
-  @Parameter(property = "recordbuf.protobufJava", defaultValue = "false")
-  private boolean protobufJava;
+  /**
+   * Proto output mode: {@code direct} (the default) for records and the recordbuf codec, {@code
+   * native} for records, protobuf-java classes and an adapter, or {@code both} for all of them
+   * ({@code --proto-mode}). A mode other than {@code direct} also registers the protobuf-java
+   * output directory.
+   */
+  @Parameter(property = "recordbuf.protoMode")
+  private @Nullable String protoMode;
 
   /**
    * Raw {@code key=value} plugin parameters for keys the typed parameters do not cover. A raw
@@ -165,7 +180,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   /** Where every other generated file goes. */
   abstract File resourcesOutputDirectory();
 
-  /** Where protobuf-java's classes go when {@code protobufJava} is on. */
+  /** Where protobuf-java's classes go when the proto mode is not {@code direct}. */
   abstract File protobufJavaOutputDirectory();
 
   /** Adds a generated Java source root to the project. */
@@ -188,9 +203,14 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   }
 
   private void generate() throws IOException, MojoExecutionException {
+    checkRetiredParameters();
+    validateModes();
     File javaOut = javaOutputDirectory();
     File resourcesOut = resourcesOutputDirectory();
-    File protobufJavaOut = protobufJava ? protobufJavaOutputDirectory() : null;
+    // A location only: the proto mode decides whether protobuf-java classes are generated, so
+    // the directory is registered when the effective mode is not direct.
+    File protobufJavaOut =
+        GeneratorSettings.needsProtobufJava(protoMode) ? protobufJavaOutputDirectory() : null;
     List<File> outputs = new ArrayList<>(List.of(javaOut, resourcesOut));
     if (protobufJavaOut != null) {
       outputs.add(protobufJavaOut);
@@ -271,6 +291,101 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     Resource resources = new Resource();
     resources.setDirectory(resourcesOut.getAbsolutePath());
     addResourceRoot(project, resources);
+  }
+
+  /**
+   * Fails when a retired parameter is still set, naming its replacement. The retired parameters are
+   * not in the descriptor, so Maven would only warn that they are unknown and ignore them; the raw
+   * POM configuration (which Maven never strips) and the command-line properties are checked
+   * instead.
+   */
+  private void checkRetiredParameters() throws MojoExecutionException {
+    if (session != null) {
+      checkRetiredUserProperties(session.getUserProperties());
+    }
+    for (Plugin plugin : configuredPlugins()) {
+      checkRetiredConfiguration(plugin.getConfiguration());
+      for (PluginExecution execution : plugin.getExecutions()) {
+        checkRetiredConfiguration(execution.getConfiguration());
+      }
+    }
+  }
+
+  /** The recordbuf plugin definitions of the effective project, build and plugin management. */
+  private List<Plugin> configuredPlugins() {
+    List<Plugin> plugins = new ArrayList<>();
+    for (Plugin candidate : project.getBuildPlugins()) {
+      if (isThisPlugin(candidate)) {
+        plugins.add(candidate);
+      }
+    }
+    if (project.getPluginManagement() != null) {
+      for (Plugin candidate : project.getPluginManagement().getPlugins()) {
+        if (isThisPlugin(candidate)) {
+          plugins.add(candidate);
+        }
+      }
+    }
+    return plugins;
+  }
+
+  private boolean isThisPlugin(Plugin candidate) {
+    return plugin.getGroupId().equals(candidate.getGroupId())
+        && plugin.getArtifactId().equals(candidate.getArtifactId());
+  }
+
+  /**
+   * Fails when a raw configuration element sets a retired parameter, naming its replacement. The
+   * model declares a configuration as {@code Object}; only an {@code Xpp3Dom} can hold elements.
+   */
+  static void checkRetiredConfiguration(@Nullable Object configuration)
+      throws MojoExecutionException {
+    if (!(configuration instanceof Xpp3Dom dom)) {
+      return;
+    }
+    for (Xpp3Dom child : dom.getChildren()) {
+      switch (child.getName()) {
+        case "avroNative" ->
+            throw new MojoExecutionException(
+                "recordbuf: avroNative is no longer supported; use avroMode (\"direct\" or"
+                    + " \"native\") instead");
+        case "protobufJava" ->
+            throw new MojoExecutionException(
+                "recordbuf: protobufJava is no longer supported; use protoMode (\"direct\","
+                    + " \"native\" or \"both\") instead");
+        default -> {
+          // Not a retired parameter.
+        }
+      }
+    }
+  }
+
+  /** Fails when a command-line property still sets a retired parameter, naming its replacement. */
+  static void checkRetiredUserProperties(Properties userProperties) throws MojoExecutionException {
+    if (userProperties.containsKey("recordbuf.avroNative")) {
+      throw new MojoExecutionException(
+          "recordbuf: recordbuf.avroNative is no longer supported; use recordbuf.avroMode"
+              + " (\"direct\" or \"native\") instead");
+    }
+    if (userProperties.containsKey("recordbuf.protobufJava")) {
+      throw new MojoExecutionException(
+          "recordbuf: recordbuf.protobufJava is no longer supported; use recordbuf.protoMode"
+              + " (\"direct\", \"native\" or \"both\") instead");
+    }
+  }
+
+  /** Validates the mode parameters, failing the build naming the allowed values. */
+  private void validateModes() throws MojoExecutionException {
+    try {
+      if (avroMode != null) {
+        GeneratorSettings.validateAvroMode(avroMode);
+      }
+      if (protoMode != null) {
+        GeneratorSettings.validateProtoMode(protoMode);
+      }
+    } catch (IllegalArgumentException e) {
+      throw new MojoExecutionException(e.getMessage(), e);
+    }
   }
 
   /**
@@ -366,7 +481,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     return new GeneratorSettings(
         avro,
         avroLogicalTypes,
-        avroNative,
+        avroMode,
         graphql,
         graphqlPlainTypes,
         grpc,
@@ -375,6 +490,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
         micronautSerde,
         nativeImage,
         packageSuffix,
+        protoMode,
         viewPrefix,
         viewSuffix,
         options != null ? options : List.of());
