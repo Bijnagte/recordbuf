@@ -186,6 +186,11 @@ tasks.test {
     outputs.upToDateWhen { false }
     // GapLedgerTest scans the vendored protos for GAP(<id>) markers.
     systemProperty("recordbuf.fixtures.protoDir", file("../fixtures/src/main/proto").absolutePath)
+    // DocCommentsDoclintTest reads the generated sources from the main source set's output.
+    systemProperty(
+        "recordbuf.fixtures.generatedMainJavaDir",
+        layout.buildDirectory.dir("generated/sources/recordbuf/main/java").get().asFile.absolutePath,
+    )
     // Avro refuses to instantiate a specific record class it does not trust.
     jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture")
 }

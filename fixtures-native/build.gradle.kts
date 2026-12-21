@@ -413,6 +413,11 @@ tasks.named<Test>("test") {
     outputs.upToDateWhen { false }
     // U11 (2026-11-23-001, KTD7): GapLedgerTest scans the vendored protos for GAP(<id>) markers.
     systemProperty("recordbuf.fixtures.protoDir", file("../fixtures/src/main/proto").absolutePath)
+    // DocCommentsDoclintTest reads the generated sources from the main source set's output.
+    systemProperty(
+        "recordbuf.fixtures.generatedMainJavaDir",
+        layout.buildDirectory.dir("generated/sources/recordbuf/main/java").get().asFile.absolutePath,
+    )
     // Avro 1.11+ ClassSecurityValidator: generated specific record classes must be
     // explicitly trusted for binary write/read via SpecificDatumWriter/Reader.
     // The fixture package is safe to trust in a test environment.
