@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.gradle;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 
@@ -19,11 +20,11 @@ public interface GeneratorSettings {
   Property<Boolean> getAvroLogicalTypes();
 
   /**
-   * Native Avro output: Avro's {@code SpecificCompiler} classes and {@code XAvroConverter}s instead
-   * of generated wrapper classes ({@code --avro-native}). The generator's own default applies when
-   * unset, which is the wrapper classes.
+   * Avro output mode ({@code --avro-mode}): {@code direct} (the default) for generated wrapper
+   * classes, or {@code native} for Avro's {@code SpecificCompiler} classes and {@code
+   * XAvroConverter}s instead. The generator's own default applies when unset.
    */
-  Property<Boolean> getAvroNative();
+  Property<String> getAvroMode();
 
   /** The GraphQL bridge: {@code .graphqls} schemas and wiring ({@code --graphql}). */
   Property<Boolean> getGraphql();
@@ -52,17 +53,19 @@ public interface GeneratorSettings {
   /** A suffix appended to every generated Java package ({@code --package-suffix}). */
   Property<String> getPackageSuffix();
 
+  /**
+   * Proto output mode ({@code --proto-mode}): {@code direct} (the default) for records and the
+   * recordbuf codec, {@code native} for records, protobuf-java classes and an adapter, or {@code
+   * both} for all of them. The generator's own default applies when unset. A mode other than {@code
+   * direct} also wires the {@code protobuf-java} output directory.
+   */
+  Property<String> getProtoMode();
+
   /** The prefix of generated view interface names (the {@code view_prefix} parameter). */
   Property<String> getViewPrefix();
 
   /** The suffix of generated view interface names (the {@code view_suffix} parameter). */
   Property<String> getViewSuffix();
-
-  /**
-   * Also generates protobuf-java's classes for the protos in the same run, for the {@code
-   * protobuf_java} interop. Off when unset.
-   */
-  Property<Boolean> getProtobufJava();
 
   /**
    * Raw {@code key=value} plugin parameters for keys the typed properties do not cover. A raw
@@ -82,5 +85,47 @@ public interface GeneratorSettings {
           "recordbuf: an option is key=value, but was '" + keyValue + "'");
     }
     getOptions().add(keyValue);
+  }
+
+  /**
+   * Retired in favour of {@link #getAvroMode()}. Accessing it fails at configuration naming {@code
+   * avroMode}, rather than surfacing Gradle's generic unknown-property error. The getter exists
+   * only so the Kotlin DSL sees a property whose setter can fail with that message.
+   */
+  default Property<Boolean> getAvroNative() {
+    throw new GradleException(
+        "recordbuf: avroNative is no longer supported; use avroMode (\"direct\" or \"native\")"
+            + " instead");
+  }
+
+  /**
+   * Retired in favour of {@link #getAvroMode()}. Setting it fails at configuration naming {@code
+   * avroMode}, rather than surfacing Gradle's generic unknown-property error.
+   */
+  default void setAvroNative(Boolean value) {
+    throw new GradleException(
+        "recordbuf: avroNative is no longer supported; use avroMode (\"direct\" or \"native\")"
+            + " instead");
+  }
+
+  /**
+   * Retired in favour of {@link #getProtoMode()}. Accessing it fails at configuration naming {@code
+   * protoMode}, rather than surfacing Gradle's generic unknown-property error. The getter exists
+   * only so the Kotlin DSL sees a property whose setter can fail with that message.
+   */
+  default Property<Boolean> getProtobufJava() {
+    throw new GradleException(
+        "recordbuf: protobufJava is no longer supported; use protoMode (\"direct\", \"native\""
+            + " or \"both\") instead");
+  }
+
+  /**
+   * Retired in favour of {@link #getProtoMode()}. Setting it fails at configuration naming {@code
+   * protoMode}, rather than surfacing Gradle's generic unknown-property error.
+   */
+  default void setProtobufJava(Boolean value) {
+    throw new GradleException(
+        "recordbuf: protobufJava is no longer supported; use protoMode (\"direct\", \"native\""
+            + " or \"both\") instead");
   }
 }

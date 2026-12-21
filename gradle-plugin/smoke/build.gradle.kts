@@ -30,7 +30,7 @@ recordbuf {
     packageSuffix = ".rec"
     sourceSets {
         named("main") {
-            protobufJava = true
+            protoMode = "both"
         }
     }
 }

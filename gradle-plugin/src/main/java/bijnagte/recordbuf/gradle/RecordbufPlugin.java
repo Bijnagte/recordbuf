@@ -5,11 +5,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.inject.Inject;
+import org.gradle.api.GradleException;
 import org.gradle.api.NamedDomainObjectProvider;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -226,19 +228,25 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
                       .set(buildDir.dir("generated/resources/recordbuf/" + name));
                   Provider<Directory> protobufJavaDir =
                       buildDir.dir("generated/sources/recordbuf/" + name + "/protobuf-java");
+                  // A location only: the proto mode decides whether protobuf-java classes are
+                  // generated, so the directory is wired when the effective mode is not direct.
                   t.getProtobufJavaOutputDir()
                       .set(
                           settings
-                              .getProtobufJava()
-                              .flatMap(on -> on ? protobufJavaDir : objects.directoryProperty()));
+                              .getProtoMode()
+                              .flatMap(mode ->
+                                  needsProtobufJava(mode)
+                                      ? protobufJavaDir
+                                      : objects.directoryProperty()));
                 });
 
     sourceSet.getJava().srcDir(generate.flatMap(RecordbufGenerate::getJavaOutputDir));
-    // Only with protobufJava. A Callable, because mapping the task's optional output property
-    // would read it before the task has run; the returned provider carries the task dependency.
+    // Only when the effective proto mode is not direct. A Callable, because mapping the task's
+    // optional output property would read it before the task has run; the returned provider
+    // carries the task dependency.
     Callable<Object> protobufJavaSources =
         () ->
-            settings.getProtobufJava().getOrElse(false)
+            needsProtobufJava(settings.getProtoMode().getOrElse("direct"))
                 ? generate.flatMap(RecordbufGenerate::getProtobufJavaOutputDir)
                 : List.of();
     sourceSet.getJava().srcDir(protobufJavaSources);
@@ -261,7 +269,7 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
   private static void inheritSettings(GeneratorSettings settings, GeneratorSettings project) {
     settings.getAvro().convention(project.getAvro());
     settings.getAvroLogicalTypes().convention(project.getAvroLogicalTypes());
-    settings.getAvroNative().convention(project.getAvroNative());
+    settings.getAvroMode().convention(project.getAvroMode());
     settings.getGraphql().convention(project.getGraphql());
     settings.getGraphqlPlainTypes().convention(project.getGraphqlPlainTypes());
     settings.getGrpc().convention(project.getGrpc());
@@ -270,9 +278,9 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
     settings.getMicronautSerde().convention(project.getMicronautSerde());
     settings.getNativeImage().convention(project.getNativeImage());
     settings.getPackageSuffix().convention(project.getPackageSuffix());
+    settings.getProtoMode().convention(project.getProtoMode());
     settings.getViewPrefix().convention(project.getViewPrefix());
     settings.getViewSuffix().convention(project.getViewSuffix());
-    settings.getProtobufJava().convention(project.getProtobufJava());
   }
 
   /**
@@ -284,7 +292,7 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
       ListProperty<String> flags, GeneratorSettings settings, ListProperty<String> projectOptions) {
     flags.addAll(flag("--avro", settings.getAvro()));
     flags.addAll(flag("--avro-logical-types", settings.getAvroLogicalTypes()));
-    flags.addAll(flag("--avro-native", settings.getAvroNative()));
+    flags.addAll(avroModeFlag(settings.getAvroMode()));
     flags.addAll(flag("--graphql", settings.getGraphql()));
     flags.addAll(flag("--graphql-plain-types", settings.getGraphqlPlainTypes()));
     flags.addAll(flag("--grpc", settings.getGrpc()));
@@ -293,6 +301,7 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
     flags.addAll(flag("--micronaut-serde", settings.getMicronautSerde()));
     flags.addAll(flag("--native-image", settings.getNativeImage()));
     flags.addAll(flag("--package-suffix", settings.getPackageSuffix()));
+    flags.addAll(protoModeFlag(settings.getProtoMode()));
     flags.addAll(
         settings.getViewPrefix().map(v -> List.of("--opt", "view_prefix=" + v)).orElse(List.of()));
     flags.addAll(
@@ -303,6 +312,39 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
 
   private static Provider<List<String>> flag(String name, Provider<?> value) {
     return value.map(v -> List.of(name + "=" + v)).orElse(List.of());
+  }
+
+  private static Provider<List<String>> avroModeFlag(Provider<String> mode) {
+    return mode.map(m -> List.of("--avro-mode=" + validateAvroMode(m))).orElse(List.of());
+  }
+
+  private static Provider<List<String>> protoModeFlag(Provider<String> mode) {
+    return mode.map(m -> List.of("--proto-mode=" + validateProtoMode(m))).orElse(List.of());
+  }
+
+  /** The normalized {@code avroMode}, or a failure naming the allowed values. */
+  static String validateAvroMode(String mode) {
+    return switch (mode.toLowerCase(Locale.ROOT)) {
+      case "direct", "native" -> mode.toLowerCase(Locale.ROOT);
+      default ->
+          throw new GradleException(
+              "recordbuf: avroMode has value \"" + mode + "\"; use direct or native");
+    };
+  }
+
+  /** The normalized {@code protoMode}, or a failure naming the allowed values. */
+  static String validateProtoMode(String mode) {
+    return switch (mode.toLowerCase(Locale.ROOT)) {
+      case "direct", "native", "both" -> mode.toLowerCase(Locale.ROOT);
+      default ->
+          throw new GradleException(
+              "recordbuf: protoMode has value \"" + mode + "\"; use direct, native or both");
+    };
+  }
+
+  /** Whether a proto mode emits protobuf-java classes, so their output directory is wired. */
+  static boolean needsProtobufJava(String mode) {
+    return !validateProtoMode(mode).equals("direct");
   }
 
   private static List<String> rawOptions(List<String> options) {

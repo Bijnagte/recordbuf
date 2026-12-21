@@ -125,43 +125,122 @@ class RecordbufPluginFunctionalTest {
   }
 
   @Test
-  void avroNativeTrueGeneratesTheConverterAndNoWrapper() throws IOException {
+  void avroModeNativeGeneratesTheConverterAndNoWrapper() throws IOException {
     TestProject p =
-        project("recordbuf { avroNative = true }\n")
+        project("recordbuf { avroMode = \"native\" }\n")
             .file("src/main/proto/demo/pet.proto", PET_PROTO);
 
     p.build("generateRecordbuf");
 
     String java = "build/generated/sources/recordbuf/main/java/stub/";
-    assertTrue(p.stubArgs("main").contains("--avro-native=true"), p.stubArgs("main").toString());
+    assertTrue(p.stubArgs("main").contains("--avro-mode=native"), p.stubArgs("main").toString());
     assertTrue(p.exists(java + "PetAvroConverter.java"));
     assertFalse(p.exists(java + "PetAvro.java"));
   }
 
   @Test
-  void avroNativeFalseGeneratesTheWrapperAndNoConverter() throws IOException {
+  void avroModeDirectGeneratesTheWrapperAndNoConverter() throws IOException {
     TestProject p =
-        project("recordbuf { avroNative = false }\n")
+        project("recordbuf { avroMode = \"direct\" }\n")
             .file("src/main/proto/demo/pet.proto", PET_PROTO);
 
     p.build("generateRecordbuf");
 
     String java = "build/generated/sources/recordbuf/main/java/stub/";
-    assertTrue(p.stubArgs("main").contains("--avro-native=false"), p.stubArgs("main").toString());
+    assertTrue(p.stubArgs("main").contains("--avro-mode=direct"), p.stubArgs("main").toString());
     assertFalse(p.exists(java + "PetAvroConverter.java"));
     assertTrue(p.exists(java + "PetAvro.java"));
   }
 
   @Test
-  void avroNativeUnsetGeneratesTheWrapperAndNoConverter() throws IOException {
+  void avroModeUnsetGeneratesTheWrapperAndNoConverter() throws IOException {
     TestProject p = project("").file("src/main/proto/demo/pet.proto", PET_PROTO);
 
     p.build("generateRecordbuf");
 
     String java = "build/generated/sources/recordbuf/main/java/stub/";
-    assertTrue(p.stubArgs("main").stream().noneMatch(a -> a.startsWith("--avro-native")));
+    assertTrue(p.stubArgs("main").stream().noneMatch(a -> a.startsWith("--avro-mode")));
     assertFalse(p.exists(java + "PetAvroConverter.java"));
     assertTrue(p.exists(java + "PetAvro.java"));
+  }
+
+  @Test
+  void protoModeBothGeneratesProtobufJavaIntoItsOwnDirectory() throws IOException {
+    TestProject p =
+        project("recordbuf { protoMode = \"both\" }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    p.build("generateRecordbuf");
+
+    assertTrue(p.stubArgs("main").contains("--proto-mode=both"), p.stubArgs("main").toString());
+    assertTrue(
+        p.stubArgs("main").stream().anyMatch(a -> a.endsWith("/protobuf-java")),
+        p.stubArgs("main").toString());
+    assertTrue(p.exists("build/generated/sources/recordbuf/main/java/stub/PetStub.java"));
+    assertTrue(
+        p.exists("build/generated/sources/recordbuf/main/protobuf-java/stubpj/PetProto.java"));
+  }
+
+  @Test
+  void protoModeDirectGeneratesNoProtobufJavaOutputDirectory() throws IOException {
+    TestProject p =
+        project("recordbuf { protoMode = \"direct\" }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    p.build("generateRecordbuf");
+
+    assertTrue(p.stubArgs("main").contains("--proto-mode=direct"), p.stubArgs("main").toString());
+    assertFalse(p.stubArgs("main").contains("--protobuf-java-out"), p.stubArgs("main").toString());
+    assertFalse(p.exists("build/generated/sources/recordbuf/main/protobuf-java"));
+    assertTrue(p.exists("build/generated/sources/recordbuf/main/java/stub/PetStub.java"));
+  }
+
+  @Test
+  void anInvalidProtoModeFailsNamingTheAllowedValues() throws IOException {
+    TestProject p =
+        project("recordbuf { protoMode = \"sideways\" }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    BuildResult result = p.buildAndFail("generateRecordbuf");
+
+    assertTrue(result.getOutput().contains("protoMode"), result.getOutput());
+    assertTrue(result.getOutput().contains("direct, native or both"), result.getOutput());
+  }
+
+  @Test
+  void anInvalidAvroModeFailsNamingTheAllowedValues() throws IOException {
+    TestProject p =
+        project("recordbuf { avroMode = \"both\" }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    BuildResult result = p.buildAndFail("generateRecordbuf");
+
+    assertTrue(result.getOutput().contains("avroMode"), result.getOutput());
+    assertTrue(result.getOutput().contains("direct or native"), result.getOutput());
+  }
+
+  @Test
+  void settingAvroNativeFailsAtConfigurationNamingAvroMode() throws IOException {
+    TestProject p =
+        project("recordbuf { avroNative = true }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    BuildResult result = p.buildAndFail("generateRecordbuf");
+
+    assertTrue(result.getOutput().contains("avroNative"), result.getOutput());
+    assertTrue(result.getOutput().contains("avroMode"), result.getOutput());
+  }
+
+  @Test
+  void settingProtobufJavaFailsAtConfigurationNamingProtoMode() throws IOException {
+    TestProject p =
+        project("recordbuf { protobufJava = true }\n")
+            .file("src/main/proto/demo/pet.proto", PET_PROTO);
+
+    BuildResult result = p.buildAndFail("generateRecordbuf");
+
+    assertTrue(result.getOutput().contains("protobufJava"), result.getOutput());
+    assertTrue(result.getOutput().contains("protoMode"), result.getOutput());
   }
 
   // Covers AE3.
@@ -212,7 +291,7 @@ class RecordbufPluginFunctionalTest {
   @Test
   void outputsOfADeletedProtoAreRemoved() throws IOException {
     TestProject p =
-        project("recordbuf { graphql = true\n protobufJava = true }\n")
+        project("recordbuf { graphql = true\n protoMode = \"both\" }\n")
             .file("src/main/proto/demo/pet.proto", PET_PROTO)
             .file("src/main/proto/demo/vet.proto", proto("demo", "message Vet {}"));
     p.build("compileJava");
