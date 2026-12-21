@@ -18,6 +18,9 @@ import bijnagte.recordbuf.plugin.grpc.GrpcBridge;
 import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaBridge;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Feature;
+import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
@@ -86,7 +89,18 @@ final class GenerationRun {
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
     for (String fileName : filesToGenerate) {
       FileDescriptorProto fdp = requireFile(fileName);
-      plainModels.put(fileName, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
+      ProtoFile plain = new ModelLoader(table, table.javaPackage(fdp)).load(fdp);
+      if (protoMode != PluginParameters.ProtoMode.DIRECT) {
+        // In native/both every message gets an Interop converter. A singular java_type (format)
+        // field must be `optional` there: a bare proto3 string's reference getter returns "" for
+        // both absent and explicitly empty, so the converter cannot map absent to null without
+        // swallowing an explicit empty string, which a format field must fail loud on. A repeated
+        // format field needs no `optional`: the reference's repeated getter is always present.
+        for (Message message : plain.messages()) {
+          requireOptionalFormatFields(fileName, message);
+        }
+      }
+      plainModels.put(fileName, plain);
     }
     IdentityCases identityCases = IdentityCases.of(table, plainModels);
     Map<String, ProtoFile> identityModels = new LinkedHashMap<>();
@@ -265,5 +279,32 @@ final class GenerationRun {
             """
                 .formatted(GeneratedFiles.MARKER, javaPkg));
     return GeneratedFiles.file(name, content);
+  }
+
+  /**
+   * Fails when a singular {@code java_type} field in {@code message} (or a nested message) is not
+   * {@code optional}.
+   */
+  private static void requireOptionalFormatFields(String fileName, Message message) {
+    for (Field f : message.fields()) {
+      if (f.shape() instanceof FieldShape.Scalar scalar
+          && scalar.formatJavaType() != null
+          && f.label() != FieldLabel.REPEATED
+          && !f.proto3Optional()) {
+        throw new IllegalStateException(
+            "recordbuf.java_type is set on field \""
+                + f.name()
+                + "\" of message \""
+                + message.name()
+                + "\" in file \""
+                + fileName
+                + "\" but the run's proto_mode generates an Interop converter for it: a format"
+                + " field there must be declared `optional`, so the reference can tell absent from"
+                + " an explicitly empty string");
+      }
+    }
+    for (Message nested : message.nestedMessages()) {
+      requireOptionalFormatFields(fileName, nested);
+    }
   }
 }

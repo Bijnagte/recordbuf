@@ -18,6 +18,7 @@ import com.google.protobuf.UnknownFieldSet;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import recordbuf.FieldConstraints;
 import recordbuf.RecordbufOptions;
@@ -177,6 +178,77 @@ class InteropSourceMappingTest {
   }
 
   @Test
+  void bareFormatFieldFailsInNativeAndBothButNotDirect() {
+    FileDescriptorProto file = formatFieldFile(false);
+    IllegalStateException error =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                new CodeGenerator()
+                    .generate(
+                        CodeGeneratorRequest.newBuilder()
+                            .setParameter("avro=off,proto_mode=native")
+                            .addFileToGenerate(FILE)
+                            .addProtoFile(file)
+                            .build()));
+    assertTrue(
+        Objects.requireNonNull(error.getMessage()).contains("must be declared `optional`"),
+        error.getMessage());
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            new CodeGenerator()
+                .generate(
+                    CodeGeneratorRequest.newBuilder()
+                        .setParameter("avro=off,proto_mode=both")
+                        .addFileToGenerate(FILE)
+                        .addProtoFile(file)
+                        .build()));
+    // Direct generates no Interop, so a bare format field is fine there.
+    assertFalse(
+        new CodeGenerator()
+            .generate(
+                CodeGeneratorRequest.newBuilder()
+                    .setParameter("avro=off")
+                    .addFileToGenerate(FILE)
+                    .addProtoFile(file)
+                    .build())
+            .hasError());
+  }
+
+  @Test
+  void optionalFormatFieldGeneratesInNative() {
+    String source = generatedSource(formatFieldFile(true), "Part", "avro=off,proto_mode=native");
+    assertTrue(source.contains("class Interop"), source);
+  }
+
+  private static FileDescriptorProto formatFieldFile(boolean optional) {
+    FieldDescriptorProto.Builder field =
+        field("id", 1, FieldDescriptorProto.Type.TYPE_STRING)
+            .setOptions(
+                FieldOptions.newBuilder()
+                    .setUnknownFields(
+                        UnknownFieldSet.newBuilder()
+                            .addField(
+                                50010,
+                                UnknownFieldSet.Field.newBuilder()
+                                    .addLengthDelimited(ByteString.copyFromUtf8("java.util.UUID"))
+                                    .build())
+                            .build())
+                    .build());
+    DescriptorProto.Builder message = DescriptorProto.newBuilder().setName("Part").addField(field);
+    if (optional) {
+      message.addOneofDecl(OneofDescriptorProto.newBuilder().setName("_id"));
+      message.setField(0, message.getField(0).toBuilder().setOneofIndex(0).build());
+    }
+    return FileDescriptorProto.newBuilder()
+        .setName(FILE)
+        .setPackage("holder")
+        .setSyntax("proto3")
+        .addMessageType(message)
+        .build();
+  }
+
   void directEmitsCodecWithoutAdapterInTheNaturalPackage() {
     String source = generatedSource("Part", "avro=off");
 

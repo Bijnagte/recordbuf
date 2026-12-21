@@ -169,11 +169,11 @@ public final class CompatCases extends JacksonGoldenCases {
   }
 
   /**
-   * Keeps the Avro formats for the wire-order case only where the run generated the record
-   * codec: protobuf-java's {@code UnknownFieldSet} re-orders unknown fields by field number
-   * (98 before 99), so in native mode the {@code Interop} decode cannot rebuild the wire-order
-   * carrier the Avro golden holds. Where the codec exists, the carrier keeps wire order and
-   * the Avro formats stay lossless.
+   * Declares the Avro formats not applicable for the wire-order case where the run generated no
+   * record codec: protobuf-java's {@code UnknownFieldSet} backs onto a {@code TreeMap} keyed by
+   * field number, so parsing destroys encounter order (98 before 99) before {@code Interop} ever
+   * sees the message — no ordered accessor exists to recover it from. Where the codec exists, the
+   * carrier keeps wire order and the Avro formats stay lossless (declared by the caller).
    */
   private GoldenCase.Builder conditionallyAvroWireOrder(GoldenCase.Builder b) {
     boolean codecGenerated;
