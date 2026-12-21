@@ -2,11 +2,10 @@ package bijnagte.recordbuf.fixture.merge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import bijnagte.recordbuf.fixture.all.Selection;
 import bijnagte.recordbuf.fixture.all.rec.Combined;
 import bijnagte.recordbuf.fixture.all.rec.Part;
-import bijnagte.recordbuf.fixture.oneof.Compat;
-import bijnagte.recordbuf.fixture.oneof.rec.Compat.Interop;
-import bijnagte.recordbuf.fixture.oneof.rec.Sub;
+import bijnagte.recordbuf.fixture.all.rec.Selection.Interop;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import com.google.protobuf.CodedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -78,16 +77,16 @@ class MergeTest {
   void oneofMessageMember_mergesIntoTheMemberAlreadyHeld() throws Exception {
     byte[] wire =
         bytes(out -> {
-          out.writeByteArray(3, bytes(o -> o.writeString(1, "abc")));
+          out.writeByteArray(3, bytes(o -> o.writeString(2, "abc")));
           out.writeByteArray(3, bytes(o -> o.writeInt32(99, 5)));
         });
 
-    var decoded = Interop.from(Compat.parseFrom(wire));
+    var decoded = Interop.from(Selection.parseFrom(wire));
 
-    var item = (Sub) decoded.choice();
-    assertEquals("abc", item.text(), "the second, empty occurrence keeps the text");
+    var item = (Part) decoded.choice();
+    assertEquals("abc", item.name(), "the second, empty occurrence keeps the name");
     assertEquals(1, item.unknownFields().fields().size());
-    assertEquals(Compat.parseFrom(wire), Interop.to(decoded));
+    assertEquals(Selection.parseFrom(wire), Interop.to(decoded));
   }
 
   @Test

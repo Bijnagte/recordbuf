@@ -3,14 +3,13 @@ package bijnagte.recordbuf.fixture.jackson;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import bijnagte.recordbuf.fixture.all.rec.Scalars;
-import bijnagte.recordbuf.fixture.jacksonformat.rec.Probe;
-import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.fixture.all.rec.JsonKnobs;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
-import bijnagte.recordbuf.fixture.wellknown.rec.Sample;
+import bijnagte.recordbuf.fixture.all.rec.Wkts;
 
 /**
  * JSON is not held to the proto3 JSON mapping, but a record round-tripped through it must come back
@@ -84,15 +83,14 @@ class JacksonResolutionTest {
   @Test
   void temporalsKeepNanosecondsInBothRenderings() {
     // at: ISO string; span: the canonical {seconds, nanos} object; whens: ISO strings.
-    Probe p =
-        new Probe(
-            Instant.ofEpochSecond(-62_135_596_800L, 1),
-            Duration.ofSeconds(-1, 999_999_999),
-            List.of(Instant.MIN, Instant.MAX, Instant.ofEpochSecond(0, 1)),
-            null,
-            UnknownFields.empty());
+    JsonKnobs p =
+        JsonKnobs.builder()
+            .at(Instant.ofEpochSecond(-62_135_596_800L, 1))
+            .span(Duration.ofSeconds(-1, 999_999_999))
+            .whens(List.of(Instant.MIN, Instant.MAX, Instant.ofEpochSecond(0, 1)))
+            .build();
 
-    assertEquals(p, roundTrip(p, Probe.class));
+    assertEquals(p, roundTrip(p, JsonKnobs.class));
   }
 
   @Test
@@ -102,10 +100,9 @@ class JacksonResolutionTest {
             Duration.ofSeconds(Long.MIN_VALUE),
             Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
             Duration.ofNanos(-1))) {
-      var sample = Sample.builder().span(span).build();
+      var sample = Wkts.builder().span(span).build();
 
-      assertEquals(
-          sample, roundTrip(sample, Sample.class));
+      assertEquals(sample, roundTrip(sample, Wkts.class));
     }
   }
 
@@ -127,17 +124,17 @@ class JacksonResolutionTest {
             Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
             Duration.ofDays(365 * 1000L),
             Duration.ofMillis(-1500))) {
-      Probe p = new Probe(Instant.EPOCH, span, List.of(), null, UnknownFields.empty());
+      JsonKnobs p = JsonKnobs.builder().at(Instant.EPOCH).span(span).whens(List.of()).build();
 
-      assertEquals(p, roundTrip(p, Probe.class), span.toString());
+      assertEquals(p, roundTrip(p, JsonKnobs.class), span.toString());
     }
   }
 
   /** The canonical Duration object is the proto same-sign pair, as on the wire. */
   @Test
   void canonicalDurationIsTheSameSignPair() {
-    Probe p =
-        new Probe(Instant.EPOCH, Duration.ofMillis(-1500), List.of(), null, UnknownFields.empty());
+    JsonKnobs p =
+        JsonKnobs.builder().at(Instant.EPOCH).span(Duration.ofMillis(-1500)).whens(List.of()).build();
 
     var span = M.readTree(M.writeValueAsString(p)).get("span");
 
@@ -146,6 +143,6 @@ class JacksonResolutionTest {
     // ... and the floor pair a previous version wrote still reads back to the same value.
     assertEquals(
         Duration.ofMillis(-1500),
-        M.readValue("{\"span\":{\"seconds\":\"-2\",\"nanos\":500000000}}", Probe.class).span());
+        M.readValue("{\"span\":{\"seconds\":\"-2\",\"nanos\":500000000}}", JsonKnobs.class).span());
   }
 }

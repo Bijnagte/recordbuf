@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import bijnagte.recordbuf.fixture.all.rec.Scalars;
-import bijnagte.recordbuf.fixture.wellknown.rec.Sample;
+import bijnagte.recordbuf.fixture.all.rec.Wkts;
 
 /**
  * AE3/AE4 (2026-11-21-004 U10): generated records round-trip through a plain {@link JsonMapper} (no
@@ -129,7 +129,7 @@ class JacksonRoundTripTest {
     assertEquals(
         sample,
         M.readValue(
-            M.writeValueAsString(sample), Sample.class));
+            M.writeValueAsString(sample), Wkts.class));
   }
 
   /** Absent values are read back as absent. */
@@ -140,7 +140,7 @@ class JacksonRoundTripTest {
     assertEquals(
         sample,
         M.readValue(
-            M.writeValueAsString(sample), Sample.class));
+            M.writeValueAsString(sample), Wkts.class));
   }
 
   /** A field mask projects a record's JSON; the projection reads back as a partial record. */

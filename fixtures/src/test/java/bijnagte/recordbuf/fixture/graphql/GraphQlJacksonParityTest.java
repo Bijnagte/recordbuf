@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import bijnagte.recordbuf.fixture.canonicalformat.rec.Item;
-import bijnagte.recordbuf.fixture.canonicalformat.rec.Kind;
+import bijnagte.recordbuf.fixture.all.rec.Canonical;
+import bijnagte.recordbuf.fixture.all.rec.Dynamics;
+import bijnagte.recordbuf.fixture.all.rec.Part;
+import bijnagte.recordbuf.fixture.all.rec.Shade;
+import bijnagte.recordbuf.fixture.all.rec.Wkts;
 import bijnagte.recordbuf.fixture.graphql.GraphQlSchemas.SchemaFile;
 import bijnagte.recordbuf.runtime.Bytes;
 import bijnagte.recordbuf.runtime.Empty;
@@ -193,7 +196,7 @@ class GraphQlJacksonParityTest {
   @Test
   void wellKnownTypesRenderAsJackson() {
     assertParity(
-        bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder()
+        Wkts.builder()
             .at(Instant.parse("2024-02-29T12:34:56.789Z"))
             .span(Duration.ofMillis(-3500))
             .mask(FieldMask.of("user.display_name", "b"))
@@ -211,7 +214,7 @@ class GraphQlJacksonParityTest {
 
   @Test
   void unsetWellKnownTypesRenderAsJackson() {
-    assertParity(bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().build());
+    assertParity(Wkts.builder().build());
   }
 
   @Test
@@ -222,14 +225,14 @@ class GraphQlJacksonParityTest {
             Duration.ofSeconds(90_061, 5),
             Duration.ofMillis(-1500),
             Duration.ofDays(3_652_500))) {
-      assertParity(bijnagte.recordbuf.fixture.wellknown.rec.Sample.builder().span(span).build());
+      assertParity(Wkts.builder().span(span).build());
     }
   }
 
   @Test
   void structValueListAndAnyRenderAsTheirJsonDocuments() throws Exception {
     assertParity(
-        bijnagte.recordbuf.fixture.dynamic.rec.Sample.builder()
+        Dynamics.builder()
             .doc(
                 (ObjectNode)
                     JACKSON.readTree("{\"a\":1.5,\"b\":[true,null,\"x\"],\"c\":{\"d\":\"e\"}}"))
@@ -246,7 +249,7 @@ class GraphQlJacksonParityTest {
   @Test
   void enumsNestedMessagesAndRepeatedFieldsRenderAsJackson() {
     assertParity(
-        bijnagte.recordbuf.fixture.canonicalformat.rec.Sample.builder()
+        Canonical.builder()
             .i32(-7)
             .i64(Long.MIN_VALUE)
             .u64(-1L)
@@ -257,8 +260,8 @@ class GraphQlJacksonParityTest {
             .flag(true)
             .text("a\"b\\c")
             .blob(Bytes.of(new byte[] {1, 2, 3}))
-            .kind(Kind.BETA)
-            .item(Item.builder().id(3).label("three").build())
+            .shade(Shade.SHADE_BETA)
+            .part(Part.builder().id(3).name("three").build())
             .tags(new ArrayList<>(List.of("z", "a", "m")))
             .build());
   }

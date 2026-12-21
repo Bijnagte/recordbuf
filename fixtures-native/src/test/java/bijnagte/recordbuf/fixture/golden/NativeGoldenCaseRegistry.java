@@ -1,11 +1,6 @@
 package bijnagte.recordbuf.fixture.golden;
 
-import bijnagte.recordbuf.fixture.canonicalformat.CanonicalFormatCases;
 import bijnagte.recordbuf.fixture.corpus.TestAllTypesCorpusCases;
-import bijnagte.recordbuf.fixture.interopdynamic.InteropDynamicCases;
-import bijnagte.recordbuf.fixture.interopnames.InteropNamesCases;
-import bijnagte.recordbuf.fixture.interoponeof.InteropOneofCases;
-import bijnagte.recordbuf.fixture.interopwkt.InteropWktCases;
 import java.util.List;
 
 /**
@@ -19,12 +14,6 @@ public final class NativeGoldenCaseRegistry {
 
   /** Returns every native-only case source, in the order the seeder walks them. */
   public static List<GoldenCaseSource> sources() {
-    return List.of(
-        new TestAllTypesCorpusCases(),
-        new CanonicalFormatCases(),
-        new InteropNamesCases(),
-        new InteropWktCases(),
-        new InteropDynamicCases(),
-        new InteropOneofCases());
+    return List.of(new TestAllTypesCorpusCases());
   }
 }

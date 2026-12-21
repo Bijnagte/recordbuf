@@ -78,7 +78,6 @@ sourceSets {
                 "bijnagte/recordbuf/fixture/combined/UnknownFieldRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/doccomments/DocCommentsDoclintTest.java",
                 "bijnagte/recordbuf/fixture/mapvalues/MapValuesEntryTest.java",
-                "bijnagte/recordbuf/fixture/oneof/OneofRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/validation/ConstrainedRecordRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/view/ViewStructureTest.java",
                 "bijnagte/recordbuf/fixture/view/ViewTest.java",
@@ -342,7 +341,11 @@ tasks.register<Exec>("generateParityReference") {
     inputs.dir(optionsProtoDir)
     inputs.files(fileTree(wktIncludeDir.get().asFile) { include("google/protobuf/*.proto") })
     outputs.dir(parityReferenceOut)
-    doFirst { parityReferenceOut.get().asFile.mkdirs() }
+    doFirst {
+        // Clear the previous tree: a deleted proto's files must not linger in the reference.
+        parityReferenceOut.get().asFile.deleteRecursively()
+        parityReferenceOut.get().asFile.mkdirs()
+    }
     commandLine(
         listOf(
                 protocExe.absolutePath,

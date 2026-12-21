@@ -1,9 +1,0 @@
-{
-  "choice" : {
-    "bijnagte.recordbuf.fixture.oneof.SubAvro" : {
-      "text" : "t",
-      "unknownFields" : [ ]
-    }
-  },
-  "unknownFields" : [ ]
-}

@@ -6,10 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.all.ListsAvro;
 import bijnagte.recordbuf.fixture.all.ScalarsAvro;
+import bijnagte.recordbuf.fixture.all.WktsAvro;
 import bijnagte.recordbuf.fixture.all.rec.Lists;
 import bijnagte.recordbuf.fixture.all.rec.Scalars;
-import bijnagte.recordbuf.fixture.wellknown.SampleAvro;
-import bijnagte.recordbuf.fixture.wellknown.rec.Sample;
+import bijnagte.recordbuf.fixture.all.rec.Wkts;
 import bijnagte.recordbuf.runtime.Bytes;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -44,9 +44,9 @@ import org.junit.jupiter.api.Test;
  *
  * <p>These are the "orange" tests of U6: a green round-trip + a green avro-free source check proves
  * the bridge works and the record's boundary is not violated. The committed-bytes parity (KTD11's
- * "committed golden") landed as the {@code jackson-dyn} golden family's Avro binary goldens, run by
- * the golden matrix, with the jackson_avro representative value (a WKT-carrying {@code Dyn}) as its
- * committed datum; the schema canonical form is checked by {@link AvroCanonicalFormTest}.
+ * "committed golden") landed as the {@code all-wkt} golden family's Avro binary goldens, run by the
+ * golden matrix, with a WKT-carrying {@code Dynamics} as its committed datum; the schema canonical
+ * form is checked by {@code AllCasesAvroSchemaTest}.
  */
 class AvroInteropTest {
 
@@ -66,8 +66,8 @@ class AvroInteropTest {
     b.add("bijnagte.recordbuf.fixture.all.ScalarsAvro");
     b.add("bijnagte.recordbuf.fixture.all.ListsAvro");
     b.add("bijnagte.recordbuf.fixture.all.RecordbufUnknownField");
-    b.add("bijnagte.recordbuf.fixture.wellknown.SampleAvro");
-    b.add("bijnagte.recordbuf.fixture.wellknown.RecordbufUnknownField");
+    b.add("bijnagte.recordbuf.fixture.all.WktsAvro");
+    b.add("bijnagte.recordbuf.fixture.all.RecordbufUnknownField");
     ClassSecurityValidator.setGlobal(b.build());
   }
 
@@ -147,9 +147,9 @@ class AvroInteropTest {
     // seconds+nanos decomposition must carry both halves of (the pre-fix generator
     // dropped the fractional 500ms when reading back).
     Duration d = Duration.ofMillis(3_600_500);
-    Sample original = Sample.builder().span(d).build();
+    Wkts original = Wkts.builder().span(d).build();
 
-    SampleAvro s = SampleAvro.of(original);
+    WktsAvro s = WktsAvro.of(original);
     IndexedRecord span = (IndexedRecord) s.get("span");
     assertEquals(3600L, span.get(0));
     assertEquals(500_000_000, span.get(1));
@@ -163,9 +163,9 @@ class AvroInteropTest {
   void wellKnownSubSecondDurationRoundTripsThroughAvro() {
     // sub-second: the {0, nanos} arm of the canonical pair (whole seconds == 0).
     Duration d = Duration.ofMillis(250);
-    Sample original = Sample.builder().span(d).build();
+    Wkts original = Wkts.builder().span(d).build();
 
-    SampleAvro s = SampleAvro.of(original);
+    WktsAvro s = WktsAvro.of(original);
     IndexedRecord span = (IndexedRecord) s.get("span");
     assertEquals(0L, span.get(0));
     assertEquals(250_000_000, span.get(1));
@@ -182,14 +182,14 @@ class AvroInteropTest {
             Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
             Duration.ofSeconds(Long.MIN_VALUE),
             Duration.ofDays(365 * 1000L))) {
-      Sample original = Sample.builder().span(d).build();
+      Wkts original = Wkts.builder().span(d).build();
 
-      SampleAvro s = SampleAvro.of(original);
+      WktsAvro s = WktsAvro.of(original);
 
       IndexedRecord span = (IndexedRecord) s.get("span");
       assertEquals(d.toSeconds(), span.get(0), d.toString());
       assertEquals(d.toNanosPart(), span.get(1), d.toString());
-      assertEquals(d, SampleAvro.fromByteBuffer(s.toByteBuffer()).record().span(), d.toString());
+      assertEquals(d, WktsAvro.fromByteBuffer(s.toByteBuffer()).record().span(), d.toString());
     }
   }
 

@@ -3,10 +3,10 @@ package bijnagte.recordbuf.fixture.golden.format;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.all.rec.Hue;
 import bijnagte.recordbuf.fixture.all.rec.Maps.ByNameEntry;
 import bijnagte.recordbuf.fixture.iface.Sample;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Full;
-import bijnagte.recordbuf.fixture.oneof.rec.Color;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -55,7 +55,7 @@ class ReferenceTypesTest {
 
   @Test
   void enum_hasNoReferenceBecauseItIsNotAMessage() {
-    Optional<String> reason = ReferenceTypes.missingReason(Color.class);
+    Optional<String> reason = ReferenceTypes.missingReason(Hue.class);
 
     assertTrue(reason.orElseThrow().contains("not a protobuf-java message"), reason.toString());
   }

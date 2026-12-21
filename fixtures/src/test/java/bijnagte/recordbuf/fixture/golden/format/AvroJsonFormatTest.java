@@ -4,19 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenFormat;
 import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
-import bijnagte.recordbuf.fixture.jackson.avro.DynAvro;
-import bijnagte.recordbuf.fixture.jackson.avro.rec.Dyn;
+import bijnagte.recordbuf.fixture.all.DynamicsAvro;
+import bijnagte.recordbuf.fixture.all.WktCases;
+import bijnagte.recordbuf.fixture.all.rec.Dynamics;
 import bijnagte.recordbuf.fixture.all.rec.Hue;
-import bijnagte.recordbuf.json.DynamicWkt;
-import com.google.protobuf.Any;
-import com.google.protobuf.ByteString;
-import com.google.protobuf.Struct;
-import com.google.protobuf.Value;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -26,82 +21,30 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.opentest4j.TestAbortedException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Tests of {@link AvroJsonFormat} through the golden matrix: both {@code Dyn} payload variants pass
- * forward and reverse against goldens that are byte copies of the former {@code json/jackson/avro}
- * goldens, trust for Avro's class validator comes from the adapter, and a record without a
- * generated converter is not applicable.
+ * Tests of {@link AvroJsonFormat} through the golden matrix: both {@code Dynamics} payload
+ * variants pass forward and reverse against their {@code all-wkt} goldens, trust for Avro's class
+ * validator comes from the adapter, and a record without a generated converter is not applicable.
  */
 class AvroJsonFormatTest {
 
-  private static final String FAMILY = "_adapters";
-
-  private static final JsonMapper NODES = new JsonMapper();
-
   private final AvroJsonFormat format = new AvroJsonFormat();
 
-  /** An Any packing a Struct, as {@code JacksonDynamicWktTest.structAny()}. */
-  private static JsonNode structAny() {
-    Struct struct =
-        Struct.newBuilder().putFields("k", Value.newBuilder().setStringValue("v").build()).build();
-    return DynamicWkt.any(Any.pack(struct));
-  }
-
-  /** An Any packing an unknown type, as {@code JacksonDynamicWktTest.opaqueAny()}. */
-  private static JsonNode opaqueAny() {
-    return DynamicWkt.any(
-        Any.newBuilder()
-            .setTypeUrl("type.googleapis.com/com.example.Opaque")
-            .setValue(ByteString.copyFrom(new byte[] {8, (byte) 150, 1}))
-            .build());
-  }
-
-  /** The same value as {@code JacksonDynamicWktTest.dyn(JsonNode)}. */
-  private static Dyn dyn(JsonNode payload) {
-    return Dyn.builder()
-        .name("d")
-        .value(NODES.readTree("{\"k\":[1.5,\"x\",null]}"))
-        .doc((ObjectNode) NODES.readTree("{\"a\":{\"b\":true}}"))
-        .items((ArrayNode) NODES.readTree("[2.25]"))
-        .payload(payload)
-        .values(List.of(NODES.readTree("\"s\""), NODES.readTree("[]")))
-        .build();
-  }
-
-  /** Both {@code Dyn} payload variants, forward and reverse against the committed goldens. */
+  /** Both {@code Dynamics} payload variants, forward and reverse against the committed goldens. */
   @TestFactory
   Stream<DynamicNode> dynPayloadVariants_passForwardAndReverse() {
     GoldenCase structAnyCase =
-        GoldenCase.builder(FAMILY, "dyn-struct-any", dyn(structAny()))
+        GoldenCase.builder("all-wkt", "dynamics-struct-any", WktCases.dynamics(WktCases.structAny()))
             .lossless(format)
             .build(List.of(format));
     GoldenCase opaqueAnyCase =
-        GoldenCase.builder(FAMILY, "dyn-opaque-any", dyn(opaqueAny()))
+        GoldenCase.builder("all-wkt", "dynamics-opaque-any", WktCases.dynamics(WktCases.opaqueAny()))
             .lossless(format)
             .build(List.of(format));
     return GoldenMatrix.of(GoldenStore.classpath(), List.of(format))
         .tests(List.of(structAnyCase, opaqueAnyCase));
-  }
-
-  /**
-   * The adapter goldens hold the same document as the {@code jackson-dyn} family's Avro JSON
-   * goldens (the ones that replaced the old {@code json/jackson/avro} files): same tree, same
-   * member order, formatted differently.
-   */
-  @Test
-  void dynGoldens_areTheSameDocumentAsTheJacksonDynGoldens() {
-    GoldenStore store = GoldenStore.classpath();
-    for (String name : List.of("dyn-struct-any", "dyn-opaque-any")) {
-      GoldenAssertions.assertJsonMatches(
-          store.loadText("jackson-dyn", name, format.extension()),
-          store.loadText(FAMILY, name, format.extension()),
-          name);
-    }
   }
 
   /**
@@ -110,24 +53,24 @@ class AvroJsonFormatTest {
    */
   @Test
   void dyn_decodesPrettyAndCompactText() throws Exception {
-    for (JsonNode payload : List.of(structAny(), opaqueAny())) {
-      Dyn dyn = dyn(payload);
+    for (Dynamics dyn : List.of(WktCases.dynamics(WktCases.structAny()), WktCases.dynamics(WktCases.opaqueAny()))) {
       String compact = format.serialize(dyn);
+      JsonMapper nodes = new JsonMapper();
       String pretty =
-          NODES.writerWithDefaultPrettyPrinter().writeValueAsString(NODES.readTree(compact));
+          nodes.writerWithDefaultPrettyPrinter().writeValueAsString(nodes.readTree(compact));
 
       assertTrue(pretty.contains("\n"), "the text is multi-line");
-      assertEquals(dyn, format.deserialize(compact, Dyn.class));
-      assertEquals(dyn, format.deserialize(pretty, Dyn.class));
+      assertEquals(dyn, format.deserialize(compact, Dynamics.class));
+      assertEquals(dyn, format.deserialize(pretty, Dynamics.class));
     }
   }
 
   /** The adapter writes the compact canonical encoding: no whitespace outside string values. */
   @Test
   void serialize_isCompactAndInSchemaOrder() throws Exception {
-    String json = format.serialize(dyn(structAny()));
+    String json = format.serialize(WktCases.dynamics(WktCases.structAny()));
 
-    assertTrue(json.startsWith("{\"name\":\"d\",\"value\":{"), json);
+    assertTrue(json.startsWith("{\"name\":\"d\",\"doc\":{"), json);
     assertTrue(!json.contains("\n"), json);
   }
 
@@ -141,13 +84,13 @@ class AvroJsonFormatTest {
     try {
       var installed = ClassSecurityValidator.builder().add(String.class).build();
       ClassSecurityValidator.setGlobal(installed);
-      assertThrows(SecurityException.class, () -> ClassSecurityValidator.validate(DynAvro.class));
+      assertThrows(SecurityException.class, () -> ClassSecurityValidator.validate(DynamicsAvro.class));
 
-      String json = format.serialize(dyn(structAny()));
-      Object roundTripped = format.deserialize(json, Dyn.class);
+      String json = format.serialize(WktCases.dynamics(WktCases.structAny()));
+      Object roundTripped = format.deserialize(json, Dynamics.class);
 
-      assertEquals(dyn(structAny()), roundTripped);
-      ClassSecurityValidator.validate(DynAvro.class);
+      assertEquals(WktCases.dynamics(WktCases.structAny()), roundTripped);
+      ClassSecurityValidator.validate(DynamicsAvro.class);
       assertTrue(
           ClassSecurityValidator.getGlobal().isTrusted(String.class),
           "the validator the test installed still trusts what it trusted");
@@ -167,7 +110,7 @@ class AvroJsonFormatTest {
     assertTrue(reason.contains(Hue.class.getName()), reason);
 
     GoldenCase goldenCase =
-        GoldenCase.builder(FAMILY, "no-converter", noConverter)
+        GoldenCase.builder("all-wkt", "no-converter", noConverter)
             .notApplicable(format, "no Avro converter")
             .build(List.of(format));
     List<DynamicTest> tests =
@@ -183,7 +126,7 @@ class AvroJsonFormatTest {
   @Test
   void recordWithoutConverter_declaredApplicable_failsConstruction() {
     GoldenCase.Builder builder =
-        GoldenCase.builder(FAMILY, "no-converter", Hue.HUE_RED);
+        GoldenCase.builder("all-wkt", "no-converter", Hue.HUE_RED);
     builder.lossless(format);
 
     IllegalStateException error =
@@ -194,6 +137,6 @@ class AvroJsonFormatTest {
 
   @Test
   void recordWithConverter_isApplicable() {
-    assertEquals(Optional.empty(), format.notApplicableReason(dyn(structAny())));
+    assertEquals(Optional.empty(), format.notApplicableReason(WktCases.dynamics(WktCases.structAny())));
   }
 }

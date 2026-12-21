@@ -14,14 +14,14 @@ import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
-import bijnagte.recordbuf.fixture.wellknown.rec.Sample;
+import bijnagte.recordbuf.fixture.all.rec.Wkts;
 
 /**
  * The golden cases of family {@code jackson-roundtrip}, migrated from {@code JacksonRoundTripTest}:
  * the {@code Full} record (ISO temporals, the canonical knob, base64 bytes, dynamic WKT nodes, the
  * nested message, the proto3 camelCase names), the same record with a retained unknown JSON
- * property, and the main-source-set {@code bytes} and {@code wellknown} samples rendered through
- * Jackson.
+ * property, and the main-source-set {@code bytes} sample rendered through Jackson. The
+ * well-known samples are the {@code all-wkt} cases of {@code WktCases}, with the same values.
  *
  * <p>The masked projection of {@code Full} ({@code full-masked.jackson.json}) is not a case: it is
  * a one-way view that {@code JsonFieldMaskFilter} cuts out of the mapper's tree, so the mapper
@@ -43,9 +43,7 @@ public final class JacksonRoundTripCases extends JacksonGoldenCases {
     return List.of(
         build(jacksonLossless(FAMILY, "full", full())),
         fullWithExtrasCase(),
-        build(jacksonLossless("all-scalars", "scalars-blob-invalid-utf8", bytesSample())),
-        build(jacksonLossless(FAMILY, "wellknown-sample", wellKnownSample())),
-        build(jacksonLossless(FAMILY, "wellknown-sparse", wellKnownSparse())));
+        build(jacksonLossless("all-scalars", "scalars-blob-invalid-utf8", bytesSample())));
   }
 
   /**
@@ -94,8 +92,8 @@ public final class JacksonRoundTripCases extends JacksonGoldenCases {
   }
 
   /** A {@code wellknown} sample with every field set, among them a negative duration. */
-  public static Sample wellKnownSample() {
-    return Sample.builder()
+  public static Wkts wellKnownSample() {
+    return Wkts.builder()
         .at(AT)
         .span(Duration.ofMillis(-1500))
         .mask(FieldMask.of("id", "user.display_name"))
@@ -112,7 +110,7 @@ public final class JacksonRoundTripCases extends JacksonGoldenCases {
   }
 
   /** A {@code wellknown} sample with only {@code at} set: absent values are omitted. */
-  public static Sample wellKnownSparse() {
-    return Sample.builder().at(AT).build();
+  public static Wkts wellKnownSparse() {
+    return Wkts.builder().at(AT).build();
   }
 }
