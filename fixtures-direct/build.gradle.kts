@@ -1,3 +1,4 @@
+import java.math.BigDecimal
 import net.ltgt.gradle.errorprone.errorprone
 
 // The direct fixture module: the fixtures' protos generated with the recordbuf plugin only
@@ -11,6 +12,7 @@ plugins {
     `java-library`
     alias(libs.plugins.gradle.errorprone)
     id("io.github.bijnagte.recordbuf")
+    jacoco
 }
 
 java {
@@ -185,4 +187,83 @@ tasks.test {
     systemProperty("recordbuf.fixtures.protoDir", file("../fixtures/src/main/proto").absolutePath)
     // Avro refuses to instantiate a specific record class it does not trust.
     jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture")
+}
+
+// Coverage gate for this module alone: the runtime/json/avro/graphql/grpc module classes plus
+// this module's generated .rec output, measured from this module's test run only (the generator
+// and codegen have their own gates). Measured 2026-12-20: LINE 27259/35660 = 0.7644,
+// BRANCH 9610/14123 = 0.6805. Minimums are locked just below those, with a small margin;
+// do not lower them without re-measuring.
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+val coveredModules =
+    listOf(":recordbuf-runtime", ":recordbuf-json", ":recordbuf-avro", ":recordbuf-graphql", ":recordbuf-grpc")
+
+coveredModules.forEach { evaluationDependsOn(it) }
+
+val generatedMainJavaDir = layout.buildDirectory.dir("generated/sources/recordbuf/main/java")
+
+val coveredClassDirectories =
+    files(
+        // The covered projects' main classes dirs (layout only; no evaluation needed).
+        coveredModules.map { project(it).layout.buildDirectory.dir("classes/java/main") },
+        files(extensions.getByType(SourceSetContainer::class.java)["main"].output.classesDirs).asFileTree.matching {
+            include("**/rec/**")
+            include { element: FileTreeElement ->
+                if (element.isDirectory || !element.name.endsWith(".class")) {
+                    return@include false
+                }
+                val outer =
+                    element.relativePath.pathString
+                        .replace(Regex("\\.class$"), "")
+                        .replace(Regex("\\$.*"), "")
+                File(generatedMainJavaDir.get().asFile, "$outer.java").exists()
+            }
+            exclude("**/protobuf_test_messages/**")
+        },
+    )
+
+tasks.named<JacocoReport>("jacocoTestReport") {
+    dependsOn(tasks.named("test"))
+    executionData(tasks.named<Test>("test").get())
+    classDirectories.setFrom(coveredClassDirectories)
+    sourceDirectories.setFrom(
+        coveredModules.map { project(it).layout.projectDirectory.dir("src/main/java") } +
+            listOf(layout.buildDirectory.dir("generated/sources/recordbuf/main/java")),
+    )
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
+
+tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
+    dependsOn(tasks.named("test"))
+    executionData(tasks.named<Test>("test").get())
+    classDirectories.setFrom(coveredClassDirectories)
+    violationRules {
+        rule {
+            element = "BUNDLE"
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = BigDecimal("0.75")
+            }
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = BigDecimal("0.67")
+            }
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(tasks.named("jacocoTestCoverageVerification"))
+}
+
+tasks.named("test") {
+    finalizedBy(tasks.named("jacocoTestReport"))
 }

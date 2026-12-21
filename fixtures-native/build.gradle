@@ -54,6 +54,7 @@ plugins {
 }
 
 apply plugin: 'java-library'
+apply plugin: 'jacoco'
 apply plugin: 'com.google.protobuf'
 // protobuf-gradle-plugin 0.10.0 called the deprecated Configuration.setVisible(false) on
 // its internal configs, emitting a configuration-time deprecation warning on every build
@@ -458,8 +459,75 @@ test {
     systemProperty 'recordbuf.plugin.resourcesDir', layout.buildDirectory.dir('generated/resources/recordbuf/test').get().asFile.absolutePath
 }
 
-// Coverage: this module's JaCoCo gate is measured from its own test run and locked in a
-// following unit; the shared 0.8/0.7 minimums of the old combined module do not apply here.
+
+// Coverage gate for this module alone: the runtime/json/avro/graphql/grpc module classes plus
+// this module's generated .rec output, measured from this module's test run only (the generator
+// and codegen have their own gates). Measured 2026-12-20: LINE 18363/22778 = 0.8062,
+// BRANCH 6918/9239 = 0.7488. Minimums are locked just below those, with a small margin;
+// do not lower them without re-measuring.
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+def coveredModules = [':recordbuf-runtime', ':recordbuf-json', ':recordbuf-avro', ':recordbuf-graphql', ':recordbuf-grpc']
+def generatedMainJavaDir = layout.buildDirectory.dir('generated/sources/recordbuf/main/java')
+def coveredClassDirectories = files(
+    coveredModules.collect { path -> project(path).layout.buildDirectory.dir('classes/java/main') },
+    files(sourceSets.main.output.classesDirs).asFileTree.matching {
+        include '**/rec/**'
+        include { FileTreeElement element ->
+            if (element.directory || !element.name.endsWith('.class')) {
+                return false
+            }
+            def outer = element.relativePath.pathString.replaceAll(/\.class$/, '').replaceAll(/\$.*/, '')
+            return new File(generatedMainJavaDir.get().asFile, outer + '.java').exists()
+        }
+        exclude '**/protobuf_test_messages/**'
+    },
+)
+
+tasks.named('jacocoTestReport', JacocoReport).configure {
+    dependsOn tasks.named('test')
+    executionData(tasks.named('test').get())
+    classDirectories.setFrom(coveredClassDirectories)
+    sourceDirectories.setFrom(
+        coveredModules.collect { path -> project(path).layout.projectDirectory.dir('src/main/java') },
+        layout.buildDirectory.dir('generated/sources/recordbuf/main/java')
+    )
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification).configure {
+    dependsOn tasks.named('test')
+    executionData(tasks.named('test').get())
+    classDirectories.setFrom(coveredClassDirectories)
+    violationRules {
+        rule {
+            element = 'BUNDLE'
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.79
+            }
+            limit {
+                counter = 'BRANCH'
+                value = 'COVEREDRATIO'
+                minimum = 0.73
+            }
+        }
+    }
+}
+
+tasks.named('check').configure {
+    dependsOn tasks.named('jacocoTestCoverageVerification')
+}
+
+tasks.named('test').configure {
+    finalizedBy tasks.named('jacocoTestReport')
+}
 
 // U10 (2026-11-23-001, KTD6): seed golden files that do not exist yet, from each format's
 // independent source, into the SOURCE tree (not build/). Write-missing-only: it never overwrites a
