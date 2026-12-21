@@ -560,8 +560,9 @@ tasks.named<JacocoReport>("jacocoTestReport") {
 
 // Measured 2026-12-21 after the proto_mode=native switch: the native module generates no
 // record codec, so the codec-only tests run in direct/both and the Interop path covers less
-// generated code than the pre-modes module did. Locked at the measured levels with a margin,
-// per the fixture-split precedent (each module's gate is measured from its own tests).
+// Re-measured 2026-12-21 after the U4/U5 retirements: LINE 0.6641, BRANCH 0.5453.
+// Locked just below the measured levels with a margin, per the fixture-split
+// precedent (each module's gate is measured from its own tests).
 tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
     dependsOn(tasks.named("test"))
     executionData(tasks.named<Test>("test").get())
@@ -572,12 +573,12 @@ tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
             limit {
                 counter = "LINE"
                 value = "COVEREDRATIO"
-                minimum = BigDecimal("0.63")
+                minimum = BigDecimal("0.65")
             }
             limit {
                 counter = "BRANCH"
                 value = "COVEREDRATIO"
-                minimum = BigDecimal("0.50")
+                minimum = BigDecimal("0.53")
             }
         }
     }
