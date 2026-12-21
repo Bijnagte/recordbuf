@@ -14,14 +14,14 @@ project(":recordbuf-runtime").projectDir = File(rootDir, "runtime")
 include(":recordbuf-options")
 project(":recordbuf-options").projectDir = File(rootDir, "options")
 
-include(":recordbuf-fixtures")
+include(":recordbuf-fixtures-direct")
+project(":recordbuf-fixtures-direct").projectDir = File(rootDir, "fixtures-direct")
+
+include(":recordbuf-fixtures-native")
+project(":recordbuf-fixtures-native").projectDir = File(rootDir, "fixtures-native")
+
 include(":recordbuf-avro")
 project(":recordbuf-avro").projectDir = File(rootDir, "avro")
-project(":recordbuf-fixtures").projectDir = File(rootDir, "fixtures")
-
-// Never published: verifies the native Avro mode against the fixtures' goldens (see its build file).
-include(":recordbuf-fixtures-avro-native")
-project(":recordbuf-fixtures-avro-native").projectDir = File(rootDir, "fixtures-avro-native")
 
 include(":recordbuf-generator")
 project(":recordbuf-generator").projectDir = File(rootDir, "generator")

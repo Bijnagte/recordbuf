@@ -1,16 +1,15 @@
 import net.ltgt.gradle.errorprone.errorprone
 
-// Verifies the native Avro mode (avroNative = true: Avro's SpecificCompiler classes and the
-// generated converters) against the same goldens the fixtures check the wrappers with. The fixtures
-// generate wrappers; this module generates the fixtures' own protos once more in native mode, and
-// compiles the fixtures' golden framework and case sources (shared source directories, as
-// samples/scenarios is shared) against that output. Nothing is copied: the protos, the sources and
-// the goldens are read from fixtures/. Never published.
+// The direct fixture module: the fixtures' protos generated with the recordbuf plugin only
+// (Avro wrappers; protobuf-java reference classes generated only so Interop compiles), and the shared golden framework and
+// case sources compiled against that output. Proto is verified through the recordbuf codecs
+// against the frozen goldens; the protobuf-java oracle, interop, conformance and parity tests
+// live in :recordbuf-fixtures-native. Nothing is copied: the protos, the sources and the
+// goldens are read from fixtures/. Never published.
+
 plugins {
     `java-library`
     alias(libs.plugins.gradle.errorprone)
-    // The recordbuf Gradle plugin (included build gradle-plugin/) generates the records, the native
-    // Avro classes and the protobuf-java reference the golden framework compares against.
     id("io.github.bijnagte.recordbuf")
 }
 
@@ -24,18 +23,16 @@ repositories {
     mavenCentral()
 }
 
-// The same settings as the fixtures' main and test sets, except the Avro mode. Main records go to
-// the `.rec` sibling package beside the protobuf-java reference; the test protos' records stay in
-// their natural package.
 recordbuf {
     graphql = true
     jsonSchema = true
     nativeImage = true
-    avroNative = true
     sourceSets {
         named("main") {
             srcDir("../fixtures/src/main/proto")
             packageSuffix = ".rec"
+            // Reference classes are generated so the records' nested Interop classes compile;
+            // direct runs no oracle or interop tests against them.
             protobufJava = true
         }
         named("test") {
@@ -51,15 +48,19 @@ dependencies {
     implementation(project(":recordbuf-json"))
     implementation(project(":recordbuf-graphql"))
     implementation(project(":recordbuf-grpc"))
-    implementation(libs.grpc.protobuf)
     implementation(libs.jspecify)
     implementation(libs.ulid.creator)
-    implementation(libs.protobuf)
 
     testImplementation(libs.junit.jupiter)
-    // The golden framework's proto3-JSON oracle and the Jackson goldens' JSON comparison.
+    testImplementation(libs.grpc.inprocess)
+    testImplementation(libs.grpc.services)
+    // The proto3-JSON format compiles against JsonFormat; it reports not applicable here
+    // because no reference classes are generated.
     testImplementation(libs.protobuf.java.util)
     testImplementation(libs.federation.graphql.java.support)
+    testImplementation(libs.json.schema.validator)
+    testImplementation(libs.hibernate.validator)
+    testRuntimeOnly(libs.expressly)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     errorprone(libs.nullaway)
@@ -75,24 +76,51 @@ sourceSets {
         }
     }
     test {
+        java {
+            // The shared test sources, compiled here against the direct output.
+            srcDir("../fixtures/src/test/java")
+        }
         resources {
-            // The goldens, read where they are committed, and the format provider the format_fields
-            // cases need (see UlidFormat below).
+            // The goldens, read where they are committed.
+            // No include filter: the recordbuf plugin adds its generated resources (native-image
+            // metadata, schemas) to this set, and they must reach the classpath too.
             srcDir("../fixtures/src/test/resources")
-            include("golden/**", "META-INF/services/**")
         }
     }
 }
-
-// The fixtures' golden framework and case sources, compiled here against the native output. They
-// join the compile task rather than the source set, because a source set's include list would also
-// filter the generated records out. The framework's own tests and the golden seeder stay in fixtures.
-tasks.named<JavaCompile>("compileTestJava") {
+// Spotless and Checkstyle scope each module's own src/; the shared tree is a non-module now,
+// so include it explicitly here (and in fixtures-native).
+extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+    java {
+        target("../fixtures/src/**/*.java")
+    }
+}
+tasks.named<org.gradle.api.plugins.quality.Checkstyle>("checkstyleMain") {
     source(
-        fileTree("../fixtures/src/test/java") {
-            include("**/golden/**", "**/*Cases.java", "**/javatype/UlidFormat.java")
-            exclude("**/golden/**/*Test.java", "**/golden/GoldenSeeder.java")
-        }
+        project.fileTree(
+            mapOf(
+                "dir" to project.projectDir,
+                "include" to
+                    arrayOf(
+                        "../fixtures/src/main/**/*.java",
+                        "build/generated/sources/recordbuf/main/java/**/*.java",
+                    ),
+            ),
+        ),
+    )
+}
+tasks.named<org.gradle.api.plugins.quality.Checkstyle>("checkstyleTest") {
+    source(
+        project.fileTree(
+            mapOf(
+                "dir" to project.projectDir,
+                "include" to
+                    arrayOf(
+                        "../fixtures/src/test/**/*.java",
+                        "build/generated/sources/recordbuf/test/java/**/*.java",
+                    ),
+            ),
+        ),
     )
 }
 
@@ -119,16 +147,12 @@ val curatedErrorProneChecks =
         "UnnecessaryBoxedAssignment",
         "UnnecessaryBoxedVariable",
         "UseEnumSwitch",
-        "VarWithPrimitive"
+        "VarWithPrimitive",
     )
 
-// Error Prone and NullAway at the project's defaults. The records are the same ones the fixtures
-// compile (and check) in full; Avro's SpecificCompiler classes are third-party code and, with the
-// protobuf-java reference, stay out of scope.
-val nativeOutputExclusions =
-    ".*/protobuf-java/.*|.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|" +
-        ".*RecordbufDynamicWkt.java|.*avro/wkt/.*"
-
+// Error Prone and NullAway on the generated .rec output: the Avro wrappers and carriers are
+// recordbuf output and stay in scope, as in fixtures/build.gradle. No protobuf-java reference
+// or SpecificCompiler classes exist here to exclude.
 tasks.named<JavaCompile>("compileJava") {
     options.errorprone {
         error("UnnecessarilyFullyQualified")
@@ -138,7 +162,9 @@ tasks.named<JavaCompile>("compileJava") {
         // The generated converters' Map<String, _> to Map<CharSequence, _> boundary: the keys are
         // Strings, so the check is a false positive on generated output.
         disable("UndefinedEquals")
-        excludedPaths = nativeOutputExclusions
+        // The protobuf-java reference classes (generated only so Interop compiles) are upstream
+        // code, out of scope; the .rec records and Avro wrappers stay in scope.
+        excludedPaths = ".*/recordbuf/main/protobuf-java/.*"
     }
 }
 
@@ -149,15 +175,14 @@ tasks.named<JavaCompile>("compileTestJava") {
         error("NullAway")
         option("NullAway:OnlyNullMarked", "true")
         disable("UndefinedEquals")
-        excludedPaths = nativeOutputExclusions
     }
 }
 
 tasks.test {
     useJUnitPlatform()
-    // Only the Avro formats run: the matrix test checks every case's Avro goldens, and the other
-    // formats are the fixtures' business.
-    systemProperty("recordbuf.golden.formats", "avro.hex,avro.json")
+    outputs.upToDateWhen { false }
+    // GapLedgerTest scans the vendored protos for GAP(<id>) markers.
+    systemProperty("recordbuf.fixtures.protoDir", file("../fixtures/src/main/proto").absolutePath)
     // Avro refuses to instantiate a specific record class it does not trust.
     jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture")
 }

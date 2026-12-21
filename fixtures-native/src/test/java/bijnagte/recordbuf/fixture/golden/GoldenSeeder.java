@@ -161,7 +161,15 @@ public final class GoldenSeeder {
     if (args.length != 1) {
       throw new IllegalArgumentException("usage: GoldenSeeder <golden root directory>");
     }
-    LOG.info("{}", seed(Path.of(args[0]), Stream.concat(GoldenCaseRegistry.sources().stream(), NativeGoldenCaseRegistry.sources().stream()).toList()).render());
+    LOG.info(
+        "{}",
+        seed(
+                Path.of(args[0]),
+                Stream.concat(
+                        GoldenCaseRegistry.sources().stream(),
+                        NativeGoldenCaseRegistry.sources().stream())
+                    .toList())
+            .render());
   }
 
   private static byte[] seedContent(GoldenFormat format, Object record) throws Exception {
