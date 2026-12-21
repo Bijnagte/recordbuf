@@ -150,7 +150,7 @@ public final class RecordSourceMapping {
    */
   public static RecordSpec toSourceWithCodec(
       Message m, String sourceName, boolean jackson, boolean micronautSerde) {
-    return emit(m, sourceName, jackson, micronautSerde, true, null);
+    return emit(m, sourceName, jackson, micronautSerde, true, null, null);
   }
 
   /**
@@ -165,14 +165,16 @@ public final class RecordSourceMapping {
       boolean jackson,
       boolean micronautSerde,
       PluginParameters.ProtoMode mode,
-      String refPkg) {
+      String refPkg,
+      @Nullable String refHost) {
     return emit(
         m,
         sourceName,
         jackson,
         micronautSerde,
         mode != PluginParameters.ProtoMode.NATIVE,
-        mode == PluginParameters.ProtoMode.DIRECT ? null : refPkg);
+        mode == PluginParameters.ProtoMode.DIRECT ? null : refPkg,
+        refHost);
   }
 
   private static RecordSpec emit(
@@ -181,7 +183,8 @@ public final class RecordSourceMapping {
       boolean jackson,
       boolean micronautSerde,
       boolean withCodec,
-      @Nullable String refPkg) {
+      @Nullable String refPkg,
+      @Nullable String refHost) {
     // The Serde shape replaces the (de)serializer pairs: under it they are omitted.
     boolean serializers = jackson && !micronautSerde;
     TypeRef.Named recordRef = m.type();
@@ -230,7 +233,7 @@ public final class RecordSourceMapping {
     }
     // Nested messages: each is emitted as an inner record, by recursion.
     for (Message nested : m.nestedMessages()) {
-      var nestedRec = emit(nested, sourceName, jackson, micronautSerde, withCodec, refPkg);
+      var nestedRec = emit(nested, sourceName, jackson, micronautSerde, withCodec, refPkg, refHost);
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
       // built via the parent's type.sub(...) in the loader — so no package is threaded here.
       result.nested(nestedRec);
@@ -400,7 +403,7 @@ public final class RecordSourceMapping {
     if (refPkg != null) {
       // The record's own name occupies the declaring package, so the TypeCollector emits the
       // protobuf-java reference type fully qualified.
-      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson, refPkg));
+      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson, refPkg, refHost));
     }
     // A jackson record reads JSON through a @JsonCreator factory: it turns a JSON null into the
     // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads

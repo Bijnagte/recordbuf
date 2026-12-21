@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -516,7 +517,12 @@ public final class GrpcServiceSourceMapping {
     String fileName = table.fileNameOf(type.protoFqn());
     FileDescriptorProto fdp = fileName == null ? null : table.byName(fileName);
     String refPkg = fdp == null ? record.pkg() : table.javaPackageWithoutSuffix(fdp);
-    return new TypeRef.Named(refPkg, record.enclosing(), record.shortName(), List.of());
+    String host = fdp == null ? null : table.protobufJavaHost(fdp);
+    List<String> enclosing =
+        host == null
+            ? record.enclosing()
+            : Stream.concat(Stream.of(host), record.enclosing().stream()).toList();
+    return new TypeRef.Named(refPkg, enclosing, record.shortName(), List.of());
   }
 
   private static RawExpr descriptorSource(String protoFileName, List<String> chunks) {

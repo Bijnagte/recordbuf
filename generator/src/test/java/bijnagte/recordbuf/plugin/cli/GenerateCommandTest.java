@@ -187,10 +187,22 @@ class GenerateCommandTest {
     Path out = tmp.resolve("out");
     Path javaOut = tmp.resolve("pb");
 
-    assertEquals(0, run(protos, plain, null).exit());
+    assertEquals(
+        0,
+        run(
+                protos,
+                plain,
+                null,
+                "--proto-mode",
+                "both",
+                "--protobuf-java-out",
+                tmp.resolve("plainPb").toString())
+            .exit());
     Result r =
         CliHarness.run(
             "generate",
+            "--proto-mode",
+            "both",
             protos.toString(),
             "--out",
             out.toString(),
@@ -206,6 +218,25 @@ class GenerateCommandTest {
     assertTrue(pb.contains("acme/OrderOuterClass.java"), pb.toString());
     assertFalse(pb.stream().anyMatch(f -> f.startsWith("recordbuf/")), pb.toString());
     assertTrue(r.out().contains(javaOut.toString()), r.out());
+  }
+
+  @Test
+  void protobufJavaOutInDirectModeWritesNoReferenceClasses(@TempDir Path tmp) throws IOException {
+    Path protos = CliHarness.orderProtos(tmp.resolve("protos"));
+    Path out = tmp.resolve("out");
+    Path javaOut = tmp.resolve("pb");
+
+    Result r =
+        CliHarness.run(
+            "generate",
+            protos.toString(),
+            "--out",
+            out.toString(),
+            "--protobuf-java-out",
+            javaOut.toString());
+
+    assertEquals(0, r.exit(), r.err());
+    assertFalse(Files.exists(javaOut), "direct mode writes no protobuf-java classes");
   }
 
   @Test
@@ -291,6 +322,8 @@ class GenerateCommandTest {
             protos.toString(),
             "--out",
             out.toString(),
+            "--proto-mode",
+            "both",
             "--protobuf-java-out",
             javaOut.toString());
 
@@ -314,6 +347,8 @@ class GenerateCommandTest {
             protos.toString(),
             "--out",
             tmp.resolve("out").toString(),
+            "--proto-mode",
+            "both",
             "--protobuf-java-out",
             javaOut.toString());
     assertEquals(0, r.exit(), r.err());

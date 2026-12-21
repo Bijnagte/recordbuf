@@ -12,6 +12,7 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.UnknownFieldSet;
@@ -19,6 +20,7 @@ import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import recordbuf.FieldConstraints;
 import recordbuf.RecordbufOptions;
@@ -156,7 +158,7 @@ class InteropSourceMappingTest {
   void fromReportsAnAbsentNotNullMessageFieldUpFront() {
     String source = generatedSource("Required", "avro=off,proto_mode=both").replaceAll("\\s+", " ");
 
-    assertTrue(source.contains("public static Required from(holder.Required x)"), source);
+    assertTrue(source.contains("public static Required from(HolderOuterClass.Required x)"), source);
     assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Required from("));
     assertTrue(
         source.contains(
@@ -170,11 +172,52 @@ class InteropSourceMappingTest {
   void fromStaysUnannotatedForANullableMessageField() {
     String source = generatedSource("Optional", "avro=off,proto_mode=both").replaceAll("\\s+", " ");
 
-    assertTrue(source.contains("public static Optional from(holder.Optional x)"), source);
+    assertTrue(source.contains("public static Optional from(HolderOuterClass.Optional x)"), source);
     assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Optional from("));
     assertTrue(
         source.contains("var _part = x.hasPart() ? Part.Interop.from(x.getPart()) : null;"),
         source);
+  }
+
+  @Test
+  void nativeInteropNestsTheReferenceUnderTheDerivedOuterClass() {
+    String source = generatedSource(outerClassFile(null), "Part", "avro=off,proto_mode=native");
+    assertTrue(source.contains("HolderOuterClass.Part"), source);
+  }
+
+  @Test
+  void nativeInteropUsesJavaOuterClassnameWhenSet() {
+    String source =
+        generatedSource(outerClassFile("CustomHost"), "Part", "avro=off,proto_mode=native");
+    assertTrue(source.contains("CustomHost.Part"), source);
+  }
+
+  @Test
+  void nativeInteropUsesTopLevelReferenceWhenJavaMultipleFiles() {
+    String source =
+        generatedSource(
+            outerClassFile(null).toBuilder()
+                .setOptions(FileOptions.newBuilder().setJavaMultipleFiles(true).build())
+                .build(),
+            "Part",
+            "avro=off,proto_mode=native");
+    assertTrue(source.contains("from(holder.Part x)"), source);
+    assertFalse(source.contains("OuterClass"), source);
+  }
+
+  private static FileDescriptorProto outerClassFile(@Nullable String outerClassname) {
+    FileDescriptorProto.Builder file =
+        FileDescriptorProto.newBuilder()
+            .setName(FILE)
+            .setPackage("holder")
+            .setSyntax("proto3")
+            .addMessageType(
+                interopMessage("Part")
+                    .addField(field("label", 1, FieldDescriptorProto.Type.TYPE_STRING)));
+    if (outerClassname != null) {
+      file.setOptions(FileOptions.newBuilder().setJavaOuterClassname(outerClassname).build());
+    }
+    return file.build();
   }
 
   @Test

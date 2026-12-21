@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,15 +51,19 @@ public final class InteropSourceMapping {
    *     type
    * @return the nested {@code Interop} {@link ClassSpec} node
    */
-  public static ClassSpec toInterop(Message m, String sourceName, boolean jackson, String refPkg) {
+  public static ClassSpec toInterop(
+      Message m, String sourceName, boolean jackson, String refPkg, @Nullable String refHost) {
     if (refPkg == null || refPkg.isEmpty()) {
       throw new IllegalArgumentException("toInterop: refPkg must be non-null/non-empty");
     }
     // The ref type shares the record's short name, so the TypeCollector emits it fully qualified.
 
     TypeRef.Named recType = m.type();
-    TypeRef.Named refType =
-        new TypeRef.Named(refPkg, recType.enclosing(), recType.shortName(), List.of());
+    List<String> enclosing =
+        refHost == null
+            ? recType.enclosing()
+            : Stream.concat(Stream.of(refHost), recType.enclosing().stream()).toList();
+    TypeRef.Named refType = new TypeRef.Named(refPkg, enclosing, recType.shortName(), List.of());
 
     Javadoc javadoc =
         GeneratedDocs.generated(

@@ -108,6 +108,7 @@ public final class ModelLoader {
         .fileName(fdp.getName())
         .protoPackage(fdp.getPackage())
         .javaPackage(javaPkgOf)
+        .javaMultipleFiles(fdp.getOptions().getJavaMultipleFiles())
         .messages(topMsgs)
         .enums(topEnums)
         .jackson(jacksonEnabled)

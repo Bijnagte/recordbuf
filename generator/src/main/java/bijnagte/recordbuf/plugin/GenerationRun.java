@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -201,7 +202,8 @@ final class GenerationRun {
               fileName,
               pf.jackson(),
               bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf),
-              table.javaPackageWithoutSuffix(fdp)));
+              table.javaPackageWithoutSuffix(fdp),
+              table.protobufJavaHost(fdp)));
       // A top-level view's interface is a top-level type of its own; a nested one is nested in
       // the enclosing record.
       if (m.viewInterface() != null) {
@@ -237,10 +239,11 @@ final class GenerationRun {
       String sourceName,
       boolean jackson,
       boolean micronautSerde,
-      String refPkg) {
+      String refPkg,
+      @Nullable String refHost) {
     RecordSpec ast =
         RecordSourceMapping.toSourceForMode(
-            m, sourceName, jackson, micronautSerde, protoMode, refPkg);
+            m, sourceName, jackson, micronautSerde, protoMode, refPkg, refHost);
     // In native and both modes a message has a protobuf-java adapter, so its own type is
     // registered as external and the protobuf-java class of the same short name is written fully
     // qualified.

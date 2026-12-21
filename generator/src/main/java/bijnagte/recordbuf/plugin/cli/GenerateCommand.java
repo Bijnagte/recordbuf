@@ -46,19 +46,19 @@ final class GenerateCommand extends ProtoCommand {
 
   @Override
   Optional<Path> protobufJavaOut() {
-    if (protobufJavaOut != null) {
-      return Optional.of(protobufJavaOut);
-    }
     if (out == null) {
       return Optional.empty();
     }
     try {
       // Derive from the assembled parameter, so --opt proto_mode=... wins over --proto-mode
-      // exactly as it does for the generator itself.
-      return PluginParameters.parse(options.toParameter()).protoMode()
-              == PluginParameters.ProtoMode.DIRECT
-          ? Optional.empty()
-          : Optional.of(out);
+      // exactly as it does for the generator itself. The mode alone decides whether
+      // protobuf-java classes are generated: direct writes none, even when --protobuf-java-out
+      // is given explicitly.
+      if (PluginParameters.parse(options.toParameter()).protoMode()
+          == PluginParameters.ProtoMode.DIRECT) {
+        return Optional.empty();
+      }
+      return protobufJavaOut != null ? Optional.of(protobufJavaOut) : Optional.of(out);
     } catch (IllegalStateException e) {
       // An invalid proto_mode is reported by the generator below; do not pre-empt it here.
       return Optional.empty();

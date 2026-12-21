@@ -111,7 +111,11 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             InteropSourceMapping.toInterop(
-                message(mapField("java.util.UUID", null)), "doc.proto", false, "com.example.ref"));
+                message(mapField("java.util.UUID", null)),
+                "doc.proto",
+                false,
+                "com.example.ref",
+                null));
 
     assertTrue(
         src.contains("FormatRegistry.format(UUID.class).parse(_e.getKey())"),
@@ -132,7 +136,8 @@ class MapJavaTypeSurfaceTest {
                 false,
                 false,
                 PluginParameters.ProtoMode.BOTH,
-                "com.example.ref"));
+                "com.example.ref",
+                null));
 
     assertTrue(src.contains("generated from {@code doc.proto}."), src);
   }
@@ -142,7 +147,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             InteropSourceMapping.toInterop(
-                message(mapField(null, null)), "doc.proto", false, "com.example.ref"));
+                message(mapField(null, null)), "doc.proto", false, "com.example.ref", null));
 
     assertTrue(src.contains("new HashMap<>(x.getPairsMap())"), src);
   }

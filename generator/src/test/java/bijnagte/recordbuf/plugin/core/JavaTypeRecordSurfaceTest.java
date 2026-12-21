@@ -145,7 +145,7 @@ class JavaTypeRecordSurfaceTest {
         SourceRenderer.render(
             J.javaFile(
                 PKG,
-                InteropSourceMapping.toInterop(m, "id.proto", false, "com.example.ref"),
+                InteropSourceMapping.toInterop(m, "id.proto", false, "com.example.ref", null),
                 Set.of()));
 
     // from: absent maps to null; a present wire string parses through the registry.
