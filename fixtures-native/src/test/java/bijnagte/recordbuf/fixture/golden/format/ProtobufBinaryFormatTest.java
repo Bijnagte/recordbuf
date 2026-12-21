@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import org.opentest4j.AssertionFailedError;
-import org.opentest4j.TestAbortedException;
 
 /**
  * Tests of {@link ProtobufBinaryFormat} through the golden matrix: committed goldens under {@code
@@ -115,30 +114,13 @@ class ProtobufBinaryFormatTest {
   }
 
   @Test
-  void recordWithoutReferenceClass_reportsNotApplicable() {
+  void recordWithoutReferenceClass_isApplicableAndDecodesViaFromBytes() throws Exception {
     Off off = Off.builder().name("n").build();
 
-    assertTrue(format.notApplicableReason(off).orElseThrow().contains("Off"));
-
-    GoldenCase goldenCase =
-        GoldenCase.builder(FAMILY, "off", off)
-            .notApplicable(format, "no protobuf-java reference for the jackson test protos")
-            .build(List.of(format));
-    List<DynamicTest> tests = run(Path.of("unused"), goldenCase);
-
-    assertEquals(1, tests.size());
-    assertThrows(TestAbortedException.class, tests.get(0).getExecutable());
-  }
-
-  @Test
-  void recordWithoutReferenceClass_declaredApplicable_failsConstruction() {
-    GoldenCase.Builder builder = GoldenCase.builder(FAMILY, "off", Off.builder().build());
-    builder.lossless(format);
-
-    IllegalStateException error =
-        assertThrows(IllegalStateException.class, () -> builder.build(List.of(format)));
-
-    assertTrue(error.getMessage().contains("not applicable"), error.getMessage());
+    // The jackson test protos have no protobuf-java reference class, so the oracle is skipped,
+    // but the format applies: the record decodes through its own fromBytes.
+    assertEquals(Optional.empty(), format.notApplicableReason(off));
+    assertEquals(off, format.deserialize(format.serialize(off), Off.class));
   }
 
   @Test

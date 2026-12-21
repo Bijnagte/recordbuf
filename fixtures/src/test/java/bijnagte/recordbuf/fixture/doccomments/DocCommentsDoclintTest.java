@@ -32,6 +32,13 @@ class DocCommentsDoclintTest {
 
   /** The generated package directory, under the main source set's recordbuf output. */
   private static Path generatedPackageDir() {
+    String generatedMainJavaDir = System.getProperty("recordbuf.fixtures.generatedMainJavaDir");
+    if (generatedMainJavaDir != null) {
+      return Path.of(generatedMainJavaDir)
+          .toAbsolutePath()
+          .resolve("bijnagte/recordbuf/fixture/doccomments/rec")
+          .normalize();
+    }
     Path protoDir =
         Path.of(System.getProperty(GapLedger.PROTO_DIR_PROPERTY, GapLedger.DEFAULT_PROTO_DIR));
     return protoDir
