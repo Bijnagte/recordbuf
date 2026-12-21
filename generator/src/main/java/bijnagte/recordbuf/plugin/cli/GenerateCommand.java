@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.cli;
 
 import bijnagte.recordbuf.plugin.CodeGenerator;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -37,14 +38,31 @@ final class GenerateCommand extends ProtoCommand {
       names = "--protobuf-java-out",
       paramLabel = "<dir>",
       description =
-          "Also write protobuf-java's classes for the inputs here (protoc's --java_out), including"
-              + " recordbuf.RecordbufOptions when an input imports recordbuf_options.proto"
-              + " (created if missing).")
+          "Write protobuf-java's classes for the inputs here (protoc's --java_out) instead of into"
+              + " --out, including recordbuf.RecordbufOptions when an input imports"
+              + " recordbuf_options.proto (created if missing). A location only: whether"
+              + " protobuf-java classes are written at all is decided by --proto-mode.")
   Path protobufJavaOut;
 
   @Override
   Optional<Path> protobufJavaOut() {
-    return Optional.ofNullable(protobufJavaOut);
+    if (protobufJavaOut != null) {
+      return Optional.of(protobufJavaOut);
+    }
+    if (out == null) {
+      return Optional.empty();
+    }
+    try {
+      // Derive from the assembled parameter, so --opt proto_mode=... wins over --proto-mode
+      // exactly as it does for the generator itself.
+      return PluginParameters.parse(options.toParameter()).protoMode()
+              == PluginParameters.ProtoMode.DIRECT
+          ? Optional.empty()
+          : Optional.of(out);
+    } catch (IllegalStateException e) {
+      // An invalid proto_mode is reported by the generator below; do not pre-empt it here.
+      return Optional.empty();
+    }
   }
 
   @Override
@@ -60,8 +78,9 @@ final class GenerateCommand extends ProtoCommand {
     if (resourcesOut != null) {
       into += " (sources) and " + resourcesOut + " (resources)";
     }
-    if (protobufJavaOut != null) {
-      into += "; protobuf-java classes into " + protobufJavaOut;
+    Optional<Path> effectiveProtobufJavaOut = protobufJavaOut();
+    if (effectiveProtobufJavaOut.isPresent()) {
+      into += "; protobuf-java classes into " + effectiveProtobufJavaOut.get();
     }
     spec.commandLine()
         .getOut()

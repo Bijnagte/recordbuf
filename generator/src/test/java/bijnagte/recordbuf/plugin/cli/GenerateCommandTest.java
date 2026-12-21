@@ -209,6 +209,68 @@ class GenerateCommandTest {
   }
 
   @Test
+  void protoModeNativeWithoutProtobufJavaOutWritesReferenceClassesIntoTheMainOutput(
+      @TempDir Path tmp) throws IOException {
+    Path protos = CliHarness.orderProtos(tmp.resolve("protos"));
+    Path out = tmp.resolve("out");
+
+    Result r =
+        CliHarness.run(
+            "generate", protos.toString(), "--out", out.toString(), "--proto-mode", "native");
+
+    assertEquals(0, r.exit(), r.err());
+    List<String> files = CliHarness.relativeFiles(out);
+    assertTrue(files.contains("acme/OrderOuterClass.java"), files.toString());
+    assertTrue(files.stream().anyMatch(f -> f.endsWith("Order.java")), files.toString());
+  }
+
+  @Test
+  void protoModeBothWithoutProtobufJavaOutWritesReferenceClassesIntoTheMainOutput(@TempDir Path tmp)
+      throws IOException {
+    Path protos = CliHarness.orderProtos(tmp.resolve("protos"));
+    Path out = tmp.resolve("out");
+
+    Result r =
+        CliHarness.run("generate", protos.toString(), "--out", out.toString(), "--proto-mode=both");
+
+    assertEquals(0, r.exit(), r.err());
+    List<String> files = CliHarness.relativeFiles(out);
+    assertTrue(files.contains("acme/OrderOuterClass.java"), files.toString());
+    assertTrue(files.stream().anyMatch(f -> f.endsWith("Order.java")), files.toString());
+  }
+
+  @Test
+  void protoModeDirectWithoutProtobufJavaOutWritesNoReferenceClasses(@TempDir Path tmp)
+      throws IOException {
+    Path protos = CliHarness.orderProtos(tmp.resolve("protos"));
+    Path out = tmp.resolve("out");
+
+    Result r =
+        CliHarness.run(
+            "generate", protos.toString(), "--out", out.toString(), "--proto-mode", "direct");
+
+    assertEquals(0, r.exit(), r.err());
+    List<String> files = CliHarness.relativeFiles(out);
+    assertTrue(files.stream().anyMatch(f -> f.endsWith("Order.java")), files.toString());
+    assertFalse(files.stream().anyMatch(f -> f.contains("OuterClass")), files.toString());
+  }
+
+  @Test
+  void protoModeFromOptAlsoDerivesTheProtobufJavaOutput(@TempDir Path tmp) throws IOException {
+    Path protos = CliHarness.orderProtos(tmp.resolve("protos"));
+    Path out = tmp.resolve("out");
+
+    Result r =
+        CliHarness.run(
+            "generate", protos.toString(), "--out", out.toString(), "--opt", "proto_mode=native");
+
+    assertEquals(0, r.exit(), r.err());
+    assertTrue(
+        CliHarness.relativeFiles(out).contains("acme/OrderOuterClass.java"),
+        CliHarness.relativeFiles(out).toString());
+  }
+
+  @Test
   void anInputImportingTheOptionsProtoGetsRecordbufOptionsInTheProtobufJavaOutput(@TempDir Path tmp)
       throws IOException {
     Path protos = tmp.resolve("protos");

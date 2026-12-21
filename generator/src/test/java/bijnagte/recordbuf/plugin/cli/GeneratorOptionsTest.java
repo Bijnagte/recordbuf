@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -76,10 +77,54 @@ class GeneratorOptionsTest {
   }
 
   @Test
-  void avroNativeIsTriState() {
-    assertEquals("avro_native=on", parse("--avro-native").probe().options.toParameter());
-    assertEquals("avro_native=off", parse("--avro-native=false").probe().options.toParameter());
+  void protoModeSerializesToProtoModeParameter() {
+    assertEquals("proto_mode=both", parse("--proto-mode", "both").probe().options.toParameter());
+    assertEquals("proto_mode=native", parse("--proto-mode=native").probe().options.toParameter());
+    assertEquals(
+        "proto_mode=direct", parse("--proto-mode", "direct").probe().options.toParameter());
     assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
+  void avroModeSerializesToAvroModeParameter() {
+    assertEquals("avro_mode=native", parse("--avro-mode", "native").probe().options.toParameter());
+    assertEquals("avro_mode=direct", parse("--avro-mode=direct").probe().options.toParameter());
+    assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
+  void bothModesSerializeTogetherInAStableOrder() {
+    Parsed p = parse("--proto-mode", "both", "--avro-mode", "native");
+    assertEquals("avro_mode=native,proto_mode=both", p.probe().options.toParameter());
+  }
+
+  @Test
+  void avroNativeIsRejectedAsAnUnknownFlag() {
+    Parsed p = parse("--avro-native");
+    assertEquals(2, p.exit(), p.err());
+    assertTrue(p.err().contains("--avro-native"), p.err());
+  }
+
+  @Test
+  void anInvalidProtoModeIsAUsageError() {
+    Parsed p = parse("--proto-mode", "sideways");
+    assertEquals(2, p.exit(), p.err());
+    assertTrue(p.err().contains("sideways"), p.err());
+  }
+
+  @Test
+  void anAvroModeOfBothIsAUsageError() {
+    Parsed p = parse("--avro-mode", "both");
+    assertEquals(2, p.exit(), p.err());
+    assertTrue(p.err().contains("both"), p.err());
+  }
+
+  @Test
+  void modeFlagsRoundTripThroughTheGeneratorsOwnParser() {
+    Parsed p = parse("--proto-mode", "both", "--avro-mode", "native");
+    BridgeContext ctx = BridgeContext.parse(p.probe().options.toParameter());
+    assertEquals(PluginParameters.ProtoMode.BOTH, ctx.protoMode());
+    assertEquals(PluginParameters.AvroMode.NATIVE, ctx.avroMode());
   }
 
   @Test
