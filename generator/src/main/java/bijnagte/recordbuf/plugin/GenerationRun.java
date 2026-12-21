@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -73,6 +74,28 @@ final class GenerationRun {
     this.protoMode = params.protoMode();
     this.avroMode = params.avroMode();
     this.table = new FileTable(params.effectivePackageSuffix());
+    // An explicit empty package_suffix in native/both is only safe when every generated file
+    // nests its protobuf-java classes under an outer class (java_multiple_files unset): with
+    // java_multiple_files the record and the reference share one top-level class name in one
+    // package, which does not compile. Fail loudly instead of emitting it.
+    if (protoMode != PluginParameters.ProtoMode.DIRECT
+        && params.effectivePackageSuffix().isEmpty()) {
+      for (FileDescriptorProto fdp : request.getProtoFileList()) {
+        if (!request.getFileToGenerateList().contains(fdp.getName())) {
+          continue;
+        }
+        if (fdp.getOptions().getJavaMultipleFiles()) {
+          throw new IllegalStateException(
+              "package_suffix is empty but proto_mode is "
+                  + protoMode.name().toLowerCase(Locale.ROOT)
+                  + " and file \""
+                  + fdp.getName()
+                  + "\" sets java_multiple_files, so the record and the protobuf-java class would"
+                  + " share one top-level name in one package; set package_suffix to a non-empty"
+                  + " value (for example .rec) or drop java_multiple_files");
+        }
+      }
+    }
     table.addAll(request.getProtoFileList());
     // recordbuf's options file configures the plugin and is not a model: its option messages must
     // not become records when a build compiles it alongside its own protos.

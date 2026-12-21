@@ -205,6 +205,35 @@ class InteropSourceMappingTest {
     assertFalse(source.contains("OuterClass"), source);
   }
 
+  @Test
+  void emptyPackageSuffixFailsInNativeWhenJavaMultipleFiles() {
+    FileDescriptorProto file =
+        outerClassFile(null).toBuilder()
+            .setOptions(FileOptions.newBuilder().setJavaMultipleFiles(true).build())
+            .build();
+    IllegalStateException error =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                new CodeGenerator()
+                    .generate(
+                        CodeGeneratorRequest.newBuilder()
+                            .setParameter("avro=off,proto_mode=native,package_suffix=")
+                            .addFileToGenerate(FILE)
+                            .addProtoFile(file)
+                            .build()));
+    assertTrue(
+        Objects.requireNonNull(error.getMessage()).contains("package_suffix"), error.getMessage());
+  }
+
+  @Test
+  void emptyPackageSuffixGeneratesInNativeUnderTheOuterClass() {
+    String source =
+        generatedSource(outerClassFile(null), "Part", "avro=off,proto_mode=native,package_suffix=");
+    assertTrue(source.contains("package holder;"), source);
+    assertTrue(source.contains("HolderOuterClass.Part"), source);
+  }
+
   private static FileDescriptorProto outerClassFile(@Nullable String outerClassname) {
     FileDescriptorProto.Builder file =
         FileDescriptorProto.newBuilder()
