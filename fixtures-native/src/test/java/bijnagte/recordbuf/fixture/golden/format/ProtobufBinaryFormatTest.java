@@ -104,7 +104,9 @@ class ProtobufBinaryFormatTest {
   void nonCanonicalGolden_failsTheProtobufJavaOracleEvenThoughRecordbufDecodesIt()
       throws Exception {
     byte[] overLongVarint = {0x08, (byte) 0x81, 0x00};
-    assertEquals(Sample.builder().a(1).build(), Sample.fromBytes(overLongVarint));
+    assertEquals(
+        Sample.builder().a(1).build(),
+        Sample.Interop.from(bijnagte.recordbuf.fixture.i32.Sample.parseFrom(overLongVarint)));
 
     AssertionFailedError error =
         assertThrows(

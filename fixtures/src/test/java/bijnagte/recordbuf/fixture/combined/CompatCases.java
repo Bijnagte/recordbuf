@@ -9,6 +9,7 @@ import com.google.protobuf.CodedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,8 +84,9 @@ public final class CompatCases extends JacksonGoldenCases {
                 decode(withUnknownLengthDelimited(knownFxBytes(), UNKNOWN_LENGTH_VALUE)),
                 knownFxOnly)),
         build(
-            unknownCase("unknown-multiple-wire-order", multipleWireOrder(), knownOnly)
-                .notApplicable(protobufBinary, UNKNOWN_FIELDS_NOT_SORTED)),
+            conditionallyAvroWireOrder(
+                unknownCase("unknown-multiple-wire-order", multipleWireOrder(), knownOnly)
+                    .notApplicable(protobufBinary, UNKNOWN_FIELDS_NOT_SORTED))),
         build(
             unknownCase(
                 "unknown-multiple-ascending",
@@ -140,12 +142,16 @@ public final class CompatCases extends JacksonGoldenCases {
     return withUnknownLengthDelimited(withUnknownVarint(knownBytes(), 1L), "second");
   }
 
-  /** Decodes record codec bytes, which may carry unknown fields. */
+  /**
+   * Decodes wire bytes, which may carry unknown fields: through the record codec where the run
+   * generated one, or through {@code Interop} over the protobuf-java reference in native mode
+   * (which preserves unknown fields in its {@code UnknownFieldSet}).
+   */
   public static Compat decode(byte[] bytes) {
     try {
-      return Compat.fromBytes(bytes);
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
+      return Wire.decode(Compat.class, bytes);
+    } catch (Exception e) {
+      throw new UncheckedIOException(new IOException(e));
     }
   }
 
@@ -162,11 +168,71 @@ public final class CompatCases extends JacksonGoldenCases {
         .expectedAfterTrip(proto3Json, withoutUnknowns);
   }
 
+  /**
+   * Keeps the Avro formats for the wire-order case only where the run generated the record
+   * codec: protobuf-java's {@code UnknownFieldSet} re-orders unknown fields by field number
+   * (98 before 99), so in native mode the {@code Interop} decode cannot rebuild the wire-order
+   * carrier the Avro golden holds. Where the codec exists, the carrier keeps wire order and
+   * the Avro formats stay lossless.
+   */
+  private GoldenCase.Builder conditionallyAvroWireOrder(GoldenCase.Builder b) {
+    boolean codecGenerated;
+    try {
+      Compat.class.getMethod("fromBytes", byte[].class);
+      codecGenerated = true;
+    } catch (NoSuchMethodException noCodec) {
+      codecGenerated = false;
+    }
+    if (!codecGenerated) {
+      String reason =
+          "protobuf-java's UnknownFieldSet re-orders unknown fields by field number (98 before"
+              + " 99), so the Interop decode cannot rebuild the wire-order carrier the Avro"
+              + " golden holds; wire order only survives the record codec";
+      b.notApplicable(avroJson, reason);
+      b.notApplicable(avroBinary, reason);
+    }
+    return b;
+  }
+
   private static byte[] encode(Compat record) {
     try {
-      return record.toByteArray();
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
+      return Wire.encode(record);
+    } catch (Exception e) {
+      throw new UncheckedIOException(new IOException(e));
+    }
+  }
+
+  /** Wire access that prefers the record codec and falls back to {@code Interop} in native mode. */
+  private static final class Wire {
+    private Wire() {}
+
+    static byte[] encode(Object record) throws Exception {
+      try {
+        return (byte[]) record.getClass().getMethod("toByteArray").invoke(record);
+      } catch (NoSuchMethodException noCodec) {
+        Class<?> interop = interopOf(record.getClass());
+        Object reference = interop.getMethod("to", record.getClass()).invoke(null, record);
+        return (byte[]) reference.getClass().getMethod("toByteArray").invoke(reference);
+      }
+    }
+
+    static Compat decode(Class<?> recordType, byte[] bytes) throws Exception {
+      try {
+        return (Compat)
+            recordType.getMethod("fromBytes", byte[].class).invoke(null, (Object) bytes);
+      } catch (NoSuchMethodException noCodec) {
+        Class<?> interop = interopOf(recordType);
+        Class<?> reference = interop.getMethod("to", recordType).getReturnType();
+        Object parsed = reference.getMethod("parseFrom", byte[].class).invoke(null, (Object) bytes);
+        return (Compat) interop.getMethod("from", reference).invoke(null, parsed);
+      }
+    }
+
+    private static Class<?> interopOf(Class<?> recordType) throws Exception {
+      return Arrays.stream(recordType.getDeclaredClasses())
+          .filter(nested -> nested.getSimpleName().equals("Interop"))
+          .findFirst()
+          .orElseThrow(() -> new IllegalStateException(recordType.getName() + " has no Interop"));
     }
   }
 

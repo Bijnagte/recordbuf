@@ -1,0 +1,16 @@
+{
+  "mapStringBytes": {
+    "k": ""
+  },
+  "mapStringNested": {
+    "k": {
+    }
+  },
+  "mapStringColor": {
+    "k": "RED"
+  },
+  "mapIntNested": {
+    "0": {
+    }
+  }
+}

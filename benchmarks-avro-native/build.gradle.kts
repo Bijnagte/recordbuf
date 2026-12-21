@@ -4,7 +4,7 @@ import net.ltgt.gradle.errorprone.errorprone
 // SpecificCompiler class -> SpecificDatumWriter) and the native classes alone, the two baselines the
 // wrapper benchmarks in :recordbuf-benchmarks are measured against (see
 // benchmarks/results/avro-wrappers.md). It generates the same benchmark protos (read from
-// benchmarks/, nothing copied) with the same settings except avroNative = true: the wrapper and the
+// benchmarks/, nothing copied) with the same settings except avroMode = "native": the wrapper and the
 // native mode cannot share a module, because the shared wkt carrier classes would collide. Never
 // published.
 plugins {
@@ -37,12 +37,13 @@ repositories {
 
 // Records go to the `.rec` sibling package, beside the protobuf-java reference in the natural one.
 recordbuf {
-    avroNative = true
+    avroMode = "native"
     sourceSets {
         named("main") {
             srcDir("../benchmarks/src/main/proto")
             packageSuffix = ".rec"
-            protobufJava = true
+            // Proto both: records, codec, protobuf-java reference and Interop adapter.
+            protoMode = "both"
         }
     }
 }

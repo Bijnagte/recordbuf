@@ -45,7 +45,6 @@ message Compat {
     repeated Sub subs     = 7;
     map<string, int32> m  = 8;
     optional int32 presence = 9;
-    option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.combined";
 }
 
 // The nested-message family's type. A separate top-level message so it generates
@@ -54,5 +53,4 @@ message Compat {
 message Sub {
     int32  id    = 1;
     string label = 2;
-    option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.combined";
 }

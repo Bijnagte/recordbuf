@@ -1,11 +1,13 @@
 package bijnagte.recordbuf.fixture.jackson;
 
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
+import bijnagte.recordbuf.fixture.golden.format.Proto3JsonFormat;
 import bijnagte.recordbuf.fixture.jackson.avro.rec.Dyn;
 import bijnagte.recordbuf.json.DynamicWkt;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Struct;
+import com.google.protobuf.util.JsonFormat;
 import com.google.protobuf.Value;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
@@ -26,11 +28,26 @@ public final class JacksonDynamicWktCases extends JacksonGoldenCases {
 
   private static final JsonMapper NODES = new JsonMapper();
 
+  /**
+   * Registers {@link Struct}, the well-known type the {@code Any} field packs, for the proto3
+   * JSON adapter.
+   */
+  public JacksonDynamicWktCases() {
+    super(
+        new Proto3JsonFormat(
+            JsonFormat.TypeRegistry.newBuilder().add(Struct.getDescriptor()).build()));
+  }
+
   @Override
   public List<GoldenCase> cases() {
     return List.of(
         build(jacksonLossless(FAMILY, "dyn-struct-any", dyn(structAny()))),
-        build(jacksonLossless(FAMILY, "dyn-opaque-any", dyn(opaqueAny()))));
+        build(
+            jacksonLossless(FAMILY, "dyn-opaque-any", dyn(opaqueAny()))
+                .notApplicable(
+                    proto3Json,
+                    "the Any packs com.example.Opaque, a type no TypeRegistry can resolve, so"
+                        + " JsonFormat cannot print it")));
   }
 
   /** An Any packing a Struct: rendered with its value as the Struct's node. */

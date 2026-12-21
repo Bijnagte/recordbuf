@@ -71,10 +71,13 @@ public final class InteropSourceMapping {
     var fromMethod = emitFrom(m, refType, recType, jackson);
     var toMethod = emitTo(m, refType, recType);
 
+    // Interop converts through the protobuf-java reference, whose accessors for a
+    // deprecated field are themselves deprecated; the conversion is not a deprecated-API use.
     return J.classType(refType.sub("Interop"))
         .public_()
         .static_()
         .final_()
+        .annotation(J.suppressWarnings("deprecation"))
         .javadoc(javadoc)
         .constructor(J.constructor().private_().build())
         .method(fromMethod, toMethod)
@@ -165,11 +168,13 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * Whether {@code f} is a singular field holding a generated message that carries {@code
-   * not_null}: {@code from} reports its absence up front and reads it unguarded.
+   * Whether {@code f} is a singular message or well-known-type field that carries {@code not_null}:
+   * {@code from} reports its absence up front and reads it unguarded.
    */
   private static boolean isRequired(Field f) {
-    return f.shape() instanceof FieldShape.Message && CodecTraits.isRequired(f);
+    return !f.isRepeated()
+        && (f.shape() instanceof FieldShape.Message || f.shape() instanceof FieldShape.Wkt)
+        && CodecTraits.isRequired(f);
   }
 
   private static List<Element> fromLocal(Field f) {
@@ -320,6 +325,16 @@ public final class InteropSourceMapping {
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
+    if (isRequired(f)) {
+      // Presence was checked at the top of from(); the wrapper conversions return @Nullable,
+      // so requireNonNull makes the presence the pre-check proved visible to NullAway.
+      return List.of(
+          J.var(
+              "_" + f.javaName(),
+              "@T0.requireNonNull(@E1)",
+              TypeRefs.OBJECTS,
+              valueFrom(f, J.raw("x.get@N0()", cap))));
+    }
     return List.of(
         J.var(
             "_" + f.javaName(),
@@ -337,6 +352,15 @@ public final class InteropSourceMapping {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
+    }
+    if (isRequired(f)) {
+      // Presence was checked at the top of from(); read it unguarded, as nativeWktFrom does.
+      return List.of(
+          J.var(
+              "_" + f.javaName(),
+              "@T0.requireNonNull(@E1)",
+              TypeRefs.OBJECTS,
+              valueFrom(f, J.raw("x.get@N0()", cap))));
     }
     return List.of(
         J.var(
@@ -582,11 +606,16 @@ public final class InteropSourceMapping {
     for (Field f : o.members()) {
       String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
       RawExpr read = isEnum(f) ? J.raw("x.get@N0Value()", cap) : J.raw("x.get@N0()", cap);
+      RawExpr converted = valueFrom(f, read);
+      if (nativeWkt(f) != null || dynamicWkt(f) != null) {
+        // The case arm proves the member is set; the wrapper conversions return @Nullable, so
+        // requireNonNull makes that presence visible to NullAway.
+        converted = J.raw("@T0.requireNonNull(@E1)", TypeRefs.OBJECTS, converted);
+      }
       RawExpr member =
           o.isIdentity(f)
-              ? valueFrom(f, read)
-              : J.raw(
-                  "new @N0.@N1(@E2)", o.ifaceName(), Oneof.valueRecordName(f), valueFrom(f, read));
+              ? converted
+              : J.raw("new @N0.@N1(@E2)", o.ifaceName(), Oneof.valueRecordName(f), converted);
       if (isEnum(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =

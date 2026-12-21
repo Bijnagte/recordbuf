@@ -74,7 +74,6 @@ message TestAllTypesProto3 {
     int32 a = 1;
     TestAllTypesProto3 corecursive = 2;
 
-    option (.recordbuf.protobuf_java) = "com.google.protobuf_test_messages.proto3";  // LOCAL EDIT 3
   }
 
   enum NestedEnum {
@@ -286,13 +285,11 @@ message TestAllTypesProto3 {
   reserved "reserved_field";
   reserved 999999;
 
-  option (.recordbuf.protobuf_java) = "com.google.protobuf_test_messages.proto3";  // LOCAL EDIT 3
 }
 
 message ForeignMessage {
   int32 c = 1;
 
-  option (.recordbuf.protobuf_java) = "com.google.protobuf_test_messages.proto3";  // LOCAL EDIT 3
 }
 
 enum ForeignEnum {
@@ -302,11 +299,9 @@ enum ForeignEnum {
 }
 
 message NullHypothesisProto3 {
-  option (.recordbuf.protobuf_java) = "com.google.protobuf_test_messages.proto3";  // LOCAL EDIT 3
 }
 
 message EnumOnlyProto3 {
-  option (.recordbuf.protobuf_java) = "com.google.protobuf_test_messages.proto3";  // LOCAL EDIT 3
 
   enum Bool {
     kFalse = 0;

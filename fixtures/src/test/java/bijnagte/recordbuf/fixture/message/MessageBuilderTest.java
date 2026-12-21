@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import bijnagte.recordbuf.fixture.message.rec.Sample.SampleCodec;
+import bijnagte.recordbuf.fixture.message.rec.Sample.Interop;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -37,8 +37,11 @@ class MessageBuilderTest {
     assertEquals(aItem(ID, NAME), v.single());
     assertEquals(List.of(aItem(1, "one"), aItem(2, "two")), v.items());
 
-    // A builder-built value round-trips through the codec.
-    assertEquals(v, SampleCodec.decode(SampleCodec.encode(v)));
+    // A builder-built value round-trips through Interop.
+    assertEquals(
+        v,
+        Interop.from(
+            Interop.to(v)));
   }
 
   @Test

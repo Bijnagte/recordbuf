@@ -19,6 +19,8 @@ project(":recordbuf-fixtures-direct").projectDir = File(rootDir, "fixtures-direc
 
 include(":recordbuf-fixtures-native")
 project(":recordbuf-fixtures-native").projectDir = File(rootDir, "fixtures-native")
+include(":recordbuf-fixtures-both")
+project(":recordbuf-fixtures-both").projectDir = File(rootDir, "fixtures-both")
 
 include(":recordbuf-avro")
 project(":recordbuf-avro").projectDir = File(rootDir, "avro")

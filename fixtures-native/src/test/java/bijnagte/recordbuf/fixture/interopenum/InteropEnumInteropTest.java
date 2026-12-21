@@ -49,7 +49,9 @@ class InteropEnumInteropTest {
     var reference = reference();
 
     InteropEnum fromInterop = InteropEnum.Interop.from(reference);
-    InteropEnum fromBytes = InteropEnum.fromBytes(reference.toByteArray());
+    InteropEnum fromBytes =
+        InteropEnum.Interop.from(
+            bijnagte.recordbuf.fixture.interopenum.InteropEnum.parseFrom(reference.toByteArray()));
 
     assertNull(fromInterop.singularKind());
     assertEquals(List.of(InteropEnum.Kind.ALPHA), fromInterop.repeatedKinds());
@@ -70,11 +72,14 @@ class InteropEnumInteropTest {
   @Test
   void undeclaredEnumNumbers_surviveTheRoundTrips() throws Exception {
     var reference = reference();
-    InteropEnum record = InteropEnum.fromBytes(reference.toByteArray());
+    InteropEnum record =
+        InteropEnum.Interop.from(
+            bijnagte.recordbuf.fixture.interopenum.InteropEnum.parseFrom(reference.toByteArray()));
 
     assertEquals(reference, InteropEnum.Interop.to(record));
     assertEquals(
         reference,
-        bijnagte.recordbuf.fixture.interopenum.InteropEnum.parseFrom(record.toByteArray()));
+        bijnagte.recordbuf.fixture.interopenum.InteropEnum.parseFrom(
+            InteropEnum.Interop.to(record).toByteArray()));
   }
 }

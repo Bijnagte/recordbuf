@@ -2,12 +2,11 @@ package bijnagte.recordbuf.fixture.canonicalformat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import bijnagte.recordbuf.fixture.canonicalformat.rec.Sample.Interop;
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
-import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.util.JsonFormat;
-import java.io.IOException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
@@ -15,10 +14,10 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * Protobuf CANONICAL JSON for the generated .rec records. The record crosses to the protobuf-java
- * reference through its generated wire codec ({@code toByteArray} -> {@code parseFrom}) and is then
- * printed with protobuf's JSON printer; the output must equal the committed {@code
- * golden/canonicalformat/*.proto3.json} golden, member order included, and the golden must parse
- * back to the same message and the same record.
+ * reference through its generated {@code Interop} converter and is then printed with protobuf's
+ * JSON printer; the output must equal the committed {@code golden/canonicalformat/*.proto3.json}
+ * golden, member order included, and the golden must parse back to the same message and the same
+ * record.
  *
  * <p>Which "canonical" is asserted: the proto3 JSON mapping rendered with every field in
  * FIELD-NUMBER order and map KEYS sorted. That is the shape protobuf's canonical-JSON tools produce
@@ -44,9 +43,9 @@ class ProtoCanonicalJsonTest {
     return GoldenMatrix.of(GoldenStore.classpath(), SOURCE.formats()).tests(SOURCE.cases());
   }
 
-  private static Sample recordToReference(bijnagte.recordbuf.fixture.canonicalformat.rec.Sample rec)
-      throws InvalidProtocolBufferException, IOException {
-    return Sample.parseFrom(rec.toByteArray());
+  private static Sample recordToReference(
+      bijnagte.recordbuf.fixture.canonicalformat.rec.Sample rec) {
+    return Interop.to(rec);
   }
 
   private static String golden(String caseName) {
@@ -84,11 +83,7 @@ class ProtoCanonicalJsonTest {
     JsonFormat.parser().merge(golden(caseName), parsed);
 
     assertEquals(recordToReference(record), parsed.build(), caseName);
-    assertEquals(
-        record,
-        bijnagte.recordbuf.fixture.canonicalformat.rec.Sample.fromBytes(
-            parsed.build().toByteArray()),
-        caseName);
+    assertEquals(record, Interop.from(parsed.build()), caseName);
   }
 
   /** Canonical text is also VALID proto3 JSON: printing then re-parsing reproduces the message. */

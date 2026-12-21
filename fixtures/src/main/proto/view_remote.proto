@@ -16,7 +16,6 @@ import "recordbuf_options.proto";
 // Origin writes no flat Jackson property at all.
 message Origin {
   option (.recordbuf.view) = {};
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.viewremote";
 
   optional string city = 1;
   optional string country = 2;

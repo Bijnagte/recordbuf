@@ -45,7 +45,7 @@ class TestAllTypesCorpusTest {
         com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(golden);
 
     assertArrayEquals(golden, reference.toByteArray());
-    assertArrayEquals(golden, record.toByteArray());
+    assertArrayEquals(golden, TestAllTypesProto3.Interop.to(record).toByteArray());
     assertEquals(record.optionalInt32(), reference.getOptionalInt32());
     assertEquals(record.optionalUint64(), reference.getOptionalUint64());
     assertEquals(record.optionalString(), reference.getOptionalString());
@@ -84,7 +84,12 @@ class TestAllTypesCorpusTest {
     byte[] golden = STORE.loadBinary(TestAllTypesCorpusCases.FAMILY, "all-types-default", "pb.hex");
 
     assertEquals(0, golden.length);
-    assertEquals(0, TestAllTypesProto3.builder().build().toByteArray().length);
-    assertEquals(TestAllTypesProto3.builder().build(), TestAllTypesProto3.fromBytes(golden));
+    assertEquals(
+        0,
+        TestAllTypesProto3.Interop.to(TestAllTypesProto3.builder().build()).toByteArray().length);
+    assertEquals(
+        TestAllTypesProto3.builder().build(),
+        TestAllTypesProto3.Interop.from(
+            com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(golden)));
   }
 }

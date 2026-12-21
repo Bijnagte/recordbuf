@@ -24,7 +24,10 @@ public final class FixedCases extends JacksonGoldenCases {
         build(jacksonLossless(FAMILY, "mixed-values", mixedValues())),
         build(jacksonLossless(FAMILY, "all-default", Sample.builder().build())),
         build(jacksonLossless(FAMILY, "signed-extremes", signedExtremes())),
-        build(jacksonLossless(FAMILY, "negative-zero", negativeZero())));
+        build(
+            jacksonLossless(FAMILY, "negative-zero", negativeZero())
+                .expectedAfterTrip(
+                    proto3Json, Sample.builder().i(0.0).j(-0.0f).build())));
   }
 
   /** Every field non-default: the value {@code FixedTest} asserted on. */

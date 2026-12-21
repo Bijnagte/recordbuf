@@ -27,14 +27,12 @@ import "view_far.proto";
 // The id view: one UUID leaf.
 message ItemId {
   option (.recordbuf.view) = {};
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   optional string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
 }
 
 // A oneof member of ItemData: an identity subtype of its sealed oneof interface.
 message Gadget {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   string model = 1;
 }
@@ -42,7 +40,6 @@ message Gadget {
 // The data view: plain leaves and a oneof, which flattens like a field.
 message ItemData {
   option (.recordbuf.view) = {};
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   string name = 1;
   int32 quantity = 2;
@@ -55,7 +52,6 @@ message ItemData {
 // The metadata view: a Timestamp leaf and a revision.
 message ItemMetadata {
   option (.recordbuf.view) = {};
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   google.protobuf.Timestamp added_at = 1;
   int64 revision = 2;
@@ -63,7 +59,6 @@ message ItemMetadata {
 
 // The composite: two required views, a nullable one and a direct field.
 message Item {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   ItemId item_id = 1 [(.recordbuf.flatten) = {}];
   ItemData data = 2 [(.recordbuf.flatten) = {}];
@@ -74,7 +69,6 @@ message Item {
 // A nested view: it flattens the required ItemId and adds a line number.
 message LineId {
   option (.recordbuf.view) = {};
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   ItemId item_id = 1 [(.recordbuf.flatten) = {}];
   int32 line = 2;
@@ -82,7 +76,6 @@ message LineId {
 
 // A composite over the nested view and the cross-file view.
 message Line {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   LineId line_id = 1 [(.recordbuf.flatten) = {}];
   int32 quantity = 2;

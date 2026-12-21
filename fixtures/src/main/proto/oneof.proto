@@ -31,7 +31,6 @@ message Compat {
     Sub    item = 3;
     Color  color = 4;
   }
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.oneof";
 }
 
 // Enum oneof member type. A top-level enum so it generates its own Color.java in the
@@ -48,5 +47,4 @@ enum Color {
 // its own Sub.java in the same package (one public type per file).
 message Sub {
   string text = 1;
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.oneof";
 }

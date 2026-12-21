@@ -18,7 +18,6 @@ import "recordbuf_options.proto";
 // empty Audit writes no flat Jackson property at all.
 message Audit {
   option (.recordbuf.view) = {};
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.view";
 
   optional string author = 1;
   optional string remark = 2;

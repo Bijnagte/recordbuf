@@ -28,5 +28,4 @@ enum Flavor {
 message EnumAlias {
   Flavor singular_flavor = 1;
   repeated Flavor repeated_flavors = 2 [packed = false];
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.enumalias";
 }

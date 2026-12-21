@@ -13,6 +13,7 @@ import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
+import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.UnknownFieldSet;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
@@ -72,16 +73,65 @@ class InteropSourceMappingTest {
         .build();
   }
 
+  private static FileDescriptorProto wktStub(String name, String pkg, String... messages) {
+    FileDescriptorProto.Builder builder =
+        FileDescriptorProto.newBuilder().setName(name).setPackage(pkg).setSyntax("proto3");
+    for (String message : messages) {
+      builder.addMessageType(DescriptorProto.newBuilder().setName(message));
+    }
+    return builder.build();
+  }
+
+  private static FileDescriptorProto holderWithWkt() {
+    return holderFile().toBuilder()
+        .addDependency("google/protobuf/timestamp.proto")
+        .addDependency("google/protobuf/wrappers.proto")
+        .addMessageType(
+            interopMessage("WktRequired")
+                .addField(
+                    field("at", 1, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                        .setTypeName(".google.protobuf.Timestamp")
+                        .setOptions(notNull())))
+        .addMessageType(
+            interopMessage("OneofWkt")
+                .addOneofDecl(OneofDescriptorProto.newBuilder().setName("v"))
+                .addField(
+                    field("count", 1, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                        .setTypeName(".google.protobuf.Int32Value")
+                        .setOneofIndex(0))
+                .addField(
+                    field("at", 2, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                        .setTypeName(".google.protobuf.Timestamp")
+                        .setOneofIndex(0)))
+        .build();
+  }
+
   private static CodeGeneratorResponse generate(FileDescriptorProto file, String parameter) {
-    CodeGeneratorRequest request =
-        CodeGeneratorRequest.newBuilder()
-            .setParameter(parameter)
-            .addProtoFile(file)
-            .addFileToGenerate(FILE)
-            .build();
-    CodeGeneratorResponse response = new CodeGenerator().generate(request);
+    return generate(List.of(file), parameter);
+  }
+
+  private static CodeGeneratorResponse generate(List<FileDescriptorProto> files, String parameter) {
+    CodeGeneratorRequest.Builder requestBuilder =
+        CodeGeneratorRequest.newBuilder().setParameter(parameter).addFileToGenerate(FILE);
+    files.forEach(requestBuilder::addProtoFile);
+    CodeGeneratorResponse response = new CodeGenerator().generate(requestBuilder.build());
     assertFalse(response.hasError(), response.getError());
     return response;
+  }
+
+  private static String generatedSourceWithWkt(String message, String parameter) {
+    return generate(
+            List.of(
+                wktStub("google/protobuf/timestamp.proto", "google.protobuf", "Timestamp"),
+                wktStub("google/protobuf/wrappers.proto", "google.protobuf", "Int32Value"),
+                holderWithWkt()),
+            parameter)
+        .getFileList()
+        .stream()
+        .filter(f -> f.getName().endsWith("/" + message + ".java"))
+        .findFirst()
+        .orElseThrow()
+        .getContent();
   }
 
   private static String generatedSource(String message, String parameter) {
@@ -148,6 +198,35 @@ class InteropSourceMappingTest {
     assertFalse(source.contains("ProtobufMessage"), source);
     assertTrue(source.contains("public static Builder builder()"), source);
     assertTrue(fileNames("avro=off,proto_mode=native").contains("holder/rec/Part.java"));
+  }
+
+  @Test
+  void requiredWktReportsAbsenceBeforeRequireNonNull() {
+    String source =
+        generatedSourceWithWkt("WktRequired", "avro=off,proto_mode=both").replaceAll("\\s+", " ");
+
+    int preCheck = source.indexOf("if (!x.hasAt())");
+    int conversion = source.indexOf("Objects.requireNonNull(ProtobufJavaWkt.toInstant(x.getAt()))");
+    assertTrue(preCheck >= 0 && source.contains("ViolationCollector.notNull"), source);
+    assertTrue(conversion > preCheck, source);
+    assertFalse(source.contains("x.hasAt() ? ProtobufJavaWkt.toInstant(x.getAt()) : null"), source);
+  }
+
+  @Test
+  void oneofWktMembersRequireNonNull() {
+    String source = generatedSourceWithWkt("OneofWkt", "avro=off,proto_mode=both");
+
+    assertTrue(
+        source.contains("Objects.requireNonNull(ProtobufJavaWkt.toInt32(x.getCount()))"), source);
+    assertTrue(
+        source.contains("Objects.requireNonNull(ProtobufJavaWkt.toInstant(x.getAt()))"), source);
+  }
+
+  @Test
+  void interopSuppressesDeprecationForDeprecatedReferenceAccessors() {
+    String source = generatedSource("Part", "avro=off,proto_mode=both");
+
+    assertTrue(source.contains("@SuppressWarnings(\"deprecation\")"), source);
   }
 
   @Test

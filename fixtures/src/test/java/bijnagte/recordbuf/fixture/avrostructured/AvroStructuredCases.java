@@ -2,11 +2,13 @@ package bijnagte.recordbuf.fixture.avrostructured;
 
 import bijnagte.recordbuf.fixture.avrostructured.rec.Sample;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
+import bijnagte.recordbuf.fixture.golden.format.Proto3JsonFormat;
 import bijnagte.recordbuf.fixture.jackson.JacksonGoldenCases;
 import bijnagte.recordbuf.json.DynamicWkt;
 import bijnagte.recordbuf.runtime.Empty;
 import bijnagte.recordbuf.runtime.FieldMask;
 import com.google.protobuf.Any;
+import com.google.protobuf.util.JsonFormat;
 import com.google.protobuf.StringValue;
 import com.google.protobuf.Struct;
 import com.google.protobuf.Value;
@@ -27,6 +29,16 @@ public final class AvroStructuredCases extends JacksonGoldenCases {
 
   /** The golden family directory of every case here. */
   public static final String FAMILY = "avrostructured";
+
+  /**
+   * Registers {@link StringValue}, the well-known type the {@code Any} fields pack, for the
+   * proto3 JSON adapter.
+   */
+  public AvroStructuredCases() {
+    super(
+        new Proto3JsonFormat(
+            JsonFormat.TypeRegistry.newBuilder().add(StringValue.getDescriptor()).build()));
+  }
 
   @Override
   public List<GoldenCase> cases() {

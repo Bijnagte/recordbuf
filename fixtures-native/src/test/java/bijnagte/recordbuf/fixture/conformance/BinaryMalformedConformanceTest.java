@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DynamicContainer;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.DynamicTest;
@@ -43,10 +44,10 @@ import org.opentest4j.TestAbortedException;
  * tag.) The payloads, the field selection and the case names are ported from {@code
  * binary_json_conformance_suite.cc}.
  *
- * <p>Every scenario expects a parse failure: the recordbuf record's {@code fromBytes} must throw.
- * Each one also asserts that the protobuf-java reference's {@code parseFrom} rejects the same
- * bytes, which proves the payload was ported right (a scenario that the reference accepts is not a
- * malformed input, whatever the C++ parser does).
+ * <p>Every scenario expects a parse failure: parsing through {@code Interop} must throw. Each one
+ * also asserts that the protobuf-java reference's {@code parseFrom} rejects the same bytes, which
+ * proves the payload was ported right (a scenario that the reference accepts is not a malformed
+ * input, whatever the C++ parser does).
  *
  * <p>A scenario the record decodes without error is a recordbuf bug. It is listed in {@link
  * #KNOWN_GAPS} by its upstream case name and the id of its gap-ledger row; it runs, and is reported
@@ -204,7 +205,13 @@ class BinaryMalformedConformanceTest {
   }
 
   private static void run(Case scenario) {
+    // Tag-varint strictness is a property of the record codec's parser: protobuf-java accepts
+    // these inputs, so through Interop the record decodes them too. Skip in native mode, where
+    // no codec is generated.
     if (REFERENCE_ACCEPTS.containsKey(scenario.name())) {
+      Assumptions.assumeTrue(
+          codecGenerated(),
+          "tag-varint strictness is verified through the record codec, absent in native mode");
       assertReferenceAccepts(scenario);
     } else {
       assertReferenceRejects(scenario);
@@ -246,9 +253,19 @@ class BinaryMalformedConformanceTest {
   }
 
   /** The record's decoder must throw; a decode that returns is reported as an assertion error. */
+  private static boolean codecGenerated() {
+    try {
+      TestAllTypesProto3.class.getMethod("fromBytes", byte[].class);
+      return true;
+    } catch (NoSuchMethodException noCodec) {
+      return false;
+    }
+  }
+
   private static void assertRecordRejects(Case scenario) {
     try {
-      TestAllTypesProto3.fromBytes(scenario.input());
+      TestAllTypesProto3.Interop.from(
+          com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(scenario.input()));
     } catch (IOException | RuntimeException expected) {
       return;
     }
