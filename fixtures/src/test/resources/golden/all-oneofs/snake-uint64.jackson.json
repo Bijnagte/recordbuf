@@ -1,0 +1,4 @@
+{
+  "oneofField" : "oneofUint64",
+  "oneofUint64" : 5000000000
+}

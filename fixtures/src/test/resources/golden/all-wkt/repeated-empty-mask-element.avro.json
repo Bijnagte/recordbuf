@@ -1,0 +1,22 @@
+{
+  "bools" : [ ],
+  "i32s" : [ ],
+  "u32s" : [ ],
+  "i64s" : [ ],
+  "u64s" : [ ],
+  "flts" : [ ],
+  "dbls" : [ ],
+  "texts" : [ ],
+  "blobs" : [ ],
+  "durations" : [ ],
+  "timestamps" : [ ],
+  "masks" : [ {
+    "string" : ""
+  }, {
+    "string" : "a"
+  } ],
+  "empties" : [ ],
+  "structs" : [ ],
+  "anys" : [ ],
+  "unknownFields" : [ ]
+}

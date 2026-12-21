@@ -1,0 +1,130 @@
+{
+  "name": "bijnagte.recordbuf.fixture.all.DynamicsAvro",
+  "type": "record",
+  "fields": [
+    {
+      "name": "name",
+      "type": "string"
+    },
+    {
+      "name": "doc",
+      "type": [
+        "null",
+        {
+          "name": "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt",
+          "type": "record",
+          "fields": [
+            {
+              "name": "format",
+              "type": "string"
+            },
+            {
+              "name": "contentType",
+              "type": "string"
+            },
+            {
+              "name": "payload",
+              "type": "string"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "value",
+      "type": [
+        "null",
+        "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt"
+      ]
+    },
+    {
+      "name": "items",
+      "type": [
+        "null",
+        "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt"
+      ]
+    },
+    {
+      "name": "payload",
+      "type": [
+        "null",
+        "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt"
+      ]
+    },
+    {
+      "name": "docs",
+      "type": {
+        "type": "array",
+        "items": [
+          "null",
+          "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt"
+        ]
+      }
+    },
+    {
+      "name": "values",
+      "type": {
+        "type": "array",
+        "items": [
+          "null",
+          "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt"
+        ]
+      }
+    },
+    {
+      "name": "lists",
+      "type": {
+        "type": "array",
+        "items": [
+          "null",
+          "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt"
+        ]
+      }
+    },
+    {
+      "name": "payloads",
+      "type": {
+        "type": "array",
+        "items": [
+          "null",
+          "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt"
+        ]
+      }
+    },
+    {
+      "name": "label",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    {
+      "name": "unknownFields",
+      "type": {
+        "type": "array",
+        "items": {
+          "name": "bijnagte.recordbuf.fixture.all.RecordbufUnknownField",
+          "type": "record",
+          "fields": [
+            {
+              "name": "number",
+              "type": "int"
+            },
+            {
+              "name": "wireType",
+              "type": "string"
+            },
+            {
+              "name": "value",
+              "type": [
+                "null",
+                "long",
+                "bytes"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

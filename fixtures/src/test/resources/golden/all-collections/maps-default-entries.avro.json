@@ -1,0 +1,34 @@
+{
+  "by_name" : {
+    "" : 0
+  },
+  "by_number" : [ {
+    "key" : 0,
+    "value" : ""
+  } ],
+  "flags" : {
+    "" : false
+  },
+  "blobs" : {
+    "k" : ""
+  },
+  "nested" : {
+    "k" : {
+      "a" : 0,
+      "label" : "",
+      "unknownFields" : [ ]
+    }
+  },
+  "colors" : {
+    "k" : "RED"
+  },
+  "nested_by_number" : [ {
+    "key" : 0,
+    "value" : {
+      "a" : 0,
+      "label" : "",
+      "unknownFields" : [ ]
+    }
+  } ],
+  "unknownFields" : [ ]
+}

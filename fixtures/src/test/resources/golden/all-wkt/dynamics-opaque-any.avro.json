@@ -1,0 +1,49 @@
+{
+  "name" : "d",
+  "doc" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Struct",
+      "payload" : "{\"a\":{\"b\":true}}"
+    }
+  },
+  "value" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "{\"k\":[1.5,\"x\",null]}"
+    }
+  },
+  "items" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.ListValue",
+      "payload" : "[2.25]"
+    }
+  },
+  "payload" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "type.googleapis.com/com.example.Opaque",
+      "payload" : "{\"typeUrl\":\"type.googleapis.com/com.example.Opaque\",\"value\":\"CJYB\"}"
+    }
+  },
+  "docs" : [ ],
+  "values" : [ {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "\"s\""
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "[]"
+    }
+  } ],
+  "lists" : [ ],
+  "payloads" : [ ],
+  "label" : null,
+  "unknownFields" : [ ]
+}

@@ -1,0 +1,15 @@
+{
+  "pick_2way" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufOneofValue" : {
+      "tag" : 3,
+      "value" : {
+        "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+          "format" : "json",
+          "contentType" : "google.protobuf.Struct",
+          "payload" : "{\"name\":\"recordbuf\",\"count\":2.5,\"nested\":{\"flag\":true}}"
+        }
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

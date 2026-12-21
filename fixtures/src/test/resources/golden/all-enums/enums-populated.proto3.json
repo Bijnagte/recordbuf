@@ -1,0 +1,7 @@
+{
+  "hue": "HUE_GREEN",
+  "kind": "BETA",
+  "unpackedKinds": ["ALPHA", "NEG", "KIND_ZERO"],
+  "unpackedHues": ["HUE_RED"],
+  "picked": "NEG"
+}

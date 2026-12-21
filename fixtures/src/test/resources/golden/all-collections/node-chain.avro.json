@@ -1,0 +1,65 @@
+{
+  "label" : "root",
+  "child" : {
+    "bijnagte.recordbuf.fixture.all.NodeAvro" : {
+      "label" : "mid",
+      "child" : {
+        "bijnagte.recordbuf.fixture.all.NodeAvro" : {
+          "label" : "leaf",
+          "child" : null,
+          "ping" : {
+            "bijnagte.recordbuf.fixture.all.PingAvro" : {
+              "n" : 3,
+              "pong" : null,
+              "unknownFields" : [ ]
+            }
+          },
+          "kids" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "ping" : {
+        "bijnagte.recordbuf.fixture.all.PingAvro" : {
+          "n" : 2,
+          "pong" : null,
+          "unknownFields" : [ ]
+        }
+      },
+      "kids" : [ ],
+      "unknownFields" : [ ]
+    }
+  },
+  "ping" : {
+    "bijnagte.recordbuf.fixture.all.PingAvro" : {
+      "n" : 1,
+      "pong" : {
+        "bijnagte.recordbuf.fixture.all.PongAvro" : {
+          "s" : "b",
+          "ping" : {
+            "bijnagte.recordbuf.fixture.all.PingAvro" : {
+              "n" : 4,
+              "pong" : null,
+              "unknownFields" : [ ]
+            }
+          },
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "kids" : [ {
+    "label" : "kid",
+    "child" : null,
+    "ping" : {
+      "bijnagte.recordbuf.fixture.all.PingAvro" : {
+        "n" : 5,
+        "pong" : null,
+        "unknownFields" : [ ]
+      }
+    },
+    "kids" : [ ],
+    "unknownFields" : [ ]
+  } ],
+  "unknownFields" : [ ]
+}

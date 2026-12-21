@@ -1,0 +1,6 @@
+{
+  "oneofField" : "oneofNestedMessage",
+  "oneofNestedMessage" : {
+    "a" : 7
+  }
+}

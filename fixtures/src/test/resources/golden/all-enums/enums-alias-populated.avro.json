@@ -1,0 +1,12 @@
+{
+  "hue" : "HUE_UNSPECIFIED",
+  "kind" : "KIND_ZERO",
+  "packed_kinds" : [ ],
+  "packed_hues" : [ ],
+  "unpacked_kinds" : [ ],
+  "unpacked_hues" : [ ],
+  "flavor" : "FOO",
+  "flavors" : [ "BAR", "FOO" ],
+  "choice" : null,
+  "unknownFields" : [ ]
+}

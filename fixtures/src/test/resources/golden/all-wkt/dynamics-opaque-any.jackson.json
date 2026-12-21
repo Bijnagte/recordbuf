@@ -1,0 +1,20 @@
+{
+  "name" : "d",
+  "doc" : {
+    "a" : {
+      "b" : true
+    }
+  },
+  "value" : {
+    "k" : [ 1.5, "x", null ]
+  },
+  "items" : [ 2.25 ],
+  "payload" : {
+    "typeUrl" : "type.googleapis.com/com.example.Opaque",
+    "value" : "CJYB"
+  },
+  "docs" : [ ],
+  "values" : [ "s", [ ] ],
+  "lists" : [ ],
+  "payloads" : [ ]
+}

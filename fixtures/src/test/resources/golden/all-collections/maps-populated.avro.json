@@ -1,0 +1,54 @@
+{
+  "by_name" : {
+    "k" : -2,
+    "x" : 1,
+    "z" : 7
+  },
+  "by_number" : [ {
+    "key" : 1,
+    "value" : "one"
+  }, {
+    "key" : 2,
+    "value" : "two"
+  } ],
+  "flags" : {
+    "off" : false,
+    "on" : true
+  },
+  "blobs" : {
+    "x" : "\t",
+    "y" : "\u0001\u0002\u0003"
+  },
+  "nested" : {
+    "x" : {
+      "a" : -1,
+      "label" : "",
+      "unknownFields" : [ ]
+    },
+    "y" : {
+      "a" : 7,
+      "label" : "seven",
+      "unknownFields" : [ ]
+    }
+  },
+  "colors" : {
+    "x" : "GREEN",
+    "y" : "BLUE"
+  },
+  "nested_by_number" : [ {
+    "key" : 3,
+    "value" : {
+      "a" : 3,
+      "label" : "",
+      "unknownFields" : [ ]
+    }
+  }, {
+    "key" : 20,
+    "value" : {
+      "a" : 0,
+      "label" : "twenty",
+      "unknownFields" : [ ]
+    }
+  } ],
+  "unknownFields" : [ ]
+}

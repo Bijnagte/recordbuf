@@ -1,0 +1,8 @@
+{
+  "packedKinds" : [ ],
+  "packedHues" : [ ],
+  "unpackedKinds" : [ ],
+  "unpackedHues" : [ ],
+  "flavor" : "FOO",
+  "flavors" : [ "BAR", "FOO" ]
+}

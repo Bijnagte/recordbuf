@@ -1,0 +1,43 @@
+{
+  "byName" : {
+    "k" : -2,
+    "x" : 1,
+    "z" : 7
+  },
+  "byNumber" : {
+    "1" : "one",
+    "2" : "two"
+  },
+  "flags" : {
+    "off" : false,
+    "on" : true
+  },
+  "blobs" : {
+    "x" : "CQ==",
+    "y" : "AQID"
+  },
+  "nested" : {
+    "x" : {
+      "a" : -1,
+      "label" : ""
+    },
+    "y" : {
+      "a" : 7,
+      "label" : "seven"
+    }
+  },
+  "colors" : {
+    "x" : "GREEN",
+    "y" : "BLUE"
+  },
+  "nestedByNumber" : {
+    "3" : {
+      "a" : 3,
+      "label" : ""
+    },
+    "20" : {
+      "a" : 0,
+      "label" : "twenty"
+    }
+  }
+}

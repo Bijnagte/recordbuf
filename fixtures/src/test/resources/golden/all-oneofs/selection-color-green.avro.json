@@ -1,0 +1,11 @@
+{
+  "choice" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufOneofValue" : {
+      "tag" : 4,
+      "value" : {
+        "int" : 2
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

@@ -1,0 +1,11 @@
+{
+  "pick_2way" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufOneofValue" : {
+      "tag" : 6,
+      "value" : {
+        "int" : 42
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

@@ -1,0 +1,111 @@
+{
+  "name" : "populated",
+  "doc" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Struct",
+      "payload" : "{\"name\":\"recordbuf\",\"nested\":{\"flag\":true},\"items\":[-0.25,\"a\"],\"count\":2.5,\"missing\":null}"
+    }
+  },
+  "value" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "-0.5"
+    }
+  },
+  "items" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.ListValue",
+      "payload" : "[\"x\",3.5]"
+    }
+  },
+  "payload" : {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+      "payload" : "{\"typeUrl\":\"type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload\",\"value\":\"CgVoZWxsbxAH\"}"
+    }
+  },
+  "docs" : [ {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Struct",
+      "payload" : "{\"k\":\"v\"}"
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Struct",
+      "payload" : "{\"n\":1.5}"
+    }
+  } ],
+  "values" : [ {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "null"
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "2.5"
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "\"s\""
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "false"
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "{\"k\":true}"
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "[1.25]"
+    }
+  } ],
+  "lists" : [ {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.ListValue",
+      "payload" : "[\"x\",3.5,null]"
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.ListValue",
+      "payload" : "[true,{\"a\":null}]"
+    }
+  } ],
+  "payloads" : [ {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+      "payload" : "{\"typeUrl\":\"type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload\",\"value\":\"CgFhEAE=\"}"
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload",
+      "payload" : "{\"typeUrl\":\"type.googleapis.com/bijnagte.recordbuf.fixture.all.Payload\",\"value\":\"CgFiEP7//////////wE=\"}"
+    }
+  } ],
+  "label" : {
+    "string" : "labelled"
+  },
+  "unknownFields" : [ ]
+}

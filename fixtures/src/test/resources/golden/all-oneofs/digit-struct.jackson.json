@@ -1,0 +1,10 @@
+{
+  "pick2way" : "pickStruct",
+  "pickStruct" : {
+    "name" : "recordbuf",
+    "count" : 2.5,
+    "nested" : {
+      "flag" : true
+    }
+  }
+}

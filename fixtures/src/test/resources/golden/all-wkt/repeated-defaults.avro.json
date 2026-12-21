@@ -1,0 +1,32 @@
+{
+  "bools" : [ ],
+  "i32s" : [ ],
+  "u32s" : [ ],
+  "i64s" : [ ],
+  "u64s" : [ ],
+  "flts" : [ ],
+  "dbls" : [ ],
+  "texts" : [ ],
+  "blobs" : [ ],
+  "durations" : [ {
+    "bijnagte.recordbuf.avro.wkt.Duration" : {
+      "seconds" : 0,
+      "nanos" : 0
+    }
+  }, {
+    "bijnagte.recordbuf.avro.wkt.Duration" : {
+      "seconds" : 1,
+      "nanos" : 0
+    }
+  } ],
+  "timestamps" : [ ],
+  "masks" : [ ],
+  "empties" : [ {
+    "bijnagte.recordbuf.avro.wkt.Empty" : { }
+  }, {
+    "bijnagte.recordbuf.avro.wkt.Empty" : { }
+  } ],
+  "structs" : [ ],
+  "anys" : [ ],
+  "unknownFields" : [ ]
+}

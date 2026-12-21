@@ -1,5 +1,11 @@
 package bijnagte.recordbuf.fixture.golden;
 
+import bijnagte.recordbuf.fixture.all.CollectionCases;
+import bijnagte.recordbuf.fixture.all.CombinedCases;
+import bijnagte.recordbuf.fixture.all.EnumCases;
+import bijnagte.recordbuf.fixture.all.FormatFieldCases;
+import bijnagte.recordbuf.fixture.all.ScalarCases;
+import bijnagte.recordbuf.fixture.all.SurfaceCases;
 import bijnagte.recordbuf.fixture.annotations.AnnotationsCases;
 import bijnagte.recordbuf.fixture.avroenum.AvroEnumCases;
 import bijnagte.recordbuf.fixture.avrologicaltypes.AvroLogicalCases;
@@ -50,6 +56,14 @@ public final class GoldenCaseRegistry {
   /** Returns every registered case source, in the order the seeder walks them. */
   public static List<GoldenCaseSource> sources() {
     return List.of(
+        new ScalarCases(),
+        new CollectionCases(),
+        new CombinedCases(),
+        new EnumCases(),
+        new bijnagte.recordbuf.fixture.all.OneofCases(),
+        new bijnagte.recordbuf.fixture.all.WktCases(),
+        new FormatFieldCases(),
+        new SurfaceCases(),
         new AdapterGoldenCases(),
         new JacksonRoundTripCases(),
         new JacksonDynamicWktCases(),
