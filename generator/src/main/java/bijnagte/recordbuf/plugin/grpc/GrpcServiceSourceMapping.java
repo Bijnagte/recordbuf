@@ -10,11 +10,14 @@ import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Modifiers;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
+import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Service;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -123,6 +126,40 @@ public final class GrpcServiceSourceMapping {
       String protoFileName,
       List<String> descriptorChunks,
       Formatter formatter) {
+    return generate(
+        service,
+        javaPackage,
+        protoFileName,
+        descriptorChunks,
+        formatter,
+        PluginParameters.ProtoMode.DIRECT,
+        new FileTable());
+  }
+
+  /**
+   * The {@code <Service>Grpc} source for {@code service} in the run's proto {@code mode}: {@code
+   * direct} and {@code both} marshal through the recordbuf codec, {@code native} through the
+   * record's {@code Interop} adapter and protobuf-java. {@code table} resolves each message's
+   * protobuf-java reference package in {@code native} mode.
+   *
+   * @param service the service
+   * @param javaPackage the Java package the class goes in (the proto file's)
+   * @param protoFileName the name of the {@code .proto} file declaring the service
+   * @param descriptorChunks the embedded descriptor data, see {@link GrpcDescriptorData}
+   * @param formatter the formatter the rendered source passes through
+   * @param mode the run-wide proto mode
+   * @param table the request's type-resolution table
+   * @return the formatted Java source
+   * @throws IllegalStateException when an rpc uses a message that has no gRPC marshaller
+   */
+  public static String generate(
+      Service service,
+      String javaPackage,
+      String protoFileName,
+      List<String> descriptorChunks,
+      Formatter formatter,
+      PluginParameters.ProtoMode mode,
+      FileTable table) {
     for (Service.Rpc rpc : service.rpcs()) {
       requireSupported(service, rpc, "request", rpc.request());
       requireSupported(service, rpc, "response", rpc.response());
@@ -169,7 +206,7 @@ public final class GrpcServiceSourceMapping {
               .private_()
               .static_()
               .final_()
-              .initializer(methodDescriptor(rpc))
+              .initializer(methodDescriptor(rpc, mode, table))
               .build());
       serviceArgs.add(J.raw("@N0", constantName(rpc)));
     }
@@ -414,7 +451,8 @@ public final class GrpcServiceSourceMapping {
 
   // --- descriptors ---
 
-  private static RawExpr methodDescriptor(Service.Rpc rpc) {
+  private static RawExpr methodDescriptor(
+      Service.Rpc rpc, PluginParameters.ProtoMode mode, FileTable table) {
     return J.raw(
         "@T0.method(@T1.@N2, SERVICE_NAME, @S3, @E4, @E5, DESCRIPTOR)",
         RECORDBUF_GRPC,
@@ -422,15 +460,23 @@ public final class GrpcServiceSourceMapping {
         // Service.Kind's constants are named after grpc-java's MethodType.
         rpc.kind().name(),
         rpc.name(),
-        marshaller(rpc.request()),
-        marshaller(rpc.response()));
+        marshaller(rpc.request(), mode, table),
+        marshaller(rpc.response(), mode, table));
   }
 
   /** The runtime marshaller expression for one side of an rpc. */
-  private static RawExpr marshaller(Service.MessageType type) {
+  private static RawExpr marshaller(
+      Service.MessageType type, PluginParameters.ProtoMode mode, FileTable table) {
     TypeRef javaType = Objects.requireNonNull(type.javaType(), type.protoFqn());
     WellKnownType wkt = type.wkt();
     if (wkt == null) {
+      if (mode == PluginParameters.ProtoMode.NATIVE) {
+        return J.raw(
+            "@T0.marshaller(@T1.class, bytes -> @T2.parseFrom(bytes), @T1.Interop::to, @T1.Interop::from)",
+            RECORDBUF_GRPC,
+            javaType,
+            refType(type, table));
+      }
       return J.raw("@T0.marshaller(@T1.class, @T1::fromBytes)", RECORDBUF_GRPC, javaType);
     }
     return switch (wkt) {
@@ -456,6 +502,21 @@ public final class GrpcServiceSourceMapping {
       case STRUCT, VALUE, LIST_VALUE, ANY, NULL_VALUE ->
           throw new IllegalStateException(type.protoFqn());
     };
+  }
+
+  /**
+   * The protobuf-java reference type of a record-typed rpc side: the record's short name and
+   * nesting chain in the declaring file's unsuffixed {@code java_package}. Falls back to the
+   * record's own package when the table has no declaring file for the type.
+   */
+  private static TypeRef refType(Service.MessageType type, FileTable table) {
+    if (!(type.javaType() instanceof TypeRef.Named record)) {
+      return Objects.requireNonNull(type.javaType(), type.protoFqn());
+    }
+    String fileName = table.fileNameOf(type.protoFqn());
+    FileDescriptorProto fdp = fileName == null ? null : table.byName(fileName);
+    String refPkg = fdp == null ? record.pkg() : table.javaPackageWithoutSuffix(fdp);
+    return new TypeRef.Named(refPkg, record.enclosing(), record.shortName(), List.of());
   }
 
   private static RawExpr descriptorSource(String protoFileName, List<String> chunks) {

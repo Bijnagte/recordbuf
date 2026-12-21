@@ -85,6 +85,38 @@ class MarshallersTest {
   }
 
   @Test
+  void aNativeMarshallerRoundTripsThroughTheAdapterAndProtobufJava() throws IOException {
+    // The native shape: encode via the adapter to a protobuf-java message, decode by parsing
+    // with its Parser and converting back through the adapter. Here StringValue stands in for
+    // the protobuf-java reference type of a one-field record.
+    Marshaller<Note> marshaller =
+        RecordbufGrpc.marshaller(
+            Note.class,
+            bytes -> StringValue.parseFrom(bytes),
+            note -> StringValue.of(note.text()),
+            value -> new Note(value.getValue()));
+    assertEquals(new Note("hello"), roundTrip(marshaller, new Note("hello")));
+    assertArrayEquals(
+        StringValue.of("hello").toByteArray(), bytes(marshaller.stream(new Note("hello"))));
+    assertNoPrototype(marshaller, Note.class);
+  }
+
+  @Test
+  void aNativeMarshallerRejectsGarbageAsInvalidArgument() {
+    Marshaller<Note> marshaller =
+        RecordbufGrpc.marshaller(
+            Note.class,
+            bytes -> StringValue.parseFrom(bytes),
+            note -> StringValue.of(note.text()),
+            value -> new Note(value.getValue()));
+    StatusRuntimeException e =
+        assertThrows(
+            StatusRuntimeException.class,
+            () -> marshaller.parse(new ByteArrayInputStream(new byte[] {(byte) 0xff, 0x7f})));
+    assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
+  }
+
+  @Test
   void garbageIsInvalidArgument() {
     Marshaller<Note> marshaller = RecordbufGrpc.marshaller(Note::fromBytes);
     StatusRuntimeException e =
