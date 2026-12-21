@@ -164,9 +164,9 @@ class AvroBridgeTest {
         .build();
   }
 
-  /** A context with {@code avro_native=on}: the native mode these tests were written for. */
+  /** A context with {@code avro_mode=native}: the native mode these tests were written for. */
   private static BridgeContext context() {
-    return contextWith(BridgeContext.parse("avro_native=on"));
+    return contextWith(BridgeContext.parse("avro_mode=native"));
   }
 
   private static BridgeContext contextWith(BridgeContext empty) {
@@ -202,7 +202,7 @@ class AvroBridgeTest {
         new AvroBridge(avsc -> {
           throw new AssertionError("SpecificCompiler ran in wrapper mode");
         });
-    BridgeContext wrapperMode = contextWith(BridgeContext.parse("avro_native=off"));
+    BridgeContext wrapperMode = contextWith(BridgeContext.parse("avro_mode=direct"));
 
     List<String> names =
         bridge.emit(holderFile(), wrapperMode).stream()
@@ -216,10 +216,10 @@ class AvroBridgeTest {
   }
 
   @Test
-  void withNoAvroNativeSettingGenerationEmitsWrappersAndNoConverters() {
+  void withNoAvroModeSettingGenerationEmitsWrappersAndNoConverters() {
     AvroBridge bridge =
         new AvroBridge(avsc -> {
-          throw new AssertionError("SpecificCompiler ran with no avro_native setting");
+          throw new AssertionError("SpecificCompiler ran with no avro_mode setting");
         });
 
     List<String> names =
@@ -281,7 +281,7 @@ class AvroBridgeTest {
     table.addAll(List.of(farWithDayFile()));
     BridgeContext context =
         new BridgeContext(
-            BridgeContext.parse("avro_native=on").params(),
+            BridgeContext.parse("avro_mode=native").params(),
             table,
             Formatter.IDENTITY,
             GraphQlInputs.none());
@@ -407,7 +407,7 @@ class AvroBridgeTest {
     table.addAll(List.of(duoFile(), farFile(), holderOfDuoFile()));
     BridgeContext context =
         new BridgeContext(
-            BridgeContext.parse("avro_native=on").params(),
+            BridgeContext.parse("avro_mode=native").params(),
             table,
             Formatter.IDENTITY,
             GraphQlInputs.none());

@@ -5,6 +5,7 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
 import bijnagte.recordbuf.plugin.bridge.FormatBridge;
 import bijnagte.recordbuf.plugin.bridge.NativeImageHints;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
@@ -39,11 +40,11 @@ import tools.jackson.databind.ObjectMapper;
  * specific record that holds the recordbuf record and writes and reads it directly on Avro's
  * encoder and decoder (see {@code WrapperSourceMapping}), and each other named record (the
  * unknown-field entry, the oneof value record, the dynamic well-known-type envelope, map pair
- * entries) gets a small carrier class. With {@link Feature#AVRO_NATIVE} on (a run-wide parameter
- * with no file option, because a wrapper and a native class would claim the same name) the bridge
- * instead runs {@code org.apache.avro.compiler.specific.SpecificCompiler} in-process over the
- * schema and emits Avro's own specific classes beside a generated {@code <Name>AvroConverter} that
- * converts the record to and from them.
+ * entries) gets a small carrier class. With {@code avro_mode=native} (a run-wide parameter with no
+ * file option, because a wrapper and a native class would claim the same name) the bridge instead
+ * runs {@code org.apache.avro.compiler.specific.SpecificCompiler} in-process over the schema and
+ * emits Avro's own specific classes beside a generated {@code <Name>AvroConverter} that converts
+ * the record to and from them.
  *
  * <p>Both modes emit the same schema: a per-file {@code .avsc} covering the <em>whole reachable
  * type graph</em> (the root record plus every cross-file reference it reaches, resolved through the
@@ -165,7 +166,7 @@ public final class AvroBridge implements FormatBridge {
           rootFqns,
           seenFqns,
           ctx.enabled(Feature.AVRO_LOGICAL_TYPES, file),
-          ctx.enabled(Feature.AVRO_NATIVE, file));
+          ctx.avroMode() == PluginParameters.AvroMode.NATIVE);
       seenFqns.addAll(rootFqns);
     }
     return all;
@@ -433,7 +434,7 @@ public final class AvroBridge implements FormatBridge {
   public NativeImageHints nativeImageHints(ProtoFile file, BridgeContext ctx) {
     SortedSet<String> twins = twinsByFile.getOrDefault(file.fileName(), new TreeSet<>());
     // A wrapper and a carrier hold the SCHEMA$ and MODEL$ that SpecificData reads by reflection.
-    return ctx.enabled(Feature.AVRO_NATIVE, file)
+    return ctx.avroMode() == PluginParameters.AvroMode.NATIVE
         ? NativeImageHints.of(twins, twins)
         : NativeImageHints.of(twins, twins, twins);
   }

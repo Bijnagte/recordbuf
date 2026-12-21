@@ -51,6 +51,8 @@ final class GenerationRun {
   private static final Logger LOG = LoggerFactory.getLogger(GenerationRun.class);
 
   private final Formatter formatter;
+  private final PluginParameters.ProtoMode protoMode;
+  private final PluginParameters.AvroMode avroMode;
   private final FileTable table;
   private final Map<String, ProtoFile> models;
   private final BridgeContext bridgeContext;
@@ -63,6 +65,9 @@ final class GenerationRun {
 
   GenerationRun(CodeGeneratorRequest request, PluginParameters params, Formatter formatter) {
     this.formatter = formatter;
+    // Resolving the modes here validates their values before any file is written.
+    this.protoMode = params.protoMode();
+    this.avroMode = params.avroMode();
     this.table = new FileTable(params.packageSuffix());
     table.addAll(request.getProtoFileList());
     // recordbuf's options file configures the plugin and is not a model: its option messages must
@@ -99,6 +104,16 @@ final class GenerationRun {
         new BridgeRegistry(
             List.of(
                 new AvroBridge(), new GraphQlBridge(), new JsonSchemaBridge(), new GrpcBridge()));
+  }
+
+  /** The run-wide {@code proto_mode}; see {@link PluginParameters#protoMode()}. */
+  PluginParameters.ProtoMode protoMode() {
+    return protoMode;
+  }
+
+  /** The run-wide {@code avro_mode}; see {@link PluginParameters#avroMode()}. */
+  PluginParameters.AvroMode avroMode() {
+    return avroMode;
   }
 
   CodeGeneratorResponse generate() {

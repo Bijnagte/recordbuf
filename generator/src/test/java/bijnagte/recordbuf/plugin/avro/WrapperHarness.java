@@ -312,7 +312,7 @@ final class WrapperHarness {
   /**
    * Generates {@code files} in a mode, compiles the output with a driver per root, and loads it.
    *
-   * @param nativeAvro whether {@code avro_native} is on
+   * @param nativeAvro whether {@code avro_mode} is native
    * @param logicalTypes whether {@code avro_logical_types} is on
    * @param roots the root message names the drivers drive (their files must declare them)
    * @param files the parsed files, dependencies before dependents
@@ -381,8 +381,8 @@ final class WrapperHarness {
             .setParameter(
                 "package_suffix="
                     + RECORD_SUFFIX
-                    + ",avro_native="
-                    + (nativeAvro ? "on" : "off")
+                    + ",avro_mode="
+                    + (nativeAvro ? "native" : "direct")
                     + ",avro_logical_types="
                     + (logicalTypes ? "on" : "off")
                     + (extraParameters.isEmpty() ? "" : "," + extraParameters));

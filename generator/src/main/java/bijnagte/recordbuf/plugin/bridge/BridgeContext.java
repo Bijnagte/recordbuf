@@ -48,6 +48,16 @@ public record BridgeContext(
     return params.enabled(feature, file);
   }
 
+  /** The run-wide {@code proto_mode}; see {@link PluginParameters#protoMode()}. */
+  public PluginParameters.ProtoMode protoMode() {
+    return params.protoMode();
+  }
+
+  /** The run-wide {@code avro_mode}; see {@link PluginParameters#avroMode()}. */
+  public PluginParameters.AvroMode avroMode() {
+    return params.avroMode();
+  }
+
   /** The raw value of a plugin-parameter key, or {@code null} when the key is absent. */
   @Nullable
   public String raw(@Nullable String key) {

@@ -35,6 +35,64 @@ public final class PluginParameters {
   /** The global suffix of every view interface name, below a file's {@code view_naming} rule. */
   public static final String VIEW_SUFFIX = "view_suffix";
 
+  /** The run-wide proto mode: {@code direct}, {@code native} or {@code both}. */
+  public static final String PROTO_MODE = "proto_mode";
+
+  /** The run-wide Avro mode: {@code direct} or {@code native}. */
+  public static final String AVRO_MODE = "avro_mode";
+
+  /** How a run generates proto output: recordbuf codec only, protobuf-java only, or both. */
+  public enum ProtoMode {
+    DIRECT,
+    NATIVE,
+    BOTH;
+
+    /**
+     * Parses a {@code proto_mode} value, case-insensitively.
+     *
+     * @throws IllegalStateException naming the allowed values when the value is none of them
+     */
+    public static ProtoMode parse(String key, String value) {
+      return switch (value.toLowerCase(Locale.ROOT)) {
+        case "direct" -> DIRECT;
+        case "native" -> NATIVE;
+        case "both" -> BOTH;
+        default ->
+            throw new IllegalStateException(
+                "plugin parameter \""
+                    + key
+                    + "\" has value \""
+                    + value
+                    + "\"; use direct, native or both");
+      };
+    }
+  }
+
+  /** How a run generates Avro output: wrappers or SpecificCompiler classes with converters. */
+  public enum AvroMode {
+    DIRECT,
+    NATIVE;
+
+    /**
+     * Parses an {@code avro_mode} value, case-insensitively.
+     *
+     * @throws IllegalStateException naming the allowed values when the value is none of them
+     */
+    public static AvroMode parse(String key, String value) {
+      return switch (value.toLowerCase(Locale.ROOT)) {
+        case "direct" -> DIRECT;
+        case "native" -> NATIVE;
+        default ->
+            throw new IllegalStateException(
+                "plugin parameter \""
+                    + key
+                    + "\" has value \""
+                    + value
+                    + "\"; use direct or native");
+      };
+    }
+  }
+
   /**
    * Every key the plugin reads: the {@link Feature} switches and the keys above, sorted so a
    * message naming them is stable.
@@ -49,7 +107,9 @@ public final class PluginParameters {
                 GRAPHQL_PLAIN_TYPES,
                 JSON_SCHEMA_VERSION,
                 VIEW_PREFIX,
-                VIEW_SUFFIX));
+                VIEW_SUFFIX,
+                PROTO_MODE,
+                AVRO_MODE));
     for (Feature feature : Feature.values()) {
       keys.add(feature.parameterKey());
     }
@@ -113,6 +173,27 @@ public final class PluginParameters {
       e--;
     }
     return value.substring(s, e);
+  }
+
+  /**
+   * The run-wide {@code proto_mode}, defaulting to {@link ProtoMode#DIRECT} when absent.
+   *
+   * @throws IllegalStateException when the value is not {@code direct}, {@code native} or {@code
+   *     both}
+   */
+  public ProtoMode protoMode() {
+    String value = values.get(PROTO_MODE);
+    return value == null ? ProtoMode.DIRECT : ProtoMode.parse(PROTO_MODE, value);
+  }
+
+  /**
+   * The run-wide {@code avro_mode}, defaulting to {@link AvroMode#DIRECT} when absent.
+   *
+   * @throws IllegalStateException when the value is not {@code direct} or {@code native}
+   */
+  public AvroMode avroMode() {
+    String value = values.get(AVRO_MODE);
+    return value == null ? AvroMode.DIRECT : AvroMode.parse(AVRO_MODE, value);
   }
 
   /**
