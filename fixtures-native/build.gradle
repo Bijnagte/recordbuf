@@ -391,21 +391,6 @@ tasks.named("compileJava", JavaCompile).configure {
 }
 
 
-// Wrapper-only tests (the Avro wrapper API: of/record) are direct-mode tests; native mode has
-// SpecificCompiler classes and converters instead. They run in :recordbuf-fixtures-direct.
-tasks.named('compileTestJava', JavaCompile).configure {
-    exclude(
-        'bijnagte/recordbuf/fixture/avro/AvroApiIntegrationTest.java',
-        'bijnagte/recordbuf/fixture/avro/AvroInteropTest.java',
-        'bijnagte/recordbuf/fixture/avro/AvroSchemaEvolutionTest.java',
-        'bijnagte/recordbuf/fixture/avroenum/AvroEnumConverterTest.java',
-        'bijnagte/recordbuf/fixture/avrologicaltypes/AvroLogicalTypesTest.java',
-        'bijnagte/recordbuf/fixture/avrosingular/SampleAvroConverterTest.java',
-        'bijnagte/recordbuf/fixture/jackson/JacksonDynamicWktTest.java',
-        'bijnagte/recordbuf/fixture/jackson/JacksonOneofRoundTripTest.java',
-        'bijnagte/recordbuf/fixture/golden/format/AvroPathsAgreeTest.java')
-}
-
 tasks.named("compileTestJava", JavaCompile).configure {
     options.errorprone {
         error("UnnecessarilyFullyQualified")

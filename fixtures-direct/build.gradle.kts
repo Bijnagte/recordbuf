@@ -94,7 +94,7 @@ sourceSets {
 // so include it explicitly here (and in fixtures-native).
 extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
     java {
-        target("../fixtures/src/**/*.java")
+        target("../fixtures/src/**/*.java", "src/**/*.java")
     }
 }
 tasks.named<org.gradle.api.plugins.quality.Checkstyle>("checkstyleMain") {
@@ -119,6 +119,7 @@ tasks.named<org.gradle.api.plugins.quality.Checkstyle>("checkstyleTest") {
                 "include" to
                     arrayOf(
                         "../fixtures/src/test/**/*.java",
+                        "src/test/**/*.java",
                         "build/generated/sources/recordbuf/test/java/**/*.java",
                     ),
             ),
