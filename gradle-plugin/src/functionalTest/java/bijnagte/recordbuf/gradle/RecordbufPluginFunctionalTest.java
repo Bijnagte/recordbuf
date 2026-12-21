@@ -174,7 +174,7 @@ class RecordbufPluginFunctionalTest {
 
     assertTrue(p.stubArgs("main").contains("--proto-mode=both"), p.stubArgs("main").toString());
     assertTrue(
-        p.stubArgs("main").stream().anyMatch(a -> a.endsWith("/protobuf-java")),
+        p.stubArgs("main").stream().anyMatch(a -> a.replace('\\', '/').endsWith("/protobuf-java")),
         p.stubArgs("main").toString());
     assertTrue(p.exists("build/generated/sources/recordbuf/main/java/stub/PetStub.java"));
     assertTrue(
@@ -278,11 +278,18 @@ class RecordbufPluginFunctionalTest {
     List<String> srcDirs = result.getOutput().lines().filter(l -> l.startsWith("SRC ")).toList();
     assertEquals(srcDirs.size(), srcDirs.stream().distinct().count(), srcDirs.toString());
     assertEquals(
-        1, srcDirs.stream().filter(d -> d.endsWith("/generated/sources/proto/main/java")).count());
+        1,
+        srcDirs.stream()
+            .filter(d -> d.replace('\\', '/').endsWith("/generated/sources/proto/main/java"))
+            .count());
     assertEquals(
         1,
-        srcDirs.stream().filter(d -> d.endsWith("/generated/sources/recordbuf/main/java")).count());
-    assertTrue(srcDirs.stream().noneMatch(d -> d.endsWith("/protobuf-java")), srcDirs.toString());
+        srcDirs.stream()
+            .filter(d -> d.replace('\\', '/').endsWith("/generated/sources/recordbuf/main/java"))
+            .count());
+    assertTrue(
+        srcDirs.stream().noneMatch(d -> d.replace('\\', '/').endsWith("/protobuf-java")),
+        srcDirs.toString());
     assertTrue(p.exists("build/classes/java/main/demo/PetOuterClass.class"));
     assertTrue(p.exists("build/classes/java/main/stub/PetStub.class"));
   }
