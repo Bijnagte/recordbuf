@@ -8,11 +8,9 @@ import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
-import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import org.junit.jupiter.api.Test;
-import recordbuf.RecordbufOptions;
 
 // Emission-level unit tests for the oneof sealed-hierarchy feature.
 //
@@ -61,8 +59,16 @@ class OneofEmissionTest {
   }
 
   private static String generatedSource(FileDescriptorProto file) {
+    return generatedSource(file, "");
+  }
+
+  private static String generatedSource(FileDescriptorProto file, String parameter) {
     var request =
-        CodeGeneratorRequest.newBuilder().addProtoFile(file).addFileToGenerate(FILE).build();
+        CodeGeneratorRequest.newBuilder()
+            .setParameter(parameter)
+            .addProtoFile(file)
+            .addFileToGenerate(FILE)
+            .build();
     var resp = new CodeGenerator().generate(request);
     var all = new StringBuilder();
     for (var f : resp.getFileList()) {
@@ -158,8 +164,6 @@ class OneofEmissionTest {
                     .setType(Type.TYPE_INT32)
                     .setOneofIndex(0))
             .addOneofDecl(OneofDescriptorProto.newBuilder().setName("choice"))
-            .setOptions(
-                MessageOptions.newBuilder().setExtension(RecordbufOptions.protobufJava, PKG))
             .build();
     var b = FileDescriptorProto.newBuilder().setName(FILE).setPackage(PKG).setSyntax("proto3");
     b.addMessageType(compat);
@@ -168,7 +172,7 @@ class OneofEmissionTest {
 
   @Test
   void interopOneofConvertedNotStubbed() {
-    String src = generatedSource(interopFile());
+    String src = generatedSource(interopFile(), "proto_mode=both");
     // `from` switches on the protobuf-java case discriminator to reconstruct the
     // sealed component, mapping scalar members to their nested value records.
     assertTrue(

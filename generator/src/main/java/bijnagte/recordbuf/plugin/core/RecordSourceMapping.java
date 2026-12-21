@@ -18,6 +18,7 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.StringLiteral;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -34,6 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Maps the proto {@link Message} model into a {@link RecordSpec} of the proto-agnostic {@code
@@ -148,6 +150,38 @@ public final class RecordSourceMapping {
    */
   public static RecordSpec toSourceWithCodec(
       Message m, String sourceName, boolean jackson, boolean micronautSerde) {
+    return emit(m, sourceName, jackson, micronautSerde, true, null);
+  }
+
+  /**
+   * Map a message for a run-wide proto mode: {@code direct} and {@code both} emit the recordbuf
+   * codec, {@code native} emits a codec-free shell (record, builder and Jackson surface only), and
+   * {@code native} and {@code both} add the nested {@code Interop} adapter against the file's
+   * unsuffixed {@code java_package}. Nested messages recurse through the same mode.
+   */
+  public static RecordSpec toSourceForMode(
+      Message m,
+      String sourceName,
+      boolean jackson,
+      boolean micronautSerde,
+      PluginParameters.ProtoMode mode,
+      String refPkg) {
+    return emit(
+        m,
+        sourceName,
+        jackson,
+        micronautSerde,
+        mode != PluginParameters.ProtoMode.NATIVE,
+        mode == PluginParameters.ProtoMode.DIRECT ? null : refPkg);
+  }
+
+  private static RecordSpec emit(
+      Message m,
+      String sourceName,
+      boolean jackson,
+      boolean micronautSerde,
+      boolean withCodec,
+      @Nullable String refPkg) {
     // The Serde shape replaces the (de)serializer pairs: under it they are omitted.
     boolean serializers = jackson && !micronautSerde;
     TypeRef.Named recordRef = m.type();
@@ -161,7 +195,9 @@ public final class RecordSourceMapping {
     }
     m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
     ViewSourceMapping.implementedInterfaces(m).forEach(result::implement);
-    result.implement(TypeRefs.PROTOBUF_MESSAGE);
+    if (withCodec) {
+      result.implement(TypeRefs.PROTOBUF_MESSAGE);
+    }
     if (jackson) {
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
       // object rather than written as null; a missing property still reads back as null.
@@ -194,7 +230,7 @@ public final class RecordSourceMapping {
     }
     // Nested messages: each is emitted as an inner record, by recursion.
     for (Message nested : m.nestedMessages()) {
-      var nestedRec = toSourceWithCodec(nested, sourceName, jackson, micronautSerde);
+      var nestedRec = emit(nested, sourceName, jackson, micronautSerde, withCodec, refPkg);
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
       // built via the parent's type.sub(...) in the loader — so no package is threaded here.
       result.nested(nestedRec);
@@ -214,7 +250,7 @@ public final class RecordSourceMapping {
     // nested map entry records + their codecs, before the main Codec.
     for (Field f : m.fields()) {
       if (f.isMap()) {
-        RecordSpec entry = mapEntryRecord(recordRef, f);
+        RecordSpec entry = mapEntryRecord(recordRef, f, withCodec);
         result.nested(entry);
       }
     }
@@ -321,7 +357,7 @@ public final class RecordSourceMapping {
 
     // The fluent builder. Emitted after the carrier; javac resolves the forward reference to the
     // codec's inner class.
-    BuilderEmission be = emitBuilder(m, jackson);
+    BuilderEmission be = emitBuilder(m, jackson, withCodec);
 
     String codecName = m.name() + "Codec";
     TypeRef.Named codecRef = recordRef.sub(codecName);
@@ -334,36 +370,37 @@ public final class RecordSourceMapping {
                 .public_()
                 .returns(recordRef.sub("Builder"))
                 .body(J.ret("new @N0.Builder(this)", m.name()))
-                .build())
-        .method(
-            J.method("fromBytes")
-                .public_()
-                .static_()
-                .returns(recordRef)
-                .param(TypeRef.BYTES, "in")
-                .thrown(TypeRef.IO_EXCEPTION)
-                .body(J.ret("@T0.decode(in)", codecRef))
-                .build())
-
-        // Implements ProtobufMessage by delegating to the nested Codec.encode.
-        .method(
-            J.method("toByteArray")
-                .public_()
-                .returns(TypeRef.BYTES)
-                .thrown(TypeRef.IO_EXCEPTION)
-                .body(J.ret("@T0.encode(this)", codecRef))
-                .override()
-                .build())
-
-        // Append the nested Codec, built from the same message model.
-        .nested(CodecSourceMapping.toCodec(m, jackson));
+                .build());
+    if (withCodec) {
+      result
+          .method(
+              J.method("fromBytes")
+                  .public_()
+                  .static_()
+                  .returns(recordRef)
+                  .param(TypeRef.BYTES, "in")
+                  .thrown(TypeRef.IO_EXCEPTION)
+                  .body(J.ret("@T0.decode(in)", codecRef))
+                  .build())
+          // Implements ProtobufMessage by delegating to the nested Codec.encode.
+          .method(
+              J.method("toByteArray")
+                  .public_()
+                  .returns(TypeRef.BYTES)
+                  .thrown(TypeRef.IO_EXCEPTION)
+                  .body(J.ret("@T0.encode(this)", codecRef))
+                  .override()
+                  .build())
+          // Append the nested Codec, built from the same message model.
+          .nested(CodecSourceMapping.toCodec(m, jackson));
+    }
     // The view surface: flat accessors and to<View>() methods (none without views).
     ViewSourceMapping.viewMethods(m, jackson, micronautSerde).forEach(result::method);
-    // Nested Interop class, when recordbuf.protobuf_java is set.
-    if (m.protobufJava() != null && !m.protobufJava().isEmpty()) {
+    // Nested Interop class, in native and both modes against the unsuffixed package.
+    if (refPkg != null) {
       // The record's own name occupies the declaring package, so the TypeCollector emits the
       // protobuf-java reference type fully qualified.
-      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson));
+      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson, refPkg));
     }
     // A jackson record reads JSON through a @JsonCreator factory: it turns a JSON null into the
     // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads
@@ -1002,7 +1039,7 @@ public final class RecordSourceMapping {
    * terminal. A flattened view also gets a lazy sub-builder and a flat setter per leaf (KTD5), and
    * {@code build()} takes the sub-builder's result when a leaf was set.
    */
-  private static BuilderEmission emitBuilder(Message m, boolean jackson) {
+  private static BuilderEmission emitBuilder(Message m, boolean jackson, boolean withCodec) {
     String recName = m.name();
     TypeRef.Named recordRef = m.type();
     // The nested static Builder class — header first, members accumulated below.
@@ -1051,7 +1088,7 @@ public final class RecordSourceMapping {
             .initializer(J.raw("@T0.empty()", TypeRefs.UNKNOWN_FIELDS))
             .private_()
             .build());
-    if (CodecTraits.carrierCollects(m)) {
+    if (withCodec && CodecTraits.carrierCollects(m)) {
       // A wide message's decode parts report violations into the carrier; never set otherwise.
       builderClz.field(
           J.field(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.CARRIER_VIOLATIONS)
@@ -1270,24 +1307,27 @@ public final class RecordSourceMapping {
 
   /**
    * Emit a map entry record for a MAP field. The entry has two components: {@code key} and {@code
-   * value} (the key and value types of the field's {@code Map<K, V>}). The entry's body contains a
-   * nested {@code <Entry>Codec} class via {@link MapEntryCodecSourceMapping#emitEntryCodec}.
+   * value} (the key and value types of the field's {@code Map<K, V>}). With a codec, the entry's
+   * body contains a nested {@code <Entry>Codec} class via {@link
+   * MapEntryCodecSourceMapping#emitEntryCodec}.
    */
-  private static RecordSpec mapEntryRecord(TypeRef.Named recordRef, Field f) {
+  private static RecordSpec mapEntryRecord(TypeRef.Named recordRef, Field f, boolean withCodec) {
     String entryName = mapEntryName(f);
 
     TypeRef keyTypeRef = f.mapKeyType();
     TypeRef valueTypeRef = f.mapValueType();
 
     var entryRef = recordRef.sub(entryName);
-    ClassSpec entryCodec = MapEntryCodecSourceMapping.emitEntryCodec(entryRef, f);
-
-    return J.record(entryRef)
-        .javadoc(GeneratedDocs.generated("Auto-generated record for the @S0 map entry.", entryName))
-        .public_()
-        .component(J.component(keyTypeRef, "key").build())
-        .component(J.component(valueTypeRef, "value").build())
-        .nested(entryCodec)
-        .build();
+    var entry =
+        J.record(entryRef)
+            .javadoc(
+                GeneratedDocs.generated("Auto-generated record for the @S0 map entry.", entryName))
+            .public_()
+            .component(J.component(keyTypeRef, "key").build())
+            .component(J.component(valueTypeRef, "value").build());
+    if (withCodec) {
+      entry.nested(MapEntryCodecSourceMapping.emitEntryCodec(entryRef, f));
+    }
+    return entry.build();
   }
 }

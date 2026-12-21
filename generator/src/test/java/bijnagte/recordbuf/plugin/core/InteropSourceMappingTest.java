@@ -1,16 +1,22 @@
 package bijnagte.recordbuf.plugin.core;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.CodeGenerator;
+import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
+import com.google.protobuf.UnknownFieldSet;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import recordbuf.FieldConstraints;
 import recordbuf.RecordbufOptions;
@@ -47,47 +53,59 @@ class InteropSourceMappingTest {
   }
 
   private static DescriptorProto.Builder interopMessage(String name) {
-    return DescriptorProto.newBuilder()
-        .setName(name)
-        .setOptions(
-            MessageOptions.newBuilder().setExtension(RecordbufOptions.protobufJava, "holder.ref"));
+    return DescriptorProto.newBuilder().setName(name);
   }
 
-  private static String generatedSource(String message) {
-    FileDescriptorProto file =
-        FileDescriptorProto.newBuilder()
-            .setName(FILE)
-            .setPackage("holder")
-            .setSyntax("proto3")
-            .addMessageType(
-                interopMessage("Part")
-                    .addField(field("label", 1, FieldDescriptorProto.Type.TYPE_STRING)))
-            .addMessageType(
-                interopMessage("Required")
-                    .addField(partField("part", 1).setOptions(notNull()))
-                    .addField(field("note", 2, FieldDescriptorProto.Type.TYPE_STRING)))
-            .addMessageType(interopMessage("Optional").addField(partField("part", 1)))
-            .build();
+  private static FileDescriptorProto holderFile() {
+    return FileDescriptorProto.newBuilder()
+        .setName(FILE)
+        .setPackage("holder")
+        .setSyntax("proto3")
+        .addMessageType(
+            interopMessage("Part")
+                .addField(field("label", 1, FieldDescriptorProto.Type.TYPE_STRING)))
+        .addMessageType(
+            interopMessage("Required")
+                .addField(partField("part", 1).setOptions(notNull()))
+                .addField(field("note", 2, FieldDescriptorProto.Type.TYPE_STRING)))
+        .addMessageType(interopMessage("Optional").addField(partField("part", 1)))
+        .build();
+  }
+
+  private static CodeGeneratorResponse generate(FileDescriptorProto file, String parameter) {
     CodeGeneratorRequest request =
         CodeGeneratorRequest.newBuilder()
-            .setParameter("avro=off")
+            .setParameter(parameter)
             .addProtoFile(file)
             .addFileToGenerate(FILE)
             .build();
     CodeGeneratorResponse response = new CodeGenerator().generate(request);
     assertFalse(response.hasError(), response.getError());
-    return response.getFileList().stream()
-        .filter(f -> f.getName().equals("holder/" + message + ".java"))
+    return response;
+  }
+
+  private static String generatedSource(String message, String parameter) {
+    return generatedSource(holderFile(), message, parameter);
+  }
+
+  private static String generatedSource(
+      FileDescriptorProto file, String message, String parameter) {
+    return generate(file, parameter).getFileList().stream()
+        .filter(f -> f.getName().endsWith("/" + message + ".java"))
         .findFirst()
         .orElseThrow()
         .getContent();
   }
 
+  private static List<String> fileNames(String parameter) {
+    return generate(holderFile(), parameter).getFileList().stream().map(f -> f.getName()).toList();
+  }
+
   @Test
   void fromReportsAnAbsentNotNullMessageFieldUpFront() {
-    String source = generatedSource("Required").replaceAll("\\s+", " ");
+    String source = generatedSource("Required", "avro=off,proto_mode=both").replaceAll("\\s+", " ");
 
-    assertTrue(source.contains("public static Required from(holder.ref.Required x)"), source);
+    assertTrue(source.contains("public static Required from(holder.Required x)"), source);
     assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Required from("));
     assertTrue(
         source.contains(
@@ -99,12 +117,92 @@ class InteropSourceMappingTest {
 
   @Test
   void fromStaysUnannotatedForANullableMessageField() {
-    String source = generatedSource("Optional").replaceAll("\\s+", " ");
+    String source = generatedSource("Optional", "avro=off,proto_mode=both").replaceAll("\\s+", " ");
 
-    assertTrue(source.contains("public static Optional from(holder.ref.Optional x)"), source);
+    assertTrue(source.contains("public static Optional from(holder.Optional x)"), source);
     assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Optional from("));
     assertTrue(
         source.contains("var _part = x.hasPart() ? Part.Interop.from(x.getPart()) : null;"),
         source);
+  }
+
+  @Test
+  void directEmitsCodecWithoutAdapterInTheNaturalPackage() {
+    String source = generatedSource("Part", "avro=off");
+
+    assertTrue(source.contains("package holder;"), source);
+    assertTrue(source.contains("class PartCodec"), source);
+    assertTrue(source.contains("public static Part fromBytes"), source);
+    assertFalse(source.contains("class Interop"), source);
+    assertTrue(fileNames("avro=off").contains("holder/Part.java"));
+  }
+
+  @Test
+  void nativeEmitsAdapterWithoutCodecUnderTheDefaultRecSuffix() {
+    String source = generatedSource("Part", "avro=off,proto_mode=native");
+
+    assertTrue(source.contains("package holder.rec;"), source);
+    assertTrue(source.contains("class Interop"), source);
+    assertFalse(source.contains("class PartCodec"), source);
+    assertFalse(source.contains("fromBytes"), source);
+    assertFalse(source.contains("ProtobufMessage"), source);
+    assertTrue(source.contains("public static Builder builder()"), source);
+    assertTrue(fileNames("avro=off,proto_mode=native").contains("holder/rec/Part.java"));
+  }
+
+  @Test
+  void bothEmitsCodecAndAdapterUnderTheDefaultRecSuffix() {
+    String source = generatedSource("Part", "avro=off,proto_mode=both");
+
+    assertTrue(source.contains("package holder.rec;"), source);
+    assertTrue(source.contains("class PartCodec"), source);
+    assertTrue(source.contains("class Interop"), source);
+  }
+
+  @Test
+  void explicitPackageSuffixWinsInEveryMode() {
+    List<String> nativeNames = fileNames("avro=off,proto_mode=native,package_suffix=.x");
+    List<String> bothNames = fileNames("avro=off,proto_mode=both,package_suffix=.x");
+
+    assertEquals(nativeNames, bothNames);
+    assertTrue(nativeNames.contains("holder/x/Part.java"), nativeNames.toString());
+    assertTrue(
+        generatedSource(holderFile(), "Part", "avro=off,proto_mode=native,package_suffix=.x")
+            .contains("package holder.x;"));
+  }
+
+  @Test
+  void protobufJavaOptionFailsNamingProtoMode() {
+    DescriptorProto legacy =
+        DescriptorProto.newBuilder()
+            .setName("Legacy")
+            .setOptions(
+                MessageOptions.newBuilder()
+                    .setUnknownFields(
+                        UnknownFieldSet.newBuilder()
+                            .addField(
+                                50002,
+                                UnknownFieldSet.Field.newBuilder()
+                                    .addLengthDelimited(ByteString.copyFromUtf8("holder.ref"))
+                                    .build())
+                            .build())
+                    .build())
+            .addField(field("label", 1, FieldDescriptorProto.Type.TYPE_STRING))
+            .build();
+    FileDescriptorProto file =
+        FileDescriptorProto.newBuilder()
+            .setName(FILE)
+            .setPackage("holder")
+            .setSyntax("proto3")
+            .addMessageType(legacy)
+            .build();
+
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> generate(file, "avro=off"));
+    String msg = e.getMessage();
+    assertNotNull(msg);
+    assertTrue(msg.contains(FILE), msg);
+    assertTrue(msg.contains("Legacy"), msg);
+    assertTrue(msg.contains("proto_mode"), msg);
   }
 }

@@ -249,6 +249,14 @@ public final class ModelLoader {
 
   private Message loadMessageWithParent(
       DescriptorProto m, TypeRef.Named type, String protoScope, List<Integer> basePath) {
+    if (ProtoOptions.hasProtobufJava(m.getOptions())) {
+      throw new IllegalStateException(
+          "recordbuf.protobuf_java is set on message \""
+              + m.getName()
+              + "\" in file \""
+              + fileName
+              + "\"; use the run-wide proto_mode parameter instead");
+    }
     // Real oneof members are routed out of the flat fields list, grouped by their raw oneofIndex.
     // A proto3-optional scalar or enum also carries a synthetic oneofIndex, but its member stays a
     // top-level field: a real oneof member is exactly hasOneofIndex() && !proto3Optional().
@@ -291,27 +299,6 @@ public final class ModelLoader {
         .values()
         .forEach(ms -> ms.forEach(ModelLoader::requireApplicableConstraints));
 
-    // A singular java_type field on a message that opts into the protobuf-java reference must be
-    // `optional`. A bare proto3 string's reference getter returns "" for both absent and explicitly
-    // empty, so the Interop converter cannot map absent to null without also swallowing an explicit
-    // empty string, which a format field must fail loud on. A repeated format field needs no
-    // `optional`: the reference's repeated getter is always present.
-    String refPkg = ProtoOptions.protobufJava(m.getOptions());
-    if (!refPkg.isEmpty()) {
-      for (Field f : fields) {
-        if (f.shape() instanceof FieldShape.Scalar scalar
-            && scalar.formatJavaType() != null
-            && f.label() != FieldLabel.REPEATED
-            && !f.proto3Optional()) {
-          throw new IllegalStateException(
-              "recordbuf.java_type is set on field \""
-                  + f.name()
-                  + "\" but the message opts into the protobuf-java reference"
-                  + " (recordbuf.protobuf_java): a format field there must be declared `optional`,"
-                  + " so the reference can tell absent from an explicitly empty string");
-        }
-      }
-    }
     // One entry per real oneof_decl, in declaration order. A proto3-optional scalar or enum is a
     // synthetic oneof whose only member stays top-level, so it has no routed members and is
     // skipped.
@@ -384,7 +371,6 @@ public final class ModelLoader {
         .deprecated(m.getOptions().getDeprecated())
         .comment(commentAtPath(basePath))
         .interfaces(ProtoOptions.interfaces(m.getOptions()))
-        .protobufJava(refPkg)
         .entity(entity)
         .graphqlUsage(ProtoOptions.graphqlUsage(m.getOptions()))
         .javaAnnotations(

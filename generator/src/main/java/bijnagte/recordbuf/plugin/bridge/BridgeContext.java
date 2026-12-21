@@ -36,7 +36,10 @@ public record BridgeContext(
   public static BridgeContext parse(@Nullable String parameter) {
     PluginParameters params = PluginParameters.parse(parameter);
     return new BridgeContext(
-        params, new FileTable(params.packageSuffix()), Formatter.IDENTITY, GraphQlInputs.none());
+        params,
+        new FileTable(params.effectivePackageSuffix()),
+        Formatter.IDENTITY,
+        GraphQlInputs.none());
   }
 
   /**

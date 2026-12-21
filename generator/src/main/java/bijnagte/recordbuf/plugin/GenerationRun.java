@@ -68,7 +68,7 @@ final class GenerationRun {
     // Resolving the modes here validates their values before any file is written.
     this.protoMode = params.protoMode();
     this.avroMode = params.avroMode();
-    this.table = new FileTable(params.packageSuffix());
+    this.table = new FileTable(params.effectivePackageSuffix());
     table.addAll(request.getProtoFileList());
     // recordbuf's options file configures the plugin and is not a model: its option messages must
     // not become records when a build compiles it alongside its own protos.
@@ -186,7 +186,8 @@ final class GenerationRun {
               m,
               fileName,
               pf.jackson(),
-              bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
+              bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf),
+              table.javaPackageWithoutSuffix(fdp)));
       // A top-level view's interface is a top-level type of its own; a nested one is nested in
       // the enclosing record.
       if (m.viewInterface() != null) {
@@ -212,8 +213,8 @@ final class GenerationRun {
   }
 
   /**
-   * Maps the {@link Message} model through {@link RecordSourceMapping#toSourceWithCodec} to a
-   * {@link RecordSpec} with a nested {@code Codec} and renders it under the generated-by header.
+   * Maps the {@link Message} model through {@link RecordSourceMapping#toSourceForMode} for the
+   * run's proto mode and renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateRecord(
       String javaPkg,
@@ -221,11 +222,16 @@ final class GenerationRun {
       Message m,
       String sourceName,
       boolean jackson,
-      boolean micronautSerde) {
-    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson, micronautSerde);
-    // A message with protobuf-java interop registers its own type as external, so the protobuf-java
-    // class of the same short name is written fully qualified.
-    Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();
+      boolean micronautSerde,
+      String refPkg) {
+    RecordSpec ast =
+        RecordSourceMapping.toSourceForMode(
+            m, sourceName, jackson, micronautSerde, protoMode, refPkg);
+    // In native and both modes a message has a protobuf-java adapter, so its own type is
+    // registered as external and the protobuf-java class of the same short name is written fully
+    // qualified.
+    Set<TypeRef> externalRefs =
+        protoMode == PluginParameters.ProtoMode.DIRECT ? Set.of() : Set.of(m.type());
     String source = GeneratedFiles.javaSource(javaPkg, ast, externalRefs, formatter);
     return GeneratedFiles.file(outName, source);
   }

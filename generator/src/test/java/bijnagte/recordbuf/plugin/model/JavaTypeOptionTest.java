@@ -244,25 +244,29 @@ class JavaTypeOptionTest {
   }
 
   @Test
-  void bareStringJavaTypeWithProtobufJavaReferenceFailsLoud() {
-    // A bare proto3 string has no presence getter on the protobuf-java reference, so the
-    // Interop converter could not tell absent (null) from an explicit empty (fail loud) -- the
-    // option is rejected rather than silently lossy.
+  void protobufJavaOptionFailsNamingProtoMode() {
+    // The per-message option is removed: seeing it fails generation naming proto_mode, the
+    // run-wide replacement (the Interop adapter is decided by proto_mode, not by the message).
     DescriptorProto doc =
         messageWithProtobufJava("Doc", fieldWithJavaType("id", 1, "java.util.UUID"));
     IllegalStateException e =
         assertThrows(IllegalStateException.class, () -> load(fileWith("doc.proto", doc)));
     String msg = e.getMessage();
     assertNotNull(msg);
-    assertTrue(msg.contains("`optional"), msg);
+    assertTrue(msg.contains("proto_mode"), msg);
+    assertTrue(msg.contains("doc.proto"), msg);
+    assertTrue(msg.contains("Doc"), msg);
   }
 
   @Test
-  void optionalStringJavaTypeWithProtobufJavaReferenceIsAccepted() {
+  void protobufJavaOptionOnAnOptionalFormatFieldAlsoFails() {
     FieldDescriptorProto field =
         fieldWithJavaType("id", 1, "java.util.UUID").toBuilder().setProto3Optional(true).build();
     DescriptorProto doc = messageWithProtobufJava("Doc", field);
-    Field f = load(fileWith("doc.proto", doc)).messages().get(0).fields().get(0);
-    assertEquals("java.util.UUID", formatJavaType(f));
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> load(fileWith("doc.proto", doc)));
+    String msg = e.getMessage();
+    assertNotNull(msg);
+    assertTrue(msg.contains("proto_mode"), msg);
   }
 }

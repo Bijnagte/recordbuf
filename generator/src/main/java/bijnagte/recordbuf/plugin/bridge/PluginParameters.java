@@ -176,6 +176,18 @@ public final class PluginParameters {
   }
 
   /**
+   * The effective package suffix: an explicit {@code package_suffix} always wins, even when empty;
+   * when unset and the proto mode is {@code native} or {@code both}, the default {@code rec} keeps
+   * the records apart from the protobuf-java classes; when unset in {@code direct}, empty.
+   */
+  public String effectivePackageSuffix() {
+    if (values.containsKey(PACKAGE_SUFFIX)) {
+      return packageSuffix();
+    }
+    return protoMode() == ProtoMode.DIRECT ? "" : "rec";
+  }
+
+  /**
    * The run-wide {@code proto_mode}, defaulting to {@link ProtoMode#DIRECT} when absent.
    *
    * @throws IllegalStateException when the value is not {@code direct}, {@code native} or {@code

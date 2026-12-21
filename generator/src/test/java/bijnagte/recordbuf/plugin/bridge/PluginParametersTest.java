@@ -62,6 +62,20 @@ class PluginParametersTest {
   }
 
   @Test
+  void effectivePackageSuffixDefaultsToRecOutsideDirect() {
+    assertEquals("", PluginParameters.parse("").effectivePackageSuffix());
+    assertEquals("", PluginParameters.parse("proto_mode=direct").effectivePackageSuffix());
+    assertEquals("rec", PluginParameters.parse("proto_mode=native").effectivePackageSuffix());
+    assertEquals("rec", PluginParameters.parse("proto_mode=both").effectivePackageSuffix());
+    // An explicit suffix always wins, even an empty one.
+    assertEquals(
+        "x",
+        PluginParameters.parse("proto_mode=native,package_suffix=.x").effectivePackageSuffix());
+    assertEquals(
+        "", PluginParameters.parse("proto_mode=native,package_suffix=").effectivePackageSuffix());
+  }
+
+  @Test
   void flagIsOffForOffFalseAndZeroIgnoringCase() {
     for (String off : List.of("off", "false", "0", "OFF", "False")) {
       assertFalse(PluginParameters.parse("avro=" + off).flag(AVRO, true), off);

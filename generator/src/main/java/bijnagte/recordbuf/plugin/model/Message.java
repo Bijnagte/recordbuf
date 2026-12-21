@@ -26,9 +26,6 @@ import org.jspecify.annotations.Nullable;
  *     clause, as {@link TypeRef.Named} references, in declaration order and de-duplicated (never
  *     {@code null}); empty when none are declared. Parsed from the {@code recordbuf.java_interface}
  *     option's FQN strings.
- * @param protobufJava the java_package hosting the protobuf-java reference {@code X} that the
- *     {@code Interop} converter maps to, or {@code null}. Set only when the message declares {@code
- *     recordbuf.protobuf_java}
  * @param entity the resolved {@code recordbuf.entity} option — this message is an Apollo Federation
  *     entity with a single-field key — or {@code null} when absent
  * @param javaAnnotations the {@code recordbuf.java_annotation} values converted, in declaration
@@ -58,7 +55,6 @@ public record Message(
     boolean deprecated,
     @Nullable String comment,
     List<TypeRef> interfaces,
-    @Nullable String protobufJava,
     @Nullable EntityKey entity,
     GraphQlUsage graphqlUsage,
     List<JavaAnnotation> javaAnnotations,
@@ -88,9 +84,6 @@ public record Message(
     nestedEnums = (nestedEnums == null) ? List.of() : List.copyOf(nestedEnums);
     interfaces = (interfaces == null) ? List.of() : List.copyOf(interfaces);
     oneofs = (oneofs == null) ? List.of() : List.copyOf(oneofs);
-    if (protobufJava != null && protobufJava.isEmpty()) {
-      protobufJava = null;
-    }
     graphqlUsage = (graphqlUsage == null) ? GraphQlUsage.DEFAULT : graphqlUsage;
     javaAnnotations = (javaAnnotations == null) ? List.of() : List.copyOf(javaAnnotations);
     carrierAnnotations = (carrierAnnotations == null) ? List.of() : List.copyOf(carrierAnnotations);

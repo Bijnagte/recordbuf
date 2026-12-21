@@ -26,8 +26,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Maps a {@code recordbuf.protobuf_java}-opted {@link Message} into a nested {@link ClassSpec}
- * {@code Interop} node for the source AST.
+ * Maps a {@link Message} into a nested {@link ClassSpec} {@code Interop} node for the source AST,
+ * emitted when the run's proto mode is {@code native} or {@code both}.
  *
  * <p>Protobuf-java reference types are emitted in fully-qualified form by the {@link TypeCollector}
  * collision policy, so the ref's short name never collides with the record's own name.
@@ -38,32 +38,21 @@ public final class InteropSourceMapping {
 
   /**
    * Returns the nested {@code Interop} {@link ClassSpec} node that converts {@code m} to and from
-   * its protobuf-java reference type, without a Jackson surface.
-   *
-   * @param m the message model (must have {@code protobufJava()} non-null/non-empty)
-   * @param sourceName the source {@code .proto} file name (used in the Javadoc)
-   * @return the nested {@code Interop} {@link ClassSpec} node
-   */
-  public static ClassSpec toInterop(Message m, String sourceName) {
-    return toInterop(m, sourceName, false);
-  }
-
-  /**
-   * Returns the nested {@code Interop} {@link ClassSpec} node that converts {@code m} to and from
    * its protobuf-java reference type.
    *
-   * @param m the message model (must have {@code protobufJava()} non-null/non-empty)
+   * @param m the message model
    * @param sourceName the source {@code .proto} file name (used in the Javadoc)
    * @param jackson when {@code true} (the file opts into recordbuf.jackson) the record carries the
    *     {@code jsonExtras} component, so {@code from} passes a {@code null} extras argument (the
    *     record's compact constructor normalizes it) before the empty carrier; a protobuf-java ref
    *     never carries JSON extras
+   * @param refPkg the file's unsuffixed {@code java_package}, hosting the protobuf-java reference
+   *     type
    * @return the nested {@code Interop} {@link ClassSpec} node
    */
-  public static ClassSpec toInterop(Message m, String sourceName, boolean jackson) {
-    String refPkg = m.protobufJava();
+  public static ClassSpec toInterop(Message m, String sourceName, boolean jackson, String refPkg) {
     if (refPkg == null || refPkg.isEmpty()) {
-      throw new IllegalArgumentException("toInterop: protobufJava must be non-null/non-empty");
+      throw new IllegalArgumentException("toInterop: refPkg must be non-null/non-empty");
     }
     // The ref type shares the record's short name, so the TypeCollector emits it fully qualified.
 

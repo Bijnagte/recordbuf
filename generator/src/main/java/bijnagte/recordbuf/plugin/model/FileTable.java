@@ -81,6 +81,11 @@ public final class FileTable {
     return applyPackageSuffix(rawJavaPackage(f), packageSuffix);
   }
 
+  /** The declared Java package for {@code f} with NO suffix applied: the protobuf-java target. */
+  public String javaPackageWithoutSuffix(FileDescriptorProto f) {
+    return rawJavaPackage(f);
+  }
+
   // --- internals ---
 
   /**
