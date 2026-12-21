@@ -264,8 +264,7 @@ class BinaryMalformedConformanceTest {
 
   private static void assertRecordRejects(Case scenario) {
     try {
-      TestAllTypesProto3.Interop.from(
-          com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(scenario.input()));
+      CodecOrInterop.decode(TestAllTypesProto3.class, scenario.input());
     } catch (IOException | RuntimeException expected) {
       return;
     }

@@ -281,7 +281,7 @@ class BinaryBehaviorConformanceTest {
         scenario.payload(),
         scenario.payload(),
         com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parser(),
-        bytes -> encode(TestAllTypesProto3.Interop.from(parseAllTypes(bytes))));
+        bytes -> encode(CodecOrInterop.decode(TestAllTypesProto3.class, bytes)));
   }
 
   private static boolean codecGenerated() {
@@ -347,7 +347,7 @@ class BinaryBehaviorConformanceTest {
                   .toByteArray(),
               "protobuf-java does not reserialize the payload: the port is wrong");
 
-          TestAllTypesProto3 record = TestAllTypesProto3.Interop.from(parseAllTypes(input));
+          TestAllTypesProto3 record = CodecOrInterop.decode(TestAllTypesProto3.class, input);
 
           List<UnknownField> unknown = record.unknownFields().fields();
           assertEquals(1, unknown.size(), "unknown fields of the decoded record");
@@ -378,7 +378,7 @@ class BinaryBehaviorConformanceTest {
                   varint456);
           assertReferenceDeviates(name, input);
 
-          TestAllTypesProto3 record = TestAllTypesProto3.Interop.from(parseAllTypes(input));
+          TestAllTypesProto3 record = CodecOrInterop.decode(TestAllTypesProto3.class, input);
 
           List<UnknownField> unknown = record.unknownFields().fields();
           assertEquals(4, unknown.size(), "unknown fields of the decoded record");
@@ -429,11 +429,9 @@ class BinaryBehaviorConformanceTest {
     Parser<? extends Message> compatReference = bijnagte.recordbuf.fixture.oneof.Compat.parser();
     Parser<? extends Message> allTypesReference =
         com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parser();
-    RecordRoundTrip compatRecord =
-        bytes ->
-            encode(Compat.Interop.from(bijnagte.recordbuf.fixture.oneof.Compat.parseFrom(bytes)));
+    RecordRoundTrip compatRecord = bytes -> encode(CodecOrInterop.decode(Compat.class, bytes));
     RecordRoundTrip allTypesRecord =
-        bytes -> encode(TestAllTypesProto3.Interop.from(parseAllTypes(bytes)));
+        bytes -> encode(CodecOrInterop.decode(TestAllTypesProto3.class, bytes));
     return List.of(
         conforms(
             "ValidDataOneof.MESSAGE.Merge",
@@ -557,7 +555,7 @@ class BinaryBehaviorConformanceTest {
             () -> com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(input),
             "protobuf-java rejects " + depth + " levels: the port is wrong");
 
-    byte[] output = encode(TestAllTypesProto3.Interop.from(parseAllTypes(input)));
+    byte[] output = encode(CodecOrInterop.decode(TestAllTypesProto3.class, input));
 
     assertEquals(
         expected,
@@ -575,7 +573,7 @@ class BinaryBehaviorConformanceTest {
         "protobuf-java accepts " + depth + " levels: the port is wrong");
 
     try {
-      TestAllTypesProto3.Interop.from(parseAllTypes(input));
+      CodecOrInterop.decode(TestAllTypesProto3.class, input);
     } catch (IOException | RuntimeException expected) {
       return;
     } catch (StackOverflowError overflow) {
@@ -586,17 +584,12 @@ class BinaryBehaviorConformanceTest {
     throw new AssertionError("recordbuf decoded " + depth + " levels without an error");
   }
 
-  private static com.google.protobuf_test_messages.proto3.TestAllTypesProto3 parseAllTypes(
-      byte[] input) throws InvalidProtocolBufferException {
-    return com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(input);
+  private static byte[] encode(TestAllTypesProto3 record) throws IOException {
+    return CodecOrInterop.encode(record);
   }
 
-  private static byte[] encode(TestAllTypesProto3 record) {
-    return TestAllTypesProto3.Interop.to(record).toByteArray();
-  }
-
-  private static byte[] encode(Compat record) {
-    return Compat.Interop.to(record).toByteArray();
+  private static byte[] encode(Compat record) throws IOException {
+    return CodecOrInterop.encode(record);
   }
 
   private static Map<String, String> knownGaps() {

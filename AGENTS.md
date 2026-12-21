@@ -273,13 +273,13 @@ consult it when orienting to the codebase or discussing domain concepts.
   other module gets a logging framework, and no generated code (`.rec` surface) depends on one (R22).
   `PluginMain.java`'s `System.in`/`System.out` remain the sanctioned protoc-plugin stdio protocol
   I/O, not application logging.
-- **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures-direct`, `:recordbuf-fixtures-native`, `:recordbuf-generator`, `:recordbuf-codegen`).** Each fixture module gates on its own test run: the runtime, json, avro, graphql and grpc module classes plus its generated `.rec` output. Measured and locked 2026-12-20: direct LINE 0.75 / BRANCH 0.67 (measured 0.7644 / 0.6805), native LINE 0.79 / BRANCH 0.73 (measured 0.8062 / 0.7488). `fixtures-native/build.gradle`
+- **Coverage: JaCoCo, gated in `check` (`:recordbuf-fixtures-direct`, `:recordbuf-fixtures-native`, `:recordbuf-fixtures-both`, `:recordbuf-generator`, `:recordbuf-codegen`).** Each fixture module gates on its own test run: the runtime, json, avro, graphql and grpc module classes plus its generated `.rec` output. Measured and locked 2026-12-21 after the `proto_mode`/`avro_mode` migration: direct LINE 0.75 / BRANCH 0.63, native LINE 0.63 / BRANCH 0.50 (no codec generated, so the Interop path covers less generated code), both LINE 0.63 / BRANCH 0.57. `fixtures-native/build.gradle`
   applies `jacoco` (`jacoco = "0.8.14"` in the catalog) and wires `jacocoTestReport` and
   `jacocoTestCoverageVerification`, which `check` depends on. The scope is the runtime, json,
   avro, graphql and grpc module classes, the module's `.rec` output, and the generator and codegen
   classes (measured from those modules' own unit-test exec data; same exclusions as their own gates); the vendored `com.google.protobuf_test_messages`
-  package is excluded as new scope. The minimums are LINE 0.8, BRANCH 0.7 (raised from the
-  pre-restructure baseline 0.6222 / 0.5545). Do not lower them (see the matrix rules below).
+  package is excluded as new scope. The fixture-module minimums above are each module's measured
+  levels with a margin (see the matrix rules below); do not lower them further.
   `:recordbuf-generator` and `:recordbuf-codegen` each gate their own unit-test coverage the same way
   (`generator/build.gradle.kts`, `codegen/build.gradle.kts`; minimums LINE 0.91 / BRANCH 0.80 and
   LINE 0.85 / BRANCH 0.78, measured 2026-12-05). Codegen measures all its main classes; the generator

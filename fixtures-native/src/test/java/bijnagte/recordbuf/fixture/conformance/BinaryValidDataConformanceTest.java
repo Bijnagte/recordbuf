@@ -601,11 +601,7 @@ class BinaryValidDataConformanceTest {
    */
   private static void assertConforms(Case scenario) throws IOException {
     byte[] output =
-        TestAllTypesProto3.Interop.to(
-                TestAllTypesProto3.Interop.from(
-                    com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(
-                        scenario.input())))
-            .toByteArray();
+        CodecOrInterop.encode(CodecOrInterop.decode(TestAllTypesProto3.class, scenario.input()));
 
     com.google.protobuf_test_messages.proto3.TestAllTypesProto3 expected =
         com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(scenario.expected());

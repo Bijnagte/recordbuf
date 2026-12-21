@@ -86,6 +86,9 @@ sourceSets {
         java {
             // The shared test sources, compiled here against the both output.
             srcDir("../fixtures/src/test/java")
+            // The binary conformance mirror, compiled here against the codec (proto_mode=both)
+            // so the codec's parse strictness is exercised, not only the Interop path in native.
+            srcDir("../fixtures-native/src/test/java/bijnagte/recordbuf/fixture/conformance")
         }
         resources {
             // The goldens, read where they are committed.
