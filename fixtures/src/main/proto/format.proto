@@ -25,7 +25,6 @@ option (.recordbuf.avro_logical_types) = false;
 import "recordbuf_options.proto";
 
 message FormatFields {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   // Built-in uuid format (discovered via ServiceLoader from the runtime jar).
   optional string uid = 1 [(.recordbuf.java_type) = "java.util.UUID"];
@@ -50,7 +49,6 @@ message FormatFields {
 // Lists of the option's named types. No `optional` keyword is needed: a repeated field's list
 // always exists (the protobuf-java reference's repeated getter likewise never needs presence).
 message RepeatedFormatFields {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   // Built-in uri format, repeated.
   repeated string links = 1 [(.recordbuf.java_type) = "java.net.URI"];
@@ -63,7 +61,6 @@ message RepeatedFormatFields {
 // Jackson (object keys / values) and Avro still plain strings. `by_id_msg` has a message value, so
 // only its key is typed; `plain` is the untouched control.
 message MapFormatFields {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   // Typed key (UUID), string value.
   map<string, string> by_uid = 1 [(.recordbuf.key_java_type) = "java.util.UUID"];
@@ -82,7 +79,6 @@ message MapFormatFields {
 
 // The message value of MapFormatFields.by_id_msg.
 message MapValue {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   string name = 1;
 }
@@ -91,7 +87,6 @@ message MapValue {
 // string on the wire and in every other surface, its record component the named JDK type. No
 // registration anywhere: the runtime seeds these formats, and any enum resolves by constant name.
 message JdkValueFields {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   optional string amount = 1 [(.recordbuf.java_type) = "java.math.BigDecimal"];
   optional string serial = 2 [(.recordbuf.java_type) = "java.math.BigInteger"];
@@ -118,7 +113,6 @@ message JdkValueFields {
 
 // The built-in java.time formats.
 message JdkTemporalFields {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   optional string date = 1 [(.recordbuf.java_type) = "java.time.LocalDate"];
   optional string time = 2 [(.recordbuf.java_type) = "java.time.LocalTime"];
@@ -136,7 +130,6 @@ message JdkTemporalFields {
 // java.util.regex.Pattern has identity equality, so it cannot ride the golden matrix (a decoded
 // record would never equal the built one); FormatFieldTest round-trips it structurally.
 message JdkPatternField {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.javatype";
 
   optional string expression = 1 [(.recordbuf.java_type) = "java.util.regex.Pattern"];
 }

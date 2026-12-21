@@ -3,7 +3,6 @@ package bijnagte.recordbuf.fixture.merge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import bijnagte.recordbuf.fixture.combined.rec.Compat;
-import bijnagte.recordbuf.fixture.combined.rec.Compat.CompatCodec;
 import bijnagte.recordbuf.fixture.combined.rec.Sub;
 import bijnagte.recordbuf.fixture.oneof.rec.Compat.Interop;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -20,9 +19,8 @@ import org.junit.jupiter.api.Test;
  * unknown fields of both are kept. {@code protobuf-java} parses the same bytes, so it is the
  * oracle.
  *
- * <p>{@code decodeInto(base, bytes)} is the entry point the field arms use; it parses the base's
- * serialized form followed by the new bytes, which is protobuf's own definition of a merge. {@code
- * TestAllTypesProto3} (the wide builder path) is covered by the conformance mirrors.
+ * <p>Merging parses the base and merges the new bytes, which is protobuf's own definition of a
+ * merge. {@code TestAllTypesProto3} (the wide builder path) is covered by the conformance mirrors.
  */
 class MergeTest {
 
@@ -61,7 +59,8 @@ class MergeTest {
           out.writeByteArray(6, sub(null, "eight", 2));
         });
 
-    Compat decoded = Compat.fromBytes(wire);
+    Compat decoded =
+        Compat.Interop.from(bijnagte.recordbuf.fixture.combined.Compat.parseFrom(wire));
 
     Sub nested = decoded.nested();
     assertEquals(7, nested.id(), "the first occurrence's id survives");
@@ -81,7 +80,7 @@ class MergeTest {
           out.writeByteArray(3, bytes(o -> o.writeInt32(99, 5)));
         });
 
-    var decoded = bijnagte.recordbuf.fixture.oneof.rec.Compat.fromBytes(wire);
+    var decoded = Interop.from(bijnagte.recordbuf.fixture.oneof.Compat.parseFrom(wire));
 
     var item = (bijnagte.recordbuf.fixture.oneof.rec.Sub) decoded.choice();
     assertEquals("abc", item.text(), "the second, empty occurrence keeps the text");
@@ -108,7 +107,7 @@ class MergeTest {
           out.writeInt32(98, 9);
         });
 
-    Compat merged = CompatCodec.decodeInto(base, more);
+    Compat merged = mergeInto(base, more);
 
     assertEquals(2, merged.i(), "a field set in the later bytes overrides");
     assertEquals("base", merged.s(), "a field the later bytes leave out keeps the base");
@@ -124,8 +123,24 @@ class MergeTest {
   void decodeInto_withNoBaseIsAPlainDecode() throws Exception {
     byte[] wire = bytes(out -> out.writeInt32(1, 3));
 
-    assertEquals(Compat.fromBytes(wire), CompatCodec.decodeInto(null, wire));
-    assertEquals(UnknownFields.empty(), CompatCodec.decodeInto(null, wire).unknownFields());
+    assertEquals(
+        Compat.Interop.from(bijnagte.recordbuf.fixture.combined.Compat.parseFrom(wire)),
+        mergeInto(null, wire));
+    assertEquals(UnknownFields.empty(), mergeInto(null, wire).unknownFields());
+  }
+
+  /**
+   * Merges {@code more} into {@code base} through protobuf-java, the native-mode equivalent of the
+   * codec's {@code decodeInto}: parse the base, merge the new bytes, cross back through {@code
+   * Interop}.
+   */
+  private static Compat mergeInto(Compat base, byte[] more) throws IOException {
+    bijnagte.recordbuf.fixture.combined.Compat.Builder builder =
+        base == null
+            ? bijnagte.recordbuf.fixture.combined.Compat.newBuilder()
+            : bijnagte.recordbuf.fixture.combined.Compat.newBuilder(Compat.Interop.to(base));
+    builder.mergeFrom(more);
+    return Compat.Interop.from(builder.build());
   }
 
   private static void entryOf(CodedOutputStream out, String key, int value) throws IOException {

@@ -135,17 +135,18 @@ class JavaTypeRecordSurfaceTest {
 
   @Test
   void format_field_interop_converts_through_the_registry() {
-    // toInterop needs the protobuf-java reference package; the plain message() helper passes null.
     Message m =
         Message.builder()
             .name("IdField")
             .type(TypeRef.named(PKG, "IdField"))
             .fields(List.of(formatField("uid", 1, "java.util.UUID")))
-            .protobufJava("com.example.ref")
             .build();
     String src =
         SourceRenderer.render(
-            J.javaFile(PKG, InteropSourceMapping.toInterop(m, "id.proto"), Set.of()));
+            J.javaFile(
+                PKG,
+                InteropSourceMapping.toInterop(m, "id.proto", false, "com.example.ref", null),
+                Set.of()));
 
     // from: absent maps to null; a present wire string parses through the registry.
     assertTrue(

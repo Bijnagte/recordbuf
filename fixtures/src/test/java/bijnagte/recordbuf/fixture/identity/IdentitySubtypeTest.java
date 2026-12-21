@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.identity.rec.Holder;
+import bijnagte.recordbuf.fixture.identity.rec.Holder.Inner;
 import bijnagte.recordbuf.fixture.identity.rec.Kind;
 import bijnagte.recordbuf.fixture.identity.rec.Node;
 import bijnagte.recordbuf.fixture.identity.rec.Part;
@@ -85,17 +86,24 @@ class IdentitySubtypeTest {
   @Test
   void wireRoundTripsKeepIdentity() throws Exception {
     Holder holder = Holder.builder().item(new Holder.Item.FarValue(FAR)).build();
-    assertEquals(holder, Holder.fromBytes(holder.toByteArray()));
+    assertEquals(
+        holder, Holder.Interop.from(bijnagte.recordbuf.fixture.identity.Holder.parseFrom(Holder.Interop.to(holder).toByteArray())));
 
     Node inner = Node.builder().next(PART).build();
     Node node = Node.builder().next(new Node.Next.ChildValue(inner)).build();
-    assertEquals(node, Node.fromBytes(node.toByteArray()));
+    assertEquals(
+        node, Node.Interop.from(bijnagte.recordbuf.fixture.identity.Node.parseFrom(Node.Interop.to(node).toByteArray())));
 
     Shelter shelter = Shelter.builder().slot(PART).build();
-    assertEquals(shelter, Shelter.fromBytes(shelter.toByteArray()));
+    assertEquals(
+        shelter, Shelter.Interop.from(bijnagte.recordbuf.fixture.identity.Shelter.parseFrom(Shelter.Interop.to(shelter).toByteArray())));
 
     Holder.Inner innerPick = Holder.Inner.builder().pick(PART).build();
-    assertEquals(innerPick, Holder.Inner.fromBytes(innerPick.toByteArray()));
+    assertEquals(
+        innerPick,
+        Inner.Interop.from(
+            bijnagte.recordbuf.fixture.identity.Holder.Inner.parseFrom(
+                Inner.Interop.to(innerPick).toByteArray())));
   }
 
   @Test
@@ -107,14 +115,14 @@ class IdentitySubtypeTest {
             .setFar(bijnagte.recordbuf.fixture.identityfar.Far.newBuilder().setText("t").build())
             .build();
     Holder record = Holder.builder().item(new Holder.Item.FarValue(FAR)).build();
-    assertArrayEquals(reference.toByteArray(), record.toByteArray());
+    assertArrayEquals(reference.toByteArray(), Holder.Interop.to(record).toByteArray());
 
     var referenceHolder =
         bijnagte.recordbuf.fixture.identity.Holder.newBuilder()
             .setPart(bijnagte.recordbuf.fixture.identity.Part.newBuilder().setName("p").build())
             .build();
     Holder identityHolder = Holder.builder().item(PART).build();
-    assertArrayEquals(referenceHolder.toByteArray(), identityHolder.toByteArray());
+    assertArrayEquals(referenceHolder.toByteArray(), Holder.Interop.to(identityHolder).toByteArray());
   }
 
   @Test

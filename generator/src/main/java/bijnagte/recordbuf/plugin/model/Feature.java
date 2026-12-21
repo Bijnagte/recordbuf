@@ -21,13 +21,6 @@ public enum Feature {
    * values.
    */
   AVRO_LOGICAL_TYPES("avro_logical_types", true),
-  /**
-   * Native Avro output: the Avro bridge emits Avro's own {@code SpecificCompiler} classes with a
-   * converter per message. Off (the default), it emits a generated wrapper class per message
-   * instead. It has no file option: both modes claim the same class names, so a run is generated in
-   * one mode.
-   */
-  AVRO_NATIVE("avro_native", false),
   /** The GraphQL bridge. */
   GRAPHQL("graphql", false),
   /** The JSON Schema bridge. */
@@ -71,9 +64,8 @@ public enum Feature {
 
   /**
    * The file's explicit setting of this feature, or {@code null} when the file does not set it. For
-   * {@link #AVRO}, {@code RECORDBUF_AVRO_NONE} counts as not set; {@link #AVRO_NATIVE}, {@link
-   * #NATIVE_IMAGE} and {@link #MICRONAUT_SERDE} have no file option, so they are always {@code
-   * null}.
+   * {@link #AVRO}, {@code RECORDBUF_AVRO_NONE} counts as not set; {@link #NATIVE_IMAGE} and {@link
+   * #MICRONAUT_SERDE} have no file option, so they are always {@code null}.
    */
   public @Nullable Boolean fileOption(FileOptions options) {
     return switch (this) {
@@ -82,7 +74,7 @@ public enum Feature {
       case GRAPHQL -> boolOption(options, RecordbufOptions.graphql);
       case JSON_SCHEMA -> boolOption(options, RecordbufOptions.jsonSchema);
       case GRPC -> boolOption(options, RecordbufOptions.grpc);
-      case AVRO_NATIVE, NATIVE_IMAGE, MICRONAUT_SERDE -> null;
+      case NATIVE_IMAGE, MICRONAUT_SERDE -> null;
     };
   }
 

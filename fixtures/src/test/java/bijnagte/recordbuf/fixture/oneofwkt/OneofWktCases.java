@@ -77,9 +77,13 @@ public final class OneofWktCases extends JacksonGoldenCases {
                 sample(new V.SpanValue(Duration.ofMillis(-1500))))),
         build(
             jacksonLossless(
-                FAMILY,
-                "span-max-seconds",
-                sample(new V.SpanValue(Duration.ofSeconds(Long.MAX_VALUE, 999_999_999))))),
+                    FAMILY,
+                    "span-max-seconds",
+                    sample(new V.SpanValue(Duration.ofSeconds(Long.MAX_VALUE, 999_999_999))))
+                .notApplicable(
+                    proto3Json,
+                    "a Duration of Long.MAX_VALUE seconds is outside the proto3 JSON range"
+                        + " [-315576000000, +315576000000] seconds, so JsonFormat cannot print it")),
         build(jacksonLossless(FAMILY, "nothing", sample(new V.NothingValue(Empty.INSTANCE)))),
         build(
             jacksonLossless(

@@ -3,8 +3,10 @@ package bijnagte.recordbuf.gradle;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.testfixtures.ProjectBuilder;
 import org.junit.jupiter.api.Test;
@@ -67,15 +69,27 @@ class RecordbufPluginTest {
   }
 
   @Test
-  void aSourceSetOverridesTheProjectAvroNative() {
+  void aSourceSetOverridesTheProjectAvroMode() {
     Project project = project();
     RecordbufExtension recordbuf = recordbuf(project);
-    recordbuf.getAvroNative().set(true);
+    recordbuf.getAvroMode().set("native");
     RecordbufSourceSet test = recordbuf.getSourceSets().getByName("test");
-    test.getAvroNative().set(false);
+    test.getAvroMode().set("direct");
 
-    assertEquals(List.of("--avro-native=true"), flags(project, "generateRecordbuf"));
-    assertEquals(List.of("--avro-native=false"), flags(project, "generateTestRecordbuf"));
+    assertEquals(List.of("--avro-mode=native"), flags(project, "generateRecordbuf"));
+    assertEquals(List.of("--avro-mode=direct"), flags(project, "generateTestRecordbuf"));
+  }
+
+  @Test
+  void aSourceSetOverridesTheProjectProtoMode() {
+    Project project = project();
+    RecordbufExtension recordbuf = recordbuf(project);
+    recordbuf.getProtoMode().set("both");
+    RecordbufSourceSet test = recordbuf.getSourceSets().getByName("test");
+    test.getProtoMode().set("direct");
+
+    assertEquals(List.of("--proto-mode=both"), flags(project, "generateRecordbuf"));
+    assertEquals(List.of("--proto-mode=direct"), flags(project, "generateTestRecordbuf"));
   }
 
   @Test
@@ -95,7 +109,7 @@ class RecordbufPluginTest {
     RecordbufExtension recordbuf = recordbuf(project);
     recordbuf.getAvro().set(false);
     recordbuf.getAvroLogicalTypes().set(true);
-    recordbuf.getAvroNative().set(true);
+    recordbuf.getAvroMode().set("native");
     recordbuf.getGraphql().set(true);
     recordbuf.getGraphqlPlainTypes().set("java.util.UUID+java.net.URI");
     recordbuf.getGrpc().set(false);
@@ -104,12 +118,13 @@ class RecordbufPluginTest {
     recordbuf.getMicronautSerde().set(true);
     recordbuf.getNativeImage().set(true);
     recordbuf.getPackageSuffix().set("rec");
+    recordbuf.getProtoMode().set("both");
 
     assertEquals(
         List.of(
             "--avro=false",
             "--avro-logical-types=true",
-            "--avro-native=true",
+            "--avro-mode=native",
             "--graphql=true",
             "--graphql-plain-types=java.util.UUID+java.net.URI",
             "--grpc=false",
@@ -117,7 +132,8 @@ class RecordbufPluginTest {
             "--jsonschema-version=2020-12",
             "--micronaut-serde=true",
             "--native-image=true",
-            "--package-suffix=rec"),
+            "--package-suffix=rec",
+            "--proto-mode=both"),
         flags(project, "generateRecordbuf"));
   }
 
@@ -138,17 +154,90 @@ class RecordbufPluginTest {
   }
 
   @Test
-  void protobufJavaSetsItsOutputDirectory() {
+  void protoModeSetsItsOutputDirectory() {
     Project project = project();
     RecordbufGenerate main =
         project.getTasks().named("generateRecordbuf", RecordbufGenerate.class).get();
     assertEquals(false, main.getProtobufJavaOutputDir().isPresent());
 
-    recordbuf(project).getProtobufJava().set(true);
+    recordbuf(project).getProtoMode().set("direct");
+    assertEquals(false, main.getProtobufJavaOutputDir().isPresent());
 
+    recordbuf(project).getProtoMode().set("both");
     assertEquals(
         project.file("build/generated/sources/recordbuf/main/protobuf-java"),
         main.getProtobufJavaOutputDir().get().getAsFile());
+
+    recordbuf(project).getProtoMode().set("native");
+    assertEquals(
+        project.file("build/generated/sources/recordbuf/main/protobuf-java"),
+        main.getProtobufJavaOutputDir().get().getAsFile());
+  }
+
+  @Test
+  void aSourceSetProtoModeFallsBackToTheProjectWideMode() {
+    Project project = project();
+    recordbuf(project).getProtoMode().set("both");
+    RecordbufGenerate test =
+        project.getTasks().named("generateTestRecordbuf", RecordbufGenerate.class).get();
+    assertEquals(
+        project.file("build/generated/sources/recordbuf/test/protobuf-java"),
+        test.getProtobufJavaOutputDir().get().getAsFile());
+
+    recordbuf(project).getSourceSets().getByName("test").getProtoMode().set("direct");
+    assertEquals(false, test.getProtobufJavaOutputDir().isPresent());
+  }
+
+  @Test
+  void anInvalidProtoModeNamesTheAllowedValues() {
+    Project project = project();
+    recordbuf(project).getProtoMode().set("sideways");
+
+    RuntimeException e =
+        assertThrows(RuntimeException.class, () -> flags(project, "generateRecordbuf"));
+    String chain = causeChain(e);
+    assertTrue(chain.contains("protoMode"), chain);
+    assertTrue(chain.contains("direct, native or both"), chain);
+  }
+
+  @Test
+  void anInvalidAvroModeNamesTheAllowedValues() {
+    Project project = project();
+    recordbuf(project).getAvroMode().set("both");
+
+    RuntimeException e =
+        assertThrows(RuntimeException.class, () -> flags(project, "generateRecordbuf"));
+    String chain = causeChain(e);
+    assertTrue(chain.contains("avroMode"), chain);
+    assertTrue(chain.contains("direct or native"), chain);
+  }
+
+  private static String causeChain(Throwable e) {
+    StringBuilder chain = new StringBuilder();
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      chain.append(String.valueOf(t.getMessage())).append('\n');
+    }
+    return chain.toString();
+  }
+
+  @Test
+  void settingAvroNativeNamesAvroMode() {
+    RecordbufExtension recordbuf = recordbuf(project());
+
+    GradleException e = assertThrows(GradleException.class, () -> recordbuf.setAvroNative(true));
+    String message = String.valueOf(e.getMessage());
+    assertTrue(message.contains("avroNative"), message);
+    assertTrue(message.contains("avroMode"), message);
+  }
+
+  @Test
+  void settingProtobufJavaNamesProtoMode() {
+    RecordbufExtension recordbuf = recordbuf(project());
+
+    GradleException e = assertThrows(GradleException.class, () -> recordbuf.setProtobufJava(true));
+    String message = String.valueOf(e.getMessage());
+    assertTrue(message.contains("protobufJava"), message);
+    assertTrue(message.contains("protoMode"), message);
   }
 
   @Test

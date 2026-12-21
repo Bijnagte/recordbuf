@@ -7,6 +7,7 @@ import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
@@ -48,12 +49,11 @@ class MapJavaTypeSurfaceTest {
         .build();
   }
 
-  private static Message message(Field field, @Nullable String refPkg) {
+  private static Message message(Field field) {
     return Message.builder()
         .name("Doc")
         .type(TypeRef.named(PKG, "Doc"))
         .fields(List.of(field))
-        .protobufJava(refPkg)
         .build();
   }
 
@@ -66,7 +66,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             RecordSourceMapping.toSourceWithCodec(
-                message(mapField("java.util.UUID", "java.net.URI"), null), "test.proto", false));
+                message(mapField("java.util.UUID", "java.net.URI")), "test.proto", false));
 
     assertTrue(src.contains("Map<UUID, URI> pairs"), "the component is typed: " + src);
     assertTrue(src.contains("record PairsEntry(\nUUID key,\nURI value\n)"), "the entry: " + src);
@@ -77,7 +77,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             RecordSourceMapping.toSourceWithCodec(
-                message(mapField("java.util.UUID", "java.net.URI"), null), "test.proto", false));
+                message(mapField("java.util.UUID", "java.net.URI")), "test.proto", false));
 
     assertTrue(
         src.contains("FormatRegistry.format(UUID.class).format(v.key())"),
@@ -98,7 +98,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             RecordSourceMapping.toSourceWithCodec(
-                message(mapField("java.util.UUID", null), null), "test.proto", false));
+                message(mapField("java.util.UUID", null)), "test.proto", false));
 
     assertTrue(
         src.contains("ViolationCollector.parse(FormatRegistry.format(UUID.class), key)"), src);
@@ -111,7 +111,11 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             InteropSourceMapping.toInterop(
-                message(mapField("java.util.UUID", null), "com.example.ref"), "doc.proto"));
+                message(mapField("java.util.UUID", null)),
+                "doc.proto",
+                false,
+                "com.example.ref",
+                null));
 
     assertTrue(
         src.contains("FormatRegistry.format(UUID.class).parse(_e.getKey())"),
@@ -126,8 +130,14 @@ class MapJavaTypeSurfaceTest {
   void interop_doc_names_the_proto_file_the_record_comes_from() {
     String src =
         render(
-            RecordSourceMapping.toSourceWithCodec(
-                message(mapField(null, null), "com.example.ref"), "doc.proto", false));
+            RecordSourceMapping.toSourceForMode(
+                message(mapField(null, null)),
+                "doc.proto",
+                false,
+                false,
+                PluginParameters.ProtoMode.BOTH,
+                "com.example.ref",
+                null));
 
     assertTrue(src.contains("generated from {@code doc.proto}."), src);
   }
@@ -137,7 +147,7 @@ class MapJavaTypeSurfaceTest {
     String src =
         render(
             InteropSourceMapping.toInterop(
-                message(mapField(null, null), "com.example.ref"), "doc.proto"));
+                message(mapField(null, null)), "doc.proto", false, "com.example.ref", null));
 
     assertTrue(src.contains("new HashMap<>(x.getPairsMap())"), src);
   }
@@ -147,27 +157,23 @@ class MapJavaTypeSurfaceTest {
     String both =
         render(
             RecordSourceMapping.toSource(
-                message(mapField("java.util.UUID", "java.net.URI"), null), PKG, true));
+                message(mapField("java.util.UUID", "java.net.URI")), PKG, true));
     assertTrue(both.contains("keyUsing=FormatKeySerializer.class"), both);
     assertTrue(both.contains("keyUsing=FormatKeyDeserializer.class"), both);
     assertTrue(both.contains("contentUsing=FormatSerializer.class"), both);
     assertTrue(both.contains("contentUsing=FormatDeserializer.class"), both);
 
     String keyOnly =
-        render(
-            RecordSourceMapping.toSource(
-                message(mapField("java.util.UUID", null), null), PKG, true));
+        render(RecordSourceMapping.toSource(message(mapField("java.util.UUID", null)), PKG, true));
     assertTrue(keyOnly.contains("keyUsing=FormatKeySerializer.class"), keyOnly);
     assertFalse(keyOnly.contains("contentUsing"), keyOnly);
 
     String valueOnly =
-        render(
-            RecordSourceMapping.toSource(message(mapField(null, "java.net.URI"), null), PKG, true));
+        render(RecordSourceMapping.toSource(message(mapField(null, "java.net.URI")), PKG, true));
     assertTrue(valueOnly.contains("contentUsing=FormatSerializer.class"), valueOnly);
     assertFalse(valueOnly.contains("keyUsing"), valueOnly);
 
-    String plain =
-        render(RecordSourceMapping.toSource(message(mapField(null, null), null), PKG, true));
+    String plain = render(RecordSourceMapping.toSource(message(mapField(null, null)), PKG, true));
     assertFalse(plain.contains("JsonSerialize"), "an untyped map needs no pair: " + plain);
   }
 }

@@ -24,5 +24,4 @@ message InteropNames {
   int32 field_name17__ = 10;
   repeated int32 list2_values = 11;
   map<string, int32> map3_entries = 12;
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interopnames";
 }

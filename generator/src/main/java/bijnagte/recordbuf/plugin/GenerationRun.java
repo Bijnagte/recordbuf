@@ -18,6 +18,9 @@ import bijnagte.recordbuf.plugin.grpc.GrpcBridge;
 import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaBridge;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Feature;
+import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldLabel;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
@@ -35,9 +38,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,6 +56,8 @@ final class GenerationRun {
   private static final Logger LOG = LoggerFactory.getLogger(GenerationRun.class);
 
   private final Formatter formatter;
+  private final PluginParameters.ProtoMode protoMode;
+  private final PluginParameters.AvroMode avroMode;
   private final FileTable table;
   private final Map<String, ProtoFile> models;
   private final BridgeContext bridgeContext;
@@ -63,7 +70,32 @@ final class GenerationRun {
 
   GenerationRun(CodeGeneratorRequest request, PluginParameters params, Formatter formatter) {
     this.formatter = formatter;
-    this.table = new FileTable(params.packageSuffix());
+    // Resolving the modes here validates their values before any file is written.
+    this.protoMode = params.protoMode();
+    this.avroMode = params.avroMode();
+    this.table = new FileTable(params.effectivePackageSuffix());
+    // An explicit empty package_suffix in native/both is only safe when every generated file
+    // nests its protobuf-java classes under an outer class (java_multiple_files unset): with
+    // java_multiple_files the record and the reference share one top-level class name in one
+    // package, which does not compile. Fail loudly instead of emitting it.
+    if (protoMode != PluginParameters.ProtoMode.DIRECT
+        && params.effectivePackageSuffix().isEmpty()) {
+      for (FileDescriptorProto fdp : request.getProtoFileList()) {
+        if (!request.getFileToGenerateList().contains(fdp.getName())) {
+          continue;
+        }
+        if (fdp.getOptions().getJavaMultipleFiles()) {
+          throw new IllegalStateException(
+              "package_suffix is empty but proto_mode is "
+                  + protoMode.name().toLowerCase(Locale.ROOT)
+                  + " and file \""
+                  + fdp.getName()
+                  + "\" sets java_multiple_files, so the record and the protobuf-java class would"
+                  + " share one top-level name in one package; set package_suffix to a non-empty"
+                  + " value (for example .rec) or drop java_multiple_files");
+        }
+      }
+    }
     table.addAll(request.getProtoFileList());
     // recordbuf's options file configures the plugin and is not a model: its option messages must
     // not become records when a build compiles it alongside its own protos.
@@ -81,7 +113,18 @@ final class GenerationRun {
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
     for (String fileName : filesToGenerate) {
       FileDescriptorProto fdp = requireFile(fileName);
-      plainModels.put(fileName, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
+      ProtoFile plain = new ModelLoader(table, table.javaPackage(fdp)).load(fdp);
+      if (protoMode != PluginParameters.ProtoMode.DIRECT) {
+        // In native/both every message gets an Interop converter. A singular java_type (format)
+        // field must be `optional` there: a bare proto3 string's reference getter returns "" for
+        // both absent and explicitly empty, so the converter cannot map absent to null without
+        // swallowing an explicit empty string, which a format field must fail loud on. A repeated
+        // format field needs no `optional`: the reference's repeated getter is always present.
+        for (Message message : plain.messages()) {
+          requireOptionalFormatFields(fileName, message);
+        }
+      }
+      plainModels.put(fileName, plain);
     }
     IdentityCases identityCases = IdentityCases.of(table, plainModels);
     Map<String, ProtoFile> identityModels = new LinkedHashMap<>();
@@ -99,6 +142,16 @@ final class GenerationRun {
         new BridgeRegistry(
             List.of(
                 new AvroBridge(), new GraphQlBridge(), new JsonSchemaBridge(), new GrpcBridge()));
+  }
+
+  /** The run-wide {@code proto_mode}; see {@link PluginParameters#protoMode()}. */
+  PluginParameters.ProtoMode protoMode() {
+    return protoMode;
+  }
+
+  /** The run-wide {@code avro_mode}; see {@link PluginParameters#avroMode()}. */
+  PluginParameters.AvroMode avroMode() {
+    return avroMode;
   }
 
   CodeGeneratorResponse generate() {
@@ -171,7 +224,9 @@ final class GenerationRun {
               m,
               fileName,
               pf.jackson(),
-              bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
+              bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf),
+              table.javaPackageWithoutSuffix(fdp),
+              table.protobufJavaHost(fdp)));
       // A top-level view's interface is a top-level type of its own; a nested one is nested in
       // the enclosing record.
       if (m.viewInterface() != null) {
@@ -197,8 +252,8 @@ final class GenerationRun {
   }
 
   /**
-   * Maps the {@link Message} model through {@link RecordSourceMapping#toSourceWithCodec} to a
-   * {@link RecordSpec} with a nested {@code Codec} and renders it under the generated-by header.
+   * Maps the {@link Message} model through {@link RecordSourceMapping#toSourceForMode} for the
+   * run's proto mode and renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateRecord(
       String javaPkg,
@@ -206,11 +261,17 @@ final class GenerationRun {
       Message m,
       String sourceName,
       boolean jackson,
-      boolean micronautSerde) {
-    RecordSpec ast = RecordSourceMapping.toSourceWithCodec(m, sourceName, jackson, micronautSerde);
-    // A message with protobuf-java interop registers its own type as external, so the protobuf-java
-    // class of the same short name is written fully qualified.
-    Set<TypeRef> externalRefs = m.protobufJava() != null ? Set.of(m.type()) : Set.of();
+      boolean micronautSerde,
+      String refPkg,
+      @Nullable String refHost) {
+    RecordSpec ast =
+        RecordSourceMapping.toSourceForMode(
+            m, sourceName, jackson, micronautSerde, protoMode, refPkg, refHost);
+    // In native and both modes a message has a protobuf-java adapter, so its own type is
+    // registered as external and the protobuf-java class of the same short name is written fully
+    // qualified.
+    Set<TypeRef> externalRefs =
+        protoMode == PluginParameters.ProtoMode.DIRECT ? Set.of() : Set.of(m.type());
     String source = GeneratedFiles.javaSource(javaPkg, ast, externalRefs, formatter);
     return GeneratedFiles.file(outName, source);
   }
@@ -244,5 +305,32 @@ final class GenerationRun {
             """
                 .formatted(GeneratedFiles.MARKER, javaPkg));
     return GeneratedFiles.file(name, content);
+  }
+
+  /**
+   * Fails when a singular {@code java_type} field in {@code message} (or a nested message) is not
+   * {@code optional}.
+   */
+  private static void requireOptionalFormatFields(String fileName, Message message) {
+    for (Field f : message.fields()) {
+      if (f.shape() instanceof FieldShape.Scalar scalar
+          && scalar.formatJavaType() != null
+          && f.label() != FieldLabel.REPEATED
+          && !f.proto3Optional()) {
+        throw new IllegalStateException(
+            "recordbuf.java_type is set on field \""
+                + f.name()
+                + "\" of message \""
+                + message.name()
+                + "\" in file \""
+                + fileName
+                + "\" but the run's proto_mode generates an Interop converter for it: a format"
+                + " field there must be declared `optional`, so the reference can tell absent from"
+                + " an explicitly empty string");
+      }
+    }
+    for (Message nested : message.nestedMessages()) {
+      requireOptionalFormatFields(fileName, nested);
+    }
   }
 }

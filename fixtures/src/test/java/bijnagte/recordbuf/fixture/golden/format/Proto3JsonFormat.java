@@ -15,7 +15,7 @@ import java.util.Optional;
  * own {@link JsonFormat} rather than by recordbuf's Jackson support.
  *
  * <p>The record crosses to protobuf-java through its generated nested {@code Interop} converter
- * (emitted when the message carries {@code (recordbuf.protobuf_java)}): {@link #serialize} is
+ * (emitted run-wide when the proto mode is {@code native} or {@code both}): {@link #serialize} is
  * {@code Interop.to}, then {@link JsonFormat#printer()}; {@link #deserialize} is {@link
  * JsonFormat#parser()} into a builder of the reference class (see {@link ReferenceTypes}), then
  * {@code Interop.from}. The format applies only to records that have an {@code Interop}.
@@ -55,8 +55,8 @@ public final class Proto3JsonFormat implements GoldenFormat.Json {
     if (interopOf(recordType).isEmpty()) {
       return Optional.of(
           recordType.getName()
-              + " has no generated Interop converter (the message does not carry"
-              + " (recordbuf.protobuf_java)), so it cannot cross to protobuf-java for proto3 JSON");
+              + " has no generated Interop converter (the run's proto mode is direct), so it"
+              + " cannot cross to protobuf-java for proto3 JSON");
     }
     return ReferenceTypes.missingReason(recordType);
   }
@@ -99,7 +99,7 @@ public final class Proto3JsonFormat implements GoldenFormat.Json {
   }
 
   /** The one place that locates the generated {@code Interop} nested in a record, if any. */
-  private static Optional<Class<?>> interopOf(Class<?> recordType) {
+  static Optional<Class<?>> interopOf(Class<?> recordType) {
     return Arrays.stream(recordType.getDeclaredClasses())
         .filter(nested -> nested.getSimpleName().equals(INTEROP_SIMPLE_NAME))
         .findFirst();

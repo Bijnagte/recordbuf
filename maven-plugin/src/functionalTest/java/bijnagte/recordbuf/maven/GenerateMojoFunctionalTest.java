@@ -86,6 +86,117 @@ class GenerateMojoFunctionalTest {
   }
 
   @Test
+  void protoModeBothGeneratesProtobufJavaIntoItsOwnDirectory() throws Exception {
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <protoMode>both</protoMode>\n",
+                "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources");
+    assertTrue(result.succeeded(), result.output());
+
+    String argv = args(project, "generated-resources/recordbuf");
+    assertTrue(argv.contains("--proto-mode=both"), argv);
+    assertTrue(argv.contains("--protobuf-java-out"), argv);
+    assertTrue(
+        Files.exists(projectDir.resolve("target/generated-sources/recordbuf/stub/PetStub.java")));
+    assertTrue(
+        Files.exists(
+            projectDir.resolve(
+                "target/generated-sources/recordbuf-protobuf-java/stubpj/PetProto.java")));
+    // Avro stays at its direct default: a wrapper, not a converter.
+    assertTrue(
+        Files.exists(projectDir.resolve("target/generated-sources/recordbuf/stub/PetAvro.java")));
+  }
+
+  @Test
+  void avroModeNativeGeneratesTheConverterAndNoWrapper() throws Exception {
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <avroMode>native</avroMode>\n",
+                "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources");
+    assertTrue(result.succeeded(), result.output());
+
+    String argv = args(project, "generated-resources/recordbuf");
+    assertTrue(argv.contains("--avro-mode=native"), argv);
+    assertFalse(argv.contains("--protobuf-java-out"), argv);
+    assertTrue(
+        Files.exists(
+            projectDir.resolve("target/generated-sources/recordbuf/stub/PetAvroConverter.java")));
+    assertFalse(
+        Files.exists(projectDir.resolve("target/generated-sources/recordbuf/stub/PetAvro.java")));
+  }
+
+  @Test
+  void unsetModesGenerateDirectOutputOnly() throws Exception {
+    TestProject project = project().defaultPom().file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources");
+    assertTrue(result.succeeded(), result.output());
+
+    String argv = args(project, "generated-resources/recordbuf");
+    assertFalse(argv.contains("--proto-mode"), argv);
+    assertFalse(argv.contains("--avro-mode"), argv);
+    assertFalse(argv.contains("--protobuf-java-out"), argv);
+    assertTrue(
+        Files.exists(projectDir.resolve("target/generated-sources/recordbuf/stub/PetAvro.java")));
+    assertFalse(
+        Files.exists(
+            projectDir.resolve(
+                "target/generated-sources/recordbuf-protobuf-java/stubpj/PetProto.java")));
+  }
+
+  @Test
+  void anInvalidProtoModeFailsNamingTheAllowedValues() throws Exception {
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <protoMode>sideways</protoMode>\n",
+                "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources");
+    assertFalse(result.succeeded(), result.output());
+    assertTrue(result.output().contains("protoMode"), result.output());
+    assertTrue(result.output().contains("direct, native or both"), result.output());
+  }
+
+  @Test
+  void settingAvroNativeFailsNamingAvroMode() throws Exception {
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <avroNative>true</avroNative>\n",
+                "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources");
+    assertFalse(result.succeeded(), result.output());
+    assertTrue(result.output().contains("avroNative"), result.output());
+    assertTrue(result.output().contains("avroMode"), result.output());
+  }
+
+  @Test
+  void settingProtobufJavaFailsNamingProtoMode() throws Exception {
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <protobufJava>true</protobufJava>\n",
+                "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources");
+    assertFalse(result.succeeded(), result.output());
+    assertTrue(result.output().contains("protobufJava"), result.output());
+    assertTrue(result.output().contains("protoMode"), result.output());
+  }
+
+  @Test
   void aFailingGeneratorFailsTheBuildWithItsMessage() throws Exception {
     TestProject project =
         project()

@@ -11,7 +11,6 @@ import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenFormat;
 import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
-import bijnagte.recordbuf.fixture.i32.rec.Sample;
 import bijnagte.recordbuf.runtime.Bytes;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -39,6 +38,9 @@ class Proto3JsonFormatTest {
   private static final String CASE_NAME = "compat-populated";
 
   private final Proto3JsonFormat format = new Proto3JsonFormat();
+
+  /** A record with no generated {@code Interop} nested class. */
+  private record NoInterop(int a) {}
 
   private static Compat populated() {
     return Compat.builder()
@@ -114,7 +116,7 @@ class Proto3JsonFormatTest {
 
   @Test
   void recordWithoutInterop_reportsNotApplicable() {
-    Sample int32 = Sample.builder().a(1).build();
+    NoInterop int32 = new NoInterop(1);
 
     assertTrue(
         format.notApplicableReason(int32).orElseThrow().contains("no generated Interop"),
@@ -136,7 +138,7 @@ class Proto3JsonFormatTest {
 
   @Test
   void recordWithoutInterop_declaredApplicable_failsConstruction() {
-    GoldenCase.Builder builder = GoldenCase.builder(FAMILY, "int32", Sample.builder().build());
+    GoldenCase.Builder builder = GoldenCase.builder(FAMILY, "int32", new NoInterop(1));
     builder.lossless(format);
 
     IllegalStateException error =
@@ -147,8 +149,8 @@ class Proto3JsonFormatTest {
 
   @Test
   void recordWithoutInterop_cannotBeSerializedOrDeserialized() {
-    assertThrows(IllegalArgumentException.class, () -> format.serialize(Sample.builder().build()));
-    assertThrows(IllegalArgumentException.class, () -> format.deserialize("{}", Sample.class));
+    assertThrows(IllegalArgumentException.class, () -> format.serialize(new NoInterop(1)));
+    assertThrows(IllegalArgumentException.class, () -> format.deserialize("{}", NoInterop.class));
   }
 
   @Test

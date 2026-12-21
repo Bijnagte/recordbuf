@@ -32,7 +32,8 @@ recordbuf {
     sourceSets {
         main {
             packageSuffix = '.rec'
-            protobufJava = true
+            // Proto both: records, codec, protobuf-java reference and Interop adapter.
+            protoMode = 'both'
         }
     }
 }

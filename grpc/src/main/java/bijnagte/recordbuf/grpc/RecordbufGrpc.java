@@ -5,6 +5,7 @@ import bijnagte.recordbuf.runtime.FieldMask;
 import bijnagte.recordbuf.runtime.ProtobufMarshaller;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.wkt.Wkt;
+import com.google.protobuf.Message;
 import io.grpc.MethodDescriptor;
 import io.grpc.MethodDescriptor.Marshaller;
 import io.grpc.MethodDescriptor.MethodType;
@@ -18,6 +19,7 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -75,6 +77,39 @@ public final class RecordbufGrpc {
     // The decoder does not name its record class, so the base class of every record stands in.
     return new BytesMarshaller<>(
         (Class<T>) ProtobufMessage.class, RecordbufGrpc::encode, decode::decode);
+  }
+
+  /**
+   * A marshaller for a record in {@code native} proto mode, which has no recordbuf codec: encoding
+   * goes through the record's {@code Interop} adapter to its protobuf-java reference type and its
+   * {@code toByteArray}, decoding parses with the reference type's static {@code parseFrom} and
+   * converts back through {@code Interop.from}. The generated {@code <Service>Grpc} stubs call this
+   * one in {@code native} mode; the codec overloads above serve {@code direct} and {@code both}.
+   *
+   * @param type the record class
+   * @param parse the protobuf-java reference type's {@code parseFrom(byte[])} as a {@link
+   *     ByteParser}
+   * @param to the adapter's {@code to} conversion, record to reference type
+   * @param from the adapter's {@code from} conversion, reference type to record
+   * @return a marshaller that writes and reads the record on the protobuf wire through
+   *     protobuf-java
+   * @param <T> the record type
+   * @param <R> the protobuf-java reference type
+   */
+  public static <T, R extends Message> Marshaller<T> marshaller(
+      Class<T> type, ByteParser<R> parse, Function<T, R> to, Function<R, T> from) {
+    Objects.requireNonNull(type, "type");
+    Objects.requireNonNull(parse, "parse");
+    Objects.requireNonNull(to, "to");
+    Objects.requireNonNull(from, "from");
+    return new BytesMarshaller<>(
+        type, value -> to.apply(value).toByteArray(), bytes -> from.apply(parse.parse(bytes)));
+  }
+
+  /** Parses a protobuf-java reference type from its message bytes. */
+  @FunctionalInterface
+  public interface ByteParser<T> {
+    T parse(byte[] bytes) throws IOException;
   }
 
   /**

@@ -120,12 +120,7 @@ class WellKnownTypeFormatMatrixTest {
   }
 
   private static FileDescriptorProto probe(String wkt, Shape shape, boolean jackson) {
-    DescriptorProto.Builder holder =
-        DescriptorProto.newBuilder()
-            .setName("Holder")
-            .setOptions(
-                MessageOptions.newBuilder()
-                    .setExtension(RecordbufOptions.protobufJava, "probe.ref"));
+    DescriptorProto.Builder holder = DescriptorProto.newBuilder().setName("Holder");
     switch (shape) {
       case SINGULAR -> holder.addField(field("w", 1, wkt));
       case REPEATED ->
@@ -189,7 +184,7 @@ class WellKnownTypeFormatMatrixTest {
                 PACKAGE,
                 RecordSourceMapping.toSourceWithCodec(holder, "test.proto", true),
                 Formatter.IDENTITY);
-        case INTEROP -> InteropSourceMapping.toInterop(holder, PROBE_FILE, true);
+        case INTEROP -> InteropSourceMapping.toInterop(holder, PROBE_FILE, true, "probe.ref", null);
         case AVRO -> {
           AvroRegistry registry = AvroRegistry.build(file, holder, table, true);
           AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, holder, registry));

@@ -99,9 +99,16 @@ public final class ProtoOptions {
     return new LinkedHashSet<>(fqns).stream().map(TypeRef::of).toList();
   }
 
-  /** The {@code protobuf_java} package, or {@code ""} when the message does not opt in. */
-  static String protobufJava(MessageOptions o) {
-    return o.getExtension(RecordbufOptions.protobufJava);
+  /**
+   * The tag of the removed {@code recordbuf.protobuf_java} message-option extension (string,
+   * length-delimited). It is no longer declared, so a descriptor carrying it keeps it as an unknown
+   * field; the loader rejects it with a pointer to {@code proto_mode}.
+   */
+  static final int PROTOBUF_JAVA_TAG = 50002;
+
+  /** Whether the message options carry the removed {@code recordbuf.protobuf_java} extension. */
+  static boolean hasProtobufJava(MessageOptions o) {
+    return o.getUnknownFields().hasField(PROTOBUF_JAVA_TAG);
   }
 
   /** The {@code entity} key, or {@code null} when absent. */

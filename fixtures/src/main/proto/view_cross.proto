@@ -15,7 +15,6 @@ import "view_remote.proto";
 
 // The composite: a direct field and a nullable view from another package.
 message Parcel {
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.viewcross";
 
   string label = 1;
   bijnagte.recordbuf.fixture.viewremote.Origin origin = 2 [(.recordbuf.flatten) = {nullable: true}];

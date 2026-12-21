@@ -34,7 +34,7 @@ public class GenerateTestMojo extends AbstractGenerateMojo {
   @Parameter(defaultValue = "${project.build.directory}/generated-test-resources/recordbuf")
   private File resourcesOutputDirectory;
 
-  /** Where protobuf-java's classes go when {@code protobufJava} is on. */
+  /** Where protobuf-java's classes go when the proto mode is not {@code direct}. */
   @Parameter(
       defaultValue = "${project.build.directory}/generated-test-sources/recordbuf-protobuf-java")
   private File protobufJavaOutputDirectory;

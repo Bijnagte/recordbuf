@@ -22,14 +22,12 @@ message MapValues {
   map<string, Color> map_string_color = 3;
   map<int32, Nested> map_int_nested = 4;
 
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interopmapvalues";
 
   // Message map value type. It carries protobuf_java too, so the value converts through its Interop.
   message Nested {
     int32 a = 1;
     string label = 2;
 
-    option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interopmapvalues";
   }
 
   // Enum map value type.

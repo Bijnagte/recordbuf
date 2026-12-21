@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -206,18 +207,25 @@ public final class GoldenSeeder {
 
   /** The protobuf-java message equivalent to the record: its wire bytes parsed by the reference. */
   private static MessageLite referenceMessage(Object record) throws Exception {
-    if (!(record instanceof ProtobufMessage message)) {
-      throw new IllegalArgumentException(
-          record.getClass().getName() + " is not a recordbuf ProtobufMessage record");
-    }
     Class<? extends MessageLite> reference =
         ReferenceTypes.referenceFor(record.getClass())
             .orElseThrow(() ->
                 new IllegalStateException(
                     ReferenceTypes.missingReason(record.getClass())
                         .orElse(record.getClass().getName())));
-    MessageLite defaultInstance =
-        (MessageLite) reference.getMethod("getDefaultInstance").invoke(null);
-    return defaultInstance.getParserForType().parseFrom(message.toByteArray());
+    if (record instanceof ProtobufMessage message) {
+      MessageLite defaultInstance =
+          (MessageLite) reference.getMethod("getDefaultInstance").invoke(null);
+      return defaultInstance.getParserForType().parseFrom(message.toByteArray());
+    }
+    // Native mode: no codec, so cross through the generated Interop instead.
+    Class<?> interop =
+        Arrays.stream(record.getClass().getDeclaredClasses())
+            .filter(nested -> nested.getSimpleName().equals("Interop"))
+            .findFirst()
+            .orElseThrow(() ->
+                new IllegalArgumentException(
+                    record.getClass().getName() + " has no generated Interop converter"));
+    return (MessageLite) interop.getMethod("to", record.getClass()).invoke(null, record);
   }
 }

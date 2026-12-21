@@ -1,8 +1,8 @@
 syntax = "proto2";
 import "google/protobuf/descriptor.proto";
 package recordbuf;
-// When protobuf-java's --java_out compiles this file (for example, to generate the reference for a
-// message that sets recordbuf.protobuf_java), the reference's descriptor embeds this extension and
+// When protobuf-java's --java_out compiles this file (for example, to generate a protobuf-java
+// reference for a message), the reference's descriptor embeds this extension and
 // names `recordbuf.RecordbufOptions`, so that class must be on the classpath. `java_package` and
 // `java_multiple_files` place it where the generated references look for it. The plugin reads every
 // option as a typed extension.
@@ -12,11 +12,8 @@ option java_multiple_files = true;
 // MessageOptions and EnumOptions without an "already defined" collision, so each uses a distinct name.
 extend google.protobuf.MessageOptions {
     repeated string java_interface = 50000;
-    // (recordbuf.protobuf_java) -- opts a message into a structural converter with a protobuf-java
-    // message X. Singular string naming the java_package that hosts the reference X. When present on a
-    // message, recordbuf emits a nested `Interop` type with `from(X)`/`to(R)` statics; when absent, none
-    // is emitted.
-    optional string protobuf_java = 50002;
+    // 50002 was (recordbuf.protobuf_java); removed -- the run-wide `proto_mode` parameter decides
+    // whether an `Interop` adapter is emitted, so a message option no longer sets it.
 };
 extend google.protobuf.EnumOptions {
     repeated string java_enum_interface = 50001;

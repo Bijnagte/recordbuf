@@ -28,7 +28,6 @@ message InteropOneof {
     int32 pick_count = 6;
   }
 
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interoponeof";
 }
 
 // Enum oneof member type.
@@ -43,5 +42,4 @@ enum Color {
 message Part {
   int32 a = 1;
 
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interoponeof";
 }

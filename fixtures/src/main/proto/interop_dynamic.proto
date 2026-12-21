@@ -27,7 +27,6 @@ message InteropDynamic {
   repeated google.protobuf.Value repeated_value = 6;
   repeated google.protobuf.ListValue repeated_list_value = 7;
 
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interopdynamic";
 }
 
 // The message an Any packs. It lives in this file so the proto3 JSON adapter can resolve its type.

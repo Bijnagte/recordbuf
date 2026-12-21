@@ -24,5 +24,4 @@ message EdgeNames {
   int32 __field_name13 = 413;
   int32 __Field_name14 = 414;
   int32 Field_name18__ = 418;
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.edgenames";
 }

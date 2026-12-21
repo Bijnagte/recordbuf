@@ -33,7 +33,7 @@ tags:
 > directly, with no converter and no `SpecificCompiler` run. The schema, the full names and the
 > bytes are the ones this note describes. The triple described below (schema + `SpecificCompiler`
 > specific record + `<Name>AvroConverter`) is now *native mode*, selected run-wide with
-> `avro_native=on` (`--avro-native`, `avroNative = true`) and unchanged. See
+> `avro_mode=native` (`--avro-mode native`, `avroMode = "native"`) and unchanged. See
 > [the plan](../../plans/2026-12-14-001-feat-avro-record-wrappers-plan.md) and the
 > *Avro record wrapper* entry in `CONCEPTS.md`.
 

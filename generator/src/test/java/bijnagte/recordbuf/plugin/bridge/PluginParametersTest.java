@@ -62,6 +62,20 @@ class PluginParametersTest {
   }
 
   @Test
+  void effectivePackageSuffixDefaultsToRecOutsideDirect() {
+    assertEquals("", PluginParameters.parse("").effectivePackageSuffix());
+    assertEquals("", PluginParameters.parse("proto_mode=direct").effectivePackageSuffix());
+    assertEquals("rec", PluginParameters.parse("proto_mode=native").effectivePackageSuffix());
+    assertEquals("rec", PluginParameters.parse("proto_mode=both").effectivePackageSuffix());
+    // An explicit suffix always wins, even an empty one.
+    assertEquals(
+        "x",
+        PluginParameters.parse("proto_mode=native,package_suffix=.x").effectivePackageSuffix());
+    assertEquals(
+        "", PluginParameters.parse("proto_mode=native,package_suffix=").effectivePackageSuffix());
+  }
+
+  @Test
   void flagIsOffForOffFalseAndZeroIgnoringCase() {
     for (String off : List.of("off", "false", "0", "OFF", "False")) {
       assertFalse(PluginParameters.parse("avro=" + off).flag(AVRO, true), off);
@@ -107,15 +121,15 @@ class PluginParametersTest {
   void everyKnownKeyIsAccepted() {
     PluginParameters params =
         PluginParameters.parse(
-            "avro=on,avro_logical_types=on,avro_native=on,graphql=on,graphql_plain_types=UUID,grpc=on,"
+            "avro=on,avro_logical_types=on,avro_mode=native,graphql=on,graphql_plain_types=UUID,grpc=on,"
                 + "jsonschema=on,jsonschema_version=latest,micronaut_serde=on,native_image=on,package_suffix=rec,"
-                + "view_prefix=I,view_suffix=Shape");
+                + "proto_mode=both,view_prefix=I,view_suffix=Shape");
     assertEquals(Set.of(), params.unknownKeys());
     assertEquals(
         Set.of(
             "avro",
             "avro_logical_types",
-            "avro_native",
+            "avro_mode",
             "graphql",
             "graphql_plain_types",
             "grpc",
@@ -124,9 +138,88 @@ class PluginParametersTest {
             "micronaut_serde",
             "native_image",
             "package_suffix",
+            "proto_mode",
             "view_prefix",
             "view_suffix"),
         PluginParameters.KNOWN_KEYS);
+  }
+
+  @Test
+  void protoModeAndAvroModeParseAndDefaultToDirect() {
+    assertEquals(
+        PluginParameters.ProtoMode.BOTH, PluginParameters.parse("proto_mode=both").protoMode());
+    assertEquals(
+        PluginParameters.ProtoMode.NATIVE, PluginParameters.parse("proto_mode=native").protoMode());
+    assertEquals(
+        PluginParameters.AvroMode.NATIVE, PluginParameters.parse("avro_mode=native").avroMode());
+    assertEquals(PluginParameters.ProtoMode.DIRECT, PluginParameters.parse("").protoMode());
+    assertEquals(PluginParameters.AvroMode.DIRECT, PluginParameters.parse("").avroMode());
+    assertEquals(PluginParameters.ProtoMode.DIRECT, PluginParameters.empty().protoMode());
+    assertEquals(PluginParameters.AvroMode.DIRECT, PluginParameters.empty().avroMode());
+  }
+
+  @Test
+  void protoModeRejectsAnUnknownValueNamingTheAllowedValues() {
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> PluginParameters.parse("proto_mode=sideways").protoMode());
+    String message = Objects.requireNonNull(e.getMessage());
+    assertTrue(message.contains("proto_mode") && message.contains("sideways"), message);
+    assertTrue(
+        message.contains("direct") && message.contains("native") && message.contains("both"),
+        message);
+  }
+
+  @Test
+  void avroModeRejectsBothAndOtherValuesNamingTheAllowedValues() {
+    for (String bad : List.of("both", "sideways")) {
+      IllegalStateException e =
+          assertThrows(
+              IllegalStateException.class,
+              () -> PluginParameters.parse("avro_mode=" + bad).avroMode(),
+              bad);
+      String message = Objects.requireNonNull(e.getMessage());
+      assertTrue(message.contains("avro_mode") && message.contains(bad), message);
+      assertTrue(message.contains("direct") && message.contains("native"), message);
+      assertTrue(message.endsWith("; use direct or native"), message);
+    }
+  }
+
+  @Test
+  void generateRejectsRetiredAvroNativeKeysNamingAvroMode() {
+    for (String key : List.of("avro_native", "avroNative")) {
+      CodeGeneratorRequest request =
+          CodeGeneratorRequest.newBuilder().setParameter(key + "=on").build();
+      IllegalStateException e =
+          assertThrows(
+              IllegalStateException.class, () -> new CodeGenerator().generate(request), key);
+      String message = Objects.requireNonNull(e.getMessage());
+      assertTrue(message.contains(key) && message.contains("avro_mode"), message);
+    }
+  }
+
+  @Test
+  void generateRejectsRetiredProtobufJavaKeysNamingProtoMode() {
+    for (String key : List.of("protobufJava", "protobuf_java")) {
+      CodeGeneratorRequest request =
+          CodeGeneratorRequest.newBuilder().setParameter(key + "=true").build();
+      IllegalStateException e =
+          assertThrows(
+              IllegalStateException.class, () -> new CodeGenerator().generate(request), key);
+      String message = Objects.requireNonNull(e.getMessage());
+      assertTrue(message.contains(key) && message.contains("proto_mode"), message);
+    }
+  }
+
+  @Test
+  void generateRejectsAStillUnknownKeyWithTheExistingMessage() {
+    CodeGeneratorRequest request = CodeGeneratorRequest.newBuilder().setParameter("zzz=1").build();
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> new CodeGenerator().generate(request));
+    String message = Objects.requireNonNull(e.getMessage());
+    assertTrue(message.startsWith("unknown plugin parameter \"zzz\""), message);
+    assertTrue(message.contains("known parameters are"), message);
   }
 
   @Test

@@ -52,6 +52,18 @@ public final class CodeGenerator {
     if (unknown.isEmpty()) {
       return;
     }
+    for (String key : unknown) {
+      String replacement =
+          switch (key) {
+            case "avro_native", "avroNative" -> PluginParameters.AVRO_MODE;
+            case "protobufJava", "protobuf_java" -> PluginParameters.PROTO_MODE;
+            default -> null;
+          };
+      if (replacement != null) {
+        throw new IllegalStateException(
+            "plugin parameter \"" + key + "\" was removed; use \"" + replacement + "\" instead");
+      }
+    }
     throw new IllegalStateException(
         "unknown plugin parameter "
             + unknown.stream().map(key -> "\"" + key + "\"").collect(Collectors.joining(", "))

@@ -36,7 +36,10 @@ public record BridgeContext(
   public static BridgeContext parse(@Nullable String parameter) {
     PluginParameters params = PluginParameters.parse(parameter);
     return new BridgeContext(
-        params, new FileTable(params.packageSuffix()), Formatter.IDENTITY, GraphQlInputs.none());
+        params,
+        new FileTable(params.effectivePackageSuffix()),
+        Formatter.IDENTITY,
+        GraphQlInputs.none());
   }
 
   /**
@@ -46,6 +49,16 @@ public record BridgeContext(
    */
   public boolean enabled(Feature feature, ProtoFile file) {
     return params.enabled(feature, file);
+  }
+
+  /** The run-wide {@code proto_mode}; see {@link PluginParameters#protoMode()}. */
+  public PluginParameters.ProtoMode protoMode() {
+    return params.protoMode();
+  }
+
+  /** The run-wide {@code avro_mode}; see {@link PluginParameters#avroMode()}. */
+  public PluginParameters.AvroMode avroMode() {
+    return params.avroMode();
   }
 
   /** The raw value of a plugin-parameter key, or {@code null} when the key is absent. */

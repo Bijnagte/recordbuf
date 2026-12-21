@@ -23,11 +23,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Maps a {@code recordbuf.protobuf_java}-opted {@link Message} into a nested {@link ClassSpec}
- * {@code Interop} node for the source AST.
+ * Maps a {@link Message} into a nested {@link ClassSpec} {@code Interop} node for the source AST,
+ * emitted when the run's proto mode is {@code native} or {@code both}.
  *
  * <p>Protobuf-java reference types are emitted in fully-qualified form by the {@link TypeCollector}
  * collision policy, so the ref's short name never collides with the record's own name.
@@ -38,38 +39,31 @@ public final class InteropSourceMapping {
 
   /**
    * Returns the nested {@code Interop} {@link ClassSpec} node that converts {@code m} to and from
-   * its protobuf-java reference type, without a Jackson surface.
-   *
-   * @param m the message model (must have {@code protobufJava()} non-null/non-empty)
-   * @param sourceName the source {@code .proto} file name (used in the Javadoc)
-   * @return the nested {@code Interop} {@link ClassSpec} node
-   */
-  public static ClassSpec toInterop(Message m, String sourceName) {
-    return toInterop(m, sourceName, false);
-  }
-
-  /**
-   * Returns the nested {@code Interop} {@link ClassSpec} node that converts {@code m} to and from
    * its protobuf-java reference type.
    *
-   * @param m the message model (must have {@code protobufJava()} non-null/non-empty)
+   * @param m the message model
    * @param sourceName the source {@code .proto} file name (used in the Javadoc)
    * @param jackson when {@code true} (the file opts into recordbuf.jackson) the record carries the
    *     {@code jsonExtras} component, so {@code from} passes a {@code null} extras argument (the
    *     record's compact constructor normalizes it) before the empty carrier; a protobuf-java ref
    *     never carries JSON extras
+   * @param refPkg the file's unsuffixed {@code java_package}, hosting the protobuf-java reference
+   *     type
    * @return the nested {@code Interop} {@link ClassSpec} node
    */
-  public static ClassSpec toInterop(Message m, String sourceName, boolean jackson) {
-    String refPkg = m.protobufJava();
+  public static ClassSpec toInterop(
+      Message m, String sourceName, boolean jackson, String refPkg, @Nullable String refHost) {
     if (refPkg == null || refPkg.isEmpty()) {
-      throw new IllegalArgumentException("toInterop: protobufJava must be non-null/non-empty");
+      throw new IllegalArgumentException("toInterop: refPkg must be non-null/non-empty");
     }
     // The ref type shares the record's short name, so the TypeCollector emits it fully qualified.
 
     TypeRef.Named recType = m.type();
-    TypeRef.Named refType =
-        new TypeRef.Named(refPkg, recType.enclosing(), recType.shortName(), List.of());
+    List<String> enclosing =
+        refHost == null
+            ? recType.enclosing()
+            : Stream.concat(Stream.of(refHost), recType.enclosing().stream()).toList();
+    TypeRef.Named refType = new TypeRef.Named(refPkg, enclosing, recType.shortName(), List.of());
 
     Javadoc javadoc =
         GeneratedDocs.generated(
@@ -82,10 +76,13 @@ public final class InteropSourceMapping {
     var fromMethod = emitFrom(m, refType, recType, jackson);
     var toMethod = emitTo(m, refType, recType);
 
+    // Interop converts through the protobuf-java reference, whose accessors for a
+    // deprecated field are themselves deprecated; the conversion is not a deprecated-API use.
     return J.classType(refType.sub("Interop"))
         .public_()
         .static_()
         .final_()
+        .annotation(J.suppressWarnings("deprecation"))
         .javadoc(javadoc)
         .constructor(J.constructor().private_().build())
         .method(fromMethod, toMethod)
@@ -176,11 +173,13 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * Whether {@code f} is a singular field holding a generated message that carries {@code
-   * not_null}: {@code from} reports its absence up front and reads it unguarded.
+   * Whether {@code f} is a singular message or well-known-type field that carries {@code not_null}:
+   * {@code from} reports its absence up front and reads it unguarded.
    */
   private static boolean isRequired(Field f) {
-    return f.shape() instanceof FieldShape.Message && CodecTraits.isRequired(f);
+    return !f.isRepeated()
+        && (f.shape() instanceof FieldShape.Message || f.shape() instanceof FieldShape.Wkt)
+        && CodecTraits.isRequired(f);
   }
 
   private static List<Element> fromLocal(Field f) {
@@ -331,6 +330,16 @@ public final class InteropSourceMapping {
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
+    if (isRequired(f)) {
+      // Presence was checked at the top of from(); the wrapper conversions return @Nullable,
+      // so requireNonNull makes the presence the pre-check proved visible to NullAway.
+      return List.of(
+          J.var(
+              "_" + f.javaName(),
+              "@T0.requireNonNull(@E1)",
+              TypeRefs.OBJECTS,
+              valueFrom(f, J.raw("x.get@N0()", cap))));
+    }
     return List.of(
         J.var(
             "_" + f.javaName(),
@@ -348,6 +357,15 @@ public final class InteropSourceMapping {
     String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
+    }
+    if (isRequired(f)) {
+      // Presence was checked at the top of from(); read it unguarded, as nativeWktFrom does.
+      return List.of(
+          J.var(
+              "_" + f.javaName(),
+              "@T0.requireNonNull(@E1)",
+              TypeRefs.OBJECTS,
+              valueFrom(f, J.raw("x.get@N0()", cap))));
     }
     return List.of(
         J.var(
@@ -593,11 +611,16 @@ public final class InteropSourceMapping {
     for (Field f : o.members()) {
       String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
       RawExpr read = isEnum(f) ? J.raw("x.get@N0Value()", cap) : J.raw("x.get@N0()", cap);
+      RawExpr converted = valueFrom(f, read);
+      if (nativeWkt(f) != null || dynamicWkt(f) != null) {
+        // The case arm proves the member is set; the wrapper conversions return @Nullable, so
+        // requireNonNull makes that presence visible to NullAway.
+        converted = J.raw("@T0.requireNonNull(@E1)", TypeRefs.OBJECTS, converted);
+      }
       RawExpr member =
           o.isIdentity(f)
-              ? valueFrom(f, read)
-              : J.raw(
-                  "new @N0.@N1(@E2)", o.ifaceName(), Oneof.valueRecordName(f), valueFrom(f, read));
+              ? converted
+              : J.raw("new @N0.@N1(@E2)", o.ifaceName(), Oneof.valueRecordName(f), converted);
       if (isEnum(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =

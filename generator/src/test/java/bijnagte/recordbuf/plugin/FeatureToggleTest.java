@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters.AvroMode;
+import bijnagte.recordbuf.plugin.bridge.PluginParameters.ProtoMode;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
@@ -53,7 +55,7 @@ class FeatureToggleTest {
         case GRAPHQL -> options.setExtension(RecordbufOptions.graphql, value);
         case JSON_SCHEMA -> options.setExtension(RecordbufOptions.jsonSchema, value);
         case GRPC -> options.setExtension(RecordbufOptions.grpc, value);
-        case AVRO_NATIVE, NATIVE_IMAGE, MICRONAUT_SERDE ->
+        case NATIVE_IMAGE, MICRONAUT_SERDE ->
             throw new IllegalArgumentException(feature.parameterKey() + " has no file option");
       }
     }
@@ -66,7 +68,6 @@ class FeatureToggleTest {
   void parameterKeysAndDefaultsAreFixed() {
     assertEquals("avro", Feature.AVRO.parameterKey());
     assertEquals("avro_logical_types", Feature.AVRO_LOGICAL_TYPES.parameterKey());
-    assertEquals("avro_native", Feature.AVRO_NATIVE.parameterKey());
     assertEquals("graphql", Feature.GRAPHQL.parameterKey());
     assertEquals("jsonschema", Feature.JSON_SCHEMA.parameterKey());
     assertEquals("grpc", Feature.GRPC.parameterKey());
@@ -151,7 +152,7 @@ class FeatureToggleTest {
   @EnumSource(
       value = Feature.class,
       mode = EnumSource.Mode.EXCLUDE,
-      names = {"AVRO_NATIVE", "NATIVE_IMAGE", "MICRONAUT_SERDE"})
+      names = {"NATIVE_IMAGE", "MICRONAUT_SERDE"})
   void theLoaderReadsTheFileOption(Feature feature) {
     assertEquals(true, loadedWith(feature, true).featureOption(feature));
     assertEquals(false, loadedWith(feature, false).featureOption(feature));
@@ -164,13 +165,11 @@ class FeatureToggleTest {
   }
 
   @Test
-  void avroNativeHasNoFileOptionAndDefaultsOff() {
-    assertNull(Feature.AVRO_NATIVE.fileOption(FileOptions.getDefaultInstance()));
-    assertFalse(BridgeContext.empty().enabled(Feature.AVRO_NATIVE, fileWithoutOptions()));
-    assertFalse(
-        BridgeContext.parse("avro_native=off").enabled(Feature.AVRO_NATIVE, fileWithoutOptions()));
-    assertTrue(
-        BridgeContext.parse("avro_native=on").enabled(Feature.AVRO_NATIVE, fileWithoutOptions()));
+  void bridgeContextModesDefaultToDirectAndParseFromParameters() {
+    assertEquals(ProtoMode.DIRECT, BridgeContext.empty().protoMode());
+    assertEquals(AvroMode.DIRECT, BridgeContext.empty().avroMode());
+    assertEquals(ProtoMode.BOTH, BridgeContext.parse("proto_mode=both").protoMode());
+    assertEquals(AvroMode.NATIVE, BridgeContext.parse("avro_mode=native").avroMode());
   }
 
   @Test

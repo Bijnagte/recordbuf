@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -170,19 +171,62 @@ public final class ViewCases extends JacksonGoldenCases {
     Item known = itemKnownPart();
     try {
       byte[] data =
-          append(known.data().toByteArray(), out -> out.writeUInt64(UNKNOWN_IN_VIEW_FIELD, 5L));
+          append(Wire.encode(known.data()), out -> out.writeUInt64(UNKNOWN_IN_VIEW_FIELD, 5L));
       byte[] item =
           append(
               new byte[0],
               out -> {
-                out.writeByteArray(1, known.itemId().toByteArray());
+                out.writeByteArray(1, Wire.encodeUnchecked(known.itemId()));
                 out.writeByteArray(2, data);
                 out.writeString(4, known.note());
                 out.writeString(UNKNOWN_IN_ITEM_FIELD, "later");
               });
-      return Item.fromBytes(item);
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
+      return Wire.decode(Item.class, item);
+    } catch (Exception e) {
+      throw new UncheckedIOException(new IOException(e));
+    }
+  }
+
+  /** Wire access that prefers the record codec and falls back to {@code Interop} in native mode. */
+  private static final class Wire {
+    private Wire() {}
+
+    static byte[] encodeUnchecked(Object record) {
+      try {
+        return encode(record);
+      } catch (Exception e) {
+        throw new UncheckedIOException(new IOException(e));
+      }
+    }
+
+
+    static byte[] encode(Object record) throws Exception {
+      try {
+        return (byte[]) record.getClass().getMethod("toByteArray").invoke(record);
+      } catch (NoSuchMethodException noCodec) {
+        Class<?> interop = interopOf(record.getClass());
+        Object reference = interop.getMethod("to", record.getClass()).invoke(null, record);
+        return (byte[]) reference.getClass().getMethod("toByteArray").invoke(reference);
+      }
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T decode(Class<T> recordType, byte[] bytes) throws Exception {
+      try {
+        return (T) recordType.getMethod("fromBytes", byte[].class).invoke(null, (Object) bytes);
+      } catch (NoSuchMethodException noCodec) {
+        Class<?> interop = interopOf(recordType);
+        Class<?> reference = interop.getMethod("to", recordType).getReturnType();
+        Object parsed = reference.getMethod("parseFrom", byte[].class).invoke(null, (Object) bytes);
+        return (T) interop.getMethod("from", reference).invoke(null, parsed);
+      }
+    }
+
+    private static Class<?> interopOf(Class<?> recordType) {
+      return Arrays.stream(recordType.getDeclaredClasses())
+          .filter(nested -> nested.getSimpleName().equals("Interop"))
+          .findFirst()
+          .orElseThrow(() -> new IllegalStateException(recordType.getName() + " has no Interop"));
     }
   }
 

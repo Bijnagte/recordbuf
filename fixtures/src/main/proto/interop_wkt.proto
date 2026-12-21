@@ -52,5 +52,4 @@ message InteropWkt {
   repeated google.protobuf.FieldMask repeated_field_mask = 25;
   repeated google.protobuf.Empty repeated_empty = 26;
 
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interopwkt";
 }

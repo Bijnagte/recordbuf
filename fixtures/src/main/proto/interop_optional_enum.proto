@@ -28,5 +28,4 @@ message InteropOptionalEnum {
 
   int32 n = 3;
 
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interopoptionalenum";
 }

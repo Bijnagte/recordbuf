@@ -46,5 +46,4 @@ message InteropEnum {
     int32 count = 7;
   }
 
-  option (.recordbuf.protobuf_java) = "bijnagte.recordbuf.fixture.interopenum";
 }

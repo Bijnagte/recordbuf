@@ -73,7 +73,7 @@ public final class GrpcBridge implements FormatBridge {
           GeneratedFiles.file(
               path,
               GrpcServiceSourceMapping.generate(
-                  service, pkg, file.fileName(), descriptor, formatter)));
+                  service, pkg, file.fileName(), descriptor, formatter, ctx.protoMode(), table)));
     }
     return out;
   }

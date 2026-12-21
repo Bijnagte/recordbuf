@@ -145,6 +145,45 @@ class GrpcBridgeTest {
   }
 
   @Test
+  void nativeMarshallersGoThroughTheInteropAdapterNotTheCodec() {
+    Map<String, String> files = files(generate("avro=off,proto_mode=native", service().build()));
+    String chat = files.get("chat/api/rec/ChatGrpc.java");
+    assertNotNull(chat, files.keySet().toString());
+    assertTrue(chat.contains("Line.Interop::to"), chat);
+    assertTrue(chat.contains("Line.Interop::from"), chat);
+    assertTrue(chat.contains("bytes -> MessagesOuterClass.Line.parseFrom(bytes)"), chat);
+    assertFalse(chat.contains("::fromBytes"), chat);
+    assertFalse(chat.contains("fromBytes"), chat);
+    // The well-known-type arms are reused unchanged in native.
+    assertTrue(chat.contains("RecordbufGrpc.empty()"), chat);
+    assertTrue(chat.contains("RecordbufGrpc.timestamp()"), chat);
+    String line = files.get("chat/model/rec/Line.java");
+    assertNotNull(line, files.keySet().toString());
+    assertTrue(line.contains("Interop"), line);
+    assertFalse(line.contains("fromBytes"), line);
+  }
+
+  @Test
+  void directAndBothMarshallThroughTheCodec() {
+    String direct =
+        Objects.requireNonNull(
+            files(generate("avro=off", service().build())).get("chat/api/ChatGrpc.java"));
+    assertTrue(direct.contains("RecordbufGrpc.marshaller(Line.class, Line::fromBytes)"), direct);
+    // `both` with an explicit suffix is the same stub as `direct` with that suffix: the
+    // interop surface does not change the wire path (KTD6).
+    String directSuffixed =
+        Objects.requireNonNull(
+            files(generate("avro=off,proto_mode=direct,package_suffix=.rec", service().build()))
+                .get("chat/api/rec/ChatGrpc.java"));
+    String both =
+        Objects.requireNonNull(
+            files(generate("avro=off,proto_mode=both,package_suffix=.rec", service().build()))
+                .get("chat/api/rec/ChatGrpc.java"));
+    assertEquals(directSuffixed, both);
+    assertTrue(both.contains("RecordbufGrpc.marshaller(Line.class, Line::fromBytes)"), both);
+  }
+
+  @Test
   void theBlockingStubOnlyHasUnaryAndServerStreamingRpcs() {
     String chat =
         Objects.requireNonNull(

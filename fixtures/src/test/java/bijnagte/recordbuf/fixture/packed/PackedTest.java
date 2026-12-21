@@ -46,7 +46,9 @@ class PackedTest {
     out.flush();
     byte[] unpacked = bytes.toByteArray();
 
-    Sample decoded = Sample.fromBytes(unpacked);
+    Sample decoded =
+        Sample.Interop.from(
+            bijnagte.recordbuf.fixture.packed.Sample.parseFrom(unpacked));
 
     assertEquals(
         List.of(1, 2),
