@@ -5,64 +5,23 @@
 // verifies it through the recordbuf codecs. Nothing is copied: the protos, the sources and
 // the goldens are read from fixtures/. Never published.
 //
-// NOTE: This module is intentionally Groovy (build.gradle, not .kts). This was
-// checked empirically by converting to .kts and running generateProto:
-// the com.google.protobuf (protobuf-gradle-plugin) per-task DSL is *drivable*
-// from Kotlin but not cleanly — a KTS conversion required at least five
-// non-trivial workarounds, one of which is unreachable on the KTS script
-// classpath:
-//   1. includeDirs is a FileCollection (no .from); needs addIncludeDir(files(...)).
-//   2. builtins.removeByName("java") is unavailable on the KTS script classpath;
-//      the plugin's own `remove`/`id` Kotlin extension holder
-//      (ProtobufConfiguratorExtsKt) does not resolve from a .kts build, so even
-//      that path is dead. option() on the per-task PluginOptions IS typed and
-//      works from both languages.
-//   3. `id("java-library")` (not the java`-library` shortcut) and the Test task
-//      type must be referenced fully-qualified as org.gradle.api.tasks.testing.Test.
-//   4. optionsProtoDir / wktIncludeDir are Provider<Directory>, not FileCollection;
-//      they too need files() wrapping to reach addIncludeDir.
-// Groovy's runtime dispatch resolves all of these for free (getBuiltins(),
-// getIncludeDirs().from(...), the `test` task extension) because the script
-// compiles at runtime. A single-module Groovy script is a supported Gradle
-// feature and keeps the rest of the build on kotlin-dsl. Revisit only if the
-// plugin exposes a fully type-safe per-task Kotlin API.
-// (The version catalog keeps `protobuf-gradle-plugin` out: a key on that name
-// collides with the `protobuf` prefix in Gradle's generated catalog accessors.
-// See libs.versions.toml.)
-buildscript {
-    // The plugin is not in the version catalog: a `protobuf-gradle-plugin` version
-    // key collides with the `protobuf` prefix in Gradle's generated catalog
-    // accessors. Use the literal version (see libs.versions.toml comment).
-    repositories {
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'com.google.protobuf:protobuf-gradle-plugin:0.10.1'
-    }
-}
-
+// This module is Groovy (build.gradle, not .kts): the build wires plain Exec tasks for
+// protoc and reads the recordbuf plugin's extension, and Groovy's runtime dispatch keeps
+// that wiring simple. The recordbuf Gradle plugin is the only code-generation plugin.
 // U2 (feat-nullaway-generated-code): run NullAway (an Error Prone check) on every Java
 // compile task, scoped (OnlyNullMarked=true) to the generated @NullMarked output packages.
 // Resolved from the Gradle Plugin Portal (the default plugin management), mirroring
-// :recordbuf-runtime / :recordbuf-generator; the protobuf-gradle-plugin stays on the
-// buildscript classpath because its per-task DSL forces this module's Groovy form.
+// :recordbuf-runtime / :recordbuf-generator.
 plugins {
     alias(libs.plugins.gradle.errorprone)
-    // The recordbuf Gradle plugin (included build gradle-plugin/, KTD5) generates this module's records;
-    // the protobuf plugin below stays only for the reference outputs (R22).
+    // The recordbuf Gradle plugin (included build gradle-plugin/, KTD5) generates this module's
+    // records and the protobuf-java reference; plain Exec tasks run protoc for the parity
+    // reference and the protoc-gen-grpc-java reference stubs.
     id 'io.github.bijnagte.recordbuf'
 }
 
 apply plugin: 'java-library'
 apply plugin: 'jacoco'
-apply plugin: 'com.google.protobuf'
-// protobuf-gradle-plugin 0.10.0 called the deprecated Configuration.setVisible(false) on
-// its internal configs, emitting a configuration-time deprecation warning on every build
-// (Gradle 9.x deprecates `visible`; the property is removed in Gradle 11). That upstream
-// bug was fixed by PR #816, which removed the call; it shipped in 0.10.1 (2026-11), the
-// version pinned in buildscript{} above, so applying the plugin no longer warns.
-
-def GenerateProtoTask = 'com.google.protobuf.gradle.GenerateProtoTask'
 
 // KTD5/R3 (2026-11-01-002): recordbuf_options.proto is NOT a Gradle dependency of
 // the generator; the options proto is produced by :recordbuf-options as a plain
@@ -71,16 +30,10 @@ def optionsProtoDir = project(':recordbuf-options').layout.projectDirectory.dir(
 
 // KTD12: the parity reference uses the :recordbuf-generator installDist launcher directly,
 // by path the plugin was built for — never a glob.
-def recordbufLauncher = project(':recordbuf-generator').file(
-    'build/install/protoc-gen-recordbuf/bin/protoc-gen-recordbuf',
-).absolutePath
 
-// The managed protoc version. Kept literal here (no catalog accessor): a
-// `protobuf-gradle-plugin` version key collides with the `protobuf` prefix in
-// Gradle's generated version-catalog accessors. See libs.versions.toml comment.
-def protocArtifact = 'com.google.protobuf:protoc:4.36.2'
-// R8: the same 4.36.2 ref is the live byte-compat oracle (generated java).
-def protobufJava = 'com.google.protobuf:protobuf-java:4.36.2'
+// R8: the 4.36.2 protobuf-java reference (byte-compat oracle, generated by the recordbuf
+// plugin's protobufJava run, not by a protobuf Gradle plugin).
+def protobufJavaArtifact = 'com.google.protobuf:protobuf-java:4.36.2'
 
 repositories {
     mavenCentral()
@@ -88,22 +41,9 @@ repositories {
 
 // Layer B (feat-protobuf-interop): a message that opts in to recordbuf.protobuf_java
 // generates a protobuf-java REFERENCE whose descriptor embeds the extension and therefore
-// references recordbuf.RecordbufOptions. Adding the options proto as a main source dir of the
-// protobuf plugin makes its java builtin generate that class (into package `recordbuf`) so the
-// refs compile. The recordbuf plugin does not see it: its CLI supplies the options proto itself.
-sourceSets.main.proto {
-    srcDir '../fixtures/src/main/proto'
-    srcDir project(':recordbuf-options').file('src/main/proto')
-}
-
-// KTD12: the protobuf plugin generates nothing for the test set (the recordbuf plugin owns it), and
-// the parityReference set holds its protoc-launched recordbuf generation of the test protos, the
-// independent reference CliParityTest and GradlePluginParityTest compare against. The protobuf plugin
-// adds a generate task's output to its source set's Java sources, so the reference cannot live in
-// `test`, where it would compile twice. Nothing compiles parityReference.
-sourceSets.test.proto {
-    srcDirs = []
-}
+// references recordbuf.RecordbufOptions. The recordbuf plugin's protobufJava run adds the
+// options proto as an extra --java_out input, so that class (package `recordbuf`) is
+// generated with the rest of the reference.
 sourceSets {
     main {
         java {
@@ -118,16 +58,7 @@ sourceSets {
             srcDir '../fixtures/src/test/resources'
         }
     }
-    parityReference {
-        proto {
-            srcDir '../fixtures/src/test/proto'
-        }
-    }
 }
-['compileParityReferenceJava', 'checkstyleParityReference'].each { n ->
-    tasks.named(n).configure { enabled = false }
-}
-
 // The recordbuf generation (R20, KTD8): every fixture file gets its GraphQL schema and wiring
 // (KTD14; jackson_off.proto opts out), its JSON Schema (jackson_off.proto opts out), and GraalVM
 // native-image metadata for every generated class (the fixtures run no native image;
@@ -144,14 +75,12 @@ recordbuf {
         main {
             srcDir '../fixtures/src/main/proto'
             packageSuffix = '.rec'
+            // The protobuf-java reference beside the .rec records (protoc --java_out, run by the
+            // recordbuf plugin); the interop and gRPC tests compile against it.
+            protobufJava = true
         }
         test {
             srcDir '../fixtures/src/test/proto'
-        }
-        // The parity reference is generated by the protobuf plugin only; this plugin's element for
-        // that source set has no protos, so its task is skipped.
-        parityReference {
-            setSrcDirs([])
         }
     }
 }
@@ -191,10 +120,8 @@ dependencies {
     implementation libs.ulid.creator
     // The 4.36.2 protobuf-java reference (byte-compat oracle, R8). Also the source
     // of the WKT .protos (descriptor.proto) needed to compile recordbuf_options.
-    implementation protobufJava
+    implementation protobufJavaArtifact
     // The parity reference's protoc run takes the WKT .protos its test protos import from this jar,
-    // which the protobuf plugin extracts onto the parityReference include path (as it did for test).
-    parityReferenceImplementation protobufJava
     testImplementation libs.junit.jupiter
     // The gRPC tests run servers and channels in-process; grpc-services has the reflection service
     // and the reflection client stubs the reflection test uses.
@@ -230,73 +157,114 @@ dependencies {
     errorprone libs.error.prone.core
 }
 
-// Extract the Well-Known-Types (.proto) shipped inside the managed protobuf-java jar
-// so the recordbuf_options.proto include resolves during generation. The java builtin
-// would otherwise supply them; the parityReference task has the java builtin removed, so
-// the WKT dir is provided independently.
+// Extract the Well-Known-Types (.proto) shipped inside the managed protobuf-java jar so
+// recordbuf_options.proto resolves during the protoc runs below.
 def wktIncludeDir = layout.buildDirectory.dir('wkt-include')
 def extractWkt = tasks.register('extractWkt', Copy) {
-    from configurations.runtimeClasspath
+    // The WKT .proto files inside the protobuf-java jar, expanded out of it.
+    from { configurations.runtimeClasspath.files.collect { zipTree(it) } }
     include 'google/protobuf/*.proto'
     into wktIncludeDir
 }
 
-protobuf {
-    protoc {
-        // R7: single managed protoc, no system protoc.
-        artifact = protocArtifact
-    }
-    // Top-level executable locator; each generate task references it by name.
-    plugins {
-        create('recordbuf') {
-            path = recordbufLauncher
-        }
-        // The protoc-gen-grpc-java reference stubs (main protos only, next to the protobuf-java
-        // reference): the other side of the gRPC interop tests. Same version as :recordbuf-grpc.
-        create('grpc') {
-            artifact = "io.grpc:protoc-gen-grpc-java:${libs.versions.grpc.get()}"
-        }
-    }
-    // R22: the protobuf plugin generates only references. ofSourceSet('main') writes the
-    // protobuf-java and grpc-java references at the natural package; ofSourceSet('parityReference')
-    // writes the protoc-launched recordbuf generation of the test protos (KTD12), with the options
-    // the recordbuf plugin passes for the test set.
-    generateProtoTasks {
-        ofSourceSet('main').configureEach { task ->
-            task.plugins.create('grpc')
-            // Layer B (feat-protobuf-interop): recordbuf_options.proto must be on the
-            // include path so a fixture's `import "recordbuf_options.proto"` + the
-            // `recordbuf.protobuf_java` option resolve at parse time. WKT is supplied
-            // by the java builtin automatically; only the options proto is added here.
-            task.getIncludeDirs().from(optionsProtoDir)
-        }
-        ofSourceSet('parityReference').configureEach { task ->
-            task.plugins.create('recordbuf')
-            task.plugins.getByName('recordbuf').option('graphql=on')
-            task.plugins.getByName('recordbuf').option('jsonschema=on')
-            task.plugins.getByName('recordbuf').option('native_image=on')
-            task.plugins.getByName('recordbuf').option('avro_native=on')
-            task.getBuiltins().removeByName('java')
-            task.getIncludeDirs().from optionsProtoDir, wktIncludeDir
-            task.dependsOn extractWkt
-        }
+
+// The protoc executable the recordbuf plugin resolves for its own runs, reused here.
+def protocExe = configurations.named('recordbufProtoc').map { it.files.first() }
+// A Directory may arrive as a Provider or directly, depending on the layout accessor.
+def pathOf = { o -> (o instanceof org.gradle.api.provider.Provider ? o.get() : o).asFile }
+
+// protoc-gen-grpc-java, for the reference stubs the gRPC interop tests call the recordbuf
+// stubs from and to. Resolved as a zip and extracted, like the Maven plugin does.
+// The protoc-gen-grpc-java executable for this platform (a classified .exe artifact, like protoc).
+def grpcClassifier = {
+    def os = System.getProperty('os.name').toLowerCase()
+    def arch = System.getProperty('os.arch')
+    def cpu = arch == 'aarch64' || arch == 'arm64' ? 'aarch_64' : 'x86_64'
+    if (os.contains('mac')) return "osx-${cpu}"
+    if (os.contains('win')) return "windows-${cpu}"
+    return "linux-${cpu}"
+}()
+def grpcReferenceConfig = configurations.create('grpcReference')
+grpcReferenceConfig.setCanBeResolved(true)
+grpcReferenceConfig.setCanBeConsumed(false)
+dependencies {
+    grpcReference "io.grpc:protoc-gen-grpc-java:${libs.versions.grpc.get()}:${grpcClassifier}@exe"
+}
+def grpcReferenceDir = layout.buildDirectory.dir('grpc-reference')
+def extractGrpcReference = tasks.register('extractGrpcReference', Copy) {
+    from { configurations.named('grpcReference').get().files }
+    into grpcReferenceDir
+    doLast {
+        new File(grpcReferenceDir.get().asFile, "protoc-gen-grpc-java-${libs.versions.grpc.get()}-${grpcClassifier}.exe").setExecutable(true)
     }
 }
 
-// KTD6: the parity reference depends on installDist so the launcher exists before protoc runs.
-//
-// KTD8: the protobuf-gradle-plugin's GenerateProtoTask up-to-date check tracks only the
-// .proto sources and the managed protoc artifact -- NOT the custom `recordbuf` plugin
-// executable it shells out to. Left to its own devices, recompiling :recordbuf-generator
-// rebuilds the launcher yet the generate task still reports up-to-date and emits STALE
-// record output. Pointing at the installDist output directory as an input closes that gap
-// precisely: regeneration fires when the generator's distribution actually changes and is
-// skipped (cached) when it does not.
+// The reference stubs for the main protos: protoc + protoc-gen-grpc-java, no Gradle plugin
+// in between. Compiled with main; nothing else reads this tree.
+def grpcReferenceOut = layout.buildDirectory.dir('generated/sources/grpc-reference')
+def mainProtos = fileTree('../fixtures/src/main/proto') { include '*.proto' }
+tasks.register('generateGrpcReferenceStubs', Exec) {
+    description = 'Generates the protoc-gen-grpc-java reference stubs for the main protos.'
+    dependsOn extractGrpcReference, extractWkt
+    inputs.files(mainProtos)
+    inputs.files(configurations.named('grpcReference'))
+    inputs.dir(optionsProtoDir)
+    inputs.files(fileTree(pathOf(wktIncludeDir)) { include 'google/protobuf/*.proto' })
+    outputs.dir(grpcReferenceOut)
+    doFirst {
+        grpcReferenceOut.get().asFile.mkdirs()
+    }
+    commandLine(
+        [
+            protocExe.get().absolutePath,
+            '--plugin=protoc-gen-grpc=' + new File(grpcReferenceDir.get().asFile, "protoc-gen-grpc-java-${libs.versions.grpc.get()}-${grpcClassifier}.exe").absolutePath,
+            '--grpc_out=' + grpcReferenceOut.get().asFile.absolutePath,
+            '-I', '../fixtures/src/main/proto',
+            '-I', pathOf(optionsProtoDir).absolutePath,
+            '-I', pathOf(wktIncludeDir).absolutePath,
+        ] + mainProtos.files.sort().collect { project.relativePath(it) })
+}
+sourceSets.main.java.srcDir(grpcReferenceOut)
+tasks.named('compileJava') { dependsOn 'generateGrpcReferenceStubs' }
+
+// The parity reference: the test protos through raw protoc and the plugin launcher, with the
+// options the recordbuf plugin passes for the test set. No Gradle plugin mediates the run, so
+// GradlePluginParityTest and CliParityTest diff the recordbuf plugin and the CLI against an
+// independent protoc invocation. installDist is a dependency and its output dir an input, so a
+// rebuilt generator regenerates the reference instead of reporting it up-to-date.
 def recordbufInstallDir = project(':recordbuf-generator').layout.buildDirectory
     .dir('install/protoc-gen-recordbuf').get().asFile
-tasks.named('generateParityReferenceProto', Class.forName(GenerateProtoTask)).configure {
-    dependsOn ':recordbuf-generator:installDist'
+def recordbufLauncher = new File(recordbufInstallDir, 'bin/protoc-gen-recordbuf')
+def parityReferenceOut = layout.buildDirectory.dir('generated/sources/parityReference')
+def testProtos = fileTree('../fixtures/src/test/proto') { include '*.proto' }
+// The parity reference: all test protos through one raw protoc invocation with the plugin
+// launcher, with the options the recordbuf plugin passes for the test set. No Gradle plugin
+// mediates the run, so GradlePluginParityTest and CliParityTest diff the recordbuf plugin and
+// the CLI against an independent protoc invocation. Files are passed in sorted order, like the
+// recordbuf plugin's own request, so generated doc comments name the same source file.
+// installDist is a dependency and its output dir an input, so a rebuilt generator regenerates
+// the reference instead of reporting it up-to-date.
+tasks.register('generateParityReference', Exec) {
+    description = 'Generates the parity reference: test protos through protoc and the plugin launcher.'
+    dependsOn ':recordbuf-generator:installDist', extractWkt
     inputs.dir(recordbufInstallDir)
+    inputs.files(testProtos)
+    inputs.dir(optionsProtoDir)
+    inputs.files(fileTree(pathOf(wktIncludeDir)) { include 'google/protobuf/*.proto' })
+    outputs.dir(parityReferenceOut)
+    doFirst {
+        parityReferenceOut.get().asFile.mkdirs()
+    }
+    commandLine(
+        [
+            protocExe.get().absolutePath,
+            '--plugin=protoc-gen-recordbuf=' + recordbufLauncher.absolutePath,
+            '--recordbuf_out=' + parityReferenceOut.get().asFile.absolutePath,
+            '--recordbuf_opt=graphql=on,jsonschema=on,native_image=on,avro_native=on',
+            '-I', '../fixtures/src/test/proto',
+            '-I', pathOf(optionsProtoDir).absolutePath,
+            '-I', pathOf(wktIncludeDir).absolutePath,
+        ] + testProtos.files.sort().collect { project.relativePath(it) })
 }
 
 // AE4/R21: the generator classpath is this build's plain generator jar with its runtime dependencies
@@ -340,14 +308,13 @@ tasks.named('check').configure {
 // .rec output (recordbuf/main/java/, generated by the recordbuf plugin).  We exclude the
 // protobuf-java and grpc-java references by path; all other EP checks run on the .rec output.
 //
-// compileTestJava (test source set): the test source set has only
-// recordbuf/test/java/ (the protobuf plugin generates nothing for the test set), so no
-// protobuf-java reference is present; run all EP checks unconditionally.
+// compileTestJava (test source set): the test source set has only recordbuf/test/java/
+// (no protobuf-java reference is generated for it), so run all EP checks unconditionally.
 
 // Native mode: Avro's SpecificCompiler classes are third-party code, out of EP scope, as are
 // the protobuf-java and grpc-java references; the .rec records stay in full scope.
 def nativeOutputExclusions =
-    '.*/proto/main/java/.*|.*/proto/main/grpc/.*|.*/protobuf-java/.*|.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|' +
+    '.*/grpc-reference/.*|.*/protobuf-java/.*|.*Avro.java|.*RecordbufUnknownField.java|.*RecordbufOneofValue.java|' +
         '.*RecordbufDynamicWkt.java|.*avro/wkt/.*'
 
 tasks.named("compileJava", JavaCompile).configure {
@@ -433,13 +400,13 @@ test {
     // The fixture package is safe to trust in a test environment.
     jvmArgs '-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture'
     // CliParityTest runs the real fat jar over the test protos and GradlePluginParityTest reads the
-    // recordbuf plugin's test-set output; both diff against what generateParityReferenceProto wrote
+    // recordbuf plugin's test-set output; both diff against what generateParityReference wrote
     // through protoc and the plugin launcher (KTD12).
-    dependsOn ':recordbuf-generator:shadowJar', 'generateParityReferenceProto'
+    dependsOn ':recordbuf-generator:shadowJar', 'generateParityReference'
     systemProperty 'recordbuf.cli.jar', project(':recordbuf-generator').layout.buildDirectory
         .file("libs/recordbuf-generator-${project.version}-all.jar").get().asFile.absolutePath
     systemProperty 'recordbuf.cli.protoDir', file('../fixtures/src/test/proto').absolutePath
-    systemProperty 'recordbuf.cli.expectedDir', layout.buildDirectory.dir('generated/sources/proto/parityReference/recordbuf').get().asFile.absolutePath
+    systemProperty 'recordbuf.cli.expectedDir', layout.buildDirectory.dir('generated/sources/parityReference').get().asFile.absolutePath
     systemProperty 'recordbuf.plugin.javaDir', layout.buildDirectory.dir('generated/sources/recordbuf/test/java').get().asFile.absolutePath
     systemProperty 'recordbuf.plugin.resourcesDir', layout.buildDirectory.dir('generated/resources/recordbuf/test').get().asFile.absolutePath
 }
