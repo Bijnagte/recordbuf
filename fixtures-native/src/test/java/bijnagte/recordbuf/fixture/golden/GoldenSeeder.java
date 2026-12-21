@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -160,13 +161,18 @@ public final class GoldenSeeder {
     if (args.length != 1) {
       throw new IllegalArgumentException("usage: GoldenSeeder <golden root directory>");
     }
-    LOG.info("{}", seed(Path.of(args[0]), GoldenCaseRegistry.sources()).render());
+    LOG.info("{}", seed(Path.of(args[0]), Stream.concat(GoldenCaseRegistry.sources().stream(), NativeGoldenCaseRegistry.sources().stream()).toList()).render());
   }
 
   private static byte[] seedContent(GoldenFormat format, Object record) throws Exception {
     if (format instanceof ProtobufBinaryFormat) {
-      return GoldenAssertions.encodeHex(referenceMessage(record).toByteArray())
-          .getBytes(StandardCharsets.UTF_8);
+      // Records with a reference class seed from protobuf-java itself; records without one
+      // (the test-set protos) seed from the record's own codec.
+      byte[] bytes =
+          ReferenceTypes.referenceFor(record.getClass()).isPresent()
+              ? referenceMessage(record).toByteArray()
+              : ((ProtobufMessage) record).toByteArray();
+      return GoldenAssertions.encodeHex(bytes).getBytes(StandardCharsets.UTF_8);
     }
     if (format instanceof Proto3JsonFormat proto3Json) {
       String printed = proto3Json.printReference((Message) referenceMessage(record));

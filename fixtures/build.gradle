@@ -356,6 +356,12 @@ tasks.named("compileJava", JavaCompile).configure {
     }
 }
 
+// Native-only tests live in fixtures-native/ until U3 promotes it to its own module; compile them
+// here meanwhile so the old module stays green. (Removed with this module in U3.)
+tasks.named("compileTestJava", JavaCompile).configure {
+    source(fileTree('../fixtures-native/src/test/java'))
+}
+
 tasks.named("compileTestJava", JavaCompile).configure {
     options.errorprone {
         error("UnnecessarilyFullyQualified")

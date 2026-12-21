@@ -32,6 +32,12 @@ public final class ProtobufBinaryFormat implements GoldenFormat.Binary {
 
   @Override
   public Optional<String> notApplicableReason(Object record) {
+    // Every ProtobufMessage record decodes through its own fromBytes, with or without a
+    // protobuf-java reference class; only non-record types (enums, map entries) are inapplicable.
+    // The oracle below runs only when a reference class resolves.
+    if (record instanceof ProtobufMessage) {
+      return Optional.empty();
+    }
     return ReferenceTypes.missingReason(record.getClass());
   }
 
@@ -59,19 +65,18 @@ public final class ProtobufBinaryFormat implements GoldenFormat.Binary {
 
   private static void checkProtobufJavaOracle(byte[] goldenBytes, Class<?> recordType)
       throws Exception {
-    Class<? extends MessageLite> reference =
-        ReferenceTypes.referenceFor(recordType)
-            .orElseThrow(() ->
-                new IllegalArgumentException(
-                    ReferenceTypes.missingReason(recordType).orElse(recordType.getName())));
+    Optional<Class<? extends MessageLite>> reference = ReferenceTypes.referenceFor(recordType);
+    if (reference.isEmpty()) {
+      return;
+    }
     MessageLite defaultInstance =
-        (MessageLite) reference.getMethod("getDefaultInstance").invoke(null);
+        (MessageLite) reference.get().getMethod("getDefaultInstance").invoke(null);
     byte[] reserialized = defaultInstance.getParserForType().parseFrom(goldenBytes).toByteArray();
     GoldenAssertions.assertBinaryMatches(
         goldenBytes,
         reserialized,
         "the protobuf-java oracle check of "
-            + reference.getName()
+            + reference.get().getName()
             + " (golden bytes vs protobuf-java parse + re-serialize)");
   }
 }

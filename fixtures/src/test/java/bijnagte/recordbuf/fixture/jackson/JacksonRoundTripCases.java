@@ -55,7 +55,8 @@ public final class JacksonRoundTripCases extends JacksonGoldenCases {
     return build(
         jacksonLossless(FAMILY, "full-with-extras", fullWithExtras())
             .expectedAfterTrip(avroJson, full())
-            .expectedAfterTrip(avroBinary, full()));
+            .expectedAfterTrip(avroBinary, full())
+            .expectedAfterTrip(protobufBinary, full()));
   }
 
   /** The {@code Full} record with every field populated. */

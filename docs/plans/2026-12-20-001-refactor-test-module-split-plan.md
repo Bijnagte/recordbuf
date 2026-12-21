@@ -31,7 +31,7 @@ The fixtures and benchmarks each hold two generation modes in one module, plus s
 
 - **Generator untouched.** No `proto_mode`/`avro_mode`, no `ProtoConverter`, no removal of the per-message `recordbuf.protobuf_java` interop. Native still means today's settings: `protobufJava = true` and `avroNative = true`.
 - **Shared tree, no module.** `fixtures/` and `benchmarks/` keep their protos, case sources, golden framework, hand-written types, and goldens, and stop being Gradle modules. Each new module adds those sources via `srcDir`/`srcDirs`; nothing is copied.
-- **Direct is reference-free for proto.** The direct module has protobuf-java off its classpath entirely: no dependency, no generated reference classes, no oracle. Proto is verified against frozen goldens only.
+- **Direct is reference-free for proto.** The direct module generates no protobuf-java reference classes and runs no oracle or interop check. Proto is verified against frozen goldens only. (The protobuf-java jar itself is still present transitively through `:recordbuf-runtime`, whose `Wire`/`Decoder` use `CodedInputStream`/`CodedOutputStream`; 'off the classpath' was corrected during planning — what direct drops is generated reference classes, `protobuf-java-util`, and the oracle.)
 - **Native owns the reference libraries.** The native module keeps `protobufJava = true` (reference classes, interop, `parityReference`) and `avroNative = true` (SpecificCompiler classes and converters). It owns proto3-JSON, conformance, interop, and golden seeding.
 - **Coverage is measured per module.** No tests or goldens are deleted, so combined coverage is preserved, but codec lines run only in direct and converter/interop lines only in native. Each module's JaCoCo gate is set from its own measured counters with a small margin below measured, documented as the new baseline. Today's shared LINE 0.8 / BRANCH 0.7 minimums are not forced onto either module.
 
@@ -46,7 +46,7 @@ The fixtures and benchmarks each hold two generation modes in one module, plus s
 
 **Direct module**
 
-- R5. `fixtures-direct` generates with Avro wrappers (the default) and no `protobufJava`; it has no protobuf-java dependency and no generated protobuf-java classes.
+- R5. `fixtures-direct` generates with Avro wrappers (the default) and no `protobufJava`: no generated protobuf-java reference classes and no `protobuf-java-util` dependency. The protobuf-java jar arrives transitively through `:recordbuf-runtime` (the codec's `CodedInputStream`/`CodedOutputStream`), which is expected.
 - R6. `fixtures-direct` verifies proto through the recordbuf codecs against frozen goldens only. A missing golden for an applicable case fails the test instead of skipping it.
 - R7. `fixtures-direct` runs the protobuf-binary, Jackson, and Avro golden formats; it does not run proto3-JSON, conformance, interop, or parity tests.
 - R8. `benchmarks-direct` benchmarks the codec and Avro wrapper paths with the same settings as `fixtures-direct`.
@@ -67,7 +67,7 @@ The fixtures and benchmarks each hold two generation modes in one module, plus s
 
 ### Acceptance Examples
 
-- AE1. **Covers R5, R6, R13.** `fixtures-direct` passes the protobuf-binary, Jackson, and Avro goldens with protobuf-java absent from its resolved classpath.
+- AE1. **Covers R5, R6, R13.** `fixtures-direct` passes the protobuf-binary, Jackson, and Avro goldens with no generated protobuf-java reference classes and no oracle, verifying proto through the codecs alone.
 - AE2. **Covers R9, R10, R11.** `fixtures-native` passes the same goldens through protobuf-java and native Avro, plus proto3-JSON and conformance, and `seedGoldens` runs only there.
 - AE3. **Covers R15.** After the split, each fixture module's gate holds at its recorded measured-minus-margin baseline, and neither gate requires the other module's lines.
 - AE4. **Covers R2, R3.** `./gradlew build` is green with only the four new modules, and no shared source exists in two places.
@@ -96,13 +96,13 @@ The fixtures and benchmarks each hold two generation modes in one module, plus s
 
 ## Planning Contract
 
-**Product Contract preservation:** Product Contract unchanged except the WKT/options assumption above, now resolved. Planning resolved its one open assumption: WKT and options-proto includes for direct generation come from the recordbuf CLI's own resources (`generator/src/main/java/bijnagte/recordbuf/plugin/cli/ProtocCache.java`), so the direct module needs no protobuf-java dependency to generate.
+**Product Contract preservation:** R5, R13, AE1 corrected during planning: the protobuf-java jar cannot be removed from direct (the runtime codec uses `CodedInputStream`/`CodedOutputStream`), so 'off the classpath' became 'no generated reference classes, no `protobuf-java-util`, no oracle'. WKT/options includes come from the recordbuf CLI's own resources (`generator/src/main/java/bijnagte/recordbuf/plugin/cli/ProtocCache.java`).
 
 ### Key Technical Decisions
 
 - KTD1. **Shared sources are pulled in by `compileTestJava` `source()` filters, not source sets.** The `fixtures-avro-native` precedent already does this: a source set's include list would also filter the generated records out, so the golden framework and `*Cases.java` join the compile task via a filtered `fileTree`. The new modules follow it; mode-specific tests live in each module's own `src/test/java` and are never shared.
-- KTD2. **The pb.hex oracle and the proto3-JSON format become reflection-only.** `ProtobufBinaryFormat`, `ReferenceTypes`, and `Proto3JsonFormat` drop their compile-time `com.google.protobuf.*` imports and resolve/parse via `Class.forName` and reflective invocation. The oracle check runs only when a reference class resolves (native); `notApplicableReason` no longer gates on reference presence, so direct runs pb.hex through the codec alone. `Proto3JsonFormat` likewise reports not-applicable when `JsonFormat` is absent, since `JacksonGoldenCases` (the base class of most `*Cases`) constructs it for every case and direct must still compile those sources. One shared framework serves both modules; no format class is duplicated.
-- KTD3. **A test is native-only iff it cannot compile without protobuf-java or a generated reference class.** Criteria: a compile-time import of `com.google.protobuf.*` or `protobuf-java-util`, a reference to a natural-package generated class, or use of `JsonFormat`. Such tests move whole-family to `fixtures-native/src/test/java` — including every `*Cases` source that imports protobuf-java, even when it also declares Jackson/Avro/pb.hex outcomes. Everything else stays in the shared tree and must compile in both modules. The direct module's compile failure is the enforcement mechanism.
+- KTD2. **Formats stay typed against protobuf-java; the oracle is conditional.** `ProtobufBinaryFormat`, `ReferenceTypes`, and `Proto3JsonFormat` keep their compile-time protobuf-java types — the jar is present in both modules via `:recordbuf-runtime`. What changes is only applicability: `ProtobufBinaryFormat` applies to every `ProtobufMessage` record and its oracle step runs only when a reference class resolves, so direct verifies pb.hex through `fromBytes` alone. `Proto3JsonFormat` is unchanged: with no reference classes in direct, `notApplicableReason` reports it inapplicable there. Direct keeps `protobuf-java-util` (test scope) only so `Proto3JsonFormat` compiles; it generates no reference classes.
+- KTD3. **A test is native-only iff it needs a generated reference class or `protobuf-java-util`.** The protobuf-java jar is present in both modules (transitively via `:recordbuf-runtime`), so plain `com.google.protobuf.*` imports (`CodedOutputStream`, WKT classes) compile in direct. Native-only criteria: a compile-time import of `com.google.protobuf.util.*`, a reference to a natural-package (non-`.rec`) generated class, or an `Interop` dependency. Such tests move whole-family to `fixtures-native/src/test/java` — including every `*Cases` source meeting a criterion, even when it also declares Jackson/Avro/pb.hex outcomes. Everything else stays in the shared tree and must compile in both modules. The direct module's compile failure is the enforcement mechanism.
 - KTD4. **Build language follows the protobuf-gradle-plugin need.** `fixtures-native` stays Groovy (the plugin's per-task DSL is not cleanly drivable from Kotlin — see the header comment in `fixtures/build.gradle`). `fixtures-direct`, `benchmarks-direct`, and `benchmarks-native` are Kotlin DSL, following `fixtures-avro-native/build.gradle.kts` and `benchmarks-avro-native/build.gradle.kts`.
 - KTD5. **Fixture gates measure only their own test run.** Each gate measures the runtime/json/avro/graphql/grpc module classes plus its own generated `.rec` output, from its own `test` exec data only — no generator or codegen exec data (both keep their own gates, so including them would only dilute the fixture signal).
 - KTD6. **Thresholds are measured, then locked with margin.** After each module is green, run its `jacocoTestReport`, read the LINE and BRANCH ratios, and set the gate to the measured ratio floored to two decimals minus 0.01. Record measured and gated values in a comment beside the rule. No gate is set before measurement.
@@ -137,24 +137,23 @@ flowchart TB
 - **Dependencies:** None.
 - **Files:**
   - `fixtures/src/test/java/bijnagte/recordbuf/fixture/golden/format/ProtobufBinaryFormat.java` (modify)
-  - `fixtures/src/test/java/bijnagte/recordbuf/fixture/golden/format/Proto3JsonFormat.java` (modify — reflection-only JsonFormat; not-applicable when absent)
   - `fixtures/src/test/java/bijnagte/recordbuf/fixture/golden/format/ReferenceTypes.java` (modify)
   - `fixtures/src/test/java/bijnagte/recordbuf/fixture/golden/format/ProtobufBinaryFormatTest.java` (modify — oracle-present and oracle-absent cases)
   - `fixtures/src/test/java/bijnagte/recordbuf/fixture/golden/format/ReferenceTypesTest.java` (modify or move)
-  - Native-only test sources moved to `fixtures-native/src/test/java/bijnagte/recordbuf/fixture/...` (conformance/, cli/, interop*, canonicalformat/, grpcstubs interop and reflection tests, and any test importing `com.google.protobuf.*` or `protobuf-java-util` per KTD3 — the full list is produced by the grep in Verification)
+  - Native-only test sources moved to `fixtures-native/src/test/java/bijnagte/recordbuf/fixture/...` (conformance/, cli/, interop*, canonicalformat/, grpcstubs interop and reflection tests, and any test meeting a KTD3 criterion (protobuf-java-util import, natural generated class, Interop dependency) — the full list is produced by the grep in Verification)
   - `fixtures/build.gradle` (modify — test `source` includes the new `fixtures-native` test dir until U3 lands, so the old module stays green)
-- **Approach:** Convert the oracle to reflection: resolve the reference class by name, invoke `getDefaultInstance`, `getParserForType`, `parseFrom`, and `toByteArray` reflectively, and skip the oracle step when resolution fails. Remove the reference-presence gate from `notApplicableReason`. Then classify every `*Test.java` under `fixtures/src/test/java` by the KTD3 criteria and move the native-only ones; shared sources that import protobuf-java only inside a reflective helper stay shared.
+- **Approach:** Make the pb.hex oracle conditional (KTD2): `notApplicableReason` applies to every `ProtobufMessage`, and the oracle step runs only when a reference class resolves. Then classify every `*Test.java` under `fixtures/src/test/java` by the KTD3 criteria and move the native-only ones whole-family; update `ProtobufBinaryFormatTest`'s reference-absent cases to the new applicability (a record without a reference class is applicable and decodes via `fromBytes`).
 - **Patterns to follow:** `fixtures-avro-native/build.gradle.kts` compile-task `source()` filtering; the existing `ReferenceTypes` name-derivation logic, unchanged.
 - **Test scenarios:**
   - Oracle present: a pb.hex reverse test with a reference class on the classpath still fails when the golden bytes differ from a protobuf-java re-serialization (Covers AE2).
   - Oracle absent: the same reverse test passes via `fromBytes` alone when no reference class resolves, and the format is applicable (not `NotApplicable`) (Covers AE1).
   - `ReferenceTypes` resolution still maps `.rec` records to natural-package classes for top-level and nested messages, and reports missing reasons for non-`.rec` and map-entry types.
   - Every moved test still runs and passes in the old `:recordbuf-fixtures` module via the temporary `source` include.
-- **Verification:** `./gradlew :recordbuf-fixtures:check` green; `grep -rl 'import com\.google\.protobuf\|import com\.google\.protobuf\.util' fixtures/src/test/java` returns only files that remain under a documented reflective exception (expected: none after the move).
+- **Verification:** `./gradlew :recordbuf-fixtures:check` green; `grep -rl 'import com\.google\.protobuf\.util' fixtures/src/test/java` returns only the moved native set (none remain in the shared tree), and no shared file references a natural (non-`.rec`) generated class.
 
 ### U2. Create `fixtures-direct` over the shared tree
 
-- **Goal:** A Kotlin DSL module that generates the shared protos with the recordbuf plugin only (Avro wrappers, no `protobufJava`) and runs the shared tests against frozen goldens, with protobuf-java absent from its classpath.
+- **Goal:** A Kotlin DSL module that generates the shared protos with the recordbuf plugin only (Avro wrappers, no `protobufJava`) and runs the shared tests against frozen goldens, with no generated reference classes or oracle (protobuf-java jar only via `:recordbuf-runtime`).
 - **Requirements:** R1, R2, R3, R5, R6, R7, R13, R14.
 - **Dependencies:** U1.
 - **Files:**
@@ -245,6 +244,6 @@ flowchart TB
 
 - All four new modules exist and the four old ones do not; `fixtures/` and `benchmarks/` are shared trees with no build files.
 - `./gradlew build` is green with no golden file content changed.
-- Direct runs with protobuf-java absent from its resolved classpath; native owns seeding, conformance, interop, and parity.
+- Direct runs with no generated reference classes and no oracle (protobuf-java jar only transitively via `:recordbuf-runtime`); native owns seeding, conformance, interop, and parity.
 - Both fixture modules have live, recorded, measured-minus-margin JaCoCo gates.
 - `AGENTS.md` describes the new layout; the old module names survive only in historical plan/solution docs.
