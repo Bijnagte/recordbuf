@@ -155,12 +155,14 @@ final class MapEntryCodecSourceMapping {
                 ScalarCodec.sizeCall(keyWire),
                 keyArg);
     return switch (map.value()) {
+      // The value is sized once: sizing walks its subtree, so a second call would double the work
+      // at
+      // every level of maps nested in messages.
       case FieldShape.Message _ ->
           J.ret(
-              "@E0 + @T1.computeTagSize(2) + @T1.computeInt32Size(1,"
-                  + " @T2.getSerializedSize(v.value())) - 1 + @T2.getSerializedSize(v.value())",
+              "@E0 + @T1.lenDelimSize(2, @T2.getSerializedSize(v.value()))",
               keySize,
-              TypeRefs.CODED_OUTPUT_STREAM,
+              TypeRefs.WIRE,
               entryValueCodec(f));
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
       case FieldShape.Enum _ ->
