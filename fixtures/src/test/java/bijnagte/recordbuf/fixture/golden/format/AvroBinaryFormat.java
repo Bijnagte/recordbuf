@@ -9,7 +9,6 @@ import org.apache.avro.Schema;
 import org.apache.avro.io.DecoderFactory;
 import org.apache.avro.message.BinaryMessageDecoder;
 import org.apache.avro.message.BinaryMessageEncoder;
-import org.apache.avro.specific.SpecificData;
 
 /**
  * The Avro binary encoding of a record, as {@code .avro.hex} goldens.
@@ -91,7 +90,7 @@ public final class AvroBinaryFormat implements GoldenFormat.Binary {
         switch (path) {
           case CUSTOM_CODERS -> toByteBuffer(binding, specific);
           case INDEXED ->
-              new BinaryMessageEncoder<Object>(SpecificData.get(), binding.schema())
+              new BinaryMessageEncoder<Object>(binding.indexedModel(), binding.schema())
                   .encode(specific);
           case REVERSED_WRITER ->
               throw new UnsupportedOperationException("the reversed-writer path only decodes");
@@ -109,7 +108,7 @@ public final class AvroBinaryFormat implements GoldenFormat.Binary {
         switch (path) {
           case CUSTOM_CODERS -> fromByteBuffer(binding, goldenBytes);
           case INDEXED ->
-              new BinaryMessageDecoder<Object>(SpecificData.get(), binding.schema())
+              new BinaryMessageDecoder<Object>(binding.indexedModel(), binding.schema())
                   .decode(goldenBytes);
           case REVERSED_WRITER -> {
             Schema schema = binding.schema();

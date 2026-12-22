@@ -18,7 +18,6 @@ import io.github.bijnagte.petstore.model.OrderId;
 import io.github.bijnagte.petstore.model.OrderStatus;
 import org.apache.avro.AvroTypeException;
 import org.apache.avro.Conversions;
-import org.apache.avro.JsonSchemaParser;
 import org.apache.avro.Schema;
 import org.apache.avro.data.TimeConversions;
 import org.apache.avro.io.Encoder;
@@ -41,7 +40,7 @@ import org.jspecify.annotations.Nullable;
 public final class OrderEventAvro extends RecordWrapper<OrderEvent, OrderEvent.Builder> { // (1)
 // --8<-- [end:class]
   public static final Schema SCHEMA$ =
-      JsonSchemaParser.parseInternal(
+      WrapperValues.parseSchema(
           "{\"type\":\"record\",\"name\":\"OrderEventAvro\",\"namespace\":\"petstore.v1\",\"fields\":[{\"name\":\"order_id\",\"type\":[\"null\",{\"type\":\"record\",\"name\":\"OrderIdAvro\",\"fields\":[{\"name\":\"id\",\"type\":[\"null\",{\"type\":\"string\",\"logicalType\":\"uuid\"}]},{\"name\":\"unknownFields\",\"type\":{\"type\":\"array\",\"items\":{\"type\":\"record\",\"name\":\"RecordbufUnknownField\",\"fields\":[{\"name\":\"number\",\"type\":\"int\"},{\"name\":\"wireType\",\"type\":\"string\"},{\"name\":\"value\",\"type\":[\"null\",\"long\",\"bytes\"]}]}},\"default\":[]}]}]},{\"name\":\"status\",\"type\":\"string\"},{\"name\":\"occurred_at\",\"type\":[\"null\",{\"type\":\"long\",\"logicalType\":\"timestamp-micros\"}]},{\"name\":\"order\",\"type\":[\"null\",{\"type\":\"record\",\"name\":\"OrderAvro\",\"fields\":[{\"name\":\"order_id\",\"type\":[\"null\",\"OrderIdAvro\"]},{\"name\":\"data\",\"type\":[\"null\",{\"type\":\"record\",\"name\":\"OrderDataAvro\",\"fields\":[{\"name\":\"pet_ids\",\"type\":{\"type\":\"array\",\"items\":{\"type\":\"record\",\"name\":\"PetIdAvro\",\"fields\":[{\"name\":\"id\",\"type\":[\"null\",{\"type\":\"string\",\"logicalType\":\"uuid\"}]},{\"name\":\"unknownFields\",\"type\":{\"type\":\"array\",\"items\":\"RecordbufUnknownField\"},\"default\":[]}]}}},{\"name\":\"status\",\"type\":\"string\"},{\"name\":\"attributes\",\"type\":{\"type\":\"map\",\"values\":\"string\"}},{\"name\":\"unknownFields\",\"type\":{\"type\":\"array\",\"items\":\"RecordbufUnknownField\"},\"default\":[]}]}]},{\"name\":\"metadata\",\"type\":[\"null\",{\"type\":\"record\",\"name\":\"OrderMetadataAvro\",\"fields\":[{\"name\":\"placed_at\",\"type\":[\"null\",{\"type\":\"long\",\"logicalType\":\"timestamp-micros\"}]},{\"name\":\"unknownFields\",\"type\":{\"type\":\"array\",\"items\":\"RecordbufUnknownField\"},\"default\":[]}]}]},{\"name\":\"unknownFields\",\"type\":{\"type\":\"array\",\"items\":\"RecordbufUnknownField\"},\"default\":[]}]}]},{\"name\":\"unknownFields\",\"type\":{\"type\":\"array\",\"items\":\"RecordbufUnknownField\"},\"default\":[]}]}");
 
   private static final SpecificData MODEL$ =

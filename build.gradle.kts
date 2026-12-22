@@ -286,70 +286,116 @@ subprojects {
     }
 }
 
-// The libraries are built with protobuf-java 4 but also support the oldest version in the catalog
-// (`oldest-protobuf`), which some platforms pin. Two checks keep that true: the libraries and the generated code of
-// the fixtures' test protos compile against it, which finds any newer API, and the runtime and gRPC tests run on it.
-// :recordbuf-grpc only runs: it names one protobuf-java 4 class on purpose, loaded only when a proto imports it.
-val protobufOldest = libs.versions.oldest.protobuf.get()
+// Compatibility with other versions of the libraries recordbuf runs on, chosen on the command line, so checking one
+// needs no change here:
+//
+//   ./gradlew compatTest -Pcompat=org.apache.avro:1.11.4,io.grpc:1.63.0
+//   ./gradlew compatTest -Pcompat=oldest
+//
+// An entry is `group:version`, `group:name:version`, or `group:name=group:name:version` to put another artifact, such as
+// a repackaged one, in its place. `-PcompatRepository=<url>` adds a repository to find them in. compatTest runs the
+// library tests on those versions with the libraries compiled as they are published, and the direct and native fixture
+// suites with their generated code compiled against them, as an adopter's build does. In the native suite an Avro
+// version is also the version of Avro's compiler, which the generator runs. A protobuf-java version also selects the protoc
+// of that version; `-PcompatProtoc=<version>` names another.
+class CompatEntry(val group: String, val name: String?, val target: String?, val version: String)
 
-fun Project.withOldestProtobuf(base: String): Configuration =
-    configurations.create("${base}ProtobufOldest") {
-        isCanBeConsumed = false
-        extendsFrom(configurations.getByName(base))
-        attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_API.takeIf { base.endsWith("ompileClasspath") } ?: Usage.JAVA_RUNTIME))
+val compatNamed: List<CompatEntry> =
+    providers.gradleProperty("compat").getOrElse("").let { spec ->
+        val oldest = libs.versions.oldest
+        if (spec == "oldest") {
+            "com.google.protobuf:protobuf-java:${oldest.protobuf.get()},org.apache.avro:${oldest.avro.get()},io.grpc:${oldest.grpc.get()}"
+        } else {
+            spec
         }
-        resolutionStrategy.force("com.google.protobuf:protobuf-java:$protobufOldest")
+    }.split(",").map { it.trim() }.filter { it.isNotEmpty() }.map { entry ->
+        val module = entry.substringBefore("=").split(":")
+        val target = entry.substringAfter("=", "").split(":").filter { it.isNotEmpty() }
+        when {
+            "=" in entry && module.size == 2 && target.size == 3 ->
+                CompatEntry(module[0], module[1], target[0] + ":" + target[1], target[2])
+            "=" !in entry && module.size == 3 -> CompatEntry(module[0], module[1], null, module[2])
+            "=" !in entry && module.size == 2 -> CompatEntry(module[0], null, null, module[1])
+            else -> throw GradleException("-Pcompat: \"$entry\" is not group:version, group:name:version or group:name=group:name:version")
+        }
     }
 
-fun Project.compileAgainstOldestProtobuf(javaSources: Any, base: String = "compileClasspath") {
-    val compile =
-        tasks.register<JavaCompile>("compileAgainstOldestProtobuf") {
-            group = "verification"
-            description = "Compiles against protobuf-java $protobufOldest, the oldest supported version."
-            source(javaSources)
-            classpath = withOldestProtobuf(base)
-            destinationDirectory = layout.buildDirectory.dir("classes/java/protobufOldest")
-        }
-    tasks.named("check") { dependsOn(compile) }
-}
+val compatProtoc: String? =
+    providers.gradleProperty("compatProtoc").orNull
+        ?: compatNamed.firstOrNull { it.group == "com.google.protobuf" && (it.name == null || it.name == "protobuf-java") }?.version
 
-listOf("runtime", "json", "avro", "graphql", "grpc").forEach { module ->
-    project(":recordbuf-$module") {
-        pluginManager.withPlugin("java-library") {
-            afterEvaluate {
-                if (module != "grpc") {
-                    compileAgainstOldestProtobuf(fileTree("src/main/java"))
-                }
-                if (module == "runtime" || module == "grpc") {
-                    val sourceSets = extensions.getByType<SourceSetContainer>()
-                    val oldest = withOldestProtobuf("testRuntimeClasspath")
-                    val test =
-                        tasks.register<Test>("testOnOldestProtobuf") {
-                            group = "verification"
-                            description = "Runs the tests on protobuf-java $protobufOldest, the oldest supported version."
-                            useJUnitPlatform()
-                            testClassesDirs = sourceSets["test"].output.classesDirs
-                            classpath = sourceSets["test"].output + sourceSets["main"].output + oldest
-                        }
-                    tasks.named("check") { dependsOn(test) }
+// The tests read proto3 JSON with protobuf-java-util, which works only with the protobuf-java of its own version.
+val compatEntries: List<CompatEntry> =
+    compatNamed + listOfNotNull(compatProtoc?.let { CompatEntry("com.google.protobuf", "protobuf-java-util", null, it) })
+
+val compatLibraries = listOf("runtime", "json", "avro", "graphql", "grpc").map { ":recordbuf-$it" }
+val compatSuite = ":recordbuf-fixtures-direct"
+val compatSuites = listOf(compatSuite, ":recordbuf-fixtures-native")
+
+if (compatEntries.isNotEmpty()) {
+    fun Project.useCompatVersions(vararg names: String, only: String? = null, except: String? = null) {
+        providers.gradleProperty("compatRepository").orNull?.let { url -> repositories { maven { setUrl(url) } } }
+        configurations.matching { it.name in names }.configureEach {
+            resolutionStrategy.eachDependency {
+                if ((only != null && requested.group != only) || requested.group == except) return@eachDependency
+                val entry =
+                    compatNamed.firstOrNull { it.group == requested.group && it.name == requested.name }
+                        ?: compatNamed.firstOrNull { it.group == requested.group && it.name == null }
+                        ?: compatEntries.firstOrNull { it.group == requested.group && it.name == requested.name }
+                if (entry != null) {
+                    if (entry.target != null) useTarget("${entry.target}:${entry.version}") else useVersion(entry.version)
+                    because("-Pcompat")
                 }
             }
         }
     }
+    compatLibraries.forEach { project(it) { useCompatVersions("testRuntimeClasspath") } }
+    compatSuites.forEach { path ->
+        project(path) {
+            // The native suite holds protoc-gen-grpc-java's stubs for reference, which need the grpc-java they are for.
+            val except = "io.grpc".takeIf { path != compatSuite }
+            useCompatVersions("compileClasspath", "runtimeClasspath", "testRuntimeClasspath", except = except)
+            // Only Avro: the generator itself needs the protobuf-java it is built with.
+            useCompatVersions("recordbufGenerator", only = "org.apache.avro")
+            if (compatProtoc != null) {
+                extra["compatProtoc"] = compatProtoc
+            }
+            // Compares this output with the packaged generator's, which has its own Avro.
+            tasks.withType<Test>().configureEach { exclude("**/GradlePluginParityTest.class") }
+            // Another version deprecates other things, which is no reason to fail.
+            tasks.withType<JavaCompile>().configureEach { doFirst { options.compilerArgs.remove("-Werror") } }
+        }
+    }
 }
 
-project(":recordbuf-fixtures-direct") {
-    afterEvaluate {
-        // The test protos: their output is codec-only, with no protobuf-java classes from the newer protoc.
-        compileAgainstOldestProtobuf(
-            // With the hand-written annotations those records name.
-            fileTree(layout.buildDirectory.dir("generated/sources/recordbuf/test/java")) {
-                builtBy("generateTestRecordbuf")
-            } + fileTree("../fixtures/src/main/java"),
-            "testCompileClasspath",
-        )
+// In the suite's project, whose lock resolving its classpath needs.
+val compatVersions =
+    project(compatSuite).tasks.register("compatVersions") {
+        description = "Prints the versions -Pcompat put on the suite's classpath, and fails when an entry matched nothing."
+        doLast {
+            if (compatEntries.isEmpty()) {
+                throw GradleException("compatTest needs versions: -Pcompat=oldest, or for example -Pcompat=org.apache.avro:1.11.4")
+            }
+            val modules = project.configurations["testRuntimeClasspath"].incoming.resolutionResult.allComponents.mapNotNull { it.moduleVersion }
+            compatNamed.forEach { entry ->
+                val (group, name) = entry.target?.split(":") ?: listOf(entry.group, entry.name)
+                val found = modules.filter { it.group == group && (name == null || it.name == name) && it.version == entry.version }
+                if (found.isEmpty()) {
+                    throw GradleException("-Pcompat: nothing on the classpath is $group${name?.let { ":$it" } ?: ""} at ${entry.version}")
+                }
+                found.forEach { logger.lifecycle("compat: $it") }
+            }
+        }
     }
+
+tasks.register("compatTest") {
+    group = "verification"
+    description = "Runs the library tests and the direct and native fixture suites on the versions -Pcompat names."
+    dependsOn(compatVersions)
+    dependsOn((compatLibraries + compatSuites).map { "$it:test" })
+}
+(compatLibraries + compatSuites).forEach { path ->
+    project(path) { tasks.withType<Test>().configureEach { mustRunAfter(compatVersions) } }
 }
 
 // The Maven plugin (maven-plugin/) is a standalone Maven build: its plugin descriptor is generated by Maven, so it is

@@ -20,6 +20,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +31,9 @@ import org.apache.avro.Schema;
 import org.apache.avro.compiler.specific.SpecificCompiler;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The Avro wire-format bridge: the {@link FormatBridge} that, for an enabled file, adds an Avro
@@ -480,7 +484,9 @@ public final class AvroBridge implements FormatBridge {
       Collection<Schema> documentTypes = documentSchemas(new ObjectMapper().readTree(avscJson));
       Path outDir = tmp.resolve("generated");
       Files.createDirectories(outDir);
-      new SpecificCompiler(documentTypes).compileToDestination(avscPath.toFile(), outDir.toFile());
+      for (Schema type : documentTypes) {
+        new SpecificCompiler(type).compileToDestination(avscPath.toFile(), outDir.toFile());
+      }
       // SpecificCompiler writes every named record in the document as a top-level class
       // (<namespace-as-path>/<Name>.java) -- the root, every reachable record, and the shared
       // unknown-field entry record. Collect ALL of them: the records reference each other (a
@@ -577,7 +583,7 @@ public final class AvroBridge implements FormatBridge {
    * @return the parsed root schema
    */
   public static Schema parseDocument(JsonNode doc) {
-    return parseWith(doc).parse(doc.get("message").toString());
+    return new Document(doc).root;
   }
 
   /**
@@ -589,9 +595,7 @@ public final class AvroBridge implements FormatBridge {
    * @return the document's named schemas, the root among them
    */
   static Collection<Schema> documentSchemas(JsonNode doc) {
-    Schema.Parser parser = parseWith(doc);
-    parser.parse(doc.get("message").toString());
-    return parser.getTypes().values();
+    return new Document(doc).types.values();
   }
 
   /**
@@ -599,18 +603,78 @@ public final class AvroBridge implements FormatBridge {
    * #parseDocument} does, so a wrapper's {@code SCHEMA$} is the schema native mode compiles.
    */
   static Map<String, Schema> namedTypes(JsonNode doc) {
-    Schema.Parser parser = parseWith(doc);
-    parser.parse(doc.get("message").toString());
-    return new TreeMap<>(parser.getTypes());
+    return new TreeMap<>(new Document(doc).types);
   }
 
-  /** A parser with every type of {@code doc}'s {@code types} array registered. */
-  private static Schema.Parser parseWith(JsonNode doc) {
-    Schema.Parser parser = new Schema.Parser();
-    for (JsonNode type : doc.get("types")) {
-      parser.parseInternal(type.toString());
+  /**
+   * A parsed {@code .avsc} document. Its types refer to each other by name in any order, and a type
+   * can be defined more than once. Only the newest Avro parsers accept that, so each definition is
+   * moved to where its type is first used, and every later use is the name.
+   */
+  private static final class Document {
+    private final Map<String, JsonNode> pending = new LinkedHashMap<>();
+    private final Set<String> defined = new HashSet<>();
+    private final Schema root;
+    private final Map<String, Schema> types;
+
+    Document(JsonNode doc) {
+      for (JsonNode type : doc.get("types")) {
+        pending.put(fullName(type, ""), type);
+      }
+      Schema.Parser parser = new Schema.Parser();
+      this.root = parser.parse(resolved(doc.get("message"), "").toString());
+      while (!pending.isEmpty()) {
+        // A type nothing above refers to.
+        JsonNode type = pending.values().iterator().next();
+        parser.parse(resolved(type, "").toString());
+      }
+      this.types = parser.getTypes();
     }
-    return parser;
+
+    /** {@code schema} with the definition of each pending type in place of its first reference. */
+    private JsonNode resolved(JsonNode schema, String namespace) {
+      if (schema.isString()) {
+        String name = schema.stringValue();
+        JsonNode definition = pending.get(qualified(name, namespace));
+        return definition == null ? schema : resolved(definition, "");
+      }
+      if (schema.isArray()) {
+        ArrayNode union = JsonNodeFactory.instance.arrayNode();
+        schema.forEach(branch -> union.add(resolved(branch, namespace)));
+        return union;
+      }
+      ObjectNode copy = (ObjectNode) schema.deepCopy();
+      String inner = namespace;
+      if (schema.has("name")) {
+        String fullName = fullName(schema, namespace);
+        if (!defined.add(fullName)) {
+          return JsonNodeFactory.instance.stringNode(fullName);
+        }
+        pending.remove(fullName);
+        inner = fullName.substring(0, Math.max(0, fullName.lastIndexOf('.')));
+      }
+      for (String key : List.of("items", "values")) {
+        if (schema.has(key)) {
+          copy.set(key, resolved(schema.get(key), inner));
+        }
+      }
+      if (schema.has("fields")) {
+        for (JsonNode field : copy.get("fields")) {
+          ((ObjectNode) field).set("type", resolved(field.get("type"), inner));
+        }
+      }
+      return copy;
+    }
+
+    private static String fullName(JsonNode type, String namespace) {
+      return qualified(
+          type.get("name").stringValue(),
+          type.has("namespace") ? type.get("namespace").stringValue() : namespace);
+    }
+
+    private static String qualified(String name, String namespace) {
+      return name.contains(".") || namespace.isEmpty() ? name : namespace + "." + name;
+    }
   }
 
   /** The package a generated specific class declares (its first {@code package <ns>;} line). */

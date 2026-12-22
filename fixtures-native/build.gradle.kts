@@ -101,6 +101,10 @@ sourceSets {
 // natural package. The plugin adds the generated resources (.graphqls, .schema.json, native-image
 // metadata) to each source set's resources, so the tests find them on the classpath.
 recordbuf {
+    // Set by the root build for -Pcompat with a protobuf version: its classes come from the matching protoc.
+    if (extra.has("compatProtoc")) {
+        protocVersion = extra["compatProtoc"] as String
+    }
     graphql = true
     jsonSchema = true
     nativeImage = true
@@ -211,6 +215,8 @@ val extractWkt =
 
 // The protoc executable the recordbuf plugin resolves for its own runs, reused here.
 val protocExe = configurations.named<Configuration>("recordbufProtoc").get().files.first()
+// Every Exec task here runs it, and a downloaded protoc is not executable until something marks it.
+tasks.withType<Exec>().configureEach { doFirst { protocExe.setExecutable(true) } }
 
 // protoc-gen-grpc-java, for the reference stubs the gRPC interop tests call the recordbuf
 // stubs from and to. The protoc-gen-grpc-java executable for this platform (a classified
@@ -483,7 +489,7 @@ tasks.named<Test>("test") {
     // Avro 1.11+ ClassSecurityValidator: generated specific record classes must be
     // explicitly trusted for binary write/read via SpecificDatumWriter/Reader.
     // The fixture package is safe to trust in a test environment.
-    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture")
+    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture,bijnagte.recordbuf.avro.wkt")
     // CliParityTest runs the real fat jar over the test protos and GradlePluginParityTest reads the
     // recordbuf plugin's test-set output; both diff against what generateParityReference wrote
     // through protoc and the plugin launcher (KTD12).
@@ -598,5 +604,5 @@ tasks.register<JavaExec>("seedGoldens") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass = "bijnagte.recordbuf.fixture.golden.GoldenSeeder"
     args(layout.projectDirectory.dir("../fixtures/src/test/resources/golden").asFile.absolutePath)
-    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture")
+    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture,bijnagte.recordbuf.avro.wkt")
 }

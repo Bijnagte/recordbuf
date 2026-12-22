@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.fixture.golden.format;
 
+import bijnagte.recordbuf.fixture.avro.AvroTrust;
 import bijnagte.recordbuf.avro.wrapper.RecordWrapper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -20,10 +21,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
+import org.apache.avro.Conversions;
 import org.apache.avro.Schema;
+import org.apache.avro.data.TimeConversions;
 import org.apache.avro.generic.IndexedRecord;
 import org.apache.avro.specific.SpecificData;
-import org.apache.avro.util.ClassSecurityValidator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -66,7 +68,24 @@ final class AvroTypes {
   private static final Map<ClassLoader, Map<Class<?>, Class<?>>> WRAPPERS =
       new ConcurrentHashMap<>();
 
+  /**
+   * The model the harness reads and writes SpecificCompiler classes with: the logical types of the
+   * bridge converted, as each class's own model does. Avro's global model has these conversions
+   * only from 1.12.2 on.
+   */
+  private static final SpecificData NATIVE_MODEL = nativeModel();
+
   private AvroTypes() {}
+
+  private static SpecificData nativeModel() {
+    SpecificData model = new SpecificData(AvroTypes.class.getClassLoader());
+    model.addLogicalTypeConversion(new TimeConversions.TimestampMicrosConversion());
+    model.addLogicalTypeConversion(new TimeConversions.LocalTimestampMicrosConversion());
+    model.addLogicalTypeConversion(new TimeConversions.DateConversion());
+    model.addLogicalTypeConversion(new TimeConversions.TimeMicrosConversion());
+    model.addLogicalTypeConversion(new Conversions.UUIDConversion());
+    return model;
+  }
 
   /** The generated Avro surface of one record type: a converter pair, or a wrapper. */
   static final class Binding {
@@ -118,34 +137,24 @@ final class AvroTypes {
       return wrapper ? ((RecordWrapper<?, ?>) specific).record() : invoke(toRecord, specific);
     }
 
+    /** The model of {@link AvroPath#INDEXED}: field by field, with no custom coders. */
+    SpecificData indexedModel() {
+      return wrapper ? SpecificData.get() : NATIVE_MODEL;
+    }
+
     /** Returns the schema of the specific record. */
     Schema schema() throws ReflectiveOperationException {
       return (Schema) specificType.getMethod("getClassSchema").invoke(null);
     }
 
     /**
-     * Makes sure Avro's global {@link ClassSecurityValidator} trusts the specific record class and
-     * every named class its schema reaches (nested records, enums, fixed types).
+     * Makes sure Avro trusts the specific record class and every named class its schema reaches (nested records, enums, fixed types).
      */
     void ensureTrusted() throws ReflectiveOperationException {
       List<Class<?>> reached = new ArrayList<>();
       collectNamedClasses(
           schema(), specificType.getClassLoader(), reached, new IdentityHashMap<>());
-      ClassSecurityValidator.Builder untrusted = ClassSecurityValidator.builder();
-      boolean anyUntrusted = false;
-      for (Class<?> type : reached) {
-        try {
-          ClassSecurityValidator.validate(type);
-        } catch (SecurityException notTrusted) {
-          untrusted.add(type);
-          anyUntrusted = true;
-        }
-      }
-      if (anyUntrusted) {
-        ClassSecurityValidator.setGlobal(
-            ClassSecurityValidator.composite(
-                ClassSecurityValidator.getGlobal(), untrusted.build()));
-      }
+      AvroTrust.trust(reached.stream().map(Class::getName).toArray(String[]::new));
     }
   }
 
@@ -282,7 +291,7 @@ final class AvroTypes {
    * booleans false before true).
    */
   static Object withOrderedMaps(Schema schema, Object datum) {
-    return orderMaps(schema, SpecificData.get().deepCopy(schema, datum), null);
+    return orderMaps(schema, NATIVE_MODEL.deepCopy(schema, datum), null);
   }
 
   /**
@@ -326,7 +335,7 @@ final class AvroTypes {
       }
       case UNION ->
           orderMaps(
-              schema.getTypes().get(SpecificData.get().resolveUnion(schema, value)),
+              schema.getTypes().get(NATIVE_MODEL.resolveUnion(schema, value)),
               value,
               holdingFieldName);
       default -> value;

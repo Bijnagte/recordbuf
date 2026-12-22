@@ -23,7 +23,6 @@ import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificData;
 import org.apache.avro.specific.SpecificDatumReader;
 import org.apache.avro.specific.SpecificDatumWriter;
-import org.apache.avro.util.ClassSecurityValidator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -37,14 +36,7 @@ class AvroApiIntegrationTest {
 
   @BeforeAll
   static void trustTheWrapper() {
-    // The global validator is replaced per test class (see AvroInteropTest); add ours.
-    ClassSecurityValidator.setGlobal(
-        ClassSecurityValidator.composite(
-            ClassSecurityValidator.getGlobal(),
-            ClassSecurityValidator.builder()
-                .add(ListsAvro.class)
-                .add(RecordbufUnknownField.class)
-                .build()));
+    AvroTrust.trust(ListsAvro.class.getName(), RecordbufUnknownField.class.getName());
   }
 
   private static Lists sample(String a, String b, String c) {

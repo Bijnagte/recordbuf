@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.avro.wkt;
 
+import bijnagte.recordbuf.avro.wrapper.WrapperValues;
 import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.Arrays;
@@ -8,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.avro.Schema;
-import org.apache.avro.SchemaParser;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -96,29 +96,29 @@ public final class WktAvroBridge {
     Map<String, Schema> m = new LinkedHashMap<>();
     m.put(
         TIMESTAMP,
-        SchemaParser.parseSingle("{\"type\":\"long\",\"logicalType\":\"timestamp-micros\"}"));
+        WrapperValues.parseSchema("{\"type\":\"long\",\"logicalType\":\"timestamp-micros\"}"));
     m.put(
         DURATION,
-        SchemaParser.parseSingle(
+        WrapperValues.parseSchema(
             "{\"type\":\"record\",\"name\":\"Duration\",\"fields\":["
                 + "{\"name\":\"seconds\",\"type\":\"long\"},"
                 + "{\"name\":\"nanos\",\"type\":\"int\"}]}"));
-    m.put(FIELD_MASK, SchemaParser.parseSingle("[\"null\",\"string\"]"));
+    m.put(FIELD_MASK, WrapperValues.parseSchema("[\"null\",\"string\"]"));
     m.put(
         NULL_VALUE,
-        SchemaParser.parseSingle(
+        WrapperValues.parseSchema(
             "[\"null\",{\"type\":\"enum\",\"name\":\"NullValue\",\"symbols\":[\"NULL_VALUE\",\"TRUE\",\"FALSE\"]}]"));
     m.put(
-        EMPTY, SchemaParser.parseSingle("{\"type\":\"record\",\"name\":\"Empty\",\"fields\":[]}"));
-    m.put(INT32_VALUE, SchemaParser.parseSingle("[\"null\",\"int\"]"));
-    m.put(INT64_VALUE, SchemaParser.parseSingle("[\"null\",\"long\"]"));
-    m.put(UINT32_VALUE, SchemaParser.parseSingle("[\"null\",\"int\"]"));
-    m.put(UINT64_VALUE, SchemaParser.parseSingle("[\"null\",\"long\"]"));
-    m.put(FLOAT_VALUE, SchemaParser.parseSingle("[\"null\",\"float\"]"));
-    m.put(DOUBLE_VALUE, SchemaParser.parseSingle("[\"null\",\"double\"]"));
-    m.put(BOOL_VALUE, SchemaParser.parseSingle("[\"null\",\"boolean\"]"));
-    m.put(STRING_VALUE, SchemaParser.parseSingle("[\"null\",\"string\"]"));
-    m.put(BYTES_VALUE, SchemaParser.parseSingle("[\"null\",\"bytes\"]"));
+        EMPTY, WrapperValues.parseSchema("{\"type\":\"record\",\"name\":\"Empty\",\"fields\":[]}"));
+    m.put(INT32_VALUE, WrapperValues.parseSchema("[\"null\",\"int\"]"));
+    m.put(INT64_VALUE, WrapperValues.parseSchema("[\"null\",\"long\"]"));
+    m.put(UINT32_VALUE, WrapperValues.parseSchema("[\"null\",\"int\"]"));
+    m.put(UINT64_VALUE, WrapperValues.parseSchema("[\"null\",\"long\"]"));
+    m.put(FLOAT_VALUE, WrapperValues.parseSchema("[\"null\",\"float\"]"));
+    m.put(DOUBLE_VALUE, WrapperValues.parseSchema("[\"null\",\"double\"]"));
+    m.put(BOOL_VALUE, WrapperValues.parseSchema("[\"null\",\"boolean\"]"));
+    m.put(STRING_VALUE, WrapperValues.parseSchema("[\"null\",\"string\"]"));
+    m.put(BYTES_VALUE, WrapperValues.parseSchema("[\"null\",\"bytes\"]"));
     return Map.copyOf(m);
   }
 

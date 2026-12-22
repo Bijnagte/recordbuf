@@ -18,7 +18,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import org.apache.avro.generic.IndexedRecord;
-import org.apache.avro.util.ClassSecurityValidator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -50,25 +49,14 @@ import org.junit.jupiter.api.Test;
  */
 class AvroInteropTest {
 
-  // Avro 1.11+ ClassSecurityValidator blocks binary (de)serialization of generated
-  // specific record classes unless they are explicitly trusted. jvmArgs in build.gradle
-  // also sets org.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture for
-  // belt-and-suspenders coverage.
+  /** The specific records and their nested carriers: Avro checks each class it instantiates. */
   @BeforeAll
   static void setupAvroSecurity() {
-    // Trust the specific records AND their nested carriers (RecordbufUnknownField /
-    // RecordbufOneofValue)
-    // for Avro binary (de)serialization. The ClassSecurityValidator.Builder can only name concrete
-    // classes, so the carriers must be listed alongside their owning records; each lives in the
-    // same
-    // package. Listing by name avoids importing every generated type into this test.
-    var b = ClassSecurityValidator.builder();
-    b.add("bijnagte.recordbuf.fixture.all.ScalarsAvro");
-    b.add("bijnagte.recordbuf.fixture.all.ListsAvro");
-    b.add("bijnagte.recordbuf.fixture.all.RecordbufUnknownField");
-    b.add("bijnagte.recordbuf.fixture.all.WktsAvro");
-    b.add("bijnagte.recordbuf.fixture.all.RecordbufUnknownField");
-    ClassSecurityValidator.setGlobal(b.build());
+    AvroTrust.trust(
+        "bijnagte.recordbuf.fixture.all.ScalarsAvro",
+        "bijnagte.recordbuf.fixture.all.ListsAvro",
+        "bijnagte.recordbuf.fixture.all.RecordbufUnknownField",
+        "bijnagte.recordbuf.fixture.all.WktsAvro");
   }
 
   // ── i32 round-trip ────────────────────────────────────────────────────────

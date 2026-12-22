@@ -173,6 +173,18 @@ public final class WrapperValues {
   }
 
   /**
+   * Parses a schema constant of a generated class. Generated code calls this, not one of Avro's
+   * parsers, because Avro moved them between versions: {@link Schema.Parser} is the one every
+   * version has.
+   *
+   * @param json the schema, in pieces under the class-file limit of a string constant
+   * @return the schema
+   */
+  public static Schema parseSchema(String... json) {
+    return new Schema.Parser().parse(String.join("", json));
+  }
+
+  /**
    * The first constant of an enum: the proto3 default a record component without presence stands
    * for when it holds no constant.
    *

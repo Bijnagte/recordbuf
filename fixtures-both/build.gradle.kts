@@ -327,7 +327,11 @@ tasks.register<Exec>("generateReferenceDescriptorSet") {
     inputs.dir(project(":recordbuf-options").layout.projectDirectory.dir("src/main/proto"))
     inputs.files(fileTree(descriptorWktDir.get().asFile) { include("google/protobuf/*.proto") })
     outputs.file(descriptorOut.get().file("reference/fixtures.dsc"))
-    doFirst { descriptorOut.get().asFile.mkdirs() }
+    doFirst {
+        descriptorOut.get().asFile.mkdirs()
+        // A downloaded protoc is not executable until something marks it.
+        configurations.named<Configuration>("recordbufProtoc").get().files.first().setExecutable(true)
+    }
     commandLine(
         listOf(
             configurations.named<Configuration>("recordbufProtoc").get().files.first().absolutePath,

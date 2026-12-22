@@ -284,3 +284,55 @@ Import the BOM in `<dependencyManagement>`, then leave the versions off the depe
 ### Overriding a version
 
 The BOM recommends versions; it does not lock them. In Gradle the highest version requested wins, so a higher version you declare directly beats the BOM's. To use a lower one, declare it with `strictly`. In Maven, a version written on the dependency itself overrides the imported BOM. Keep the recordbuf modules on the BOM's version, because they are built and tested together.
+
+## Library versions
+
+The modules bring the versions recordbuf is built with. Every change is also tested on the oldest ones
+they support:
+
+| Library | Oldest supported |
+|---|---|
+| protobuf-java | 3.25.8 |
+| Avro | 1.11.4 |
+| grpc-java | 1.63.0 |
+
+Two things to know for an older Avro:
+
+- **`avro_mode=native`.** Avro's own compiler writes the classes, inside the generator, so it needs the
+  version your app runs on. With the Gradle plugin:
+
+    ```kotlin
+    configurations.named("recordbufGenerator") {
+        resolutionStrategy.force("org.apache.avro:avro:1.11.4", "org.apache.avro:avro-compiler:1.11.4")
+    }
+    ```
+
+- **Trusting a package.** Before 1.12.2 there is no `ClassSecurityValidator`; use the
+  `org.apache.avro.SERIALIZABLE_PACKAGES` system property.
+
+Avoid Avro 1.12.0 with native mode, or with any plain Avro reader: it reads an array of `double` through
+`float` and changes the values (0.1 becomes 0.10000000149011612). Later versions do not, and recordbuf's
+default wrappers read arrays themselves, so they are not affected.
+
+**Check a version of your own.** Any other version can be tried from a clone of the repository, with no
+change to it:
+
+```bash
+./gradlew compatTest -Pcompat=org.apache.avro:1.12.0,io.grpc:1.70.0
+./gradlew compatTest -Pcompat=com.google.protobuf:protobuf-java:3.25.5
+```
+
+An entry is `group:version` or `group:name:version`. To check an artifact that replaces a public one, name
+both, and the repository that has it:
+
+```bash
+./gradlew compatTest -PcompatRepository=https://repo.example.com/maven \
+  -Pcompat=com.google.protobuf:protobuf-java=com.example:protobuf-java-repackaged:3.25.8
+```
+
+The replacement must keep the original package names. A protobuf-java version also selects the `protoc` and
+`protobuf-java-util` of that version; `-PcompatProtoc=3.25.8` names another, for an artifact with a version
+number of its own.
+
+On Avro 1.12.0 and 1.12.1 some checks fail. Both print a `float` of -0.0 and the smallest `float` differently in
+Avro's JSON encoding, and 1.12.0 has the array problem above.

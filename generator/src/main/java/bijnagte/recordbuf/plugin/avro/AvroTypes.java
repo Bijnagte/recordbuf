@@ -15,7 +15,6 @@ final class AvroTypes {
 
   static final TypeRef SCHEMA = TypeRef.of("org.apache.avro.Schema");
   static final TypeRef SCHEMA_FIELD = TypeRef.of("org.apache.avro.Schema$Field");
-  static final TypeRef JSON_SCHEMA_PARSER = TypeRef.of("org.apache.avro.JsonSchemaParser");
   static final TypeRef AVRO_TYPE_EXCEPTION = TypeRef.of("org.apache.avro.AvroTypeException");
   static final TypeRef ENCODER = TypeRef.of("org.apache.avro.io.Encoder");
   static final TypeRef RESOLVING_DECODER = TypeRef.of("org.apache.avro.io.ResolvingDecoder");

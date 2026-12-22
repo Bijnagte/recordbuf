@@ -19,7 +19,6 @@ import org.apache.avro.io.DecoderFactory;
 import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificData;
 import org.apache.avro.specific.SpecificDatumReader;
-import org.apache.avro.util.ClassSecurityValidator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -37,16 +36,12 @@ class AvroSchemaEvolutionTest {
 
   @BeforeAll
   static void trustTheWrapper() {
-    ClassSecurityValidator.setGlobal(
-        ClassSecurityValidator.composite(
-            ClassSecurityValidator.getGlobal(),
-            ClassSecurityValidator.builder()
-                .add(RepeatedWktsAvro.class)
-                .add(RecordbufUnknownField.class)
-                .add("bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt")
-                .add("bijnagte.recordbuf.avro.wkt.Duration")
-                .add("bijnagte.recordbuf.avro.wkt.Empty")
-                .build()));
+    AvroTrust.trust(
+        RepeatedWktsAvro.class.getName(),
+        RecordbufUnknownField.class.getName(),
+        "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt",
+        "bijnagte.recordbuf.avro.wkt.Duration",
+        "bijnagte.recordbuf.avro.wkt.Empty");
   }
 
   private static Schema writerSchema(String from, String to) {
