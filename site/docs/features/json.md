@@ -125,6 +125,55 @@ Your own classes that hold `Bytes`, `FieldMask` or `Empty` need the module:
 `JsonMapper.builder().findAndAddModules()` or `addModule(new RecordbufJsonModule())`. Generated records
 never do.
 
+## Publishing the shape: JSON Schema and OpenAPI
+
+The `.proto` decides the JSON, so it can also describe it. With `jsonSchema = true` in the build plugin,
+recordbuf writes a [JSON Schema](../reference/json-schema.md) of the JSON the records read, constraints
+included. Excerpts from the pet store's:
+
+``` json title="petstore.schema.json (generated)"
+--8<-- "snippets/json/petstore.schema.json:name"
+
+--8<-- "snippets/json/petstore.schema.json:kind"
+
+--8<-- "snippets/json/petstore.schema.json:dogrule"
+
+--8<-- "snippets/json/petstore.schema.json:pet"
+```
+
+In order: `name` carries its `not_blank` and `size` constraints; `kind` lists the oneof's members; a
+`kind` of `"dog"` requires a `dog`; and `Pet` is the views it flattens, with their required fields and
+constraints.
+
+**Use it for your OpenAPI document.** OpenAPI libraries infer schemas from Java classes, and that is not
+enough for these records. springdoc and SmallRye get the property names right but miss the required
+fields and constraints of `Pet`, the values of `kind`, and the rule that only one member is set.
+Micronaut's describes a set `status` in a way no value matches. OpenAPI 3.1 uses the same JSON Schema
+dialect recordbuf generates (2020-12), so the generated definitions can take the place of the inferred
+ones. In Spring, with springdoc:
+
+``` java title="OpenApiConfig.java (written by the app)"
+--8<-- "snippets/json/OpenApiConfig.java:schemas"
+```
+{ .annotate }
+
+1. springdoc still builds the paths and operations from the controllers.
+2. Only the `$ref` paths change, from `#/$defs/` to `#/components/schemas/`.
+3. The generated definition replaces the inferred one of the same name.
+4. The definitions it refers to come along; messages no endpoint uses stay out.
+
+The [pet store samples](../guides/petstore.md) do this in three frameworks, and one shared test checks
+that each serves exactly the generated schemas and that real responses match them:
+
+| Framework | OpenAPI library | Where the schemas go in |
+|---|---|---|
+| Spring Boot | springdoc | an `OpenApiCustomizer` (above) |
+| Quarkus | SmallRye OpenAPI | an `OASFilter` that runs at build time (`openapi/RecordbufSchemaFilter`) |
+| Micronaut | Micronaut OpenAPI | a controller that serves the compiled document (`openapi/OpenApiController`) |
+
+Serve OpenAPI 3.1, not 3.0, which has no `if`/`then` or `"type": "null"`. The schema describes what the
+records can read, so it is slightly wider than what they write: a timestamp also accepts a number.
+
 ## The failure shape
 
 Jackson stops at the first error. `JsonViolations` (in `recordbuf-json`) turns a field-level failure
@@ -182,5 +231,6 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
 ## Next steps
 
 - [Bindings](../reference/bindings.md) for the full JSON rules and the module.
+- [JSON Schema bridge](../reference/json-schema.md) for what each proto type and constraint becomes.
 - [Options](../reference/options.md) for `json_name`, `json_oneof` and `jackson_format`.
 - [Evolution and compatibility](evolution.md), for what `jsonExtras` does across versions.

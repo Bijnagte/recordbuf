@@ -18,6 +18,9 @@ flowchart TB
   gql --> bean
   bean --> http["POST /graphql (micronaut-graphql)"]
   bean --> ws["graphql-ws on /graphql<br/>(watchOrder subscription)"]
+  proto -->|"jsonSchema = true"| schema["petstore.schema.json"]
+  schema --> openapi["OpenAPI document (/openapi.json, Swagger UI)"]
+  rest -->|"Micronaut OpenAPI, at compile time"| openapi
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
   grpc --> watch["WatchOrder (server streaming)"]
@@ -30,6 +33,7 @@ flowchart TB
 | Records generated from one schema, with the GraphQL surface switched on by a plugin setting | `samples/proto/petstore/v1/petstore.proto` (shared; this build adds `../proto` as a proto source directory), `graphql = true` in `build.gradle.kts` |
 | REST with the records as bodies, through Jackson databind (not Micronaut Serde) | `rest/`, `config/JsonConfig` |
 | The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
+| An OpenAPI document whose schemas are the generated JSON Schema | `openapi/OpenApiController`, `openapi.properties`, `jsonSchema = true` in `build.gradle.kts`, `OpenApiScenarios` |
 | Validation with Hibernate Validator used directly, on every transport | `config/ValidationConfig`, `rest/RestValidation`, `grpc/GrpcCalls`, `graphql/GraphQlValidation` |
 | gRPC stubs generated from the proto's `service`s, bound by `micronaut-grpc` | `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
 | gRPC server reflection, so grpcurl works | `grpc/GrpcReflection`, `grpc/GrpcReflectionTest` |
@@ -58,6 +62,7 @@ subscriptions, which are graphql-ws on a WebSocket, not server-sent events:
 ```bash
 curl localhost:8080/pets
 curl localhost:8080/events        # the order event, decoded from Avro
+curl localhost:8080/openapi.json  # Swagger UI is at /swagger-ui/index.html
 curl localhost:8080/graphql -H 'content-type: application/json' \
   -d '{"query":"{ pets { name priceCents kind { __typename ... on Dog { breed } } } }"}'
 grpcurl -plaintext localhost:9090 list
@@ -97,6 +102,16 @@ wrapped in a Micronaut one, and a syntax error as Micronaut's `JsonSyntaxExcepti
 constructors throw) and `JacksonException` (through `JsonViolations.from`) with the shared 400
 `Invalid request` problem body and 404. Its members and `application/problem+json` content type
 match Spring's `ProblemDetail`.
+
+**OpenAPI: the compiled document, with the generated schemas.** `micronaut-openapi` is an annotation
+processor that writes the document and the Swagger UI pages at compile time (`openapi.properties`
+holds its settings, including OpenAPI 3.1, which is off by default). The operations are right, but the
+schemas it infers from the records are not: a set `status` or `dog` is described as
+`"type": "null"` with a `$ref`, which nothing satisfies. So `openapi/OpenApiController` reads that
+document, puts the definitions of the generated `petstore.schema.json` in place of the inferred ones,
+and serves the result at `/openapi.json`, which Swagger UI loads. The processor can merge extra OpenAPI
+files itself (`micronaut.openapi.additional.files`), but in 5.2.9 that merge drops two of the three
+`if`/`then` rules of the `kind` oneof.
 
 **Validation: Hibernate Validator directly.** Micronaut's own validation (`micronaut-validation`)
 validates from introspection metadata, which means `@Introspected` on the type. The generated
@@ -154,8 +169,8 @@ path from the default `/graphql-ws` to `/graphql`, so subscriptions use the same
   its JSON a little more lenient than Spring's.
 - Micronaut runs the HTTP endpoints on the event loop. The sample's services are in-memory, so
   nothing blocks; a service that blocks needs `@ExecuteOn(TaskExecutors.BLOCKING)`.
-- `@MicronautTest` starts one application per test class, so the seven scenario bindings start it
-  seven times.
+- `@MicronautTest` starts one application per test class, so the eight scenario bindings start it
+  eight times.
 
 ## Native
 
@@ -184,6 +199,7 @@ piece lives follows who owns the class:
 | The 20 Jackson serializer, deserializer and key classes that generated records name in `@JsonSerialize`/`@JsonDeserialize` (`FormatSerializer`, `JsonBytes.B64Serializer`, `JavaTimeTemporal.*`, ...): their no-argument constructors | `recordbuf-json` jar, `META-INF/native-image/io.github.bijnagte.recordbuf/recordbuf-json/reachability-metadata.json` | Jackson creates them by reflection. Without the entry, serializing a record fails with "has no default (no arg) constructor". |
 | The generated records (and the nested record of a map field, and the value records of oneof cases): constructors, methods and fields. The Avro wrappers (`OrderEventAvro`, `OrderAvro`, `RecordbufUnknownField`, ...): constructors | Written by the generator (`nativeImage = true` in `build.gradle.kts`) to `META-INF/native-image/recordbuf-generated/**` in the generated resources, which the recordbuf plugin puts in the jar | Jackson reads the record components, annotations and creators of every record, and the sample's Hibernate Validator reads its fields. Avro's `SpecificData` finds a wrapper by name and instantiates it: without the entry `AvroEventLog` decodes a `GenericData.Record` and the cast to the wrapper fails. The same generated `native-image.properties` initializes the Avro package at run time. See [Native image](https://bijnagte.github.io/recordbuf/reference/native-image/). |
 | The `io.micronaut.configuration.graphql.ws` message classes | This sample, `src/main/resources/META-INF/native-image/io.github.bijnagte.petstore/petstore-micronaut/reachability-metadata.json` | `micronaut-graphql` 5.1.0 reads and writes graphql-ws messages with Jackson and ships metadata only for its HTTP bodies. Without them the `connection_init` message cannot be read and no `connection_ack` is sent. |
+| The resources `META-INF/swagger/**` and `jsonschema/**` | The same file | `OpenApiController` reads the compiled document and the generated schema, and Swagger UI is served from there. |
 | The graphql-java message bundles (`i18n.Execution`, `General`, `Parsing`, `Scalars`, `Validation`) | `recordbuf-graphql` jar, `META-INF/native-image/io.github.bijnagte.recordbuf/recordbuf-graphql/reachability-metadata.json` | graphql-java looks them up when it reports an input error (the `@oneOf` scenario). |
 | `config/ValidationConfig` builds the validator with Hibernate Validator's reflection accessors and a direct access context when it runs as a native image | The sample's code | Hibernate Validator 9's default accessors define classes at runtime, which a native image cannot do, and its lookup-based access calls a caller-sensitive JDK method reflectively. The JVM run keeps the default accessors. |
 

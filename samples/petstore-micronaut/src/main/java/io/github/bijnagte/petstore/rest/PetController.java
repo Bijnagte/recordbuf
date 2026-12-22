@@ -40,7 +40,7 @@ class PetController {
   }
 
   @Get("/{id}")
-  Pet get(@PathVariable String id) {
+  Pet get(@PathVariable UUID id) {
     return pets.get(petId(id));
   }
 
@@ -51,17 +51,17 @@ class PetController {
   }
 
   @Put("/{id}")
-  Pet update(@PathVariable String id, @Body PetData data) {
+  Pet update(@PathVariable UUID id, @Body PetData data) {
     return pets.update(petId(id), RestValidation.validated(validator, data));
   }
 
   @Delete("/{id}")
   @Status(HttpStatus.NO_CONTENT)
-  void delete(@PathVariable String id) {
+  void delete(@PathVariable UUID id) {
     pets.delete(petId(id));
   }
 
-  private static PetId petId(String id) {
-    return PetId.builder().id(UUID.fromString(id)).build();
+  private static PetId petId(UUID id) {
+    return PetId.builder().id(id).build();
   }
 }

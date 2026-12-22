@@ -35,7 +35,7 @@ class OrderController {
   }
 
   @Get("/{id}")
-  Order get(@PathVariable String id) {
+  Order get(@PathVariable UUID id) {
     return orders.get(orderId(id));
   }
 
@@ -45,13 +45,13 @@ class OrderController {
    * GraphQL callers send from it and the order id in the path.
    */
   @Post("/{id}/status")
-  Order advance(@PathVariable String id, @Body OrderStatusChange change) {
+  Order advance(@PathVariable UUID id, @Body OrderStatusChange change) {
     AdvanceOrderRequest request =
         AdvanceOrderRequest.builder().orderId(orderId(id)).change(change).build();
     return orders.advance(request, request.status());
   }
 
-  private static OrderId orderId(String id) {
-    return OrderId.builder().id(UUID.fromString(id)).build();
+  private static OrderId orderId(UUID id) {
+    return OrderId.builder().id(id).build();
   }
 }

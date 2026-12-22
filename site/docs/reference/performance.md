@@ -1,4 +1,7 @@
-# Performance
+---
+icon: material/speedometer
+---
+#:material-speedometer: Performance
 
 How fast the generated records encode and decode, compared with protobuf-java for protobuf and with
 Avro's own classes for Avro. These are microbenchmarks on one machine: use them to compare the

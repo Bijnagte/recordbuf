@@ -10,8 +10,11 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
 import java.util.List;
 import java.util.UUID;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponseSchema;
 import org.jboss.resteasy.reactive.ResponseStatus;
 import org.jboss.resteasy.reactive.RestPath;
 
@@ -23,6 +26,7 @@ import org.jboss.resteasy.reactive.RestPath;
  * object with the server's {@code id} and {@code addedAt} added.
  */
 @Path("/pets")
+@Produces(MediaType.APPLICATION_JSON)
 class PetResource {
 
   private final PetService pets;
@@ -44,6 +48,7 @@ class PetResource {
 
   @POST
   @ResponseStatus(201)
+  @APIResponseSchema(value = Pet.class, responseCode = "201")
   public Pet create(@Valid PetData data) {
     return pets.create(data);
   }

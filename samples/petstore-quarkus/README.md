@@ -19,6 +19,9 @@ flowchart TB
   rec -.->|"read as annotated types"| gql
   gql --> http["POST /graphql"]
   gql --> ws["graphql-ws on /graphql<br/>(watchOrder subscription)"]
+  proto -->|"jsonSchema"| schema["petstore.schema.json"]
+  schema --> openapi["OpenAPI document (/q/openapi, Swagger UI)"]
+  rest -->|"SmallRye OpenAPI, at build time"| openapi
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
   grpc --> watch["WatchOrder (server streaming)"]
@@ -33,6 +36,7 @@ flowchart TB
 | A guard that the annotated copy keeps the shared proto's shapes | `PetStoreProtoShapeTest`, the `exec-maven-plugin` executions that run protoc in `pom.xml` |
 | REST with the records as bodies, through Jackson (Jackson 3, as Quarkus 4 uses) | `rest/`, `config/JsonConfig` |
 | The shared `Invalid request` problem body, including Jackson binding failures through `JsonViolations` | `rest/RestExceptionHandler` |
+| An OpenAPI document whose schemas are the generated JSON Schema | `openapi/RecordbufSchemaFilter`, `<jsonSchema>` in `pom.xml`, `OpenApiScenarios` |
 | Validation: `@Valid` on REST bodies, a validator with its own message interpolator on gRPC | `rest/PetResource`, `config/ValidationConfig`, `grpc/GrpcCalls` |
 | gRPC stubs generated from the proto's `service`s, served by Quarkus's gRPC server | `grpc/PetGrpcService`, `grpc/OrderGrpcService` |
 | gRPC server reflection, so grpcurl works | `quarkus.grpc.server.enable-reflection-service` in `application.properties`, `grpc/GrpcReflectionTest` |
@@ -74,6 +78,7 @@ the gaps):
 ```bash
 curl localhost:8080/pets
 curl localhost:8080/events        # the order event, decoded from Avro
+curl 'localhost:8080/q/openapi?format=json'   # Swagger UI is at /q/swagger-ui
 curl localhost:8080/graphql -H 'content-type: application/json' \
   -d '{"query":"{ pets { name priceCents tags } }"}'
 curl localhost:8080/graphql/schema.graphql    # the schema SmallRye built from the records
@@ -120,6 +125,14 @@ shared 400 `Invalid request` problem body and 404. Quarkus has a mapper of its o
 body that is not JSON arrives as a `WebApplicationException` with Jackson's exception as its cause. A
 `@Valid` argument's violation path starts with the method and parameter names (`create.arg0.name`), so
 the handler drops them to report `name`, as the other samples do.
+
+**OpenAPI: a build-time `OASFilter`.** `quarkus-smallrye-openapi` describes the resources and infers
+schemas from the records, which lose the required fields and constraints of `Pet` and `Order` (they sit
+in the flattened views) and the rules of the `kind` oneof. `openapi/RecordbufSchemaFilter` puts the
+definitions of the generated `petstore.schema.json` in their place. It runs while Quarkus builds the
+app, so the native executable needs nothing extra. SmallRye does not read RESTEasy's
+`@ResponseStatus`, so the two creates declare their 201 again with `@APIResponseSchema`, which takes its
+media type from the class's `@Produces`.
 
 **Validation: `quarkus-hibernate-validator`, and a plain validator for gRPC.** The REST resources put
 `@Valid` on the body, and Quarkus validates the generated records against the Jakarta annotations

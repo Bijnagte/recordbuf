@@ -75,6 +75,7 @@ The proto splits a pet into three views: `PetId` (what identifies it), `PetData`
 | `Timestamp` as `java.time.Instant`, repeated and map fields | `PetMetadata.added_at`, `PetData.tags`, `OrderData.attributes` |
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | **REST** with the records as request and response bodies | `rest/` |
+| An **OpenAPI** document and Swagger UI (springdoc), with the generated [JSON Schema](../reference/json-schema.md) as its component schemas | `jsonSchema = true` in `build.gradle.kts`, `openapi/OpenApiConfig`; served at `/v3/api-docs` and `/swagger-ui.html`. Micronaut and Quarkus do the same with their own OpenAPI libraries |
 | **gRPC** stubs generated from the proto's services, with the records as the messages | `grpc/` extends the generated `PetServiceGrpc` and `OrderServiceGrpc`; `WatchOrder` for server streaming; reflection for grpcurl |
 | **GraphQL** schema and wiring generated from the same proto | `graphql = true` in the `recordbuf` block of `build.gradle.kts`, `graphql/` |
 | A graph edge from a relationship (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids` |

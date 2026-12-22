@@ -17,7 +17,7 @@ second copy of the generated classes on the classpath.
 | Directory | Contents | A sample adds it when it serves |
 |---|---|---|
 | `src/common/java` | `PetStoreTarget`, `PetStoreFixtures`, `ExternalTarget`, the subscription clients, and the HTTP, JSON and GraphQL helpers | always |
-| `src/rest/java` | `RestScenarios`, `EventScenarios`, `RestFixtures` | REST |
+| `src/rest/java` | `RestScenarios`, `EventScenarios`, `OpenApiScenarios`, `RestFixtures` | REST |
 | `src/grpc/java` | `GrpcScenarios` | gRPC |
 | `src/graphql/java` | `GraphQlQueryScenarios`, `GraphQlMutationScenarios`, `GraphQlFederationScenarios`, `GraphQlSubscriptionScenarios`, `GraphQlFixtures` | GraphQL |
 
@@ -30,7 +30,8 @@ mutations over the generated input types, federation, and subscriptions.
 
 The suite needs `recordbuf-json` (the Jackson module) and the sample's generated records on the test
 classpath, plus JUnit 5. `GrpcScenarios` also needs a network gRPC transport (`grpc-netty` or
-`grpc-netty-shaded`) next to the generated stubs. The `common` directory uses the JDK's `HttpClient`
+`grpc-netty-shaded`) next to the generated stubs, and `OpenApiScenarios` needs networknt's
+`json-schema-validator` and the generated `petstore.schema.json` (`jsonSchema = true`). The `common` directory uses the JDK's `HttpClient`
 and `WebSocket` only.
 
 ## Binding a sample
@@ -79,6 +80,10 @@ fixtures are not an address, so the binding picks them), and the test run is giv
 
 A missing property fails with a message that names it.
 
+`OpenApiScenarios` has two more methods to implement, `openApiPath()` and `swaggerUiPath()`: every
+framework serves the document somewhere else. It checks that the component schemas are exactly the
+ones recordbuf generated, so all the REST samples publish the same model.
+
 ## Subscriptions
 
 Spring and DGS (which runs on Spring for GraphQL) serve a GraphQL subscription as server-sent events and Micronaut and SmallRye serve it over
@@ -125,6 +130,7 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 |---|---|---|---|---|
 | `RestScenarios` | yes | n/a (no REST) | yes | yes |
 | `EventScenarios` | yes | n/a (no REST) | yes | yes |
+| `OpenApiScenarios` | yes (springdoc) | n/a (no REST) | yes (Micronaut OpenAPI) | yes (SmallRye OpenAPI) |
 | `GrpcScenarios` | yes | n/a (no gRPC) | yes | partial: 12 of 14 (INTERNAL, not UNKNOWN, for an undecodable request) |
 | `GraphQlQueryScenarios` | yes | yes | yes | yes (`kind` is the `PetDataKind` union through `@Union` and `@Name` on the sealed interface) |
 | `GraphQlMutationScenarios` | yes | yes | yes | partial: 4 of 8 (`deletePet`, `advanceOrder` and both `placeOrder` scenarios; SmallRye reads the `kind` oneof input of `createPet` and `updatePet` flat) |

@@ -10,12 +10,16 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
 import java.util.UUID;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponseSchema;
 import org.jboss.resteasy.reactive.ResponseStatus;
 import org.jboss.resteasy.reactive.RestPath;
 
 /** REST endpoints for orders. */
 @Path("/orders")
+@Produces(MediaType.APPLICATION_JSON)
 class OrderResource {
 
   private final OrderService orders;
@@ -26,6 +30,7 @@ class OrderResource {
 
   @POST
   @ResponseStatus(201)
+  @APIResponseSchema(value = Order.class, responseCode = "201")
   public Order place(@Valid PlaceOrderRequest request) {
     return orders.place(request);
   }

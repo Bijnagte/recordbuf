@@ -50,8 +50,12 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-graphql")
     // Only apps that serve federation entities need this: it adds _entities and _service.
     implementation(libs.federation.graphql.java.support)
+    // Serves the OpenAPI document of the REST endpoints at /v3/api-docs, and Swagger UI.
+    implementation(libs.springdoc.openapi.starter.webmvc.ui)
 
     testImplementation("io.grpc:grpc-inprocess")
+    // Checks real responses against the served OpenAPI schemas.
+    testImplementation(libs.json.schema.validator)
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-graphql-test")
@@ -72,6 +76,10 @@ recordbuf {
             // for GraphQL scans for graphql/**/*.graphqls. The test-only legacy proto
             // (src/test/proto) stays without it.
             graphql = true
+            // The JSON Schema of the records' Jackson JSON
+            // (jsonschema/<java package path>/petstore.schema.json, also in the resources). It is
+            // what openapi/OpenApiConfig serves as the OpenAPI document's component schemas.
+            jsonSchema = true
         }
     }
 }
