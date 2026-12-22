@@ -12,6 +12,8 @@ plugins {
 apply plugin: 'java-library'
 
 jmh {
+    // benchmarks/run_benchmarks.py reads the JSON results.
+    resultFormat = 'JSON'
     // Allocation profiler: measures bytes allocated per operation.
     profilers = ['gc']
     // A failing benchmark (a setup assertion) fails the build instead of leaving its rows out.

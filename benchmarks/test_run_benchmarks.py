@@ -1,0 +1,53 @@
+import unittest
+
+import run_benchmarks as bench
+
+
+def score(ops, alloc=100.0):
+    return (ops, 0.0, alloc)
+
+
+class VerdictTest(unittest.TestCase):
+    def test_proto_passes_at_parity(self):
+        self.assertEqual("Pass", bench.proto_verdict(score(10, 120), score(10), score(9)))
+
+    def test_proto_names_every_miss(self):
+        verdict = bench.proto_verdict(score(8, 121), score(10), score(8))
+        self.assertEqual("**Miss:** slower, not above interop, allocates more", verdict)
+
+    def test_avro_encode_needs_most_of_the_gap_to_native(self):
+        self.assertEqual("Pass", bench.avro_encode_verdict(score(18), score(10), score(20)))
+        self.assertEqual("**Miss**", bench.avro_encode_verdict(score(17), score(10), score(20)))
+
+    def test_avro_encode_must_beat_the_converter_when_native_is_slower(self):
+        self.assertEqual("**Miss**", bench.avro_encode_verdict(score(10), score(10), score(9)))
+        self.assertEqual("Pass", bench.avro_encode_verdict(score(11), score(10), score(9)))
+
+    def test_avro_decode_needs_a_quarter_more_than_the_converter(self):
+        self.assertEqual("Pass", bench.avro_decode_verdict(score(125), score(100)))
+        self.assertEqual("**Miss**", bench.avro_decode_verdict(score(124), score(100)))
+
+
+class ReportTest(unittest.TestCase):
+    def test_missing_result_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            bench.get({}, "Order", "encode", "small")
+
+    def test_region_is_replaced_and_the_rest_kept(self):
+        page = "a\n<!-- x:start -->\nold\n<!-- x:end -->\nb\n"
+        self.assertEqual(
+            "a\n<!-- x:start -->\n\nnew\n\n<!-- x:end -->\nb\n",
+            bench.replace_region(page, "x", "new"),
+        )
+
+    def test_missing_marker_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            bench.replace_region("no markers", "x", "new")
+
+    def test_sizes_are_read_from_the_source(self):
+        source = "static final int ORDER_LARGE_PROTO_BYTES = 42;"
+        self.assertEqual({("Order", "large"): 42}, bench.proto_sizes(source))
+
+
+if __name__ == "__main__":
+    unittest.main()

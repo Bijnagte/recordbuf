@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Runs the JMH benchmarks and writes the result file and the tables of the docs page.
+
+Usage, from anywhere in the repo:
+
+    python3 benchmarks/run_benchmarks.py             # stop oMLX, run everything, report
+    python3 benchmarks/run_benchmarks.py --render-only   # report from the last run's JSON
+
+A local oMLX server is stopped for the run and started again afterwards. Do not run this from an
+agent that uses a local model: it would stop its own server.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MODULES = ["benchmarks", "benchmarks-avro-native"]
+RESULTS = ROOT / "benchmarks/results/2026-workloads.md"
+PAGE = ROOT / "site/docs/reference/performance.md"
+WORKLOADS = ROOT / "benchmarks/src/jmh/java/bijnagte/recordbuf/benchmarks/Workloads.java"
+PACKAGE = "bijnagte.recordbuf.benchmarks."
+
+# label, benchmark class suffix, size parameter
+ROWS = [
+    ("Small (3 fields)", "SmallMessage", None),
+    ("Conformance (all field types)", "Conformance", None),
+    ("Order, small", "Order", "small"),
+    ("Order, large", "Order", "large"),
+    ("Event, small", "Event", "small"),
+    ("Event, large", "Event", "large"),
+    ("Config, small", "Config", "small"),
+    ("Config, large", "Config", "large"),
+]
+
+
+def load(files):
+    """Maps (class, method, size) to (ops/s, error, bytes allocated per op)."""
+    scores, runs = {}, []
+    for file in files:
+        for run in json.loads(Path(file).read_text()):
+            name, method = run["benchmark"].removeprefix(PACKAGE).rsplit(".", 1)
+            size = run.get("params", {}).get("size")
+            alloc = next(
+                v["score"] for k, v in run["secondaryMetrics"].items() if k.endswith("gc.alloc.rate.norm")
+            )
+            metric = run["primaryMetric"]
+            scores[(name.removesuffix("Benchmark"), method, size)] = (
+                metric["score"],
+                float(metric["scoreError"]),
+                alloc,
+            )
+            runs.append(run)
+    return scores, runs
+
+
+def get(scores, name, method, size):
+    try:
+        return scores[(name, method, size)]
+    except KeyError:
+        raise SystemExit(f"no result for {name}Benchmark.{method} (size={size})") from None
+
+
+def proto_verdict(ours, java, interop):
+    """At least as fast as protobuf-java, faster than interop, under 20% more allocation."""
+    misses = []
+    if ours[0] < java[0]:
+        misses.append("slower")
+    if ours[0] <= interop[0]:
+        misses.append("not above interop")
+    if ours[2] > 1.2 * java[2]:
+        misses.append("allocates more")
+    return "Pass" if not misses else "**Miss:** " + ", ".join(misses)
+
+
+def avro_encode_verdict(wrapper, converter, native):
+    bar = converter[0] + 0.8 * max(native[0] - converter[0], 0)
+    return "Pass" if wrapper[0] >= bar and wrapper[0] > converter[0] else "**Miss**"
+
+
+def avro_decode_verdict(wrapper, converter):
+    return "Pass" if wrapper[0] >= 1.25 * converter[0] else "**Miss**"
+
+
+def ops(score):
+    value = score[0]
+    return f"{value / 1e6:.2f}M" if value >= 1e6 else f"{value / 1e3:.1f}K"
+
+
+def table(header, rows):
+    lines = ["| " + " | ".join(header) + " |"]
+    lines.append("| --- |" + " ---: |" * (len(header) - 2) + " --- |")
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return "\n".join(lines)
+
+
+def proto_sizes(source):
+    return {
+        (family.title(), size.lower()): int(n)
+        for family, size, n in re.findall(r"(\w+?)_(SMALL|LARGE)_PROTO_BYTES = (\d+);", source)
+    }
+
+
+def summary(scores, sizes):
+    """The headline: how many times protobuf-java's throughput recordbuf reaches."""
+    rows = []
+    for label, name, size in ROWS:
+        ratios = [
+            get(scores, name, ours, size)[0] / get(scores, name, java, size)[0]
+            for ours, java in [("encode", "protoEncodeUncached"), ("decode", "protoDecode")]
+        ]
+        length = sizes.get((name, size))
+        rows.append([label, str(length) if length else "-"] + [f"{r:.2f}x" for r in ratios])
+    header = ["Message", "Protobuf bytes", "Encode", "Decode"]
+    lines = table(header, rows).split("\n")
+    lines[1] = "| --- | ---: | ---: | ---: |"
+    return "\n".join(lines)
+
+
+def tables(scores):
+    encode, decode, avro_encode, avro_decode = [], [], [], []
+    for label, name, size in ROWS:
+        ours = get(scores, name, "encode", size)
+        java = get(scores, name, "protoEncodeUncached", size)
+        reused = get(scores, name, "protoEncode", size)
+        interop = get(scores, name, "interopEncode", size)
+        encode.append(
+            [label, ops(ours), ops(java), ops(reused), ops(interop),
+             f"{ours[2]:.0f} / {java[2]:.0f}", proto_verdict(ours, java, interop)]
+        )
+        ours = get(scores, name, "decode", size)
+        java = get(scores, name, "protoDecode", size)
+        interop = get(scores, name, "interopDecode", size)
+        decode.append(
+            [label, ops(ours), ops(java), ops(interop),
+             f"{ours[2]:.0f} / {java[2]:.0f}", proto_verdict(ours, java, interop)]
+        )
+        avro = "Avro" + name
+        for direction, out in [("Encode", avro_encode), ("Decode", avro_decode)]:
+            wrapper = get(scores, avro, "wrapper" + direction, size)
+            converter = get(scores, avro, "converter" + direction, size)
+            native = get(scores, avro, "native" + direction, size)
+            verdict = (
+                avro_encode_verdict(wrapper, converter, native)
+                if direction == "Encode"
+                else avro_decode_verdict(wrapper, converter)
+            )
+            out.append(
+                [label, ops(wrapper), ops(converter), ops(native),
+                 f"{wrapper[2]:.0f} / {converter[2]:.0f} / {native[2]:.0f}", verdict]
+            )
+    avro_header = ["Message", "Wrapper", "Converter", "Native", "B/op (W / C / N)", "Bar"]
+    return "\n\n".join(
+        [
+            "### Protobuf encode",
+            table(["Message", "recordbuf", "protobuf-java", "protobuf-java, reused instance",
+                   "via interop", "B/op (ours / Java)", "Bar"], encode),
+            "### Protobuf decode",
+            table(["Message", "recordbuf", "protobuf-java", "via interop",
+                   "B/op (ours / Java)", "Bar"], decode),
+            "### Avro encode",
+            table(avro_header, avro_encode),
+            "### Avro decode",
+            table(avro_header, avro_decode),
+        ]
+    )
+
+
+def replace_region(text, name, body):
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    if start not in text or end not in text:
+        raise SystemExit(f"markers for region '{name}' are missing")
+    head, rest = text.split(start, 1)
+    tail = rest.split(end, 1)[1]
+    return f"{head}{start}\n\n{body}\n\n{end}{tail}"
+
+
+def output(*command):
+    done = subprocess.run(command, capture_output=True, text=True, cwd=ROOT, check=False)
+    return (done.stdout or done.stderr).strip()
+
+
+def environment(runs):
+    machine = output("sysctl", "-n", "machdep.cpu.brand_string") or platform.processor()
+    memory = output("sysctl", "-n", "hw.memsize")
+    memory = f", {int(memory) // 2**30} GiB" if memory.isdigit() else ""
+    run = runs[0]
+    return "\n".join(
+        [
+            f"- Measured {datetime.date.today()} at commit `{output('git', 'rev-parse', '--short', 'HEAD')}`.",
+            f"- Machine: {machine}{memory}, {platform.system()} {platform.release()} ({platform.machine()}).",
+            f"- JDK {run['jdkVersion']} ({run['vmName']}), JMH {run['jmhVersion']}.",
+            f"- Throughput mode, {run['warmupIterations']} x {run['warmupTime']} warmup, "
+            f"{run['measurementIterations']} x {run['measurementTime']} measurement, "
+            f"{run['forks']} fork, `gc` profiler.",
+        ]
+    )
+
+
+def report():
+    files = [ROOT / module / "build/results/jmh/results.json" for module in MODULES]
+    scores, runs = load(files)
+    head = summary(scores, proto_sizes(WORKLOADS.read_text()))
+    body, env = tables(scores), environment(runs)
+    raw = "\n".join(
+        f"{run['benchmark'].removeprefix(PACKAGE)} {run.get('params', {}).get('size', '')} "
+        f"{run['primaryMetric']['score']:.0f} +- {float(run['primaryMetric']['scoreError']):.0f} ops/s"
+        for run in runs
+    )
+    page = replace_region(PAGE.read_text(), "benchmarks-summary", head)
+    page = replace_region(page, "benchmarks-tables", env + "\n\n" + body)
+    RESULTS.write_text(
+        "# Workload benchmarks\n\nWritten by `python3 benchmarks/run_benchmarks.py`.\n\n"
+        f"{env}\n\n## recordbuf against protobuf-java\n\n{head}\n\n{body}\n\n"
+        f"## All scores\n\n```\n{raw}\n```\n"
+    )
+    PAGE.write_text(page)
+    print(f"wrote {RESULTS.relative_to(ROOT)} and {PAGE.relative_to(ROOT)}")
+
+
+def port_open(port):
+    with socket.socket() as sock:
+        sock.settimeout(1)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def run_benchmarks():
+    port = int(os.environ.get("OMLX_PORT", "8000"))
+    omlx = shutil.which("omlx") or str(Path.home() / ".omlx/bin/omlx")
+    was_up = port_open(port)
+    if was_up:
+        subprocess.run([omlx, "stop"], check=True)
+    try:
+        for _ in range(30):
+            if not port_open(port):
+                break
+            time.sleep(1)
+        else:
+            raise SystemExit(f"something still listens on port {port}; stop it and retry")
+        command = ["./gradlew", "--no-parallel"]
+        for module in MODULES:
+            command += [f":recordbuf-{module}:jmh", "--rerun"]
+        subprocess.run(command, cwd=ROOT, check=True)
+    finally:
+        if was_up:
+            subprocess.run([omlx, "start"], check=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--render-only", action="store_true", help="report from existing JSON")
+    if not parser.parse_args().render_only:
+        run_benchmarks()
+    report()
+
+
+if __name__ == "__main__":
+    main()

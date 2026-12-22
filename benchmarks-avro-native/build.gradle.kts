@@ -23,6 +23,8 @@ java {
 }
 
 jmh {
+    // benchmarks/run_benchmarks.py reads the JSON results.
+    resultFormat.set("JSON")
     // Allocation profiler: measures bytes allocated per operation.
     profilers.add("gc")
     // A failing benchmark (a setup assertion) fails the build instead of leaving its rows out.
@@ -60,9 +62,11 @@ dependencies {
     errorprone(libs.error.prone.core)
 }
 
-// The Avro datum codec the wrapper benchmarks use too, compiled here from where it is committed.
+// The Avro datum codec and the workload builders the wrapper benchmarks use too, compiled here from where it is committed.
 tasks.named<JavaCompile>("compileJmhJava") {
-    source(fileTree("../benchmarks/src/jmh/java") { include("**/AvroDatumCodec.java") })
+    source(fileTree("../benchmarks/src/jmh/java") {
+        include("**/AvroDatumCodec.java", "**/Workloads.java")
+    })
     options.errorprone {
         disableAllChecks = true
     }

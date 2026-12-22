@@ -31,12 +31,14 @@ public class SmallMessageBenchmark {
   private BenchmarkSmall record;
   private byte[] encoded;
   private bijnagte.recordbuf.benchmarks.BenchmarkSmall proto;
+  private ProtoSizeCache sizes;
 
   @Setup
   public void setup() throws IOException {
     record = new BenchmarkSmall(42, "test", List.of("a", "b", "c"), null, UnknownFields.empty());
     encoded = record.toByteArray();
     proto = BenchmarkSmall.Interop.to(record);
+    sizes = new ProtoSizeCache(proto);
   }
 
   @Benchmark
@@ -67,6 +69,13 @@ public class SmallMessageBenchmark {
   @Benchmark
   public bijnagte.recordbuf.benchmarks.BenchmarkSmall protoDecode() throws IOException {
     return bijnagte.recordbuf.benchmarks.BenchmarkSmall.parseFrom(encoded);
+  }
+
+  /** protobuf-java with its stored sizes cleared, as for a newly built message. */
+  @Benchmark
+  public byte[] protoEncodeUncached() {
+    sizes.clear();
+    return proto.toByteArray();
   }
 
   /** Encode path through interop: record → protobuf-java → bytes. */
