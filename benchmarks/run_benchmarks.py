@@ -28,6 +28,10 @@ RESULTS = ROOT / "benchmarks/results/2026-workloads.md"
 PAGE = ROOT / "site/docs/reference/performance.md"
 WORKLOADS = ROOT / "benchmarks/src/jmh/java/bijnagte/recordbuf/benchmarks/Workloads.java"
 PACKAGE = "bijnagte.recordbuf.benchmarks."
+# The commit that was measured, so that a later --render-only still names it.
+MEASURED = ROOT / "benchmarks/build/results/jmh/commit.txt"
+# Bars in the docs theme's teal, the reference line in grey.
+CHART_STYLE = '%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%'
 
 # label, benchmark class suffix, size parameter
 ROWS = [
@@ -183,6 +187,7 @@ def chart(title, unit, values, reference):
     return "\n".join(
         [
             "```mermaid",
+            CHART_STYLE,
             "xychart-beta horizontal",
             f'    title "{title}"',
             f"    x-axis [{labels}]",
@@ -237,7 +242,7 @@ def environment(runs):
     run = runs[0]
     return "\n".join(
         [
-            f"- Measured {datetime.date.today()} at commit `{output('git', 'rev-parse', '--short', 'HEAD')}`.",
+            f"- Measured {datetime.date.today()} at commit `{MEASURED.read_text().strip()}`.",
             f"- Machine: {machine}{memory}, {platform.system()} {platform.release()} ({platform.machine()}).",
             f"- JDK {run['jdkVersion']} ({run['vmName']}), JMH {run['jmhVersion']}.",
             f"- Throughput mode, {run['warmupIterations']} x {run['warmupTime']} warmup, "
@@ -290,7 +295,9 @@ def run_benchmarks():
         command = ["./gradlew", "--no-parallel"]
         for module in MODULES:
             command += [f":recordbuf-{module}:jmh", "--rerun"]
+        commit = output("git", "rev-parse", "--short", "HEAD")
         subprocess.run(command, cwd=ROOT, check=True)
+        MEASURED.write_text(commit + "\n")
     finally:
         if was_up:
             subprocess.run([omlx, "start"], check=False)

@@ -13,6 +13,7 @@ recordbuf is faster. The table gives the protobuf multiples as numbers.
 <!-- benchmarks-summary:start -->
 
 ```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
     title "Protobuf encode"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
@@ -22,6 +23,7 @@ xychart-beta horizontal
 ```
 
 ```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
     title "Protobuf decode"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
@@ -31,6 +33,7 @@ xychart-beta horizontal
 ```
 
 ```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
     title "Avro encode"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
@@ -40,6 +43,7 @@ xychart-beta horizontal
 ```
 
 ```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
     title "Avro decode"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
