@@ -11,6 +11,7 @@ import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
@@ -266,14 +267,22 @@ public final class JsonSchemaGenerator {
     if (shape instanceof FieldShape.Map map) {
       schema = mapper.createObjectNode();
       schema.put("type", "object");
-      schema.set("additionalProperties", elementSchema(map.value(), null));
+      schema.set("additionalProperties", elementSchema(map.value(), c == null ? null : c.values()));
+      // A property name is always a string, so only a string key's constraints carry over.
+      if (c != null && c.keys() != null && map.key().proto() == ProtoScalar.STRING) {
+        ObjectNode names = mapper.createObjectNode();
+        JsonSchemaConstraints.applyToString(c.keys(), names);
+        if (!names.isEmpty()) {
+          schema.set("propertyNames", names);
+        }
+      }
       JsonSchemaConstraints.applyToMap(c, schema);
       return schema;
     }
     if (f.isRepeated()) {
       schema = mapper.createObjectNode();
       schema.put("type", "array");
-      schema.set("items", elementSchema(shape, null));
+      schema.set("items", elementSchema(shape, c == null ? null : c.items()));
       JsonSchemaConstraints.applyToList(c, schema);
       return schema;
     }

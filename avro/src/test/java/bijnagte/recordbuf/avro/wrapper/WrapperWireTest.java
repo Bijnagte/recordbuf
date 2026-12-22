@@ -131,7 +131,7 @@ class WrapperWireTest {
   private static UnknownFields everyWireType() {
     return UnknownFields.of(
         List.of(
-            new UnknownField(1, WireType.I32, new byte[] {(byte) 0x96, 0x01}),
+            new UnknownField(1, WireType.VARINT, new byte[] {(byte) 0x96, 0x01}),
             new UnknownField(2, WireType.I64, new byte[] {1, 2, 3, 4, 5, 6, 7, 8}),
             new UnknownField(3, WireType.LENGTH_DELIMITED, new byte[] {3, 'a', 'b', 'c'}),
             new UnknownField(4, WireType.START_GROUP, new byte[] {}),
@@ -194,7 +194,7 @@ class WrapperWireTest {
   void unknownFieldsRejectAValueThatIsNotTheBytesBranch() throws IOException {
     GenericData.Record written = new GenericData.Record(ENTRY_SCHEMA);
     written.put("number", 1);
-    written.put("wireType", "I32");
+    written.put("wireType", "VARINT");
     written.put("value", 5L);
     GenericData.Array<GenericData.Record> datum = new GenericData.Array<>(1, UNKNOWN);
     datum.add(written);

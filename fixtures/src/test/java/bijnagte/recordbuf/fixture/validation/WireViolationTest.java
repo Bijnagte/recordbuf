@@ -224,7 +224,7 @@ class WireViolationTest {
             "owner.at",
             "history[1].at",
             "history[2].ref",
-            "byId.at",
+            "byId[k].at",
             "chosen.at",
             "ref",
             "at"),
@@ -232,6 +232,21 @@ class WireViolationTest {
     for (ConstraintViolation<?> v : e.getConstraintViolations()) {
       assertSame(Ledger.class, v.getRootBeanClass());
     }
+  }
+
+  @Test
+  void aMapValueViolationNamesTheKeyEvenWhenTheValueComesFirst() throws IOException {
+    byte[] missingAt = stampBytes(false, null);
+    byte[] valueFirst = concat(messageBytes(2, missingAt), stringFieldBytes(1, "late"));
+    byte[] noKey = messageBytes(2, missingAt);
+
+    RecordViolationException e =
+        assertThrows(
+            RecordViolationException.class,
+            () ->
+                LedgerCodec.decode(concat(messageBytes(3, valueFirst), messageBytes(3, noKey))));
+
+    assertEquals(List.of("byId[late].at", "byId[].at", "at"), paths(e));
   }
 
   @Test
@@ -283,14 +298,15 @@ class WireViolationTest {
   }
 
   @Test
-  void badMapKeyAndValue_areReportedUnderTheMapProperty() throws IOException {
+  void badMapKey_isReportedOnTheMapAndABadValueUnderItsKey() throws IOException {
     // by_uid (field 1): a UUID key; links (field 2): a URI value.
     byte[] wire = concat(mapEntryBytes(1, "not-a-uuid", "v"), mapEntryBytes(2, "k", "ht!tp://bad"));
 
     RecordViolationException e =
         assertThrows(RecordViolationException.class, () -> MapFormatFieldsCodec.decode(wire));
 
-    assertEquals(List.of("byUid", "links"), paths(e));
+    // A bad key is the map's violation; a bad value is its entry's.
+    assertEquals(List.of("byUid", "links[k]"), paths(e));
     assertSame(MapFormatFields.class, e.recordClass());
   }
 

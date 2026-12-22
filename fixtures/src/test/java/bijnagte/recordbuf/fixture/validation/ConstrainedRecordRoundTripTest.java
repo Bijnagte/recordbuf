@@ -5,11 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
 import bijnagte.recordbuf.fixture.validation.rec.Account;
 import bijnagte.recordbuf.fixture.validation.rec.Address;
+import bijnagte.recordbuf.fixture.validation.rec.Elements;
+import bijnagte.recordbuf.fixture.validation.rec.Ledger;
 import bijnagte.recordbuf.fixture.validation.rec.Plain;
+import bijnagte.recordbuf.fixture.validation.rec.Stamp;
+import bijnagte.recordbuf.runtime.ProtobufMessage;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,6 +47,45 @@ class ConstrainedRecordRoundTripTest {
         account(new Account.Contact.PhoneValue("555")),
         account(new Account.Contact.HandleValue("@ada")),
         account(null));
+  }
+
+  /** Constrained elements, and a map whose decoder holds a value's violations until its key. */
+  private static List<Record> containers() {
+    Stamp stamp =
+        Stamp.builder()
+            .at(Instant.parse("2020-01-01T00:00:00Z"))
+            .ref(UUID.fromString("9b2f3c1e-4d5a-7f60-8e9b-1c2d3e4f5a6b"))
+            .build();
+    return List.of(
+        Elements.builder().build(),
+        Elements.builder()
+            .emails(List.of("ada@example.com", "bob@example.com"))
+            .scores(List.of(0, 100))
+            .visits(List.of(Instant.parse("2020-01-01T00:00:00Z")))
+            .stock(Map.of("apples", 3L))
+            .places(Map.of("home", Address.builder().street("3 Main St").build()))
+            .build(),
+        Ledger.builder()
+            .owner(stamp)
+            .history(List.of(stamp))
+            .byId(Map.of("k", stamp))
+            .pick(new Ledger.Pick.LabelValue("l"))
+            .at(stamp.at())
+            .build());
+  }
+
+  @Test
+  void constrainedContainersRoundTrip() throws Exception {
+    AvroBinaryFormat avro = new AvroBinaryFormat();
+    for (Record record : containers()) {
+      byte[] wire = ((ProtobufMessage) record).toByteArray();
+      assertEquals(
+          record,
+          record instanceof Elements ? Elements.fromBytes(wire) : Ledger.fromBytes(wire));
+      assertEquals(
+          record, MAPPER.readValue(MAPPER.writeValueAsString(record), record.getClass()));
+      assertEquals(record, avro.deserialize(avro.serialize(record), record.getClass()));
+    }
   }
 
   @Test

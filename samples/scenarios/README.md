@@ -127,7 +127,7 @@ resource, `SchemaShapeTest`, `UnknownFieldsTest`) stays in each sample as a fram
 | `EventScenarios` | yes | n/a (no REST) | yes | yes |
 | `GrpcScenarios` | yes | n/a (no gRPC) | yes | partial: 12 of 14 (INTERNAL, not UNKNOWN, for an undecodable request) |
 | `GraphQlQueryScenarios` | yes | yes | yes | yes (`kind` is the `PetDataKind` union through `@Union` and `@Name` on the sealed interface) |
-| `GraphQlMutationScenarios` | yes | yes | yes | partial: 3 of 8 (`deletePet`, `advanceOrder` and the `not_empty` `placeOrder`; SmallRye reads the `kind` oneof input of `createPet` and `updatePet` flat, and cannot bind `placeOrder`'s `attributes` map) |
+| `GraphQlMutationScenarios` | yes | yes | yes | partial: 4 of 8 (`deletePet`, `advanceOrder` and both `placeOrder` scenarios; SmallRye reads the `kind` oneof input of `createPet` and `updatePet` flat) |
 | `GraphQlFederationScenarios` | yes | yes | yes | yes (`@Key` on `Pet` and `Order`, from the proto's `java_annotation`) |
 | `GraphQlSubscriptionScenarios` | yes | yes | yes | yes (its data is created over REST) |
 

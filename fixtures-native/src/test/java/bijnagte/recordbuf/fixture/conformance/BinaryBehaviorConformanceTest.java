@@ -353,7 +353,7 @@ class BinaryBehaviorConformanceTest {
           List<UnknownField> unknown = record.unknownFields().fields();
           assertEquals(1, unknown.size(), "unknown fields of the decoded record");
           assertEquals(UNDECLARED_FIELD_501, unknown.get(0).fieldNumber());
-          assertEquals(WireType.I32, unknown.get(0).wireType(), "a varint");
+          assertEquals(WireType.VARINT, unknown.get(0).wireType(), "a varint");
           assertEquals(1L, unknown.get(0).asLong());
           assertArrayEquals(input, encode(record), "output is not the same wire format");
         });
@@ -387,9 +387,9 @@ class BinaryBehaviorConformanceTest {
             assertEquals(UNKNOWN_FIELD, field.fieldNumber());
           }
           assertEquals(WireType.LENGTH_DELIMITED, unknown.get(0).wireType());
-          assertEquals(WireType.I32, unknown.get(1).wireType(), "a varint");
+          assertEquals(WireType.VARINT, unknown.get(1).wireType(), "a varint");
           assertEquals(WireType.LENGTH_DELIMITED, unknown.get(2).wireType());
-          assertEquals(WireType.I32, unknown.get(3).wireType(), "a varint");
+          assertEquals(WireType.VARINT, unknown.get(3).wireType(), "a varint");
           assertEquals("abc", unknown.get(0).asString());
           assertEquals(123L, unknown.get(1).asLong());
           assertEquals("def", unknown.get(2).asString());

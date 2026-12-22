@@ -123,7 +123,7 @@ public final class WrapperWire {
 
   private static UnknownField readUnknownField(ResolvingDecoder in) throws IOException {
     int number = 0;
-    WireType wireType = WireType.I32;
+    WireType wireType = WireType.VARINT;
     byte[] value = new byte[0];
     for (Schema.Field field : in.readFieldOrder()) {
       switch (field.pos()) {

@@ -4,6 +4,7 @@ import bijnagte.recordbuf.codegen.ResolutionContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 // ClassInitializationDeadlock is suppressed on this type: the boxed-primitive constants declared
 // below are initialized by the nested Named/Array/Primitive constructors, which reference neither
@@ -15,9 +16,9 @@ import java.util.Set;
  * created with a fully-qualified name and resolves lazily to a short name (with import) or a
  * fully-qualified name — depending on collision — at render time.
  *
- * <p>Three variants: {@link Named} (a {@code FQN} reference), {@link Primitive} (a Java primitive
- * type like {@code int} or {@code void}), and {@link Array} (an element type with {@code []}
- * suffix).
+ * <p>Four variants: {@link Named} (a {@code FQN} reference), {@link Primitive} (a Java primitive
+ * type like {@code int} or {@code void}), {@link Array} (an element type with {@code []} suffix)
+ * and {@link Annotated} (a type argument with type-use annotations).
  *
  * <p>Resolution (R9 of the 003 plan): a {@link Named} in {@code java.lang} or the declaring package
  * renders without an import; every other {@link Named} is imported; a {@code shortName} shared by
@@ -564,6 +565,61 @@ public sealed interface TypeRef extends Formattable {
     @Override
     public Set<TypeRef> referencedTypes() {
       return element().referencedTypes();
+    }
+  }
+
+  /**
+   * A type with type-use annotations, for a type argument: {@code List<@Email String>}. A
+   * declaration's own annotations belong on the declaration's node instead.
+   *
+   * @param annotations the annotations, in order
+   * @param type the annotated type
+   */
+  record Annotated(List<Annotation> annotations, TypeRef type) implements TypeRef {
+
+    public Annotated {
+      annotations = List.copyOf(annotations);
+    }
+
+    @Override
+    public String fqn() {
+      return type.fqn();
+    }
+
+    @Override
+    public String shortName() {
+      return type.shortName();
+    }
+
+    @Override
+    public String render(ResolutionContext ctx) {
+      return annotate(type.render(ctx), t -> t.render(ctx), e -> e.render(ctx));
+    }
+
+    /**
+     * Puts the annotations before the simple name of {@code resolved}, the type as written at this
+     * site: javac rejects a type-use annotation in front of a qualified name, so a type written in
+     * full is {@code java.time.@Past Instant}.
+     *
+     * @param types resolves the annotations' own type references at this site
+     * @param expressions renders the annotations' sub-expression values at this site
+     */
+    public String annotate(
+        String resolved,
+        Function<TypeRef, String> types,
+        Function<Formattable, String> expressions) {
+      int generics = resolved.indexOf('<');
+      int name = resolved.lastIndexOf('.', generics < 0 ? resolved.length() - 1 : generics) + 1;
+      StringBuilder sb = new StringBuilder(resolved.substring(0, name));
+      for (Annotation a : annotations) {
+        sb.append(a.render(types, expressions)).append(' ');
+      }
+      return sb.append(resolved.substring(name)).toString();
+    }
+
+    @Override
+    public Set<TypeRef> referencedTypes() {
+      return Set.of((TypeRef) this);
     }
   }
 }

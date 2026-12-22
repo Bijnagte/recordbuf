@@ -99,6 +99,7 @@ under the field that holds it, and merged with the outer record's own:
 | `min`, `max`, `positive` | `@Min`, `@Max`, `@Positive` | your `Validator` |
 | `past`, `future` | `@Past`, `@Future` | your `Validator` |
 | `valid` | `@Valid` | your `Validator` (cascade) |
+| `items`, `keys`, `values` | the same annotations on the element type: `List<@Email String>` | your `Validator` |
 
 The full list, and which field types each member applies to, is in the
 [options reference](../reference/options.md#validation). A constraint on a field it does not apply to
@@ -181,8 +182,9 @@ validator.validate(data)
 - **A plain proto3 scalar is never "missing" on the wire.** Its absence is indistinguishable from the
   default, so `not_null` is only meaningful where absence is observable: a message, a well-known
   type, an `optional` scalar, a oneof member, or a JSON property.
-- **No element-level constraints yet.** On a repeated or map field you can constrain the collection
-  (`size`, `not_empty`, `valid`), not each element.
+- **Element constraints have their own members.** On a repeated or map field, `size`, `not_empty` and
+  `valid` constrain the collection; `items`, `keys` and `values` constrain each element. Your
+  `Validator` reports the element: `emails[1].<list element>`.
 - **Empty lists and maps are never a violation** of a required value.
 
 ## Next steps

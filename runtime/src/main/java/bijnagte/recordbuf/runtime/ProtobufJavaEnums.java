@@ -44,7 +44,7 @@ public final class ProtobufJavaEnums {
     List<UnknownField> rest = new ArrayList<>();
     for (UnknownField entry : carrier.fields()) {
       FieldDescriptor field = find(fields, entry.fieldNumber());
-      if (field == null || entry.wireType() != WireType.I32) {
+      if (field == null || entry.wireType() != WireType.VARINT) {
         rest.add(entry);
         continue;
       }

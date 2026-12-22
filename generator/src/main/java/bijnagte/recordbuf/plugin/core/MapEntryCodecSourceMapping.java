@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.core;
 
+import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Element;
@@ -11,6 +12,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WireScalar;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -56,6 +58,29 @@ final class MapEntryCodecSourceMapping {
             ? messageValueEncoding(entryRef, f, map, keyWire, keyArg)
             : plainEncoding(entryRef, f, map, keyWire, keyArg);
 
+    List<Element> body =
+        new ArrayList<>(
+            List.of(
+                J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS),
+                emitFieldLocalInit("key", keyWire, TypeRefs.CODEC_DEFAULTS),
+                entryValueLocalInit(map, valueType),
+                J.whileLoop("true")
+                    .body(
+                        J.local(TypeRef.Primitive.INT, "tag", "@T0.readTag(in)", TypeRefs.WIRE),
+                        J.ifThen("tag == 0").body(J.breakLoop()).build(),
+                        J.switchOn("@T0.tagFieldNumber(tag)", TypeRefs.WIRE)
+                            .caseArms(
+                                emitFieldDecodeCase(1, "key", keyWire),
+                                entryValueDecodeCase(f, map, valueType))
+                            .defaultBody(J.expr("unknown.add(in, tag)"))
+                            .build(),
+                        J.blank())
+                    .build()));
+    if (map.value() instanceof FieldShape.Message) {
+      body.add(3, invalidLocalInit());
+    }
+    body.addAll(keyedEntryResult(f, map, entryRef));
+
     return J.classType(entryRef.sub(codecName))
         .javadoc(
             GeneratedDocs.generated(
@@ -96,23 +121,7 @@ final class MapEntryCodecSourceMapping {
                 .returns(entryRef)
                 .param(TypeRefs.CODED_INPUT_STREAM, "in")
                 .thrown(TypeRef.IO_EXCEPTION)
-                .body(
-                    J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS),
-                    emitFieldLocalInit("key", keyWire, TypeRefs.CODEC_DEFAULTS),
-                    entryValueLocalInit(map, valueType),
-                    J.whileLoop("true")
-                        .body(
-                            J.local(TypeRef.Primitive.INT, "tag", "@T0.readTag(in)", TypeRefs.WIRE),
-                            J.ifThen("tag == 0").body(J.breakLoop()).build(),
-                            J.switchOn("@T0.tagFieldNumber(tag)", TypeRefs.WIRE)
-                                .caseArms(
-                                    emitFieldDecodeCase(1, "key", keyWire),
-                                    entryValueDecodeCase(f, map, valueType))
-                                .defaultBody(J.expr("unknown.add(in, tag)"))
-                                .build(),
-                            J.blank())
-                        .build(),
-                    entryResult(f, map, entryRef))
+                .body(body)
                 .build())
         .build();
   }
@@ -312,8 +321,17 @@ final class MapEntryCodecSourceMapping {
   /** The entry decoder's switch arm for the value (field 2). */
   private static Case entryValueDecodeCase(Field f, FieldShape.Map map, TypeRef valueType) {
     return switch (map.value()) {
+      // Held until the whole entry is read: the key that names the violation may follow the value.
       case FieldShape.Message _ ->
-          J.caseArm("2", J.expr("value = @T0.decodeNested(in)", entryValueCodec(f)));
+          J.caseArm(
+              "2",
+              J.tryCatch(
+                  List.of(
+                      J.expr("value = @T0.decodeNested(in)", entryValueCodec(f)),
+                      J.expr("invalid = null")),
+                  TypeRefs.RECORD_VIOLATION_EXCEPTION,
+                  "violation$",
+                  List.of(J.expr("invalid = violation$"))));
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
       case FieldShape.Enum _ ->
           J.caseArm("2", J.expr("value = @T0.forNumber(in.readEnum())", valueType));
@@ -321,15 +339,58 @@ final class MapEntryCodecSourceMapping {
     };
   }
 
+  /** The local holding a message value's violations until the entry is built. */
+  private static Element invalidLocalInit() {
+    return J.local(TypeRefs.RECORD_VIOLATION_EXCEPTION, "invalid", "null")
+        .annotation(Annotation.NULLABLE);
+  }
+
   /**
-   * The entry decoder's return: a message value that was never read becomes the default message.
+   * {@link #entryResult}, reporting the violations of a value that can fail (a message, or a
+   * format-typed scalar) under the entry's key. The key is parsed first, outside the catch: a key
+   * that does not parse is a violation of the map property itself.
    */
-  private static Element entryResult(Field f, FieldShape.Map map, TypeRef.Named entryRef) {
+  private static List<Element> keyedEntryResult(
+      Field f, FieldShape.Map map, TypeRef.Named entryRef) {
     String keyJavaType = map.key().formatJavaType();
     RawExpr key =
         keyJavaType != null
             ? FormatConversions.formatParse(keyJavaType, J.raw("key"))
             : J.raw("key");
+    boolean message = map.value() instanceof FieldShape.Message;
+    if (!message
+        && !(map.value() instanceof FieldShape.Scalar value && value.formatJavaType() != null)) {
+      return List.of(entryResult(f, map, entryRef, key));
+    }
+    List<Element> out = new ArrayList<>();
+    if (keyJavaType != null) {
+      out.add(J.var("parsedKey", "@E0", key));
+      key = J.raw("parsedKey");
+    }
+    List<Element> body = new ArrayList<>();
+    if (message) {
+      body.add(J.ifThen("invalid != null").body(J.throwing("invalid")).build());
+    }
+    body.add(entryResult(f, map, entryRef, key));
+    out.add(
+        J.tryCatch(
+            body,
+            TypeRefs.RECORD_VIOLATION_EXCEPTION,
+            "violation$",
+            List.of(
+                J.throwing(
+                    "@T0.entryViolation(@T1.class, @E2, violation$)",
+                    TypeRefs.VIOLATION_COLLECTOR,
+                    entryRef,
+                    key))));
+    return out;
+  }
+
+  /**
+   * The entry decoder's return: a message value that was never read becomes the default message.
+   */
+  private static Element entryResult(
+      Field f, FieldShape.Map map, TypeRef.Named entryRef, RawExpr key) {
     return switch (map.value()) {
       case FieldShape.Message _ ->
           J.ret(

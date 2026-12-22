@@ -180,6 +180,16 @@ public final class ViolationCollector {
     return nestedAt(collector, recordClass, nested, PathPrefix.key(property, key));
   }
 
+  /**
+   * The violations of a map entry's value under the entry's {@code key}, for an entry decoder,
+   * which does not know the map property: {@link #nested} puts that in front, so {@code at} becomes
+   * {@code [k].at} here and {@code byId[k].at} in the message that holds the map.
+   */
+  public static RecordViolationException entryViolation(
+      Class<?> entryClass, Object key, RecordViolationException value) {
+    return nestedKey(null, entryClass, "", key, value).toException();
+  }
+
   private static <T> ViolationCollector nestedAt(
       @Nullable ViolationCollector collector,
       Class<T> recordClass,

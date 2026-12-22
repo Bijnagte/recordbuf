@@ -14,11 +14,6 @@ class ExternalGraphQlMutationScenariosIT extends GraphQlMutationScenarios {
     return QuarkusTarget.external();
   }
 
-  @Disabled(QuarkusGaps.MAP_INPUT)
-  @Test
-  @Override
-  void placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge() {}
-
   @Disabled(QuarkusGaps.ONEOF_INPUT)
   @Test
   @Override

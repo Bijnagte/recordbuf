@@ -10,7 +10,7 @@
   "presence" : null,
   "unknownFields" : [ {
     "number" : 99,
-    "wireType" : "I32",
+    "wireType" : "VARINT",
     "value" : {
       "bytes" : "ÀÄ\u0007"
     }

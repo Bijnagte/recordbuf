@@ -1,8 +1,6 @@
 package bijnagte.recordbuf.codegen;
 
 import bijnagte.recordbuf.codegen.source.Annotation;
-import bijnagte.recordbuf.codegen.source.Arg;
-import bijnagte.recordbuf.codegen.source.ArgValue;
 import bijnagte.recordbuf.codegen.source.BlankLine;
 import bijnagte.recordbuf.codegen.source.Break;
 import bijnagte.recordbuf.codegen.source.Case;
@@ -29,7 +27,6 @@ import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Return;
 import bijnagte.recordbuf.codegen.source.StaticBlock;
-import bijnagte.recordbuf.codegen.source.StringLiteral;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.Throw;
 import bijnagte.recordbuf.codegen.source.Try;
@@ -700,75 +697,7 @@ public final class SourceRenderer {
 
     /** Render one {@code @Name(args)}, without a trailing separator. */
     private void renderAnnotation(Annotation a, StringBuilder out) {
-      out.append('@').append(typeName(a.type()));
-      if (!a.args().isEmpty()) {
-        out.append('(');
-        for (int i = 0; i < a.args().size(); i++) {
-          if (i > 0) {
-            out.append(", ");
-          }
-          out.append(renderArg(a.args().get(i), a.args().size() == 1));
-        }
-        out.append(')');
-      }
-    }
-
-    /**
-     * Render one annotation argument: the value(s), positionally (no {@code name =}) when the name
-     * is null/blank, or "value" on the annotation's only argument ({@code @A("x", b = 1)} is not
-     * Java), else {@code name = value}. A single value renders bare; several as a {@code {...}}
-     * array literal; each value through {@link #renderArgValue}. GJF owns the final layout.
-     */
-    private String renderArg(Arg arg, boolean onlyArg) {
-      StringBuilder sb = new StringBuilder();
-      String name = arg.name();
-      boolean positional = name == null || name.isBlank() || (onlyArg && "value".equals(name));
-      if (!positional && !arg.values().isEmpty()) {
-        sb.append(name).append('=');
-      }
-      List<ArgValue> vals = arg.values();
-      boolean braced = vals.size() > 1;
-      if (braced) {
-        sb.append('{');
-      }
-      for (int i = 0; i < vals.size(); i++) {
-        if (i > 0) {
-          sb.append(", ");
-        }
-        renderArgValue(vals.get(i), sb);
-      }
-      if (braced) {
-        sb.append('}');
-      }
-      return sb.toString();
-    }
-
-    /**
-     * Render one annotation value. A {@link ArgValue.Str} renders quoted; a {@link ArgValue.Ref}
-     * renders as its collector-resolved type name plus the value's suffix (unquoted: a class
-     * literal is not a string literal, and the resolved name is import- and collision-aware); an
-     * {@link ArgValue.Expr} renders through its own template; an {@link ArgValue.Array} renders
-     * braced whatever its length; a {@link ArgValue.Nested} annotation renders like a top-level
-     * one.
-     */
-    private void renderArgValue(ArgValue value, StringBuilder sb) {
-      switch (value) {
-        case ArgValue.Str s -> sb.append('"').append(StringLiteral.escape(s.text())).append('"');
-        case ArgValue.Lit l -> sb.append(l.text());
-        case ArgValue.Ref r -> sb.append(ci.use(r.ref(), scope())).append(r.suffix());
-        case ArgValue.Expr e -> sb.append(e.expr().render(currentContext()));
-        case ArgValue.Array a -> {
-          sb.append('{');
-          for (int i = 0; i < a.values().size(); i++) {
-            if (i > 0) {
-              sb.append(", ");
-            }
-            renderArgValue(a.values().get(i), sb);
-          }
-          sb.append('}');
-        }
-        case ArgValue.Nested n -> renderAnnotation(n.annotation(), sb);
-      }
+      out.append(a.render(this::typeName, e -> e.render(currentContext())));
     }
 
     private void renderConstructor(Constructor c, StringBuilder out, String enclosing) {

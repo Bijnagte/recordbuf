@@ -414,9 +414,20 @@ message Pet {
 | `positive` | `@Positive` | a signed number |
 | `past`, `future` | `@Past`, `@Future` | a `google.protobuf.Timestamp` |
 | `valid` | `@Valid` (cascade) | a message, a repeated message, a map of messages |
+| `items = {...}` | on the element: `List<@Email String>` | a repeated field |
+| `keys = {...}`, `values = {...}` | on the key or value: `Map<@Size(min = 2) String, @Positive Long>` | a map field |
 
-A constraint on a field it does not apply to fails generation. Repeated and map fields take only
-`not_empty`, `size` and `valid`; element-level constraints are not supported yet. A file that uses no
+A constraint on a field it does not apply to fails generation. On a repeated or map field,
+`not_empty`, `size` and `valid` apply to the collection, and `items`, `keys` and `values` to what it
+holds:
+
+```proto
+repeated string emails = 5 [(recordbuf.constraints) = {size: {max: 3}, items: {email: true}}];
+map<string, int64> stock = 6 [(recordbuf.constraints) = {keys: {size: {min: 2}}, values: {positive: true}}];
+```
+
+An element takes the members a singular field of its type takes, except two: `not_null` (an element
+is always present) and `valid` (set it on the field, where it already cascades). A file that uses no
 constraint generates no Jakarta annotation.
 
 recordbuf never runs a `Validator`. Spring validates a `@Valid @RequestBody` itself; a gRPC service
@@ -431,12 +442,15 @@ every surface, is bad data it can see:
   invisible. Empty lists and maps are never a violation.
 - **Wire decode collects.** An unparseable `java_type` value, a nested record's violations and a
   missing `not_null` field are thrown together, up to `ViolationCollector.MAX_VIOLATIONS` (100), with
-  property paths such as `owner.at`, `history[2].ref` or `byId.at`. Valid input allocates nothing for
+  property paths such as `owner.at`, `history[2].ref` or `byId[k].at`. Valid input allocates nothing for
   this. Truncated or hostile input stays an `IOException` (`InvalidProtocolBufferException`), so it
   can map to a different status. A known field number with an unexpected wire type is kept as an
   unknown field, as protobuf-java does.
 - **JSON reports the first failure.** Jackson stops at the first error; pass it to
   `JsonViolations.translate(e)` (recordbuf-json) to get the same exception with a JSON-property path.
+- **Paths use the names of their surface.** JSON paths use JSON property names, which the client sent;
+  wire decode, the constructor and a `Validator` use the Java component names. The two differ only for
+  a field with `json_name`.
   An explicit JSON `null` on an unconstrained field still means the proto3 default, as the proto3 JSON
   mapping requires.
 

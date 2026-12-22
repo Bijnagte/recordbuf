@@ -1,6 +1,8 @@
 package bijnagte.recordbuf.codegen;
 
+import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.codegen.source.TypeRef.Annotated;
 import bijnagte.recordbuf.codegen.source.TypeRef.Array;
 import bijnagte.recordbuf.codegen.source.TypeRef.Named;
 import bijnagte.recordbuf.codegen.source.TypeRef.Primitive;
@@ -310,6 +312,15 @@ public final class TypeCollector {
       }
       case Array a -> markRenderedThroughContext(a.element());
       case Primitive p -> {}
+      case Annotated a -> {
+        markRenderedThroughContext(a.type());
+        for (Annotation annotation : a.annotations()) {
+          markRenderedThroughContext(annotation.type());
+          annotation
+              .args()
+              .forEach(arg -> arg.referencedTypes().forEach(this::markRenderedThroughContext));
+        }
+      }
     }
   }
 
@@ -364,6 +375,15 @@ public final class TypeCollector {
       case Named n -> resolveNamed(n, scope);
       case Primitive p -> p.fqn();
       case Array a -> resolveTypeRef(a.element(), scope) + "[]";
+      // Resolving the annotations' types here also registers their imports.
+      case Annotated a ->
+          a.annotate(
+              resolveTypeRef(a.type(), scope),
+              t -> resolveTypeRef(t, scope),
+              e -> {
+                accumulate(e.referencedTypes());
+                return e.render(resolutionContext(scope));
+              });
     };
   }
 

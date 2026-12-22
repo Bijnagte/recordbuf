@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.validation.rec.Account;
+import bijnagte.recordbuf.fixture.validation.rec.Elements;
 import bijnagte.recordbuf.fixture.validation.rec.Ledger;
 import bijnagte.recordbuf.fixture.validation.rec.Plain;
 import com.networknt.schema.Schema;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 class JsonSchemaConstraintTest {
 
   private static final Schema ACCOUNT = JsonSchemaRegistry.instance().forRecord(Account.class);
+  private static final Schema ELEMENTS = JsonSchemaRegistry.instance().forRecord(Elements.class);
   private static final Schema LEDGER = JsonSchemaRegistry.instance().forRecord(Ledger.class);
   private static final Schema PLAIN = JsonSchemaRegistry.instance().forRecord(Plain.class);
 
@@ -70,6 +72,15 @@ class JsonSchemaConstraintTest {
           errors.stream().anyMatch(e -> e.startsWith(location)),
           "expected an error at " + location + " in " + errors);
     }
+  }
+
+  @Test
+  void elementConstraintsApplyToItemsKeysAndValues() {
+    accepts(ELEMENTS, "{\"emails\":[\"ada@example.com\"],\"scores\":[0,100],\"stock\":{\"a\":1}}");
+    rejects(ELEMENTS, "{\"emails\":[\"ada@example.com\",\"nope\"]}", "/emails/1");
+    rejects(ELEMENTS, "{\"scores\":[101]}", "/scores/0");
+    rejects(ELEMENTS, "{\"stock\":{\"a\":0}}", "/stock/a");
+    rejects(ELEMENTS, "{\"places\":{\"x\":{\"street\":\"s\"}}}", "/places");
   }
 
   @Test

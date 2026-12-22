@@ -75,14 +75,14 @@ public record UnknownField(int fieldNumber, WireType wireType, byte[] value) {
   }
 
   /**
-   * Read a varint ({@code I32}) or fixed ({@code I64}) value as a 64-bit integer. Does not assert
-   * the proto type; it is a wire-honest read-shape.
+   * Read a varint ({@code VARINT}) or fixed ({@code I64}) value as a 64-bit integer. Does not
+   * assert the proto type; it is a wire-honest read-shape.
    *
    * @throws IllegalStateException if the value is not a varint or fixed value
    */
   public long asLong() {
     return switch (wireType) {
-      case I32 -> varintToLong(value);
+      case VARINT -> varintToLong(value);
       case I64 -> littleEndian64(value);
       case FIXED32 -> littleEndian32(value);
       default ->

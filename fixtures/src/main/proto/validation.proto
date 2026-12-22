@@ -58,3 +58,16 @@ message Stamp {
   google.protobuf.Timestamp at = 1 [(.recordbuf.constraints).not_null = true];
   optional string ref = 2 [(.recordbuf.java_type) = "java.util.UUID"];
 }
+
+// Constraints on what a repeated or map field holds: they sit on the type argument of the component
+// (List<@Email String>), where Hibernate Validator reports each element under its index or key.
+message Elements {
+  repeated string emails = 1 [(.recordbuf.constraints) = {size: {max: 3}, items: {email: true, not_blank: true}}];
+  repeated int32 scores = 2 [(.recordbuf.constraints).items = {min: 0, max: 100}];
+  repeated google.protobuf.Timestamp visits = 3 [(.recordbuf.constraints).items.past = true];
+  map<string, int64> stock = 4 [(.recordbuf.constraints) = {
+    keys: {pattern: {regexp: "[a-z]+", flags: [RECORDBUF_PATTERN_CASE_INSENSITIVE]}}
+    values: {positive: true}
+  }];
+  map<string, Address> places = 5 [(.recordbuf.constraints) = {valid: true, keys: {size: {min: 2}}}];
+}
