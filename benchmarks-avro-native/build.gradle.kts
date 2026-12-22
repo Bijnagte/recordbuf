@@ -29,6 +29,8 @@ jmh {
     profilers.add("gc")
     // A failing benchmark (a setup assertion) fails the build instead of leaving its rows out.
     failOnError = true
+    // -PjmhForks=<n> overrides the single fork of the benchmarks' annotations.
+    providers.gradleProperty("jmhForks").orNull?.let { fork.set(it.toInt()) }
     // -PjmhIncludes=<regex> runs only the matching benchmarks.
     providers.gradleProperty("jmhIncludes").orNull?.let { includes.add(it) }
 }

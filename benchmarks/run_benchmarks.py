@@ -30,6 +30,8 @@ WORKLOADS = ROOT / "benchmarks/src/jmh/java/bijnagte/recordbuf/benchmarks/Worklo
 PACKAGE = "bijnagte.recordbuf.benchmarks."
 # The commit that was measured, so that a later --render-only still names it.
 MEASURED = ROOT / "benchmarks/build/results/jmh/commit.txt"
+# Published numbers average several JVMs: one fork can be an outlier by a third.
+FORKS = 3
 # Bars in the docs theme's teal, the reference line in grey.
 CHART_STYLE = '%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%'
 
@@ -360,7 +362,7 @@ def run_benchmarks():
             time.sleep(1)
         else:
             raise SystemExit(f"something still listens on port {port}; stop it and retry")
-        command = ["./gradlew", "--no-parallel"]
+        command = ["./gradlew", "--no-parallel", f"-PjmhForks={FORKS}"]
         for module in MODULES:
             command += [f":recordbuf-{module}:jmh", "--rerun"]
         commit = output("git", "rev-parse", "--short", "HEAD")
