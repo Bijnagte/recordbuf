@@ -85,9 +85,9 @@ class DynamicWktEmissionTest {
         source.contains("DynamicWkt"),
         "the codec arm must round-trip through the json-module DynamicWkt facade:\n" + source);
     char q = '"';
-    String encodeCall = "DynamicWkt.encode(" + q + "google.protobuf.Value";
+    String sizeCall = "DynamicWkt.nestedSize(" + q + "google.protobuf.Value";
     assertTrue(
-        source.contains(encodeCall),
+        source.contains(sizeCall),
         "the encode arm must reference the WKT's canonical FQN: " + source);
   }
 
