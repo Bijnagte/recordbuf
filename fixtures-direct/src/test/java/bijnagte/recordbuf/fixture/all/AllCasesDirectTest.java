@@ -69,7 +69,7 @@ class AllCasesDirectTest {
   void undeclaredEnumNumbers_rideTheCarrier() throws Exception {
     Enums record = Enums.fromBytes(reference().toByteArray());
 
-    assertNull(record.kind());
+    assertEquals(Enums.Kind.KIND_ZERO, record.kind());
     assertEquals(List.of(Enums.Kind.ALPHA), record.packedKinds());
     assertEquals(List.of(), record.unpackedKinds());
     assertNull(record.choice());
@@ -87,6 +87,16 @@ class AllCasesDirectTest {
     Enums record = Enums.fromBytes(reference().toByteArray());
 
     assertEquals(reference(), ReferenceMessages.parse(ENUMS, record.toByteArray()));
+  }
+
+  /** A plain enum set to its zero constant, or not set, is that constant again after a decode. */
+  @Test
+  void aZeroEnumRoundTrips() throws Exception {
+    Enums set = Enums.builder().kind(Enums.Kind.KIND_ZERO).build();
+
+    assertEquals(Enums.builder().build(), set);
+    assertEquals(set, Enums.fromBytes(set.toByteArray()));
+    assertEquals(Enums.Kind.KIND_ZERO, Enums.fromBytes(new byte[0]).kind());
   }
 
   @Test

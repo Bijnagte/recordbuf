@@ -5,6 +5,7 @@
   "packedHues" : [ ],
   "unpackedKinds" : [ "ALPHA", "NEG", "KIND_ZERO" ],
   "unpackedHues" : [ "HUE_RED" ],
+  "flavor" : "FLAVOR_ZERO",
   "flavors" : [ ],
   "choice" : "picked",
   "picked" : "NEG"

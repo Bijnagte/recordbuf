@@ -38,7 +38,7 @@ import tools.jackson.databind.JsonNode;
 // --8<-- [start:record]
 public record PetData(
     @JsonProperty("name") @NotBlank @Size(max = 64) String name, // (1)
-    @JsonProperty("status") @Nullable PetStatus status,
+    @JsonProperty("status") PetStatus status,
     @JsonProperty("tags") @Size(max = 10) List<String> tags, // (2)
     @JsonProperty("priceCents") @JsonSetter(nulls = Nulls.AS_EMPTY) @Min(0L) long priceCents, // (3)
     @JsonIgnore @JsonProperty("kind$") @Nullable Kind kind,
@@ -60,6 +60,7 @@ public record PetData(
   public PetData {
     @Nullable ViolationCollector violations$ = null;
     violations$ = ViolationCollector.checkNotNull(violations$, name, PetData.class, "name"); // (1)
+    violations$ = ViolationCollector.checkNotNull(violations$, status, PetData.class, "status");
     tags = tags == null ? List.of() : tags;
     ViolationCollector.throwIfAny(violations$); // (2)
     if (unknownFields == null) {
@@ -172,6 +173,7 @@ public record PetData(
       @JsonProperty("cat") @Nullable Cat cat,
       @JsonProperty("bird") @Nullable Bird bird) {
     name = name == null ? "" : name;
+    status = status == null ? PetStatus.forNumber(0) : status;
     Kind kind =
         switch (JsonOneof.select("kind", kindType, List.of("dog", "cat", "bird"), dog, cat, bird)) {
           case 0 -> Objects.requireNonNull(dog);
@@ -195,7 +197,7 @@ public record PetData(
   public static final class Builder {
     private String name = "";
 
-    @Nullable private PetStatus status = null;
+    private PetStatus status = PetStatus.forNumber(0);
 
     @Nullable private List<String> tags;
 
@@ -225,7 +227,7 @@ public record PetData(
       return this;
     }
 
-    public Builder status(@Nullable PetStatus status) {
+    public Builder status(PetStatus status) {
       this.status = status;
       return this;
     }
@@ -312,7 +314,7 @@ public record PetData(
       if (v.kind() instanceof Bird b_) {
         Bird.BirdCodec.writeNested(out, 4, b_, sizes);
       }
-      if (v.status() != null && v.status().getNumber() != 0) {
+      if (v.status().getNumber() != 0) {
         out.writeEnum(5, v.status().getNumber());
       }
       for (var _x : v.tags()) {
@@ -345,7 +347,7 @@ public record PetData(
       if (v.kind() instanceof Bird b_) {
         size += Wire.lenDelimSize(4, Bird.BirdCodec.nestedSize(b_, sizes));
       }
-      if (v.status() != null && v.status().getNumber() != 0) {
+      if (v.status().getNumber() != 0) {
         size += CodedOutputStream.computeInt32Size(5, v.status().getNumber());
       }
       for (var _x : v.tags()) {
@@ -373,7 +375,7 @@ public record PetData(
     private static PetData decodeBody(CodedInputStream in) throws IOException {
       var unknown = UnknownFields.builder();
       String name = CodecDefaults.string();
-      PetStatus status = null;
+      PetStatus status = PetStatus.forNumber(0);
       List<String> tags = null;
       long priceCents = CodecDefaults.int64();
       Kind kind = null;
@@ -397,7 +399,7 @@ public record PetData(
               unknown.add(in, tag);
             } else {
               status =
-                  Wire.enumOrUnknown(unknown, 5, in.readEnum(), PetStatus::forNumberOrNull, status);
+                  Wire.enumOrCurrent(unknown, 5, in.readEnum(), PetStatus::forNumberOrNull, status);
             }
           }
           case 6 -> {

@@ -162,9 +162,7 @@ public final class OrderEventAvro extends RecordWrapper<OrderEvent, OrderEvent.B
       out.writeIndex(0);
       out.writeNull();
     }
-    OrderStatus v1 = r.status();
-    out.writeString(
-        v1 == null ? WrapperValues.firstConstant(OrderStatus.values()).name() : v1.name());
+    out.writeString(r.status().name());
     Instant v2 = r.occurredAt();
     if (v2 != null) {
       out.writeIndex(1);
@@ -278,10 +276,7 @@ public final class OrderEventAvro extends RecordWrapper<OrderEvent, OrderEvent.B
         OrderId v0 = r.orderId();
         result = v0 == null ? null : OrderIdAvro.of(v0);
       }
-      case 1 -> {
-        OrderStatus v1 = r.status();
-        result = v1 == null ? WrapperValues.firstConstant(OrderStatus.values()).name() : v1.name();
-      }
+      case 1 -> result = r.status().name();
       case 2 -> {
         Instant v2 = r.occurredAt();
         result = v2 == null ? null : WrapperValues.timestampMicros(v2);

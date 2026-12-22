@@ -165,13 +165,11 @@ class GraphQlWiringSourceMappingTest {
   }
 
   @Test
-  void anUnsetProto3EnumIsDefaultedToItsZeroValue() {
+  void anEnumIsReadAsTheRecordHoldsIt() {
     String source = squashed(shopWiring());
 
     assertTrue(
-        source.contains(
-            "PetStatus value = Sources.source(env, Pet.class).status(); return value == null ?"
-                + " PetStatus.forNumber(0) : value;"),
+        source.contains("dataFetcher(\"status\", env -> Sources.source(env, Pet.class).status())"),
         source);
   }
 
@@ -589,10 +587,7 @@ class GraphQlWiringSourceMappingTest {
     String source = viewWiring("shop/TagsGraphQlWiring.java", files, GraphQlFixtures.TAGS_FILE);
 
     assertTrue(
-        source.contains(
-            "Labels view = Sources.source(env, Box.class).labels(); if (view == null) { return"
-                + " null; } Grade value = view.grade(); return value == null ? Grade.forNumber(0)"
-                + " : value;"),
+        source.contains("dataFetcher(\"grade\", env -> Sources.source(env, Box.class).grade())"),
         source);
   }
 

@@ -55,6 +55,31 @@ public final class Wire {
   }
 
   /**
+   * {@link #enumOrUnknown} for a plain enum field, which is never null: it starts at its zero
+   * constant.
+   *
+   * @param unknown the decode loop's unknown-field accumulator
+   * @param field the field number
+   * @param number the decoded enum number
+   * @param lookup the enum's exact lookup, {@code null} for an unknown number
+   * @param current the value the field holds so far
+   * @return the constant, or {@code current} when the number is unknown
+   */
+  public static <E> E enumOrCurrent(
+      UnknownFields.Builder unknown,
+      int field,
+      int number,
+      IntFunction<@Nullable E> lookup,
+      E current) {
+    E constant = lookup.apply(number);
+    if (constant == null) {
+      unknown.addVarint(field, number);
+      return current;
+    }
+    return constant;
+  }
+
+  /**
    * The enum a decoded number names, for a singular field: when no constant has the number it is
    * kept in {@code unknown} (so it re-emits) and the field keeps its {@code current} value.
    *

@@ -127,7 +127,7 @@ class AllCasesNativeTest {
     Enums fromBytes =
         Enums.Interop.from(bijnagte.recordbuf.fixture.all.Enums.parseFrom(reference.toByteArray()));
 
-    assertNull(fromInterop.kind());
+    assertEquals(Enums.Kind.KIND_ZERO, fromInterop.kind());
     assertEquals(List.of(Enums.Kind.ALPHA), fromInterop.packedKinds());
     assertEquals(List.of(), fromInterop.unpackedKinds());
     assertNull(fromInterop.choice());

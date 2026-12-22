@@ -43,7 +43,7 @@ public class PetService {
         withData(Pet.builder(), data)
             .petId(PetId.builder().id(UUID.randomUUID()).build())
             .metadata(PetMetadata.builder().addedAt(clock.instant()).build());
-    if (data.status() == null || data.status() == PetStatus.PET_STATUS_UNSPECIFIED) {
+    if (data.status() == PetStatus.PET_STATUS_UNSPECIFIED) {
       stored.status(PetStatus.PET_STATUS_AVAILABLE);
     }
     return pets.save(stored.build());

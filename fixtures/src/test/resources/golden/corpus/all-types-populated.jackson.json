@@ -42,6 +42,8 @@
     "optionalString" : "inner",
     "optionalBytes" : "",
     "optionalNestedEnum" : "BAR",
+    "optionalForeignEnum" : "FOREIGN_FOO",
+    "optionalAliasedEnum" : "ALIAS_FOO",
     "optionalStringPiece" : "",
     "optionalCord" : "",
     "repeatedInt32" : [ 1, 2 ],

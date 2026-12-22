@@ -103,7 +103,6 @@ public record UpdatePetRequest(
 
   @Override
   @JsonProperty("status")
-  @Nullable
   public PetStatus status() {
     return data.status();
   }
@@ -311,7 +310,7 @@ public record UpdatePetRequest(
      * Sets {@code status} on the {@code data} view: on a copy of the view set so far, else on a new
      * one.
      */
-    public Builder status(@Nullable PetStatus status) {
+    public Builder status(PetStatus status) {
       dataBuilder().status(status);
       return this;
     }
