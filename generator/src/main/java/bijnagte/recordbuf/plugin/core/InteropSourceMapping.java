@@ -118,7 +118,7 @@ public final class InteropSourceMapping {
           J.expr("@T0.throwIfAny(@N1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS));
     }
     if (hasEnumField(m)) {
-      method.body(J.var("_unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
+      method.body(J.var("unknown$", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
     }
     for (Field f : m.fields()) {
       method.body(fromLocal(f));
@@ -129,7 +129,7 @@ public final class InteropSourceMapping {
             f.isNullable() ? J.raw("x.has@N0()", cap) : J.raw("x.get@N0Value() != 0", cap);
         method.body(
             J.ifThen("_@N0 == null && @E1", f.javaName(), held)
-                .body(J.expr("_unknown.addVarint(@L0, x.get@N1Value())", f.number(), cap))
+                .body(J.expr("unknown$.addVarint(@L0, x.get@N1Value())", f.number(), cap))
                 .build());
       }
     }
@@ -140,7 +140,7 @@ public final class InteropSourceMapping {
           String cap = Objects.requireNonNull(JavaNames.protobufJavaAccessor(f.name()));
           method.body(
               J.ifThen("@N0 == null && x.has@N1()", "_" + o.name(), cap)
-                  .body(J.expr("_unknown.addVarint(@L0, x.get@N1Value())", f.number(), cap))
+                  .body(J.expr("unknown$.addVarint(@L0, x.get@N1Value())", f.number(), cap))
                   .build());
         }
       }
@@ -164,7 +164,7 @@ public final class InteropSourceMapping {
       // An enum number no constant has rides the carrier as a varint.
       ctorArgs.add(
           J.raw(
-              "@T0.fromProto(x.getUnknownFields()).plus(_unknown.build())",
+              "@T0.fromProto(x.getUnknownFields()).plus(unknown$.build())",
               TypeRefs.UNKNOWN_FIELDS));
     } else {
       ctorArgs.add(J.raw("@T0.fromProto(x.getUnknownFields())", TypeRefs.UNKNOWN_FIELDS));
@@ -201,7 +201,7 @@ public final class InteropSourceMapping {
         // typed from the model: `var` would infer HashMap<Object, Object> from the diamond.
         out.add(J.local(f.type(), local, "new @T0<>()", TypeRefs.HASH_MAP));
         out.add(
-            J.forEachVar("_e", "@E0.entrySet()", mapEntriesFrom(f, map))
+            J.forEachVar("e$", "@E0.entrySet()", mapEntriesFrom(f, map))
                 .body(J.expr("@N0.put(@E1, @E2)", local, mapKeyFrom(map), mapValueFrom(f, map)))
                 .build());
       }
@@ -224,12 +224,12 @@ public final class InteropSourceMapping {
       // A number no constant has stays out of the list: it rides the carrier instead.
       return List.of(
           J.local(f.type(), local, "new @T0<>()", TypeRefs.ARRAY_LIST),
-          J.forEachVar("_e", "x.get@N0ValueList()", cap)
+          J.forEachVar("e$", "x.get@N0ValueList()", cap)
               .body(
-                  J.var("_v", "@T0.forNumberOrNull(_e)", f.elementType()),
-                  J.ifThen("_v != null")
-                      .body(J.expr("@N0.add(_v)", local))
-                      .else_(J.expr("_unknown.addVarint(@L0, _e)", f.number()))
+                  J.var("v$", "@T0.forNumberOrNull(e$)", f.elementType()),
+                  J.ifThen("v$ != null")
+                      .body(J.expr("@N0.add(v$)", local))
+                      .else_(J.expr("unknown$.addVarint(@L0, e$)", f.number()))
                       .build())
               .build());
     }
@@ -271,8 +271,8 @@ public final class InteropSourceMapping {
     String local = "_" + f.javaName();
     return List.of(
         J.local(f.type(), local, "new @T0<>()", TypeRefs.ARRAY_LIST),
-        J.forEachVar("_e", "@E0", protobufList)
-            .body(J.expr("@N0.add(@E1)", local, valueFrom(f, J.raw("_e"))))
+        J.forEachVar("e$", "@E0", protobufList)
+            .body(J.expr("@N0.add(@E1)", local, valueFrom(f, J.raw("e$"))))
             .build());
   }
 
@@ -754,11 +754,11 @@ public final class InteropSourceMapping {
   private static RawExpr mapKeyFrom(FieldShape.Map map) {
     String format = map.key().formatJavaType();
     if (format != null) {
-      return formatParse(format, J.raw("_e.getKey()"));
+      return formatParse(format, J.raw("e$.getKey()"));
     }
     return map.key().proto() == ProtoScalar.BYTES
-        ? J.raw("_e.getKey().toByteArray()")
-        : J.raw("_e.getKey()");
+        ? J.raw("e$.getKey().toByteArray()")
+        : J.raw("e$.getKey()");
   }
 
   /** The parse of a protobuf-java string into the named format type, for a map key or value. */
@@ -775,9 +775,9 @@ public final class InteropSourceMapping {
 
   private static RawExpr mapValueFrom(Field f, FieldShape.Map map) {
     if (map.value() instanceof FieldShape.Scalar(var _, var format) && format != null) {
-      return formatParse(format, J.raw("_e.getValue()"));
+      return formatParse(format, J.raw("e$.getValue()"));
     }
-    return convertFrom(map.value(), f.mapValueType(), J.raw("_e.getValue()"));
+    return convertFrom(map.value(), f.mapValueType(), J.raw("e$.getValue()"));
   }
 
   private static RawExpr mapKeyTo(FieldShape.Map map) {

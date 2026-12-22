@@ -1,0 +1,61 @@
+// Order workload: a wide entity (more than 16 field slots) with nested records, line items and a metadata map.
+syntax = "proto3";
+
+package bijnagte.recordbuf.benchmarks;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+
+option java_multiple_files = true;
+option (.recordbuf.avro) = RECORDBUF_AVRO_ON;
+
+enum BenchOrderStatus {
+  BENCH_ORDER_STATUS_UNSPECIFIED = 0;
+  BENCH_ORDER_STATUS_PLACED = 1;
+  BENCH_ORDER_STATUS_SHIPPED = 2;
+}
+
+message BenchAddress {
+  string street = 1;
+  string city = 2;
+  string region = 3;
+  string postal_code = 4;
+  string country = 5;
+}
+
+message BenchCustomer {
+  int64 id = 1;
+  string name = 2;
+  string email = 3;
+  BenchAddress address = 4;
+}
+
+message BenchLine {
+  string sku = 1;
+  string description = 2;
+  int32 quantity = 3;
+  int64 unit_price_cents = 4;
+  bool gift = 5;
+}
+
+message BenchOrder {
+  int64 id = 1;
+  string number = 2;
+  BenchOrderStatus status = 3;
+  BenchCustomer customer = 4;
+  repeated BenchLine lines = 5;
+  map<string, string> metadata = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  string currency = 9;
+  int64 subtotal_cents = 10;
+  int64 tax_cents = 11;
+  int64 shipping_cents = 12;
+  int64 total_cents = 13;
+  double discount_rate = 14;
+  bool paid = 15;
+  string channel = 16;
+  string note = 17;
+  repeated string tags = 18;
+  BenchAddress shipping_address = 19;
+}

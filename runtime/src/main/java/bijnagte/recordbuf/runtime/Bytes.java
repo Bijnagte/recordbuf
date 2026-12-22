@@ -1,5 +1,7 @@
 package bijnagte.recordbuf.runtime;
 
+import com.google.protobuf.CodedInputStream;
+import java.io.IOException;
 import java.util.Arrays;
 
 /**
@@ -38,6 +40,19 @@ public final class Bytes {
       return EMPTY;
     }
     return new Bytes(Arrays.copyOf(value, value.length));
+  }
+
+  /**
+   * Reads the length-delimited value next on {@code in}. The array the stream returns is already a
+   * fresh copy that nothing else holds, so it is kept without copying it again.
+   *
+   * @param in the input positioned at the value's length
+   * @return the value read
+   * @throws IOException when the input ends early or the length is invalid
+   */
+  public static Bytes read(CodedInputStream in) throws IOException {
+    byte[] value = in.readByteArray();
+    return value.length == 0 ? EMPTY : new Bytes(value);
   }
 
   /**

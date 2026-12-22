@@ -26,7 +26,9 @@ final class MapCodec implements FieldCodec {
     return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
             J.expr(
-                "@N1.@N1Codec.encodeTo(out, @L0, new @N1(_e.getKey(), _e.getValue()))",
+                holdsMessages(f)
+                    ? "@N1.@N1Codec.writeNested(out, @L0, new @N1(_e.getKey(), _e.getValue()), sizes)"
+                    : "@N1.@N1Codec.encodeTo(out, @L0, new @N1(_e.getKey(), _e.getValue()))",
                 f.number(),
                 entryName))
         .build();
@@ -39,11 +41,19 @@ final class MapCodec implements FieldCodec {
     return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.getSerializedSize(new @N1(_e.getKey(),"
-                    + " _e.getValue())))",
+                holdsMessages(f)
+                    ? "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.nestedSize(new @N1(_e.getKey(),"
+                        + " _e.getValue()), sizes))"
+                    : "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.getSerializedSize(new @N1("
+                        + "_e.getKey(), _e.getValue())))",
                 f.number(),
                 entryName))
         .build();
+  }
+
+  /** Whether the map's values are messages, which the entry sizes through the size cache. */
+  private static boolean holdsMessages(Field f) {
+    return f.shape() instanceof FieldShape.Map map && map.value() instanceof FieldShape.Message;
   }
 
   @Override
@@ -55,11 +65,11 @@ final class MapCodec implements FieldCodec {
   @Override
   public Case decodeCase(Field f) {
     String entryName = mapEntryName(f);
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     int num = f.number();
     return J.caseArm(
         String.valueOf(num),
-        J.var("_entry", "@N0.@N0Codec.decode(in.readByteArray())", entryName),
+        J.var("_entry", "@N0.@N0Codec.decodeFrom(in)", entryName),
         J.expr("@N0.put(_entry.key(), _entry.value())", local));
   }
 
@@ -107,7 +117,7 @@ final class MapCodec implements FieldCodec {
 
   /** The entry record name for a MAP field: <CapitalizedFieldName>Entry. */
   private static String mapEntryName(Field f) {
-    String javaName = f.javaName();
+    String javaName = CodecTraits.local(f.javaName());
     String entryName =
         javaName.isEmpty() ? "" : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1);
     return entryName + "Entry";

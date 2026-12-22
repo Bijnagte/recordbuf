@@ -1,7 +1,9 @@
 package bijnagte.recordbuf.json;
 
+import bijnagte.recordbuf.runtime.SizeCache;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
+import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.ListValue;
 import com.google.protobuf.NullValue;
@@ -190,8 +192,12 @@ public final class DynamicWkt {
 
   /** An opaque payload: a base64 string (or null for none); anything else is malformed. */
   private static ByteString rawPayload(String typeUrl, JsonNode valueNode) {
+    return ByteString.copyFrom(rawBytes(typeUrl, valueNode));
+  }
+
+  static byte[] rawBytes(String typeUrl, JsonNode valueNode) {
     if (valueNode.isNull()) {
-      return ByteString.EMPTY;
+      return new byte[0];
     }
     if (!valueNode.isString()) {
       throw new IllegalArgumentException(
@@ -201,7 +207,7 @@ public final class DynamicWkt {
               + valueNode);
     }
     try {
-      return ByteString.copyFrom(Base64.getDecoder().decode(valueNode.asString()));
+      return DynamicWktWire.decodeBase64(valueNode.asString());
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException(
           "an Any node for " + typeUrl + " has a payload that is not valid base64", e);
@@ -237,6 +243,65 @@ public final class DynamicWkt {
           throw new IllegalArgumentException(
               "DynamicWkt.encode: unsupported well-known type " + wktFqn);
     };
+  }
+
+  /**
+   * The size of a node's {@link #encode} bytes, computed without building them, recording what
+   * {@link #writeNested} needs. Call once per value, in the order the values are written.
+   *
+   * @param wktFqn the WKT's canonical FQN, as for {@link #encode}
+   * @param node the field's node value (non-null)
+   * @param sizes the encode's size cache
+   * @return the size of the serialized message, without tag and length
+   * @throws IllegalArgumentException as {@link #encode} does
+   */
+  public static int nestedSize(String wktFqn, JsonNode node, SizeCache sizes) {
+    int slot = sizes.reserve();
+    int size =
+        switch (shortName(wktFqn)) {
+          case "Struct" -> DynamicWktWire.structSize(needObjectNode(node, wktFqn), sizes);
+          case "Value" -> DynamicWktWire.valueSize(node, sizes);
+          case "ListValue" -> DynamicWktWire.listSize(needArrayNode(node, wktFqn), sizes);
+          case "Any" -> {
+            ObjectNode object = needObjectNode(node, wktFqn);
+            yield DynamicWktWire.anySize(typeUrl(object), object, sizes);
+          }
+          default ->
+              throw new IllegalArgumentException(
+                  "DynamicWkt.nestedSize: unsupported well-known type " + wktFqn);
+        };
+    sizes.set(slot, size);
+    return size;
+  }
+
+  /**
+   * Writes a node as field {@code fieldNum}: tag, length and the bytes {@link #encode} produces,
+   * with the lengths {@link #nestedSize} recorded.
+   *
+   * @param out the output
+   * @param fieldNum the field's number
+   * @param wktFqn the WKT's canonical FQN, as for {@link #encode}
+   * @param node the field's node value (non-null)
+   * @param sizes the encode's size cache
+   * @throws IOException if the output fails
+   */
+  public static void writeNested(
+      CodedOutputStream out, int fieldNum, String wktFqn, JsonNode node, SizeCache sizes)
+      throws IOException {
+    out.writeTag(fieldNum, 2);
+    out.writeUInt32NoTag(sizes.next());
+    switch (shortName(wktFqn)) {
+      case "Struct" -> DynamicWktWire.writeStruct(out, needObjectNode(node, wktFqn), sizes);
+      case "Value" -> DynamicWktWire.writeValue(out, node, sizes);
+      case "ListValue" -> DynamicWktWire.writeList(out, needArrayNode(node, wktFqn), sizes);
+      case "Any" -> {
+        ObjectNode object = needObjectNode(node, wktFqn);
+        DynamicWktWire.writeAny(out, typeUrl(object), object, sizes);
+      }
+      default ->
+          throw new IllegalArgumentException(
+              "DynamicWkt.writeNested: unsupported well-known type " + wktFqn);
+    }
   }
 
   /**

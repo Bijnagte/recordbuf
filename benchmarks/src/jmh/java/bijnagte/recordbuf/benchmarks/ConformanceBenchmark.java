@@ -29,6 +29,7 @@ public class ConformanceBenchmark {
   private TestAllTypesProto3 record;
   private byte[] encoded;
   private com.google.protobuf_test_messages.proto3.TestAllTypesProto3 proto;
+  private ProtoSizeCache sizes;
 
   @Setup
   public void setup() throws IOException {
@@ -42,6 +43,7 @@ public class ConformanceBenchmark {
             .build();
     record = TestAllTypesProto3.Interop.from(proto);
     encoded = record.toByteArray();
+    sizes = new ProtoSizeCache(proto);
   }
 
   @Benchmark
@@ -73,6 +75,13 @@ public class ConformanceBenchmark {
   public com.google.protobuf_test_messages.proto3.TestAllTypesProto3 protoDecode()
       throws IOException {
     return com.google.protobuf_test_messages.proto3.TestAllTypesProto3.parseFrom(encoded);
+  }
+
+  /** protobuf-java with its stored sizes cleared, as for a newly built message. */
+  @Benchmark
+  public byte[] protoEncodeUncached() {
+    sizes.clear();
+    return proto.toByteArray();
   }
 
   /** Encode path through interop: record → protobuf-java → bytes. */

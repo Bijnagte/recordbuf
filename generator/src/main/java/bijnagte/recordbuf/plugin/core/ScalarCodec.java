@@ -42,10 +42,14 @@ final class ScalarCodec implements FieldCodec {
       // Optional scalar starts at null and is set on its tag.
       TypeRef localType =
           CodecTraits.isFormatField(f) ? f.type() : TypeRef.boxedFor(scalar.proto().protoName());
-      return J.local(localType, f.javaName(), "null");
+      return J.local(localType, CodecTraits.local(f.javaName()), "null");
     }
     return J.local(
-        decodeLocalType(f), f.javaName(), "@T0.@N1()", TypeRefs.CODEC_DEFAULTS, defaultMethod(f));
+        decodeLocalType(f),
+        CodecTraits.local(f.javaName()),
+        "@T0.@N1()",
+        TypeRefs.CODEC_DEFAULTS,
+        defaultMethod(f));
   }
 
   @Override
@@ -118,7 +122,7 @@ final class ScalarCodec implements FieldCodec {
               CodecTraits.isFormatField(f)
                   ? FormatConversions.formatParse(f, J.raw("in.readStringRequireUtf8()"))
                   : J.raw("in.readStringRequireUtf8()");
-          case BYTES -> J.raw("@T0.of(in.readBytes().toByteArray())", TypeRefs.BYTES);
+          case BYTES -> J.raw("@T0.read(in)", TypeRefs.BYTES);
           case INT32,
               UINT32,
               SINT_32,
@@ -204,11 +208,11 @@ final class ScalarCodec implements FieldCodec {
     }
     // Packed scalar: emit one length-delimited group when the list is non-empty.
     List<Element> body = new ArrayList<>(packedBodySizeExpr(wire, getter));
-    body.add(J.local(TypeRef.BYTES, "bodyBuf", "new byte[bodySize]"));
-    body.add(J.var("_o", "@T0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
+    // Straight into the output: the length is known, so no buffer of the body is needed.
+    body.add(J.expr("out.writeTag(@L0, 2)", num));
+    body.add(J.expr("out.writeUInt32NoTag(bodySize)"));
     body.add(
-        J.forEachVar("_x", "@E0", getter).body(J.expr("_o.@N0(_x)", packedNoTag(wire))).build());
-    body.add(J.expr("out.writeByteArray(@L0, bodyBuf)", num));
+        J.forEachVar("_x", "@E0", getter).body(J.expr("out.@N0(_x)", packedNoTag(wire))).build());
     return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
   }
 
@@ -333,7 +337,7 @@ final class ScalarCodec implements FieldCodec {
 
   private static Case emitScalarDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     String pattern = String.valueOf(num);
     return switch (wireScalar(f)) {
       case STRING ->
@@ -345,16 +349,14 @@ final class ScalarCodec implements FieldCodec {
                       local,
                       FormatConversions.formatParse(f, J.raw("in.readStringRequireUtf8()"))))
               : J.caseArm(pattern, J.expr("@N0 = in.readStringRequireUtf8()", local));
-      case BYTES ->
-          J.caseArm(
-              pattern, J.expr("@N0 = @T1.of(in.readBytes().toByteArray())", local, TypeRefs.BYTES));
+      case BYTES -> J.caseArm(pattern, J.expr("@N0 = @T1.read(in)", local, TypeRefs.BYTES));
       default -> J.caseArm(pattern, J.expr("@N0 = @E1", local, decodeCall(wireScalar(f))));
     };
   }
 
   private static Case emitRepeatedScalarDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     WireScalar wire = wireScalar(f);
     // Length-delimited scalars: each tag occurrence carries exactly one element.
     if (wire == WireScalar.STRING) {
@@ -369,9 +371,7 @@ final class ScalarCodec implements FieldCodec {
       return J.caseArm(String.valueOf(num), J.expr("@N0.add(in.readStringRequireUtf8())", local));
     }
     if (wire == WireScalar.BYTES) {
-      return J.caseArm(
-          String.valueOf(num),
-          J.expr("@N0.add(@T1.of(in.readBytes().toByteArray()))", local, TypeRefs.BYTES));
+      return J.caseArm(String.valueOf(num), J.expr("@N0.add(@T1.read(in))", local, TypeRefs.BYTES));
     }
     return J.caseArm(
         String.valueOf(num), packedOrSingle(J.expr("@N0.add(@E1)", local, decodeCall(wire))));

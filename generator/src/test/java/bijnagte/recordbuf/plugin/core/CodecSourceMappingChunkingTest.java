@@ -228,19 +228,20 @@ class CodecSourceMappingChunkingTest {
 
     assertTrue(codec.contains("out.writeInt32(1, n_.value())"), "scalar write");
     assertTrue(codec.contains("out.writeEnum(2, c_.value().getNumber())"), "enum write");
-    assertTrue(codec.contains("encodeTo(out, 3, s_.value())"), "message write");
+    assertTrue(codec.contains("writeNested(out, 3, s_.value(), sizes)"), "message write");
     assertTrue(codec.contains("Wkt.writeTimestamp(out, 4, a_.value())"), "WKT write");
     assertTrue(codec.contains("out.writeByteArray(5, r_.value().toByteArray())"), "bytes write");
 
     assertTrue(codec.contains("size += CodedOutputStream.computeInt32Size(1, n_.value())"));
     assertTrue(codec.contains("computeInt32Size(2, c_.value().getNumber())"), "enum size");
-    assertTrue(codec.contains("getSerializedSize(s_.value())"), "message size");
+    assertTrue(codec.contains("nestedSize(s_.value(), sizes)"), "message size");
     assertTrue(codec.contains("Wkt.timestampSize(a_.value())"), "WKT size");
     assertTrue(codec.contains("computeInt32Size(1, r_.value().size()) - 1"), "bytes size");
 
     assertTrue(codec.contains("unknown.addVarint(2, _n)"), "an unknown enum number is kept");
     assertTrue(codec.contains("choice = new Choice.NumValue(in.readInt32())"), "scalar decode");
-    assertTrue(codec.contains("new Choice.SubValue(Sub.SubCodec.decodeInto("), "message merge");
+    assertTrue(
+        codec.contains("new Choice.SubValue(Sub.SubCodec.decodeNested(in))"), "message decode");
     assertTrue(codec.contains("new Choice.AtValue(Wkt.parseTimestamp("), "WKT decode");
   }
 }

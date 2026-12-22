@@ -38,9 +38,12 @@ class CodecDecodeScopeTest {
     assertTrue(
         src.contains("public static ItemsEntry decode(byte[] inBytes) throws IOException {"),
         "the entry decode is public and unwrapped: " + src);
+    assertTrue(
+        src.contains("DecodeScope.delimited(in, ItemsEntryCodec::decodeBody)"),
+        "the entry is read in place without counting a level: " + src);
     assertFalse(
-        src.contains("ItemsEntry.ItemsEntryCodec::decodeBody"),
-        "the entry decode is not delegated to the scope: " + src);
+        src.contains("DecodeScope.nested(in, ItemsEntryCodec::decodeBody)"),
+        "the entry is not a nesting level: " + src);
     // The leaf message decodes through the same shape.
     assertWrapped(src, "Leaf", "LeafCodec");
 
@@ -48,9 +51,9 @@ class CodecDecodeScopeTest {
         src.contains("import bijnagte.recordbuf.runtime.DecodeScope;"),
         "the scope entry point is imported: " + src);
     assertEquals(
-        3,
-        count(src, Pattern.compile("private static \\w+ decodeBody\\(byte\\[\\] inBytes\\)")),
-        "one private body method per scoped codec (Blank, Holder, Leaf): " + src);
+        4,
+        count(src, Pattern.compile("private static \\w+ decodeBody\\(CodedInputStream in\\)")),
+        "one private body method per codec (Blank, Holder, Leaf and the entry): " + src);
     assertEquals(
         3,
         count(src, Pattern.compile("DecodeScope\\.decode\\(inBytes, [\\w.]+Codec::decodeBody\\)")),
@@ -67,8 +70,13 @@ class CodecDecodeScopeTest {
         src.contains("return DecodeScope.decode(inBytes, " + codecName + "::decodeBody);"),
         "the public decode delegates to the scope for " + codecName + ": " + src);
     assertTrue(
+        src.contains("return DecodeScope.nested(in, " + codecName + "::decodeBody);"),
+        "a nested message is read in place for " + codecName + ": " + src);
+    assertTrue(
         src.contains(
-            "private static " + recordName + " decodeBody(byte[] inBytes) throws IOException {"),
+            "private static "
+                + recordName
+                + " decodeBody(CodedInputStream in) throws IOException {"),
         "the body method is private and holds the tag loop for " + recordName + ": " + src);
   }
 

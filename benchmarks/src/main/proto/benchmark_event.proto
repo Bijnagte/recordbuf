@@ -1,0 +1,39 @@
+// Event workload: an envelope with a UUID format field, a timestamp, a oneof payload and a tags map.
+syntax = "proto3";
+
+package bijnagte.recordbuf.benchmarks;
+
+import "google/protobuf/timestamp.proto";
+import "recordbuf_options.proto";
+
+option java_multiple_files = true;
+option (.recordbuf.avro) = RECORDBUF_AVRO_ON;
+
+enum BenchEventType {
+  BENCH_EVENT_TYPE_UNSPECIFIED = 0;
+  BENCH_EVENT_TYPE_CREATED = 1;
+  BENCH_EVENT_TYPE_UPDATED = 2;
+}
+
+message BenchChange {
+  string field = 1;
+  string before = 2;
+  string after = 3;
+}
+
+message BenchChangeSet {
+  repeated BenchChange changes = 1;
+}
+
+message BenchEvent {
+  optional string event_id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
+  google.protobuf.Timestamp at = 2;
+  BenchEventType type = 3;
+  string source = 4;
+  oneof payload {
+    BenchChangeSet change_set = 5;
+    string message = 6;
+    bytes raw = 7;
+  }
+  map<string, string> tags = 8;
+}

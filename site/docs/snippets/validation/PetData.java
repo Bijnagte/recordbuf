@@ -10,8 +10,9 @@ import java.util.Objects;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.CodecDefaults;
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.Decoder;
+import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
+import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
@@ -24,6 +25,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -63,7 +65,7 @@ public record PetData(
     if (unknownFields == null) {
       unknownFields = UnknownFields.empty();
     }
-    jsonExtras = new LinkedHashMap<>(jsonExtras == null ? new LinkedHashMap<>() : jsonExtras);
+    jsonExtras = jsonExtras == null ? new LinkedHashMap<>() : new LinkedHashMap<>(jsonExtras);
   }
 // --8<-- [end:constructor]
 
@@ -266,33 +268,49 @@ public record PetData(
     private PetDataCodec() {}
 
     public static byte[] encode(PetData v) throws IOException {
-      int size = getSerializedSize(v);
+      var sizes = new SizeCache();
+      int size = bodySize(v, sizes);
       byte[] buf = new byte[size];
       var out = CodedOutputStream.newInstance(buf);
-      writeBody(out, v);
+      writeBody(out, v, sizes);
       out.checkNoSpaceLeft();
       return buf;
     }
 
     public static void encodeTo(CodedOutputStream out, int fieldNum, PetData v) throws IOException {
-      int size = getSerializedSize(v);
-      out.writeTag(fieldNum, 2);
-      out.writeUInt32NoTag(size);
-      writeBody(out, v);
+      var sizes = new SizeCache();
+      nestedSize(v, sizes);
+      writeNested(out, fieldNum, v, sizes);
     }
 
-    private static void writeBody(CodedOutputStream out, PetData v) throws IOException {
+    public static int nestedSize(PetData v, SizeCache sizes) throws IOException {
+      int slot = sizes.reserve();
+      int size = bodySize(v, sizes);
+      sizes.set(slot, size);
+      return size;
+    }
+
+    public static void writeNested(CodedOutputStream out, int fieldNum, PetData v, SizeCache sizes)
+        throws IOException {
+      out.writeTag(fieldNum, 2);
+      out.writeUInt32NoTag(sizes.next());
+      writeBody(out, v, sizes);
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static void writeBody(CodedOutputStream out, PetData v, SizeCache sizes)
+        throws IOException {
       if (!v.name().isEmpty()) {
         out.writeString(1, v.name());
       }
       if (v.kind() instanceof Dog d_) {
-        Dog.DogCodec.encodeTo(out, 2, d_);
+        Dog.DogCodec.writeNested(out, 2, d_, sizes);
       }
       if (v.kind() instanceof Cat c_) {
-        Cat.CatCodec.encodeTo(out, 3, c_);
+        Cat.CatCodec.writeNested(out, 3, c_, sizes);
       }
       if (v.kind() instanceof Bird b_) {
-        Bird.BirdCodec.encodeTo(out, 4, b_);
+        Bird.BirdCodec.writeNested(out, 4, b_, sizes);
       }
       if (v.status() != null && v.status().getNumber() != 0) {
         out.writeEnum(5, v.status().getNumber());
@@ -309,18 +327,23 @@ public record PetData(
     }
 
     public static int getSerializedSize(PetData v) throws IOException {
+      return bodySize(v, new SizeCache());
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static int bodySize(PetData v, SizeCache sizes) throws IOException {
       int size = 0;
       if (!v.name().isEmpty()) {
         size += CodedOutputStream.computeStringSize(1, v.name());
       }
       if (v.kind() instanceof Dog d_) {
-        size += Wire.lenDelimSize(2, Dog.DogCodec.getSerializedSize(d_));
+        size += Wire.lenDelimSize(2, Dog.DogCodec.nestedSize(d_, sizes));
       }
       if (v.kind() instanceof Cat c_) {
-        size += Wire.lenDelimSize(3, Cat.CatCodec.getSerializedSize(c_));
+        size += Wire.lenDelimSize(3, Cat.CatCodec.nestedSize(c_, sizes));
       }
       if (v.kind() instanceof Bird b_) {
-        size += Wire.lenDelimSize(4, Bird.BirdCodec.getSerializedSize(b_));
+        size += Wire.lenDelimSize(4, Bird.BirdCodec.nestedSize(b_, sizes));
       }
       if (v.status() != null && v.status().getNumber() != 0) {
         size += CodedOutputStream.computeInt32Size(5, v.status().getNumber());
@@ -339,13 +362,15 @@ public record PetData(
       return DecodeScope.decode(inBytes, PetDataCodec::decodeBody);
     }
 
+    public static PetData decodeNested(CodedInputStream in) throws IOException {
+      return DecodeScope.nested(in, PetDataCodec::decodeBody);
+    }
+
     public static PetData decodeInto(@Nullable PetData base, byte[] inBytes) throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
     }
 
-    private static PetData decodeBody(byte[] inBytes) throws IOException {
-      var dec = Decoder.start(inBytes);
-      var in = dec.in();
+    private static PetData decodeBody(CodedInputStream in) throws IOException {
       var unknown = UnknownFields.builder();
       String name = CodecDefaults.string();
       PetStatus status = null;
@@ -353,6 +378,7 @@ public record PetData(
       long priceCents = CodecDefaults.int64();
       Kind kind = null;
       @Nullable ViolationCollector violations$ = null;
+      @Nullable PendingMerges merges$ = null;
       while (true) {
         int tag = Wire.readTag(in);
         if (tag == 0) {
@@ -395,9 +421,17 @@ public record PetData(
             if (Wire.tagWireType(tag) != 2) {
               unknown.add(in, tag);
             } else {
+              if (merges$ != null) {
+                merges$.discard(3);
+                merges$.discard(4);
+              }
               try {
-                kind =
-                    Dog.DogCodec.decodeInto(kind instanceof Dog _w ? _w : null, in.readByteArray());
+                var _held2 = kind instanceof Dog _w ? _w : null;
+                if (_held2 == null) {
+                  kind = Dog.DogCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 2, _held2, Dog.DogCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, PetData.class, "dog", violation$);
@@ -408,9 +442,17 @@ public record PetData(
             if (Wire.tagWireType(tag) != 2) {
               unknown.add(in, tag);
             } else {
+              if (merges$ != null) {
+                merges$.discard(2);
+                merges$.discard(4);
+              }
               try {
-                kind =
-                    Cat.CatCodec.decodeInto(kind instanceof Cat _w ? _w : null, in.readByteArray());
+                var _held3 = kind instanceof Cat _w ? _w : null;
+                if (_held3 == null) {
+                  kind = Cat.CatCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 3, _held3, Cat.CatCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, PetData.class, "cat", violation$);
@@ -421,10 +463,17 @@ public record PetData(
             if (Wire.tagWireType(tag) != 2) {
               unknown.add(in, tag);
             } else {
+              if (merges$ != null) {
+                merges$.discard(2);
+                merges$.discard(3);
+              }
               try {
-                kind =
-                    Bird.BirdCodec.decodeInto(
-                        kind instanceof Bird _w ? _w : null, in.readByteArray());
+                var _held4 = kind instanceof Bird _w ? _w : null;
+                if (_held4 == null) {
+                  kind = Bird.BirdCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 4, _held4, Bird.BirdCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, PetData.class, "bird", violation$);
@@ -432,6 +481,29 @@ public record PetData(
             }
           }
           default -> unknown.add(in, tag);
+        }
+      }
+      if (merges$ != null) {
+        if (merges$.holds(2)) {
+          try {
+            kind = Dog.DogCodec.decode(merges$.bytes(2));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, PetData.class, "dog", violation$);
+          }
+        }
+        if (merges$.holds(3)) {
+          try {
+            kind = Cat.CatCodec.decode(merges$.bytes(3));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, PetData.class, "cat", violation$);
+          }
+        }
+        if (merges$.holds(4)) {
+          try {
+            kind = Bird.BirdCodec.decode(merges$.bytes(4));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, PetData.class, "bird", violation$);
+          }
         }
       }
       ViolationCollector.throwIfAny(violations$);

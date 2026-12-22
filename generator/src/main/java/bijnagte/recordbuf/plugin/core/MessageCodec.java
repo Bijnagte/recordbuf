@@ -6,6 +6,8 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.types.TypeRefs;
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -30,7 +32,7 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Element decodeLocal(Field f) {
-    return J.local(f.type(), f.javaName(), "null");
+    return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
   }
 
   @Override
@@ -50,13 +52,13 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Element writeValue(Field f, RawExpr value) {
-    return J.expr("@T0.encodeTo(out, @L1, @E2)", codecRef(f), f.number(), value);
+    return J.expr("@T0.writeNested(out, @L1, @E2, sizes)", codecRef(f), f.number(), value);
   }
 
   @Override
   public Element sizeValue(Field f, RawExpr value) {
     return J.expr(
-        "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(@E2))",
+        "size += Wire.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
         f.number(),
         codecRef(f),
         value);
@@ -64,23 +66,40 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
-    // A message that occurs again merges into the one the oneof already holds.
+    String local = "_held" + f.number();
     return J.caseArm(
         String.valueOf(f.number()),
-        assign.apply(J.raw("@T0.decodeInto(@E1, in.readByteArray())", codecRef(f), held)));
+        J.var(local, "@E0", held),
+        J.ifThen("@N0 == null", local)
+            .body(assign.apply(J.raw("@T0.decodeNested(in)", codecRef(f))))
+            .else_(List.of(mergeLater(f, local)))
+            .build());
+  }
+
+  /** A message that occurs again is collected, to be merged after the last field. */
+  private static Element mergeLater(Field f, String held) {
+    return J.expr(
+        "@N0 = @T1.add(@N0, @L2, @N3, @T4::encode, in)",
+        CodecTraits.MERGES,
+        TypeRefs.PENDING_MERGES,
+        f.number(),
+        held,
+        codecRef(f));
   }
 
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
   private static Element emitMessageEncode(Field f) {
     return J.ifThen("v.@N0() != null", f.javaName())
-        .body(J.expr("@T1.encodeTo(out, @L0, v.@N2())", f.number(), codecRef(f), f.javaName()))
+        .body(
+            J.expr(
+                "@T1.writeNested(out, @L0, v.@N2(), sizes)", f.number(), codecRef(f), f.javaName()))
         .build();
   }
 
   /** Repeated MESSAGE encode: one encodeTo per element. */
   private static Element emitRepeatedMessageEncode(Field f) {
     return J.forEachVar("_m", "@E0", CodecTraits.accessor(f.javaName()))
-        .body(J.expr("@T1.encodeTo(out, @L0, _m)", f.number(), codecRef(f)))
+        .body(J.expr("@T1.writeNested(out, @L0, _m, sizes)", f.number(), codecRef(f)))
         .build();
   }
 
@@ -89,7 +108,7 @@ final class MessageCodec implements FieldCodec {
     return J.ifThen("@E0 != null", getter)
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(@E2))",
+                "size += Wire.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
                 f.number(),
                 codecRef(f),
                 getter))
@@ -100,24 +119,28 @@ final class MessageCodec implements FieldCodec {
     return J.forEachVar("_m", "@E0", CodecTraits.accessor(f.javaName()))
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(_m))",
+                "size += Wire.lenDelimSize(@L0, @T1.nestedSize(_m, sizes))",
                 f.number(),
                 codecRef(f)))
         .build();
   }
 
-  /** Singular MESSAGE decode: read length-delimited and decode via the codec. */
+  /** Singular MESSAGE decode: read the value, or collect a later occurrence to merge. */
   private static Case emitMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.expr("@N0 = @T1.decodeInto(@N0, in.readByteArray())", f.javaName(), codecRef(f)));
+        J.ifThen("@N0 == null", CodecTraits.local(f.javaName()))
+            .body(
+                J.expr("@N0 = @T1.decodeNested(in)", CodecTraits.local(f.javaName()), codecRef(f)))
+            .else_(List.of(mergeLater(f, CodecTraits.local(f.javaName()))))
+            .build());
   }
 
   /** Repeated MESSAGE decode: read length-delimited, add to the list. */
   private static Case emitRepeatedMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.expr("@N0.add(@T1.decode(in.readByteArray()))", f.javaName(), codecRef(f)));
+        J.expr("@N0.add(@T1.decodeNested(in))", CodecTraits.local(f.javaName()), codecRef(f)));
   }
 
   /**

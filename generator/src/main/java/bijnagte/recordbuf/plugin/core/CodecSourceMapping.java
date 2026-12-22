@@ -12,6 +12,7 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -70,8 +71,10 @@ public final class CodecSourceMapping {
         .constructor(J.constructor().private_().build())
         .method(encode(m))
         .method(encodeTo(m))
+        .method(nestedSize(m.type()), writeNested(m.type()))
         .method(writeBody(m))
-        .method(getSerializedSize(m))
+        .method(getSerializedSize(m.type()))
+        .method(bodySize(m))
         .method(chunkParts(m).toArray(new Method[0]))
         .method(scopedDecode(m.type(), codecType).toArray(new Method[0]))
         .method(decodeParts(m).toArray(new Method[0]))
@@ -91,10 +94,11 @@ public final class CodecSourceMapping {
         .param(m.type(), "v")
         .thrown(TypeRef.IO_EXCEPTION)
         .body(
-            J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+            J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
+            J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
             J.local(TypeRef.BYTES, "buf", "new byte[size]"),
             J.var("out", "@T0.newInstance(buf)", TypeRefs.CODED_OUTPUT_STREAM),
-            J.expr("writeBody(out, v)"),
+            J.expr("writeBody(out, v, sizes)"),
             J.expr("out.checkNoSpaceLeft()"),
             J.ret("buf"))
         .build();
@@ -136,10 +140,12 @@ public final class CodecSourceMapping {
     for (int i = 0; i * CodecTraits.CHUNK_SLOTS < w.size(); i++) {
       var write =
           J.method("writeBodyPart" + i)
+              .annotation(J.suppressWarnings("UnusedVariable"))
               .private_()
               .static_()
               .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
               .param(m.type(), "v")
+              .param(TypeRefs.SIZE_CACHE, "sizes")
               .thrown(TypeRef.IO_EXCEPTION);
       for (EncodeSlot slot :
           w.subList(
@@ -152,10 +158,12 @@ public final class CodecSourceMapping {
     for (int i = 0; i * CodecTraits.CHUNK_SLOTS < z.size(); i++) {
       var size =
           J.method("sizePart" + i)
+              .annotation(J.suppressWarnings("UnusedVariable"))
               .private_()
               .static_()
               .returns(TypeRef.Primitive.INT)
               .param(m.type(), "v")
+              .param(TypeRefs.SIZE_CACHE, "sizes")
               .thrown(TypeRef.IO_EXCEPTION)
               .body(J.local(TypeRef.Primitive.INT, "size", "0"));
       for (EncodeSlot slot :
@@ -183,10 +191,46 @@ public final class CodecSourceMapping {
         .param(m.type(), "v")
         .thrown(TypeRef.IO_EXCEPTION)
         .body(
-            J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+            J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
+            J.expr("nestedSize(v, sizes)"),
+            J.expr("writeNested(out, fieldNum, v, sizes)"))
+        .build();
+  }
+
+  /**
+   * The {@code int nestedSize(Message v, SizeCache sizes)} method: the body size of a nested
+   * message, recorded for {@code writeNested}.
+   */
+  static Method nestedSize(TypeRef type) {
+    return J.method("nestedSize")
+        .public_()
+        .static_()
+        .returns(TypeRef.Primitive.INT)
+        .param(type, "v")
+        .param(TypeRefs.SIZE_CACHE, "sizes")
+        .thrown(TypeRef.IO_EXCEPTION)
+        .body(
+            J.local(TypeRef.Primitive.INT, "slot", "sizes.reserve()"),
+            J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
+            J.expr("sizes.set(slot, size)"),
+            J.ret("size"))
+        .build();
+  }
+
+  /** The nested write matching {@code nestedSize}: the length prefix comes from the cache. */
+  static Method writeNested(TypeRef type) {
+    return J.method("writeNested")
+        .public_()
+        .static_()
+        .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
+        .param(TypeRef.Primitive.INT, "fieldNum")
+        .param(type, "v")
+        .param(TypeRefs.SIZE_CACHE, "sizes")
+        .thrown(TypeRef.IO_EXCEPTION)
+        .body(
             J.expr("out.writeTag(fieldNum, 2)"),
-            J.expr("out.writeUInt32NoTag(size)"),
-            J.expr("writeBody(out, v)"))
+            J.expr("out.writeUInt32NoTag(sizes.next())"),
+            J.expr("writeBody(out, v, sizes)"))
         .build();
   }
 
@@ -197,10 +241,13 @@ public final class CodecSourceMapping {
   private static Method writeBody(Message m) {
     var method =
         J.method("writeBody")
+            // Unused when the message has no nested message.
+            .annotation(J.suppressWarnings("UnusedVariable"))
             .private_()
             .static_()
             .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
             .param(m.type(), "v")
+            .param(TypeRefs.SIZE_CACHE, "sizes")
             .thrown(TypeRef.IO_EXCEPTION);
 
     List<EncodeSlot> slots = writeSlots(m);
@@ -213,7 +260,7 @@ public final class CodecSourceMapping {
       // (HugeMethodLimit), so split the field writes into bounded private parts that the main
       // method calls in order.
       for (int i = 0; i * CodecTraits.CHUNK_SLOTS < slots.size(); i++) {
-        method.body(J.expr("writeBodyPart@L0(out, v)", i));
+        method.body(J.expr("writeBodyPart@L0(out, v, sizes)", i));
       }
     }
 
@@ -226,14 +273,28 @@ public final class CodecSourceMapping {
     return method.build();
   }
 
-  /** The {@code int getSerializedSize(Message v)} method body. */
-  private static Method getSerializedSize(Message m) {
+  /** The public {@code int getSerializedSize(Message v)} method. */
+  static Method getSerializedSize(TypeRef type) {
+    return J.method("getSerializedSize")
+        .public_()
+        .static_()
+        .returns(TypeRef.Primitive.INT)
+        .param(type, "v")
+        .thrown(TypeRef.IO_EXCEPTION)
+        .body(J.ret("bodySize(v, new @T0())", TypeRefs.SIZE_CACHE))
+        .build();
+  }
+
+  /** The {@code int bodySize(Message v, SizeCache sizes)} method body. */
+  private static Method bodySize(Message m) {
     var method =
-        J.method("getSerializedSize")
-            .public_()
+        J.method("bodySize")
+            .annotation(J.suppressWarnings("UnusedVariable"))
+            .private_()
             .static_()
             .returns(TypeRef.Primitive.INT)
             .param(m.type(), "v")
+            .param(TypeRefs.SIZE_CACHE, "sizes")
             .thrown(TypeRef.IO_EXCEPTION)
             .body(J.local(TypeRef.Primitive.INT, "size", "0"));
 
@@ -244,7 +305,7 @@ public final class CodecSourceMapping {
       }
     } else {
       for (int i = 0; i * CodecTraits.CHUNK_SLOTS < slots.size(); i++) {
-        method.body(J.expr("size += sizePart@L0(v)", i));
+        method.body(J.expr("size += sizePart@L0(v, sizes)", i));
       }
     }
 
@@ -285,10 +346,18 @@ public final class CodecSourceMapping {
             .thrown(TypeRef.IO_EXCEPTION)
             .body(J.ret("@T0.decode(inBytes, @T1::decodeBody)", TypeRefs.DECODE_SCOPE, codecType))
             .build(),
-        // Protobuf merges a message field that occurs again on the wire into the one already
-        // read, which is parsing the two serialized forms one after the other: the later
-        // occurrence's set fields override, its repeated fields append, and the unknown fields of
-        // both are kept.
+        // A nested message is read in place from the parent's input.
+        J.method("decodeNested")
+            .public_()
+            .static_()
+            .returns(returnType)
+            .param(TypeRefs.CODED_INPUT_STREAM, "in")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(J.ret("@T0.nested(in, @T1::decodeBody)", TypeRefs.DECODE_SCOPE, codecType))
+            .build(),
+        // Protobuf merges by parsing the two serialized forms one after the other: the later bytes'
+        // set fields override, their repeated fields append, and the unknown fields of both are
+        // kept. Field decoding collects its repeats instead (PendingMerges), to merge them once.
         J.method("decodeInto")
             .public_()
             .static_()
@@ -311,8 +380,8 @@ public final class CodecSourceMapping {
     TypeRef impl = f.isMap() ? TypeRefs.HASH_MAP : TypeRefs.ARRAY_LIST;
     List<Element> body = new ArrayList<>();
     body.add(
-        J.ifThen("@N0 == null", f.javaName())
-            .body(J.expr("@N0 = new @T1<>()", f.javaName(), impl))
+        J.ifThen("@N0 == null", CodecTraits.local(f.javaName()))
+            .body(J.expr("@N0 = new @T1<>()", CodecTraits.local(f.javaName()), impl))
             .build());
     body.addAll(c.body());
     return J.caseArm(c.patterns(), body.toArray(new Element[0]));
@@ -323,7 +392,12 @@ public final class CodecSourceMapping {
    * it reports violations (it catches a nested record's or a format value's).
    */
   private record DecodeArm(
-      int number, String local, Case arm, boolean catches, @Nullable TypeRef localType) {}
+      int number,
+      String local,
+      Case arm,
+      boolean catches,
+      boolean merges,
+      @Nullable TypeRef localType) {}
 
   /** The decode arms of every field, then every oneof member, in declaration order. */
   private static List<DecodeArm> decodeArms(Message m) {
@@ -334,7 +408,12 @@ public final class CodecSourceMapping {
       Case arm = catches ? catching(m, f, f.javaName(), c) : c;
       arms.add(
           new DecodeArm(
-              f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches, f.type()));
+              f.number(),
+              f.javaName(),
+              wireGuarded(f, lazyGuarded(f, arm)),
+              catches,
+              CodecTraits.mergedFields(m).contains(f),
+              f.type()));
     }
     for (Oneof o : m.oneofs()) {
       for (Case c : emitOneofDecodeCase(o, m.type())) {
@@ -342,11 +421,90 @@ public final class CodecSourceMapping {
         Field member =
             o.members().stream().filter(x -> x.number() == number).findFirst().orElseThrow();
         boolean catches = CodecTraits.catches(member);
-        Case arm = catches ? catching(m, member, member.javaName(), c) : c;
-        arms.add(new DecodeArm(number, o.componentName(), wireGuarded(member, arm), catches, null));
+        Case guarded = catches ? catching(m, member, member.javaName(), c) : c;
+        Case arm = discardingSiblings(o, member, guarded);
+        boolean merges = o.members().stream().anyMatch(CodecTraits.mergedFields(m)::contains);
+        arms.add(
+            new DecodeArm(
+                number, o.componentName(), wireGuarded(member, arm), catches, merges, null));
       }
     }
     return arms;
+  }
+
+  /** A oneof member's arm, first dropping what is pending for the members it replaces. */
+  private static Case discardingSiblings(Oneof o, Field member, Case c) {
+    List<Element> discards = new ArrayList<>();
+    for (Field sibling : o.members()) {
+      if (sibling.number() != member.number() && sibling.shape() instanceof FieldShape.Message) {
+        discards.add(J.expr("@N0.discard(@L1)", CodecTraits.MERGES, sibling.number()));
+      }
+    }
+    if (discards.isEmpty()) {
+      return c;
+    }
+    List<Element> body = new ArrayList<>();
+    body.add(J.ifThen("@N0 != null", CodecTraits.MERGES).body(discards).build());
+    body.addAll(c.body());
+    return J.caseArm(c.patterns(), body.toArray(new Element[0]));
+  }
+
+  /**
+   * After the last field: decodes each field that occurred more than once from all its occurrences.
+   *
+   * @param target what the decoded values are assigned through: empty for locals, the carrier's
+   *     name and a dot in a wide message
+   * @param merges the expression holding the pending merges
+   * @param violations the expression holding the violation collector
+   */
+  private static List<Element> applyMerges(
+      Message m, String target, String merges, String violations) {
+    List<Element> merged = new ArrayList<>();
+    for (Field f : CodecTraits.mergedFields(m)) {
+      TypeRef codec = MessageCodec.codecRef(f);
+      Element assign = mergedAssignment(m, f, target, merges, codec);
+      if (CodecTraits.catches(f)) {
+        assign =
+            J.tryCatch(
+                List.of(assign),
+                TypeRefs.RECORD_VIOLATION_EXCEPTION,
+                "violation$",
+                List.of(
+                    J.expr(
+                        "@N0 = @T1.nested(@N0, @T2.class, @S3, violation$)",
+                        violations,
+                        TypeRefs.VIOLATION_COLLECTOR,
+                        m.type(),
+                        f.javaName())));
+      }
+      merged.add(J.ifThen("@N0.holds(@L1)", merges, f.number()).body(assign).build());
+    }
+    if (merged.isEmpty()) {
+      return merged;
+    }
+    return List.of(J.ifThen("@N0 != null", merges).body(merged).build());
+  }
+
+  private static Element mergedAssignment(
+      Message m, Field f, String target, String merges, TypeRef codec) {
+    RawExpr decoded = J.raw("@T0.decode(@N1.bytes(@L2))", codec, merges, f.number());
+    for (Oneof o : m.oneofs()) {
+      if (o.members().contains(f)) {
+        String held =
+            target.isEmpty() ? CodecTraits.local(o.componentName()) : target + o.componentName();
+        return o.isIdentity(f)
+            ? J.expr("@N0 = @E1", held, decoded)
+            : J.expr(
+                "@N0 = new @T1(@E2)",
+                held,
+                m.type().sub(o.ifaceName()).sub(Oneof.valueRecordName(f)),
+                decoded);
+      }
+    }
+    return J.expr(
+        "@N0 = @E1",
+        target.isEmpty() ? CodecTraits.local(f.javaName()) : target + f.javaName(),
+        decoded);
   }
 
   /**
@@ -362,7 +520,7 @@ public final class CodecSourceMapping {
                 TypeRefs.VIOLATION_COLLECTOR,
                 m.type(),
                 property,
-                f.javaName())
+                CodecTraits.local(f.javaName()))
             : J.raw(
                 "@N0 = @T1.nested(@N0, @T2.class, @S3, violation$)",
                 CodecTraits.VIOLATIONS,
@@ -396,7 +554,7 @@ public final class CodecSourceMapping {
   /** The initializer of a field's decode local in a narrow message. */
   private static Element decodeLocal(Field f) {
     if (CodecTraits.isLazyCollection(f)) {
-      return J.local(f.type(), f.javaName(), "null");
+      return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
     }
     return FieldCodecs.of(f).decodeLocal(f);
   }
@@ -404,7 +562,7 @@ public final class CodecSourceMapping {
   /** The record-constructor argument for a lazy collection: the local, or an immutable empty. */
   private static RawExpr lazyResult(Field f) {
     TypeRef empty = f.isMap() ? TypeRefs.MAP : TypeRefs.LIST;
-    return J.raw("@N0 == null ? @T1.of() : @N0", f.javaName(), empty);
+    return J.raw("@N0 == null ? @T1.of() : @N0", CodecTraits.local(f.javaName()), empty);
   }
 
   /**
@@ -417,11 +575,9 @@ public final class CodecSourceMapping {
         .private_()
         .static_()
         .returns(m.type())
-        .param(TypeRef.BYTES, "inBytes")
+        .param(TypeRefs.CODED_INPUT_STREAM, "in")
         .thrown(TypeRef.IO_EXCEPTION)
         .body(
-            J.var("dec", "@T0.start(inBytes)", TypeRefs.DECODER),
-            J.var("in", "dec.in()"),
             J.var("decodeCarrier", "new @T0()", m.type().sub("Builder")),
             J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS),
             J.whileLoop("true")
@@ -435,6 +591,12 @@ public final class CodecSourceMapping {
                         .build())
                 .build(),
             J.expr("decodeCarrier.unknownFields = unknown.build()"))
+        .body(
+            applyMerges(
+                m,
+                "decodeCarrier.",
+                "decodeCarrier." + CodecTraits.CARRIER_MERGES,
+                "decodeCarrier." + CodecTraits.CARRIER_VIOLATIONS))
         .body(
             construct(
                 m,
@@ -522,14 +684,22 @@ public final class CodecSourceMapping {
         List<Element> body = new ArrayList<>();
         body.add(
             a.localType() != null
-                ? J.local(a.localType(), a.local(), "decodeCarrier.@N0", a.local())
-                : J.var(a.local(), "decodeCarrier.@N0", a.local()));
+                ? J.local(
+                    a.localType(), CodecTraits.local(a.local()), "decodeCarrier.@N0", a.local())
+                : J.var(CodecTraits.local(a.local()), "decodeCarrier.@N0", a.local()));
         if (a.catches()) {
           body.add(
               J.var(CodecTraits.VIOLATIONS, "decodeCarrier.@N0", CodecTraits.CARRIER_VIOLATIONS));
         }
+        if (a.merges()) {
+          body.add(J.var(CodecTraits.MERGES, "decodeCarrier.@N0", CodecTraits.CARRIER_MERGES));
+        }
         body.addAll(a.arm().body());
-        body.add(J.expr("decodeCarrier.@N0 = @N0", a.local()));
+        body.add(J.expr("decodeCarrier.@N0 = @N1", a.local(), CodecTraits.local(a.local())));
+        if (a.merges()) {
+          body.add(
+              J.expr("decodeCarrier.@N0 = @N1", CodecTraits.CARRIER_MERGES, CodecTraits.MERGES));
+        }
         if (a.catches()) {
           body.add(
               J.expr(
@@ -570,9 +740,8 @@ public final class CodecSourceMapping {
             .private_()
             .static_()
             .returns(m.type())
-            .param(TypeRef.BYTES, "inBytes")
+            .param(TypeRefs.CODED_INPUT_STREAM, "in")
             .thrown(TypeRef.IO_EXCEPTION)
-            .body(J.var("dec", "@T0.start(inBytes)", TypeRefs.DECODER), J.var("in", "dec.in()"))
 
             // The unknown-fields accumulator, as a fresh builder.
             .body(J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
@@ -586,12 +755,18 @@ public final class CodecSourceMapping {
     // Oneof locals: each defaults to null (the absent case). Proto3 oneof semantics: last
     // same-tag member seen wins, so a repeated same-tag member overwrites the prior value.
     for (Oneof o : m.oneofs()) {
-      method.body(J.local(o.iface(), o.componentName(), "null"));
+      method.body(J.local(o.iface(), CodecTraits.local(o.componentName()), "null"));
     }
     if (CodecTraits.collectsDecode(m) || CodecTraits.hasRequired(m)) {
       // Created on the first violation only, so a valid decode allocates nothing for it.
       method.body(
           J.local(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS, "null")
+              .annotation(Annotation.NULLABLE));
+    }
+
+    if (!CodecTraits.mergedFields(m).isEmpty()) {
+      method.body(
+          J.local(TypeRefs.PENDING_MERGES, CodecTraits.MERGES, "null")
               .annotation(Annotation.NULLABLE));
     }
 
@@ -611,15 +786,19 @@ public final class CodecSourceMapping {
                 J.ifThen("tag == 0").body(J.breakLoop()).build(),
                 switchB.build())
             .build());
+    method.body(applyMerges(m, "", CodecTraits.MERGES, CodecTraits.VIOLATIONS));
 
     // Construct the record, passing the carrier as the last argument.
     List<Formattable> allNames = new ArrayList<>();
     for (Field f : m.fields()) {
-      allNames.add(CodecTraits.isLazyCollection(f) ? lazyResult(f) : J.raw("@N0", f.javaName()));
+      allNames.add(
+          CodecTraits.isLazyCollection(f)
+              ? lazyResult(f)
+              : J.raw("@N0", CodecTraits.local(f.javaName())));
     }
     // oneof components: pass the oneof local (assigned in the tag loop, or null).
     for (var oneof : m.oneofs()) {
-      allNames.add(J.raw("@N0", oneof.componentName()));
+      allNames.add(J.raw("@N0", CodecTraits.local(oneof.componentName())));
     }
     if (jackson) {
       allNames.add(J.raw("null"));
@@ -665,7 +844,7 @@ public final class CodecSourceMapping {
    * member's own type for an identity case, else in the member's wrapper record.
    */
   private static List<Case> emitOneofDecodeCase(Oneof o, TypeRef.Named recordRef) {
-    String cmp = o.componentName();
+    String cmp = CodecTraits.local(o.componentName());
     List<Case> arms = new ArrayList<>();
     for (Field f : o.members()) {
       // The per-member wrapper record, nested as <Record>.<Iface>.<Name>Value. The renderer drops

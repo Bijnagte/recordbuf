@@ -35,7 +35,7 @@ final class EnumCodec implements FieldCodec {
 
   @Override
   public Element decodeLocal(Field f) {
-    return J.local(f.type(), f.javaName(), "null");
+    return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
   }
 
   @Override
@@ -101,13 +101,12 @@ final class EnumCodec implements FieldCodec {
     }
     // Packed (the proto3 default): one length-delimited group of the enum numbers.
     List<Element> body = new ArrayList<>(ScalarCodec.summedBodySize(getter, enumElementSize()));
-    body.add(J.local(TypeRef.BYTES, "bodyBuf", "new byte[bodySize]"));
-    body.add(J.var("_o", "@T0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
+    body.add(J.expr("out.writeTag(@L0, 2)", num));
+    body.add(J.expr("out.writeUInt32NoTag(bodySize)"));
     body.add(
         J.forEachVar("_x", "@E0", getter)
-            .body(J.expr("_o.writeEnumNoTag(_x.getNumber())"))
+            .body(J.expr("out.writeEnumNoTag(_x.getNumber())"))
             .build());
-    body.add(J.expr("out.writeByteArray(@L0, bodyBuf)", num));
     return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
   }
 
@@ -142,7 +141,7 @@ final class EnumCodec implements FieldCodec {
   /** Singular ENUM decode: assign EnumName.forNumber(in.readEnum()). */
   private static Case emitEnumDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     // A number no constant has stays in the unknown-field carrier, so it re-emits on encode.
     return J.caseArm(
         String.valueOf(num),
@@ -157,7 +156,7 @@ final class EnumCodec implements FieldCodec {
   /** Repeated ENUM decode: add EnumName.forNumber(in.readEnum()) to the list. */
   private static Case emitRepeatedEnumDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     // A packed group (wire type 2) or one tagged element, whichever the writer chose.
     return J.caseArm(
         String.valueOf(num),

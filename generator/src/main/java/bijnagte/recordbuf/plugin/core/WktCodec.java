@@ -41,7 +41,7 @@ final class WktCodec implements FieldCodec {
   public Element decodeLocal(Field f) {
     if (CodecTraits.isRequired(f)) {
       // A not_null well-known type starts absent, so a missing value reaches the constructor.
-      return J.local(f.type(), f.javaName(), "null");
+      return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
     }
     return localInitElement(f, wkt(f));
   }
@@ -69,7 +69,12 @@ final class WktCodec implements FieldCodec {
   public Element writeValue(Field f, RawExpr value) {
     WellKnownType entry = wkt(f);
     if (entry.nodeType() != null) {
-      return J.expr("out.writeByteArray(@L0, @E1)", f.number(), valueBytes(entry, value));
+      return J.expr(
+          "@T0.writeNested(out, @L1, @S2, @E3, sizes)",
+          TypeRefs.DYNAMIC_WKT,
+          f.number(),
+          entry.fqn(),
+          value);
     }
     String writeMethod = entry.writeMethod();
     if (writeMethod != null) {
@@ -113,7 +118,7 @@ final class WktCodec implements FieldCodec {
       return dynamicLocalInit(f, entry);
     }
     TypeRef type = requireType(entry);
-    String name = f.javaName();
+    String name = CodecTraits.local(f.javaName());
     if (f.label() == FieldLabel.REPEATED) {
       TypeRef namedList = TypeRefs.LIST.withGenerics(requireType(entry));
       return J.local(namedList, name, "new @T0<>()", TypeRefs.ARRAY_LIST);
@@ -188,7 +193,7 @@ final class WktCodec implements FieldCodec {
       return dynamicDecodeCase(f, entry, in);
     }
     int num = f.number();
-    String name = f.javaName();
+    String name = CodecTraits.local(f.javaName());
     RawExpr read = J.raw("@N0.readByteArray()", in);
     TypeRef wktRef = TypeRefs.WKT;
 
@@ -245,7 +250,7 @@ final class WktCodec implements FieldCodec {
 
   static Element dynamicLocalInit(Field f, WellKnownType entry) {
     TypeRef type = Objects.requireNonNull(entry.nodeType(), "dynamic WKT has no node type");
-    String name = f.javaName();
+    String name = CodecTraits.local(f.javaName());
     if (f.label() == FieldLabel.REPEATED) {
       TypeRef namedList = TypeRefs.LIST.withGenerics(type);
       return J.local(namedList, name, "new @T0<>()", TypeRefs.ARRAY_LIST);
@@ -260,7 +265,7 @@ final class WktCodec implements FieldCodec {
       return J.forEachVar("e", "@E0", g)
           .body(
               J.expr(
-                  "@N0.writeByteArray(@L1, @T2.encode(@S3, e))",
+                  "@T2.writeNested(@N0, @L1, @S3, e, sizes)",
                   out,
                   num,
                   TypeRefs.DYNAMIC_WKT,
@@ -270,7 +275,7 @@ final class WktCodec implements FieldCodec {
     return J.ifThen("@E0 != null", g)
         .body(
             J.expr(
-                "@N0.writeByteArray(@L1, @T2.encode(@S3, @E4))",
+                "@T2.writeNested(@N0, @L1, @S3, @E4, sizes)",
                 out,
                 num,
                 TypeRefs.DYNAMIC_WKT,
@@ -285,34 +290,15 @@ final class WktCodec implements FieldCodec {
     RawExpr decoded = valueDecoded(entry, J.raw("@N0.readByteArray()", in));
     Element assignment =
         f.label() == FieldLabel.REPEATED
-            ? J.expr("@N0.add(@E1)", f.javaName(), decoded)
-            : J.expr("@N0 = @E1", f.javaName(), decoded);
+            ? J.expr("@N0.add(@E1)", CodecTraits.local(f.javaName()), decoded)
+            : J.expr("@N0 = @E1", CodecTraits.local(f.javaName()), decoded);
     return J.caseArm(String.valueOf(f.number()), assignment);
-  }
-
-  /**
-   * The wire bytes of one WKT value, as an expression -- for a oneof member, which is written
-   * whenever it is set (no default elision): {@code Wkt.timestamp(x)}, {@code Wkt.wrap(Wkt.Wrap.K,
-   * x)}, or {@code DynamicWkt.encode("<fqn>", x)}.
-   *
-   * @param value the value expression
-   */
-  private static RawExpr valueBytes(WellKnownType entry, RawExpr value) {
-    if (entry.nodeType() != null) {
-      return J.raw("@T0.encode(@S1, @E2)", TypeRefs.DYNAMIC_WKT, entry.fqn(), value);
-    }
-    if (entry.isStructured()) {
-      return J.raw(
-          "@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.encodeMethod()), value);
-    }
-    return J.raw("@T0.wrap(@T0.Wrap.@N1, @E2)", TypeRefs.WKT, wrapKind(entry), value);
   }
 
   /** Size expression for a WKT value (returns {@code int} directly, no allocation). */
   private static RawExpr valueSize(WellKnownType entry, RawExpr value) {
     if (entry.nodeType() != null) {
-      // Dynamic WKT: no size method yet; fall back to encode().length.
-      return J.raw("@T0.encode(@S1, @E2).length", TypeRefs.DYNAMIC_WKT, entry.fqn(), value);
+      return J.raw("@T0.nestedSize(@S1, @E2, sizes)", TypeRefs.DYNAMIC_WKT, entry.fqn(), value);
     }
     if (entry.isStructured()) {
       return J.raw("@T0.@N1(@E2)", TypeRefs.WKT, Objects.requireNonNull(entry.sizeMethod()), value);
@@ -321,8 +307,8 @@ final class WktCodec implements FieldCodec {
   }
 
   /**
-   * One WKT value decoded from its wire bytes, as an expression (the inverse of {@link
-   * #valueBytes}), cast to the member's Java type where the runtime returns a wider one.
+   * One WKT value decoded from its wire bytes, as an expression (the inverse of what is written),
+   * cast to the member's Java type where the runtime returns a wider one.
    *
    * @param bytes the wire-bytes expression
    */
@@ -350,20 +336,14 @@ final class WktCodec implements FieldCodec {
     int num = f.number();
     RawExpr getter = CodecTraits.accessor(f.javaName());
     if (entry.nodeType() != null) {
-      // A dynamic WKT writes through DynamicWkt.encode("<fqn>", value) (the same expression the
-      // encode arm uses), so its size is tag + length + those encoded bytes.
+      // Sized from the node, recording the nested lengths the encode arm reads back.
       if (f.label() == FieldLabel.REPEATED) {
         return J.forEachVar("e", "@E0", getter)
-            .body(
-                J.expr(
-                    "size += Wire.lenDelimSize(@L0, @E1.length)",
-                    num,
-                    valueBytes(entry, J.raw("e"))))
+            .body(J.expr("size += Wire.lenDelimSize(@L0, @E1)", num, valueSize(entry, J.raw("e"))))
             .build();
       }
       return J.ifThen("@E0 != null", getter)
-          .body(
-              J.expr("size += Wire.lenDelimSize(@L0, @E1.length)", num, valueBytes(entry, getter)))
+          .body(J.expr("size += Wire.lenDelimSize(@L0, @E1)", num, valueSize(entry, getter)))
           .build();
     }
     String methodName = entry.sizeMethod();

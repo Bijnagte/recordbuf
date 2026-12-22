@@ -353,7 +353,7 @@ public final class RecordSourceMapping {
     if (jackson) {
       cc.body(
           J.expr(
-              "jsonExtras = new @T0<>(jsonExtras == null ? new @T0<>() : jsonExtras)",
+              "jsonExtras = jsonExtras == null ? new @T0<>() : new @T0<>(jsonExtras)",
               TypeRefs.LINKED_HASH_MAP));
     }
     result.constructor(cc.build());
@@ -1095,6 +1095,15 @@ public final class RecordSourceMapping {
       // A wide message's decode parts report violations into the carrier; never set otherwise.
       builderClz.field(
           J.field(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.CARRIER_VIOLATIONS)
+              .annotation(Annotation.NULLABLE)
+              .initializer(J.raw("null"))
+              .private_()
+              .build());
+    }
+    if (withCodec && CodecTraits.isWide(m) && !CodecTraits.mergedFields(m).isEmpty()) {
+      // Where a wide message's decode parts collect repeated occurrences of message fields.
+      builderClz.field(
+          J.field(TypeRefs.PENDING_MERGES, CodecTraits.CARRIER_MERGES)
               .annotation(Annotation.NULLABLE)
               .initializer(J.raw("null"))
               .private_()

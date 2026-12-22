@@ -102,6 +102,7 @@ nav:
       - JSON Schema bridge: reference/json-schema.md
       - Native image: reference/native-image.md
       - Decode limits: reference/decode-limits.md
+      - Performance: reference/performance.md
   - Guides:
       - Pet store samples: guides/petstore.md
       - Coming from protobuf-java: guides/protobuf-java.md
