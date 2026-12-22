@@ -200,7 +200,7 @@ class FormatFieldTest {
   void map_unparseable_value_reports_the_field() throws IOException {
     // Field 2 is links (URI values).
     byte[] bad = mapEntryBytes(2, "home", "ht!tp://nope");
-    assertEquals(List.of("links"), violationPaths(() -> MapFormatFieldsCodec.decode(bad)));
+    assertEquals(List.of("links[home]"), violationPaths(() -> MapFormatFieldsCodec.decode(bad)));
   }
 
   @Test

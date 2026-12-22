@@ -484,8 +484,8 @@ class WideShapesTest {
             "uid",
             "links[0]",
             "byUid",
-            "byLink",
-            "leaves.at",
+            "byLink[k]",
+            "leaves[k].at",
             "pickLeaf.at",
             "created"),
         paths(e));
@@ -510,8 +510,8 @@ class WideShapesTest {
             "uid",
             "links[0]",
             "byUid",
-            "byLink",
-            "leaves.at",
+            "byLink[k]",
+            "leaves[k].at",
             "created"),
         paths(a));
     assertEquals(List.of("pickLeaf.at"), paths(b));

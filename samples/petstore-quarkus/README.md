@@ -68,8 +68,8 @@ from Maven Central instead:
 REST, GraphQL and gRPC are all on port 8080: Quarkus 4 serves gRPC on the HTTP server's port. The app
 starts with three pets. The requests are the ones in the [Spring sample's
 README](../petstore/README.md#run-it), except for subscriptions, which are graphql-ws on a
-WebSocket, not server-sent events, and for the `kind` input of `createPet` and `updatePet` (flat here) and
-order `attributes` (see the gaps):
+WebSocket, not server-sent events, and for the `kind` input of `createPet` and `updatePet` (flat here; see
+the gaps):
 
 ```bash
 curl localhost:8080/pets
@@ -255,7 +255,7 @@ and no carrier. (The unknown JSON properties are not a parameter: the `jsonExtra
 fields flat, as its JSON does. So `PetData`, `UpdatePetRequest`, `PlaceOrderRequest` and
 `AdvanceOrderRequest` become `PetDataInput`, `UpdatePetRequestInput` (with a flat `id`),
 `PlaceOrderRequestInput` (its pet ids a list of `PetIdInput`) and `AdvanceOrderRequestInput` with nothing added
-to the proto, and the mutations take the records directly. Three things stay on the app:
+to the proto, and the mutations take the records directly. Two things stay on the app:
 
 - The mutations validate the record themselves (`graphql/GraphQlValidation`) and throw an
   `IllegalArgumentException`: the JSON read enforces only `not_null`, and a `ConstraintViolationException` from a
@@ -264,8 +264,10 @@ to the proto, and the mutations take the records directly. Three things stay on 
 - The oneof input is flat: `kind: String` and one field per member (`dog`, `cat`, `bird`), not a `@oneOf`
   `kind`. A client sets the member (`dog: {breed: "Beagle"}`). It is the [oneof
   gap](#gaps-smallrye-graphql-and-the-generated-records).
-- A `placeOrder` that sends `attributes` fails with `System error`: SmallRye binds a `Map` input field by
-  reflection and a record's field is final. It is the [Map gap](#gaps-smallrye-graphql-and-the-generated-records).
+
+A `Map` input field (`placeOrder`'s `attributes`) needs SmallRye GraphQL 3.0.1 or later, which binds one on a
+record. Quarkus 4.0.2 still manages 3.0.0.Beta9, so `pom.xml` imports the SmallRye GraphQL BOM ahead of the
+Quarkus one; drop that import once the platform catches up.
 
 **The shape guard.** The copy and the shared proto must have identical shapes: the black-box scenarios
 send the same wire and JSON bytes to every sample. Each proto's header says so, and
@@ -297,7 +299,6 @@ Each remaining gap is an entry in
 | Gap | Effect | Scenarios disabled |
 |---|---|---|
 | [SmallRye GraphQL reads a oneof input flat](../../docs/known-findings.md#smallrye-graphql-reads-a-oneof-input-flat) | `createPet` and `updatePet` take `kind: String`, `dog`, `cat` and `bird`, not a `@oneOf` `kind`, and a binding failure (two members, a malformed id) is an opaque `ValidationError` with no input path | the four `GraphQlMutationScenarios` that send `kind` as an object (`createPet…`, `updatePet…`, the malformed id and the two kinds) |
-| [SmallRye GraphQL cannot bind a `Map` field of a record input type](../../docs/known-findings.md#smallrye-graphql-cannot-bind-a-map-field-of-a-record-input-type) | a `placeOrder` that sends `attributes` fails (SmallRye 3.0.0.Beta9 and 3.0.0 set the field by reflection; fixed on SmallRye `main`) | `GraphQlMutationScenarios.placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge` |
 | [Quarkus's gRPC server fails an undecodable request with INTERNAL](../../docs/known-findings.md#quarkuss-grpc-server-fails-an-undecodable-request-with-internal) | the call fails with `INTERNAL`, not `UNKNOWN` | the two `GrpcScenarios` that send an unparseable id |
 
 What does pass: REST and the Avro events in full (including the rejected `placeOrder` over GraphQL),
@@ -311,7 +312,7 @@ watcher released on cancel.
 ## Things to know
 
 - **The schema is SmallRye's, not the generated one.** `curl localhost:8080/graphql/schema.graphql` shows
-  it. Differences a client may notice: the `kind` input is flat, and `placeOrder` cannot take `attributes`;
+  it. Differences a client may notice: the `kind` input is flat;
   the view records are object types nothing returns (`PetData`, `PetId`, ...); ids are `String` (not `ID`) on output; `priceCents` is a
   `BigInteger` scalar, not `Long` (it is still a JSON number); a `map<string, string>` is a list of
   `Entry_String_String { key value }` (the same selection the other samples use, with an optional `key`

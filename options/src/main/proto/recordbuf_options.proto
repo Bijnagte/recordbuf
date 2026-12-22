@@ -261,8 +261,8 @@ message Ref {
     optional string key = 3;
 }
 // The members of (recordbuf.constraints). Each maps to the jakarta.validation.constraints annotation
-// of the same name. Repeated and map fields take only not_empty, size and valid; element-level
-// constraints are not supported.
+// of the same name. On a repeated or map field, not_empty, size and valid apply to the collection;
+// items, keys and values constrain what it holds.
 message FieldConstraints {
     optional bool not_null = 1;      // @NotNull: any singular field
     optional bool not_blank = 2;     // @NotBlank: a singular string field
@@ -276,6 +276,12 @@ message FieldConstraints {
     optional bool past = 10;         // @Past: a singular google.protobuf.Timestamp field
     optional bool future = 11;       // @Future: a singular google.protobuf.Timestamp field
     optional bool valid = 12;        // @Valid: a message field, a repeated message, or a map of messages
+    // Constraints on each element, written on the type argument (List<@Email String>). They take the
+    // members a singular field of the element's type takes, except not_null (an element is always
+    // present) and valid (set it on the field itself, where it already cascades).
+    optional FieldConstraints items = 13;  // a repeated field's elements
+    optional FieldConstraints keys = 14;   // a map field's keys
+    optional FieldConstraints values = 15; // a map field's values
 }
 message SizeConstraint {
     optional int32 min = 1;

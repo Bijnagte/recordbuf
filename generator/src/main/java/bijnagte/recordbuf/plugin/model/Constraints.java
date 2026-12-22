@@ -26,6 +26,9 @@ import org.jspecify.annotations.Nullable;
  * @param past {@code @Past}
  * @param future {@code @Future}
  * @param valid {@code @Valid}
+ * @param items the constraints on a repeated field's elements, or {@code null}
+ * @param keys the constraints on a map field's keys, or {@code null}
+ * @param values the constraints on a map field's values, or {@code null}
  */
 @RecordBuilder
 public record Constraints(
@@ -42,7 +45,10 @@ public record Constraints(
     boolean positive,
     boolean past,
     boolean future,
-    boolean valid) {
+    boolean valid,
+    @Nullable Constraints items,
+    @Nullable Constraints keys,
+    @Nullable Constraints values) {
   /**
    * Returns a new {@code ConstraintsBuilder} for {@code Constraints}; set each component on it,
    * then call {@code build()}.
@@ -85,6 +91,9 @@ public record Constraints(
         || positive
         || past
         || future
-        || valid;
+        || valid
+        || items != null
+        || keys != null
+        || values != null;
   }
 }

@@ -320,7 +320,7 @@ class WrapperValuesTest {
                     + "{\"name\":\"value\",\"type\":[\"null\",\"long\",\"bytes\"]}]}");
     GenericData.Record record = new GenericData.Record(entry);
     record.put(0, 7);
-    record.put(1, new Utf8("I32"));
+    record.put(1, new Utf8("VARINT"));
     record.put(2, ByteBuffer.wrap(new byte[] {1}));
     UnknownFields fields = WrapperValues.unknownFields(List.of(record));
     assertEquals(1, fields.fields().size());

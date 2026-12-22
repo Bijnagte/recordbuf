@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.validation.rec.Account;
 import bijnagte.recordbuf.fixture.validation.rec.Address;
+import bijnagte.recordbuf.fixture.validation.rec.Elements;
 import bijnagte.recordbuf.fixture.validation.rec.Plain;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import jakarta.validation.ConstraintViolation;
@@ -203,6 +204,44 @@ class ConstraintAnnotationTest {
   }
 
   @Test
+  void elementConstraintsReportTheElementTheyFailOn() {
+    Elements bad =
+        Elements.builder()
+            .emails(List.of("ada@example.com", "nope"))
+            .scores(List.of(0, 101))
+            .visits(List.of(Instant.now().plusSeconds(3600)))
+            .stock(Map.of("k1", 0L))
+            .places(Map.of("x", address(" ")))
+            .build();
+
+    assertEquals(
+        Set.of(
+            "emails[1].<list element>",
+            "scores[1].<list element>",
+            "visits[0].<list element>",
+            "stock<K>[k1].<map key>",
+            "stock[k1].<map value>",
+            "places<K>[x].<map key>",
+            "places[x].street"),
+        paths(bad));
+  }
+
+  @Test
+  void validElementsHaveNoViolations() {
+    Elements good =
+        Elements.builder()
+            .emails(List.of("ada@example.com"))
+            .scores(List.of(0, 100))
+            .visits(List.of(Instant.EPOCH))
+            .stock(Map.of("Apples", 1L))
+            .places(Map.of("home", address("1 Main")))
+            .build();
+
+    assertTrue(validator.validate(good).isEmpty());
+    assertTrue(validator.validate(Elements.builder().build()).isEmpty());
+  }
+
+  @Test
   void nameSizeUpperBoundIsEnforced() {
     assertEquals(Set.of("name"), paths(validAccount().name("n".repeat(33)).build()));
   }
@@ -281,13 +320,13 @@ class ConstraintAnnotationTest {
     return Address.builder().street(street).build();
   }
 
-  private static Set<String> paths(Account account) {
-    return paths(validator.validate(account));
+  private static <T> Set<String> paths(T record) {
+    return paths(validator.validate(record));
   }
 
-  private static Set<String> paths(Set<ConstraintViolation<Account>> violations) {
+  private static <T> Set<String> paths(Set<ConstraintViolation<T>> violations) {
     Set<String> out = new TreeSet<>();
-    for (ConstraintViolation<Account> v : violations) {
+    for (ConstraintViolation<T> v : violations) {
       out.add(v.getPropertyPath().toString());
     }
     return out;

@@ -70,6 +70,8 @@ The schema is lenient. It accepts every payload the records can read:
 | `not_empty` | `minLength`, `minItems` or `minProperties` of 1 |
 | `pattern` | `pattern`, wrapped as `^(?:...)$` because `@Pattern` matches the whole value |
 | `not_null` | the property is `required` and not `null` |
+| `items`, `values` | the same keywords in `items` or `additionalProperties` |
+| `keys` on a `string` key | the same keywords in `propertyNames` |
 
 A [format field](options.md#format-fields) is a string in the JSON, and for the JDK types recordbuf
 knows it adds the keyword that describes that string:
@@ -91,6 +93,7 @@ types stay a plain `string`.
 These are left out, with no warning, and the record's Jakarta validation stays the authority for them:
 
 - `past` and `future`, which depend on the clock.
+- `keys` on an integer key: a JSON property name is a string.
 - `pattern` with flags, or a pattern using Java regex syntax that ECMA-262 lacks (inline flags, possessive quantifiers, `\p{...}` classes, `\A`, `\Z`, `\Q...\E`, atomic groups, class intersection).
 - `valid`, which has no keyword of its own. The nested type's own constraints still apply through its `$ref`.
 

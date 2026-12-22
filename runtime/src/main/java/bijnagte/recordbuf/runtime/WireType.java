@@ -2,10 +2,10 @@ package bijnagte.recordbuf.runtime;
 
 /**
  * The protobuf wire types a field's value occupies on the wire, in the 0-5 range carried by the low
- * three bits of a tag. Note the naming: {@code I32} is the <em>varint</em> type (code 0), while
- * {@code FIXED32} is the 4-byte type (code 5). The legacy {@code START_GROUP}/{@code END_GROUP},
- * never produced by proto3, are carried here so a captured value that is not itself a group can be
- * typed honestly; group capture is out of scope (see {@link UnknownField}).
+ * three bits of a tag. {@code I64} and {@code FIXED32} are the 8-byte and 4-byte fixed types. The
+ * legacy {@code START_GROUP}/{@code END_GROUP}, never produced by proto3, are carried here so a
+ * captured value that is not itself a group can be typed honestly; group capture is out of scope
+ * (see {@link UnknownField}).
  *
  * <p>{@code wireType} is the on-wire code ({@code tag & 0x7}); {@code fieldNumber} is {@code tag
  * >>> 3}. This mirrors {@code com.google.protobuf.WireFormat}'s tag packing so a captured field
@@ -14,7 +14,7 @@ package bijnagte.recordbuf.runtime;
 public enum WireType {
 
   /** Varint value: int32, uint32, int64, uint64, sint{32,64}, bool, enum. */
-  I32(0),
+  VARINT(0),
 
   /** 8 fixed bytes: double, fixed64, sfixed64. */
   I64(1),
@@ -45,7 +45,7 @@ public enum WireType {
   /** The wire type encoded in a tag's low three bits. */
   public static WireType fromCode(int code) {
     return switch (code) {
-      case 0 -> I32;
+      case 0 -> VARINT;
       case 1 -> I64;
       case 2 -> LENGTH_DELIMITED;
       case 3 -> START_GROUP;

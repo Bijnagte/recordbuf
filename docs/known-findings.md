@@ -6,21 +6,10 @@ name constructs of the vendored `test_messages_proto3.proto` and conformance sce
 row needs a `GAP(<id>)` marker in a proto. Each finding below is a recordbuf option or converter
 behaviour, so it is listed here until it is fixed.
 
-## Validation paths differ by surface
+## Some Jakarta constraints are not mirrored
 
-A field violation's property path uses Java component names when wire decode, a constructor or a
-`Validator` reports it (`byKind`), and JSON property names when `JsonViolations` translates a Jackson
-failure (`byKind`, or the `json_name` override). The two only differ for a field with `json_name`.
-A violation inside a map value decoded from the wire is reported under the map property without the
-entry key (`byId.at`): the key is not known when the entry fails. JSON reports it with the key
-(`byId[k].at`).
-
-## Element-level constraints are not supported
-
-`(recordbuf.constraints)` on a repeated or map field takes only `not_empty`, `size` and `valid`;
-constraints on the elements themselves (`List<@Email String>`) fail generation. Groups and the less
-common built-ins (`Digits`, `DecimalMin`/`DecimalMax`, `Negative`, `AssertTrue`/`AssertFalse`) are
-not mirrored yet.
+`(recordbuf.constraints)` has no validation groups and none of the less common built-ins (`Digits`,
+`DecimalMin`/`DecimalMax`, `Negative`, `AssertTrue`/`AssertFalse`).
 
 ## SmallRye GraphQL reads a oneof input flat
 
@@ -83,19 +72,6 @@ pass create, update and the two-kinds scenario, but the schema-first samples the
 only a oneof directly as an `@oneOf` input, with a marker so the runtime `Inputs` reader flattens it. It was judged
 not worth the scenarios it would enable.
 
-## SmallRye GraphQL cannot bind a `Map` field of a record input type
-
-Found with the Quarkus pet store sample (SmallRye GraphQL 3.0.0.Beta9, still true in 3.0.0 final). A GraphQL
-`Map` input field is a list of `{key value}` entries that SmallRye's default map adapter turns into a `Map`; it
-sets the adapted value on the bound object by reflection after the JSON round trip
-(`ArgumentHelper.correctComplexObjectFromMap`). A record's fields are final, so `Field.set` throws and SmallRye
-fails the request with `Failed to set deferred map field: attributes` (the client sees `System error`). It
-affects `PlaceOrderRequest.attributes`: a `placeOrder` mutation that sends `attributes` fails, while one without
-`attributes` binds. Fixed on SmallRye `main`, which rebuilds a record through its canonical constructor
-(`ArgumentHelper.applyDeferredMapFieldsToRecord`); no release has it yet. The sample offers `placeOrder` and the
-shared scenario that sends `attributes` (`placeOrderTakesPetIdsAndAttributesAndResolvesThePetsEdge`) is disabled
-in the Quarkus bindings. It closes when Quarkus takes a SmallRye release with that fix.
-
 ## Quarkus's gRPC server fails an undecodable request with INTERNAL
 
 Found with the Quarkus pet store sample. A request whose bytes decode to an invalid record (a `string`
@@ -105,12 +81,6 @@ field with a UUID `java_type` holding `not-a-uuid`) makes `RecordbufGrpc`'s mars
 `unparseablePetIdInAnOrderFailsTheCall` assert), but Vert.x's gRPC server does not catch it at all: it logs
 "Uncaught exception received by Vert.x" and resets the stream, so the client sees `INTERNAL`. The call
 still fails and nothing is stored; only the status code differs, and the marshaller cannot choose it, so
-the two scenarios are disabled in the Quarkus binding.
-
-## Unknown varint fields are labelled `I32` in Avro JSON
-
-The runtime `WireType` enum names wire type 0 (varint) `I32`, while protobuf's own `I32` is wire
-type 5 (fixed 32-bit). Values round-trip because both directions use the same enum, but the name
-reaches users through the Avro `unknownFields` entries, for example `"wireType" : "I32"` in
-`golden/combined/unknown-*.avro.json`. Renaming it to `VARINT` changes public API and those frozen
-goldens, so it needs a reviewed change of its own.
+the two scenarios are disabled in the Quarkus binding. Quarkus 4 offers no way around it: it serves gRPC
+only through Vert.x on the HTTP server's port, and its configuration has no separate grpc-java server to
+switch to (checked in `quarkus-grpc` 4.0.1). It closes when Vert.x or Quarkus maps the exception's status.

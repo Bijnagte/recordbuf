@@ -41,7 +41,11 @@ public final class RecordPath implements Path {
   public RecordPath under(String property) {
     List<Node> out = new ArrayList<>(nodes.size() + 1);
     out.add(new PropertyNode(property, null, null));
-    out.addAll(nodes);
+    // A path keyed or indexed under no name (a map entry, which does not know its field) starts
+    // with an unnamed placeholder: the property takes its place.
+    boolean placeholder =
+        !nodes.isEmpty() && "".equals(nodes.get(0).getName()) && !nodes.get(0).isInIterable();
+    out.addAll(placeholder ? nodes.subList(1, nodes.size()) : nodes);
     return new RecordPath(Collections.unmodifiableList(out));
   }
 

@@ -14,11 +14,6 @@ final class QuarkusGaps {
           + " not as a @oneOf kind, and reports a binding failure with no input path. See"
           + " docs/known-findings.md, 'SmallRye GraphQL reads a oneof input flat'";
 
-  static final String MAP_INPUT =
-      "Gap: SmallRye GraphQL cannot bind a Map field of a record input type (fixed on SmallRye"
-          + " main only). See docs/known-findings.md, 'SmallRye GraphQL cannot bind a Map field of"
-          + " a record input type'";
-
   static final String GRPC_DECODE_STATUS =
       "Gap: Quarkus's gRPC server fails an undecodable request with INTERNAL. See"
           + " docs/known-findings.md, 'Quarkus's gRPC server fails an undecodable request with"

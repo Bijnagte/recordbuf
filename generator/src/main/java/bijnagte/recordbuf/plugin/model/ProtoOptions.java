@@ -251,7 +251,10 @@ public final class ProtoOptions {
     if (!o.hasExtension(RecordbufOptions.constraints)) {
       return null;
     }
-    FieldConstraints fc = o.getExtension(RecordbufOptions.constraints);
+    return constraints(o.getExtension(RecordbufOptions.constraints));
+  }
+
+  private static @Nullable Constraints constraints(FieldConstraints fc) {
     SizeConstraint size = fc.getSize();
     PatternConstraint pattern = fc.getPattern();
     List<Constraints.PatternFlag> flags = new ArrayList<>();
@@ -278,6 +281,9 @@ public final class ProtoOptions {
             .past(fc.getPast())
             .future(fc.getFuture())
             .valid(fc.getValid())
+            .items(fc.hasItems() ? constraints(fc.getItems()) : null)
+            .keys(fc.hasKeys() ? constraints(fc.getKeys()) : null)
+            .values(fc.hasValues() ? constraints(fc.getValues()) : null)
             .build();
     return c.any() ? c : null;
   }

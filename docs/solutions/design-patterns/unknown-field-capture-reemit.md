@@ -241,7 +241,7 @@ harness next to `byteEqual`/`interopDecodesProtobuf`/`roundTrip`):
     // The unknown field is captured, inspectable in raw-wire shape:
     var captured = parsed.unknownFields().fields().get(0);
     assertEquals(99, captured.fieldNumber());
-    assertEquals(WireType.I32, captured.wireType());
+    assertEquals(WireType.VARINT, captured.wireType());
     assertEquals(123456, captured.asLong());
     // ...and re-emits byte-for-byte:
     assertArrayEquals(withUnknown, parsed.toByteArray());

@@ -95,7 +95,7 @@ public final class RecordSourceMapping {
     // 1. The components, one per proto field in declaration order. Each is built from its type
     // and name; the other settings keep their defaults.
     for (Field f : m.fields()) {
-      var comp = J.component(scalarComponentType(f), f.javaName());
+      var comp = J.component(componentType(f), f.javaName());
       jacksonAnnotation(comp, f, jackson, false);
       JacksonLeafSurface.temporalAnnotations(f, jackson).forEach(comp::annotation);
       JacksonLeafSurface.runtimeValueAnnotations(f, jackson).forEach(comp::annotation);
@@ -234,7 +234,7 @@ public final class RecordSourceMapping {
     }
     result.annotations(javaAnnotations(m.javaAnnotations()));
     for (Field f : m.fields()) {
-      var comp = J.component(scalarComponentType(f), f.javaName());
+      var comp = J.component(componentType(f), f.javaName());
       if (jackson && f.flattened() != null) {
         // A flattened view is no JSON property: its leaves are, through the flat accessors.
         comp.annotation(JSON_IGNORE);
@@ -527,6 +527,32 @@ public final class RecordSourceMapping {
   }
 
   /**
+   * The type of a field's record component: {@link #scalarComponentType}, with the constraints on a
+   * collection's elements on its type arguments ({@code List<@Email String>}). Only the component
+   * carries them, as it does the field's own constraints.
+   */
+  private static TypeRef componentType(Field f) {
+    TypeRef type = scalarComponentType(f);
+    Constraints c = f.constraints();
+    if (c == null || !(type instanceof TypeRef.Named named)) {
+      return type;
+    }
+    if (c.items() != null) {
+      return named.withGenerics(annotated(named.generics().get(0), c.items()));
+    }
+    if (c.keys() != null || c.values() != null) {
+      return named.withGenerics(
+          annotated(named.generics().get(0), c.keys()),
+          annotated(named.generics().get(1), c.values()));
+    }
+    return type;
+  }
+
+  private static TypeRef annotated(TypeRef type, @Nullable Constraints c) {
+    return c == null ? type : new TypeRef.Annotated(constraintAnnotations(c), type);
+  }
+
+  /**
    * Whether a field's record component is {@code @Nullable}: it is presence-tracked (see {@link
    * #isComponentNullable}) and not {@code not_null}, since a not_null component is never null once
    * constructed ({@code @NotNull} alone).
@@ -792,10 +818,10 @@ public final class RecordSourceMapping {
    * annotation stays adjacent to the type.
    */
   private static List<Annotation> constraintAnnotations(Field f) {
-    Constraints c = f.constraints();
-    if (c == null) {
-      return List.of();
-    }
+    return f.constraints() == null ? List.of() : constraintAnnotations(f.constraints());
+  }
+
+  private static List<Annotation> constraintAnnotations(Constraints c) {
     List<Annotation> out = new ArrayList<>();
     if (c.notNull()) {
       out.add(J.annotation(TypeRefs.NOT_NULL));

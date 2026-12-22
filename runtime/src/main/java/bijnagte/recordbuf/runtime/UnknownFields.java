@@ -85,7 +85,7 @@ public final class UnknownFields {
       int fieldNumber = entry.getKey();
       UnknownFieldSet.Field f = entry.getValue();
       for (long v : f.getVarintList()) {
-        fields.add(new UnknownField(fieldNumber, WireType.I32, varintBytes(v)));
+        fields.add(new UnknownField(fieldNumber, WireType.VARINT, varintBytes(v)));
       }
       for (int v : f.getFixed32List()) {
         fields.add(new UnknownField(fieldNumber, WireType.FIXED32, fixed32Bytes(v)));
@@ -277,7 +277,7 @@ public final class UnknownFields {
     /**
      * Capture the unknown field whose tag {@code tag} was just read from {@code in} into this
      * accumulator. The value's raw bytes are read on demand from the stream and stored; a {@code
-     * I32} varint yields its varint bytes, an {@code I64} its 8 raw bytes, and a {@code
+     * VARINT} field yields its varint bytes, an {@code I64} its 8 raw bytes, and a {@code
      * LENGTH_DELIMITED} its length prefix plus content — for a byte-identical re-emit on encode.
      *
      * @param in the decode stream, positioned just past the field's tag
@@ -289,7 +289,7 @@ public final class UnknownFields {
       WireType wireType = WireType.fromTag(tag);
       byte[] value;
       switch (wireType) {
-        case I32 -> value = varint64Bytes(in.readRawVarint64());
+        case VARINT -> value = varint64Bytes(in.readRawVarint64());
         case I64 -> value = in.readRawBytes(8);
         case LENGTH_DELIMITED -> {
           int len = in.readRawVarint32();
@@ -338,7 +338,7 @@ public final class UnknownFields {
       if (fields == null) {
         fields = new ArrayList<>(2);
       }
-      fields.add(new UnknownField(fieldNumber, WireType.I32, varint64Bytes(value)));
+      fields.add(new UnknownField(fieldNumber, WireType.VARINT, varint64Bytes(value)));
       return this;
     }
 

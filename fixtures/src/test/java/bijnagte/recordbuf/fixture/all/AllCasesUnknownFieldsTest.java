@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 class AllCasesUnknownFieldsTest {
 
   /**
-   * A varint unknown field is captured as a {@link WireType#I32} occurrence, inspectable by its raw
+   * A varint unknown field is captured as a {@link WireType#VARINT} occurrence, inspectable by its raw
    * value, and re-emitted so the record's re-encode is byte-identical to the original
    * (unknown-bearing) bytes.
    */
@@ -39,9 +39,9 @@ class AllCasesUnknownFieldsTest {
         captured.fieldNumber(),
         "field number captured verbatim");
     assertEquals(
-        WireType.I32,
+        WireType.VARINT,
         captured.wireType(),
-        "a varint occurrence is captured as I32 (its on-wire shape)");
+        "a varint occurrence is captured as VARINT (its on-wire shape)");
     assertEquals(
         CombinedCases.UNKNOWN_VARINT_VALUE,
         captured.asLong(),

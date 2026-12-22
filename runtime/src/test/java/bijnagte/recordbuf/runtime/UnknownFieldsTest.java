@@ -19,7 +19,7 @@ class UnknownFieldsTest {
 
   @Test
   void ofPreservesOrderAndContents() {
-    UnknownField first = new UnknownField(7, WireType.I32, new byte[] {1});
+    UnknownField first = new UnknownField(7, WireType.VARINT, new byte[] {1});
     UnknownField second = new UnknownField(9, WireType.I64, new byte[] {2, 3});
     UnknownFields fields = UnknownFields.of(List.of(first, second));
     assertNotSame(UnknownFields.empty(), fields);
@@ -29,9 +29,9 @@ class UnknownFieldsTest {
   @Test
   void ofCopiesItsInput() {
     ArrayList<UnknownField> input = new ArrayList<>();
-    input.add(new UnknownField(1, WireType.I32, new byte[] {5}));
+    input.add(new UnknownField(1, WireType.VARINT, new byte[] {5}));
     UnknownFields fields = UnknownFields.of(input);
-    input.add(new UnknownField(2, WireType.I32, new byte[] {6}));
+    input.add(new UnknownField(2, WireType.VARINT, new byte[] {6}));
     assertEquals(1, fields.fields().size());
   }
 

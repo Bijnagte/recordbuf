@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.codegen.source;
 
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * An annotation: {@code @Type} or {@code @Type(args)}. The type is imported through the file's type
@@ -36,4 +37,84 @@ public record Annotation(TypeRef type, List<Arg> args) {
   /** {@code @SuppressWarnings("all")}. */
   public static final Annotation SUPPRESS_ALL =
       new Annotation(TypeRef.of("java.lang.SuppressWarnings"), List.of(Arg.of(null, "all")));
+
+  /**
+   * Renders {@code @Name(args)} on one line; GJF owns the final layout.
+   *
+   * @param types resolves a type reference to the name written at this site
+   * @param expressions renders a sub-expression value at this site
+   */
+  public String render(Function<TypeRef, String> types, Function<Formattable, String> expressions) {
+    StringBuilder out = new StringBuilder("@").append(types.apply(type));
+    if (!args.isEmpty()) {
+      out.append('(');
+      for (int i = 0; i < args.size(); i++) {
+        if (i > 0) {
+          out.append(", ");
+        }
+        renderArg(args.get(i), args.size() == 1, types, expressions, out);
+      }
+      out.append(')');
+    }
+    return out.toString();
+  }
+
+  /**
+   * One argument: the value(s), positionally (no {@code name =}) when the name is null/blank, or
+   * "value" on the annotation's only argument ({@code @A("x", b = 1)} is not Java), else {@code
+   * name = value}. A single value renders bare; several as a {@code {...}} array literal.
+   */
+  private static void renderArg(
+      Arg arg,
+      boolean onlyArg,
+      Function<TypeRef, String> types,
+      Function<Formattable, String> expressions,
+      StringBuilder out) {
+    String name = arg.name();
+    boolean positional = name == null || name.isBlank() || (onlyArg && "value".equals(name));
+    if (!positional && !arg.values().isEmpty()) {
+      out.append(name).append('=');
+    }
+    if (arg.values().size() > 1) {
+      renderArray(arg.values(), types, expressions, out);
+    } else {
+      arg.values().forEach(v -> renderValue(v, types, expressions, out));
+    }
+  }
+
+  private static void renderArray(
+      List<ArgValue> values,
+      Function<TypeRef, String> types,
+      Function<Formattable, String> expressions,
+      StringBuilder out) {
+    out.append('{');
+    for (int i = 0; i < values.size(); i++) {
+      if (i > 0) {
+        out.append(", ");
+      }
+      renderValue(values.get(i), types, expressions, out);
+    }
+    out.append('}');
+  }
+
+  /**
+   * One value. A {@link ArgValue.Str} renders quoted; a {@link ArgValue.Ref} as its resolved type
+   * name plus the value's suffix (unquoted: a class literal is not a string literal); an {@link
+   * ArgValue.Array} braced whatever its length; a {@link ArgValue.Nested} annotation like a
+   * top-level one.
+   */
+  private static void renderValue(
+      ArgValue value,
+      Function<TypeRef, String> types,
+      Function<Formattable, String> expressions,
+      StringBuilder out) {
+    switch (value) {
+      case ArgValue.Str s -> out.append('"').append(StringLiteral.escape(s.text())).append('"');
+      case ArgValue.Lit l -> out.append(l.text());
+      case ArgValue.Ref r -> out.append(types.apply(r.ref())).append(r.suffix());
+      case ArgValue.Expr e -> out.append(expressions.apply(e.expr()));
+      case ArgValue.Array a -> renderArray(a.values(), types, expressions, out);
+      case ArgValue.Nested n -> out.append(n.annotation().render(types, expressions));
+    }
+  }
 }

@@ -920,10 +920,10 @@ public final class ModelLoader {
           ProtoScalar.DOUBLE);
 
   /**
-   * Fails generation when a constraint does not fit the field's shape: element-level constraints on
-   * a repeated or map field, a string constraint on a non-string, a numeric one on a non-number, a
-   * temporal one on a non-Timestamp, {@code valid} on a non-message, and malformed {@code size} or
-   * {@code pattern} parameters.
+   * Fails generation when a constraint does not fit the field's shape or, for {@code items}, {@code
+   * keys} and {@code values}, the element's: a single value's constraint on a collection, a string
+   * constraint on a non-string, a numeric one on a non-number, a temporal one on a non-Timestamp,
+   * {@code valid} on a non-message, and malformed {@code size} or {@code pattern} parameters.
    */
   private static void requireApplicableConstraints(Field f) {
     Constraints c = f.constraints();
@@ -931,7 +931,55 @@ public final class ModelLoader {
       return;
     }
     FieldShape shape = f.shape();
-    boolean singular = !f.isRepeated() && !(shape instanceof FieldShape.Map);
+    boolean map = shape instanceof FieldShape.Map;
+    requireApplicableConstraints(f, "", c, shape, !f.isRepeated() && !map);
+    if (c.items() != null) {
+      if (map || !f.isRepeated()) {
+        throw constraintMisuse(f, "items", "it applies only to a repeated field");
+      }
+      requireApplicableElement(f, "items", c.items(), shape);
+    }
+    if (c.keys() != null) {
+      requireApplicableElement(f, "keys", c.keys(), requireMap(f, "keys").key());
+    }
+    if (c.values() != null) {
+      requireApplicableElement(f, "values", c.values(), requireMap(f, "values").value());
+    }
+  }
+
+  private static FieldShape.Map requireMap(Field f, String member) {
+    if (f.shape() instanceof FieldShape.Map map) {
+      return map;
+    }
+    throw constraintMisuse(f, member, "it applies only to a map field");
+  }
+
+  /** Checks the constraints on an element as those of a singular field of the element's type. */
+  private static void requireApplicableElement(
+      Field f, String member, Constraints c, FieldShape shape) {
+    String prefix = member + ".";
+    if (c.notNull()) {
+      throw constraintMisuse(f, prefix + "not_null", "an element is always present");
+    }
+    if (c.valid()) {
+      throw constraintMisuse(
+          f, prefix + "valid", "valid on the field itself already cascades to its elements");
+    }
+    if (c.items() != null || c.keys() != null || c.values() != null) {
+      throw constraintMisuse(f, member, "an element is not itself a repeated or map field");
+    }
+    requireApplicableConstraints(f, prefix, c, shape, true);
+  }
+
+  /**
+   * Checks {@code c} against one shape.
+   *
+   * @param prefix what goes before a member's name in an error: empty for the field's own
+   *     constraints, {@code items.} and the like for an element's
+   * @param singular whether the constraints are on a single value rather than on a collection
+   */
+  private static void requireApplicableConstraints(
+      Field f, String prefix, Constraints c, FieldShape shape, boolean singular) {
     boolean plainStringValue =
         singular
             && shape instanceof FieldShape.Scalar scalar
@@ -962,75 +1010,80 @@ public final class ModelLoader {
         throw constraintMisuse(
             f,
             element,
-            "element-level constraints are not supported; repeated and map fields take only"
-                + " not_empty, size and valid");
+            "a repeated or map field takes only not_empty, size and valid; constrain what it holds"
+                + " with items, or keys and values");
       }
     }
     if (c.notBlank() && !plainStringValue) {
-      throw constraintMisuse(f, "not_blank", "it applies only to a singular `string` field");
+      throw constraintMisuse(
+          f, prefix + "not_blank", "it applies only to a singular `string` field");
     }
     if (c.pattern() != null && !plainStringValue) {
-      throw constraintMisuse(f, "pattern", "it applies only to a singular `string` field");
+      throw constraintMisuse(f, prefix + "pattern", "it applies only to a singular `string` field");
     }
     if (c.email() && !plainStringValue) {
-      throw constraintMisuse(f, "email", "it applies only to a singular `string` field");
+      throw constraintMisuse(f, prefix + "email", "it applies only to a singular `string` field");
     }
     if (c.notEmpty() && singular && !plainStringValue) {
       throw constraintMisuse(
-          f, "not_empty", "it applies only to a `string`, repeated or map field");
+          f, prefix + "not_empty", "it applies only to a `string`, repeated or map field");
     }
     if (c.hasSize() && singular && !plainStringValue) {
-      throw constraintMisuse(f, "size", "it applies only to a `string`, repeated or map field");
+      throw constraintMisuse(
+          f, prefix + "size", "it applies only to a `string`, repeated or map field");
     }
     boolean signedInteger =
         singular
             && shape instanceof FieldShape.Scalar integer
             && SIGNED_INTEGER_TYPES.contains(integer.proto());
     if (c.min() != null && !signedInteger) {
-      throw constraintMisuse(f, "min", "it applies only to a signed integer field");
+      throw constraintMisuse(f, prefix + "min", "it applies only to a signed integer field");
     }
     if (c.max() != null && !signedInteger) {
-      throw constraintMisuse(f, "max", "it applies only to a signed integer field");
+      throw constraintMisuse(f, prefix + "max", "it applies only to a signed integer field");
     }
     boolean signedNumeric =
         singular
             && shape instanceof FieldShape.Scalar number
             && SIGNED_NUMERIC_TYPES.contains(number.proto());
     if (c.positive() && !signedNumeric) {
-      throw constraintMisuse(f, "positive", "it applies only to a signed numeric field");
+      throw constraintMisuse(f, prefix + "positive", "it applies only to a signed numeric field");
     }
     boolean timestamp =
         singular && shape instanceof FieldShape.Wkt wkt && wkt.wkt() == WellKnownType.TIMESTAMP;
     if (c.past() && !timestamp) {
-      throw constraintMisuse(f, "past", "it applies only to a google.protobuf.Timestamp field");
+      throw constraintMisuse(
+          f, prefix + "past", "it applies only to a google.protobuf.Timestamp field");
     }
     if (c.future() && !timestamp) {
-      throw constraintMisuse(f, "future", "it applies only to a google.protobuf.Timestamp field");
+      throw constraintMisuse(
+          f, prefix + "future", "it applies only to a google.protobuf.Timestamp field");
     }
     if (c.valid() && !holdsMessage(shape)) {
       throw constraintMisuse(
           f,
-          "valid",
+          prefix + "valid",
           "it applies only to a message field, a repeated message or a map of messages");
     }
     Integer sizeMin = c.sizeMin();
     Integer sizeMax = c.sizeMax();
     if ((sizeMin != null && sizeMin < 0) || (sizeMax != null && sizeMax < 0)) {
-      throw constraintMisuse(f, "size", "its bounds must not be negative");
+      throw constraintMisuse(f, prefix + "size", "its bounds must not be negative");
     }
     if (sizeMin != null && sizeMax != null && sizeMin > sizeMax) {
       throw constraintMisuse(
-          f, "size", "min (" + sizeMin + ") is greater than max (" + sizeMax + ")");
+          f, prefix + "size", "min (" + sizeMin + ") is greater than max (" + sizeMax + ")");
     }
     String pattern = c.pattern();
     if (pattern != null) {
       if (pattern.isEmpty()) {
-        throw constraintMisuse(f, "pattern", "its regexp is empty");
+        throw constraintMisuse(f, prefix + "pattern", "its regexp is empty");
       }
       try {
         Pattern.compile(pattern);
       } catch (PatternSyntaxException e) {
-        throw constraintMisuse(f, "pattern", "its regexp does not compile: " + e.getDescription());
+        throw constraintMisuse(
+            f, prefix + "pattern", "its regexp does not compile: " + e.getDescription());
       }
     }
   }

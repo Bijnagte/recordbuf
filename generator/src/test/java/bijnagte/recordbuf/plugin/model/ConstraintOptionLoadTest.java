@@ -45,6 +45,9 @@ class ConstraintOptionLoadTest {
   private static final int PAST = 10;
   private static final int FUTURE = 11;
   private static final int VALID = 12;
+  private static final int ITEMS = 13;
+  private static final int KEYS = 14;
+  private static final int VALUES = 15;
 
   // --- option encoding -----------------------------------------------------------------
 
@@ -449,7 +452,67 @@ class ConstraintOptionLoadTest {
         assertThrows(
             IllegalStateException.class,
             () -> load(mapOwner(Type.TYPE_INT32, "", flag(constraints(), NOT_NULL).build())));
-    assertTrue(messageOf(e).contains("element-level constraints are not supported"));
+    assertTrue(messageOf(e).contains("constrain what it holds with items"));
+  }
+
+  // --- elements ---
+
+  private static UnknownFieldSet.Builder on(int member, UnknownFieldSet.Builder element) {
+    return nested(constraints(), member, element.build());
+  }
+
+  @Test
+  void repeatedFieldTakesItems() {
+    Field f =
+        loaded(
+            constrained(
+                Type.TYPE_STRING, Label.LABEL_REPEATED, on(ITEMS, flag(constraints(), EMAIL))));
+
+    Constraints items = Objects.requireNonNull(constraintsOf(f).items());
+    assertTrue(items.email());
+    assertFalse(constraintsOf(f).email());
+  }
+
+  @Test
+  void mapTakesKeysAndValues() {
+    UnknownFieldSet.Builder both = on(KEYS, flag(constraints(), NOT_BLANK));
+    nested(both, VALUES, varint(constraints(), MIN, 1).build());
+    Field f = load(mapOwner(Type.TYPE_INT32, "", both.build())).messages().get(0).fields().get(0);
+
+    assertTrue(Objects.requireNonNull(constraintsOf(f).keys()).notBlank());
+    assertEquals(1L, Objects.requireNonNull(constraintsOf(f).values()).min());
+  }
+
+  @Test
+  void anElementConstraintMustFitTheElementType() {
+    IllegalStateException e =
+        rejected(
+            constrained(
+                Type.TYPE_INT32, Label.LABEL_REPEATED, on(ITEMS, flag(constraints(), EMAIL))));
+
+    assertTrue(messageOf(e).contains("items.email"), messageOf(e));
+  }
+
+  @Test
+  void notNullValidAndNestedElementsFailOnAnElement() {
+    for (UnknownFieldSet.Builder element :
+        List.of(
+            flag(constraints(), NOT_NULL),
+            flag(constraints(), VALID),
+            on(ITEMS, flag(constraints(), EMAIL)))) {
+      rejected(constrained(Type.TYPE_STRING, Label.LABEL_REPEATED, on(ITEMS, element)));
+    }
+  }
+
+  @Test
+  void elementMembersFailOnTheWrongKindOfField() {
+    UnknownFieldSet.Builder email = flag(constraints(), EMAIL);
+    rejected(constrained(Type.TYPE_STRING, Label.LABEL_OPTIONAL, on(ITEMS, email)));
+    rejected(constrained(Type.TYPE_STRING, Label.LABEL_REPEATED, on(KEYS, email)));
+    rejected(constrained(Type.TYPE_STRING, Label.LABEL_REPEATED, on(VALUES, email)));
+    assertThrows(
+        IllegalStateException.class,
+        () -> load(mapOwner(Type.TYPE_STRING, "", on(ITEMS, email).build())));
   }
 
   // --- oneof and usesConstraints -------------------------------------------------------
@@ -551,7 +614,7 @@ class ConstraintOptionLoadTest {
     IllegalStateException e =
         rejected(
             constrained(Type.TYPE_STRING, Label.LABEL_REPEATED, flag(constraints(), NOT_BLANK)));
-    assertTrue(messageOf(e).contains("element-level constraints are not supported"));
+    assertTrue(messageOf(e).contains("constrain what it holds with items"));
   }
 
   @Test

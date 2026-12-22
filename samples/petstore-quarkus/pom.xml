@@ -26,6 +26,9 @@
     <!-- Quarkus 4 is the line on Jackson 3 (tools.jackson), which recordbuf-json targets; Quarkus 3
          is on Jackson 2 and cannot register recordbuf's module. -->
     <quarkus.platform.version>4.0.1</quarkus.platform.version>
+    <!-- Ahead of the Quarkus BOM (3.0.0.Beta9): 3.0.1 binds a Map field of a record input type.
+         Drop it once the platform manages 3.0.1 or later. -->
+    <smallrye-graphql.version>3.0.1</smallrye-graphql.version>
     <!-- grpc-java and protobuf-java as recordbuf builds against them. The Quarkus platform manages
          older ones, so the grpc BOM is imported before it and protobuf-java is managed directly. -->
     <grpc.version>1.84.1</grpc.version>
@@ -50,6 +53,13 @@
         <groupId>io.grpc</groupId>
         <artifactId>grpc-bom</artifactId>
         <version>${grpc.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>io.smallrye</groupId>
+        <artifactId>smallrye-graphql-bom</artifactId>
+        <version>${smallrye-graphql.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
