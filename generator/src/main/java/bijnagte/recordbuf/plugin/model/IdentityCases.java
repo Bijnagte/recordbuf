@@ -26,7 +26,9 @@ import org.slf4j.LoggerFactory;
  *   <li>the case type's Java package equals the Java package of the oneof's sealed interface;
  *   <li>the case type is not the message that declares the oneof: the sealed interface is nested in
  *       the declaring record, and a class cannot inherit a member type of itself (JLS 8.1.4), so a
- *       direct self-reference keeps its wrapper.
+ *       direct self-reference keeps its wrapper;
+ *   <li>no other case of the same oneof has the same type: the value alone would not say which case
+ *       is set (and Java rejects a type listed twice in {@code permits}).
  * </ol>
  *
  * <p>Every writer evaluates the same predicate on the same pair, so the case type's {@code
@@ -97,7 +99,7 @@ public final class IdentityCases {
                 OneofBuilder.builder(oneof)
                     .identityMembers(
                         oneof.members().stream()
-                            .filter(member -> isIdentity(file, oneof.iface(), member))
+                            .filter(member -> isIdentity(file, oneof, member))
                             .map(Field::name)
                             .toList())
                     .build())
@@ -137,14 +139,15 @@ public final class IdentityCases {
   }
 
   /**
-   * Whether {@code member}, a case of a oneof declared in {@code oneofFile} whose sealed interface
-   * is {@code iface}, is an identity subtype.
+   * Whether {@code member}, a case of {@code oneof} declared in {@code oneofFile}, is an identity
+   * subtype.
    *
    * @param oneofFile the file name that declares the oneof
-   * @param iface the oneof's sealed interface
+   * @param oneof the oneof
    * @param member the case
    */
-  public boolean isIdentity(String oneofFile, TypeRef.Named iface, Field member) {
+  public boolean isIdentity(String oneofFile, Oneof oneof, Field member) {
+    TypeRef.Named iface = oneof.iface();
     String memberFqn;
     switch (member.shape()) {
       case FieldShape.Message message -> memberFqn = message.protoFqn();
@@ -173,6 +176,11 @@ public final class IdentityCases {
           iface,
           "the member is the message declaring the oneof itself (a class cannot inherit a member"
               + " type of itself, JLS 8.1.4)");
+      return false;
+    }
+    if (oneof.members().stream().filter(m -> m.type().fqn().equals(member.type().fqn())).count()
+        > 1) {
+      wrapper(member, iface, "another case of the oneof has the same type");
       return false;
     }
     if (!generating.contains(oneofFile)) {
@@ -232,7 +240,7 @@ public final class IdentityCases {
     List<Occurrence> occurrences = byCaseType.getOrDefault(caseTypeJavaFqn, List.of());
     List<TypeRef.Named> out = new ArrayList<>();
     for (Occurrence o : occurrences) {
-      if (isIdentity(o.oneofFile(), o.oneof().iface(), o.member())) {
+      if (isIdentity(o.oneofFile(), o.oneof(), o.member())) {
         out.add(o.oneof().iface());
       }
     }

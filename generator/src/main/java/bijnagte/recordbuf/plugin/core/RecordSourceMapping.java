@@ -35,6 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -177,6 +178,27 @@ public final class RecordSourceMapping {
         refHost);
   }
 
+  /**
+   * Fails generation when a field or oneof takes the name of a carrier component the record is
+   * about to get. Checked here, after view indexing, so that a view's clash is reported with the
+   * other view conflicts.
+   */
+  private static void requireFreeCarrierNames(Message m, String sourceName, boolean jackson) {
+    Stream.concat(
+            m.fields().stream().map(Field::javaName), m.oneofs().stream().map(Oneof::componentName))
+        .filter(n -> n.equals("unknownFields") || (jackson && n.equals("jsonExtras")))
+        .findFirst()
+        .ifPresent(n -> {
+          throw new IllegalArgumentException(
+              sourceName
+                  + ": message "
+                  + m.name()
+                  + ": a field or oneof maps to the Java name \""
+                  + n
+                  + "\", which the generated record already uses; rename it");
+        });
+  }
+
   private static RecordSpec emit(
       Message m,
       String sourceName,
@@ -187,6 +209,7 @@ public final class RecordSourceMapping {
       @Nullable String refHost) {
     // The Serde shape replaces the (de)serializer pairs: under it they are omitted.
     boolean serializers = jackson && !micronautSerde;
+    requireFreeCarrierNames(m, sourceName, jackson);
     TypeRef.Named recordRef = m.type();
     // The same components as toSource, plus the nested types and the constructor.
     RecordSpec.Builder result =

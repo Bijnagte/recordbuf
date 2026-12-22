@@ -165,8 +165,8 @@ class IdentityCasesTest {
     var identity = IdentityCases.of(table, loaded);
     Oneof kind = petKind(loaded);
 
-    assertTrue(identity.isIdentity(PETS, kind.iface(), member(kind, "dog")));
-    assertTrue(identity.isIdentity(PETS, kind.iface(), member(kind, "color")));
+    assertTrue(identity.isIdentity(PETS, kind, member(kind, "dog")));
+    assertTrue(identity.isIdentity(PETS, kind, member(kind, "color")));
   }
 
   @Test
@@ -176,7 +176,7 @@ class IdentityCasesTest {
     var identity = IdentityCases.of(table, loaded);
     Oneof kind = petKind(loaded);
 
-    assertFalse(identity.isIdentity(PETS, kind.iface(), member(kind, "name")));
+    assertFalse(identity.isIdentity(PETS, kind, member(kind, "name")));
   }
 
   @Test
@@ -186,7 +186,7 @@ class IdentityCasesTest {
     var identity = IdentityCases.of(table, loaded);
     Oneof kind = petKind(loaded);
 
-    assertFalse(identity.isIdentity(PETS, kind.iface(), member(kind, "at")));
+    assertFalse(identity.isIdentity(PETS, kind, member(kind, "at")));
   }
 
   @Test
@@ -196,7 +196,7 @@ class IdentityCasesTest {
     var identity = IdentityCases.of(table, loaded);
     Oneof kind = petKind(loaded);
 
-    assertFalse(identity.isIdentity(PETS, kind.iface(), member(kind, "cat")));
+    assertFalse(identity.isIdentity(PETS, kind, member(kind, "cat")));
   }
 
   @Test
@@ -207,7 +207,7 @@ class IdentityCasesTest {
     var identity = IdentityCases.of(table, loaded);
     Oneof kind = petKind(loaded);
 
-    assertFalse(identity.isIdentity(PETS, kind.iface(), member(kind, "dog")));
+    assertFalse(identity.isIdentity(PETS, kind, member(kind, "dog")));
   }
 
   @Test
@@ -218,7 +218,7 @@ class IdentityCasesTest {
     Oneof kind = petKind(load(table, List.of(PETS)));
     var identity = IdentityCases.of(table, load(table, List.of(DOGS)));
 
-    assertFalse(identity.isIdentity(PETS, kind.iface(), member(kind, "dog")));
+    assertFalse(identity.isIdentity(PETS, kind, member(kind, "dog")));
   }
 
   // --- the implements clause, aggregated per case type ---

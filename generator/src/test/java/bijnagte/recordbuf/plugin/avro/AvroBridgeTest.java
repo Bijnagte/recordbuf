@@ -482,4 +482,25 @@ class AvroBridgeTest {
     assertEquals(own, reached);
     assertTrue(own.toString().contains("\"b.FarAvro\""), own.toString());
   }
+
+  @Test
+  void specificClassesAreNullUnmarked() {
+    String source =
+        """
+        package p;
+
+        @org.apache.avro.specific.AvroGenerated
+        public class A {}
+        """;
+
+    String marked = AvroBridge.nullUnmarked(source);
+
+    assertTrue(
+        marked.contains(
+            """
+            @org.jspecify.annotations.NullUnmarked
+            @org.apache.avro.specific.AvroGenerated
+            """),
+        marked);
+  }
 }
