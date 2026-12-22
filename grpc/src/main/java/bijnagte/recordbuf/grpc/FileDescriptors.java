@@ -41,7 +41,11 @@ public final class FileDescriptors {
   /** Files already built, by name. Guarded by the class lock. */
   private static final Map<String, FileDescriptor> BUILT = new HashMap<>();
 
-  /** The well-known files protobuf-java ships, by name, resolved lazily. */
+  /**
+   * The well-known files protobuf-java ships, by name, resolved lazily. {@code JavaFeaturesProto}
+   * is named in a lambda, not a method reference: a method reference loads its class here, and
+   * protobuf-java 3 does not have that one.
+   */
   private static final Map<String, Supplier<FileDescriptor>> BUILTINS =
       Map.ofEntries(
           Map.entry("google/protobuf/any.proto", AnyProto::getDescriptor),
@@ -50,7 +54,7 @@ public final class FileDescriptors {
           Map.entry("google/protobuf/duration.proto", DurationProto::getDescriptor),
           Map.entry("google/protobuf/empty.proto", EmptyProto::getDescriptor),
           Map.entry("google/protobuf/field_mask.proto", FieldMaskProto::getDescriptor),
-          Map.entry("google/protobuf/java_features.proto", JavaFeaturesProto::getDescriptor),
+          Map.entry("google/protobuf/java_features.proto", () -> JavaFeaturesProto.getDescriptor()),
           Map.entry("google/protobuf/source_context.proto", SourceContextProto::getDescriptor),
           Map.entry("google/protobuf/struct.proto", StructProto::getDescriptor),
           Map.entry("google/protobuf/timestamp.proto", TimestampProto::getDescriptor),
