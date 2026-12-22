@@ -29,6 +29,14 @@ class VerdictTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_memory_ratios_use_allocated_bytes(self):
+        scores = {
+            ("X" + name, method, size): score(1, alloc)
+            for _, name, size in bench.ROWS
+            for method, alloc in [("a", 50.0), ("b", 200.0)]
+        }
+        self.assertEqual(0.25, bench.ratios(scores, "X", "a", "b", 2)[0][1])
+
     def test_chart_has_a_bar_and_a_reference_point_per_row(self):
         chart = bench.chart("T", "u", [("a", 2.0), ("b", 0.5)], 1.0)
         self.assertIn('x-axis ["a", "b"]', chart)

@@ -9,10 +9,14 @@ Written by `python3 benchmarks/run_benchmarks.py`.
 
 ## Charts
 
+### recordbuf against protobuf-java
+
+The generated codec compared with protobuf-java encoding and decoding its own classes.
+
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
-    title "Protobuf encode"
+    title "Encode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times protobuf-java (longer is faster)" 0 --> 5.0
     bar [1.11, 4.53, 1.39, 1.18, 1.02, 1.40, 0.71, 1.51]
@@ -22,7 +26,7 @@ xychart-beta horizontal
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
-    title "Protobuf decode"
+    title "Decode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times protobuf-java (longer is faster)" 0 --> 2.1
     bar [1.02, 1.89, 1.39, 1.32, 1.16, 1.16, 1.59, 1.38]
@@ -32,7 +36,75 @@ xychart-beta horizontal
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
-    title "Avro encode"
+    title "Encode memory allocated"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times protobuf-java (shorter allocates less)" 0 --> 1.4
+    bar [1.00, 0.03, 1.29, 1.07, 1.26, 1.05, 0.66, 0.93]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Decode memory allocated"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times protobuf-java (shorter allocates less)" 0 --> 1.3
+    bar [1.21, 0.97, 0.98, 1.15, 1.04, 1.06, 0.65, 0.73]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+### Direct or mapped
+
+The generated codec compared with going through protobuf-java classes and converting to or from the record, as you would to use your own model with protobuf-java. The generated converter stands in for your mapping code.
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Encode speed"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the mapped path (longer is faster)" 0 --> 11.8
+    bar [1.68, 10.72, 1.11, 1.44, 0.79, 1.58, 1.16, 1.78]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Decode speed"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the mapped path (longer is faster)" 0 --> 4.9
+    bar [1.01, 4.49, 1.65, 1.66, 1.53, 1.44, 2.00, 1.81]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Encode memory allocated"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the mapped path (shorter allocates less)" 0 --> 1.1
+    bar [0.63, 0.01, 0.56, 0.65, 0.44, 0.69, 0.22, 0.37]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Decode memory allocated"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the mapped path (shorter allocates less)" 0 --> 1.2
+    bar [1.08, 0.25, 0.72, 0.75, 0.75, 0.76, 0.44, 0.48]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+### Avro: wrapper against converter
+
+The wrapper compared with copying the record into Avro's generated class first.
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Encode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times the converter (longer is faster)" 0 --> 18.7
     bar [1.59, 16.97, 2.46, 2.12, 2.59, 1.61, 1.49, 1.18]
@@ -42,10 +114,30 @@ xychart-beta horizontal
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
 xychart-beta horizontal
-    title "Avro decode"
+    title "Decode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times the converter (longer is faster)" 0 --> 4.3
     bar [1.28, 3.88, 1.88, 1.50, 1.65, 1.16, 2.02, 2.62]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Encode memory allocated"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the converter (shorter allocates less)" 0 --> 1.1
+    bar [0.66, 0.03, 0.24, 0.26, 0.36, 0.31, 0.21, 0.23]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
+xychart-beta horizontal
+    title "Decode memory allocated"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the converter (shorter allocates less)" 0 --> 1.1
+    bar [0.47, 0.26, 0.44, 0.51, 0.49, 0.64, 0.42, 0.37]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -87,6 +179,19 @@ xychart-beta horizontal
 | Event, large | 278.1K | 240.2K | 192.6K | 23040 / 21648 | Pass |
 | Config, small | 3.67M | 2.30M | 1.84M | 1920 / 2936 | Pass |
 | Config, large | 27.3K | 19.8K | 15.1K | 202704 / 275880 | Pass |
+
+### Direct or mapped
+
+| Message | Encode direct | Encode mapped | Encode B/op (direct / mapped) | Decode direct | Decode mapped | Decode B/op (direct / mapped) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small (3 fields) | 10.90M | 6.47M | 136 / 216 | 13.63M | 13.47M | 544 / 504 |
+| Conformance (all field types) | 9.73M | 907.2K | 128 / 11016 | 5.01M | 1.12M | 1608 / 6416 |
+| Order, small | 3.21M | 2.88M | 952 / 1688 | 3.48M | 2.11M | 2232 / 3080 |
+| Order, large | 221.0K | 153.7K | 15992 / 24536 | 225.6K | 136.0K | 31872 / 42288 |
+| Event, small | 4.30M | 5.47M | 424 / 960 | 5.97M | 3.90M | 1128 / 1496 |
+| Event, large | 277.9K | 176.3K | 12096 / 17624 | 278.1K | 192.6K | 23040 / 30312 |
+| Config, small | 2.61M | 2.25M | 624 / 2888 | 3.67M | 1.84M | 1920 / 4344 |
+| Config, large | 29.9K | 16.8K | 78912 / 215728 | 27.3K | 15.1K | 202704 / 419288 |
 
 ### Avro encode
 

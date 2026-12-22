@@ -170,6 +170,8 @@ def tables(scores):
             "### Protobuf decode",
             table(["Message", "recordbuf", "protobuf-java", "via interop",
                    "B/op (ours / Java)", "Bar"], decode),
+            "### Direct or mapped",
+            mapped_table(scores),
             "### Avro encode",
             table(avro_header, avro_encode),
             "### Avro decode",
@@ -199,26 +201,92 @@ def chart(title, unit, values, reference):
     )
 
 
-def charts(scores):
-    """Throughput as a multiple of the alternative a user would otherwise pick."""
-    series = [
-        ("Protobuf encode", "protobuf-java", "", "encode", "protoEncodeUncached"),
-        ("Protobuf decode", "protobuf-java", "", "decode", "protoDecode"),
-        ("Avro encode", "the converter", "Avro", "wrapperEncode", "converterEncode"),
-        ("Avro decode", "the converter", "Avro", "wrapperDecode", "converterDecode"),
+def short(label):
+    return label.replace(" (3 fields)", "").replace(" (all field types)", "")
+
+
+def ratios(scores, prefix, ours, theirs, metric):
+    """ours / theirs per message; metric 0 is throughput, 2 is bytes allocated."""
+    return [
+        (
+            short(label),
+            get(scores, prefix + name, ours, size)[metric]
+            / get(scores, prefix + name, theirs, size)[metric],
+        )
+        for label, name, size in ROWS
     ]
+
+
+SPEED = (0, "longer is faster")
+MEMORY = (2, "shorter allocates less")
+
+# heading, explanation, baseline name, class prefix, [(direction, ours, theirs)]
+SECTIONS = [
+    (
+        "recordbuf against protobuf-java",
+        "The generated codec compared with protobuf-java encoding and decoding its own classes.",
+        "protobuf-java",
+        "",
+        [("encode", "encode", "protoEncodeUncached"), ("decode", "decode", "protoDecode")],
+    ),
+    (
+        "Direct or mapped",
+        "The generated codec compared with going through protobuf-java classes and converting to "
+        "or from the record, as you would to use your own model with protobuf-java. The generated "
+        "converter stands in for your mapping code.",
+        "the mapped path",
+        "",
+        [("encode", "encode", "interopEncode"), ("decode", "decode", "interopDecode")],
+    ),
+    (
+        "Avro: wrapper against converter",
+        "The wrapper compared with copying the record into Avro's generated class first.",
+        "the converter",
+        "Avro",
+        [
+            ("encode", "wrapperEncode", "converterEncode"),
+            ("decode", "wrapperDecode", "converterDecode"),
+        ],
+    ),
+]
+
+
+def charts(scores):
+    """Speed and allocation as multiples of the alternative a user would otherwise pick."""
     out = []
-    for title, baseline, prefix, ours, theirs in series:
-        values = [
-            (
-                label.replace(" (3 fields)", "").replace(" (all field types)", ""),
-                get(scores, prefix + name, ours, size)[0]
-                / get(scores, prefix + name, theirs, size)[0],
-            )
-            for label, name, size in ROWS
-        ]
-        out.append(chart(title, f"times {baseline} (longer is faster)", values, 1.0))
+    for heading, explanation, baseline, prefix, directions in SECTIONS:
+        out += [f"### {heading}", explanation]
+        for metric, reading in [SPEED, MEMORY]:
+            what = "speed" if metric == 0 else "memory allocated"
+            for direction, ours, theirs in directions:
+                values = ratios(scores, prefix, ours, theirs, metric)
+                title = f"{direction.title()} {what}"
+                out.append(chart(title, f"times {baseline} ({reading})", values, 1.0))
     return "\n\n".join(out)
+
+
+def mapped_table(scores):
+    """The absolute numbers behind the direct-or-mapped charts."""
+    rows = []
+    for label, name, size in ROWS:
+        row = [label]
+        for direct, mapped in [("encode", "interopEncode"), ("decode", "interopDecode")]:
+            ours = get(scores, name, direct, size)
+            theirs = get(scores, name, mapped, size)
+            row += [ops(ours), ops(theirs), f"{ours[2]:.0f} / {theirs[2]:.0f}"]
+        rows.append(row)
+    header = [
+        "Message",
+        "Encode direct",
+        "Encode mapped",
+        "Encode B/op (direct / mapped)",
+        "Decode direct",
+        "Decode mapped",
+        "Decode B/op (direct / mapped)",
+    ]
+    lines = table(header, rows).split("\n")
+    lines[1] = "| --- |" + " ---: |" * (len(header) - 1)
+    return "\n".join(lines)
 
 
 def replace_region(text, name, body):
