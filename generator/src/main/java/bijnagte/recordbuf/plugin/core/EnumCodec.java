@@ -101,13 +101,12 @@ final class EnumCodec implements FieldCodec {
     }
     // Packed (the proto3 default): one length-delimited group of the enum numbers.
     List<Element> body = new ArrayList<>(ScalarCodec.summedBodySize(getter, enumElementSize()));
-    body.add(J.local(TypeRef.BYTES, "bodyBuf", "new byte[bodySize]"));
-    body.add(J.var("_o", "@T0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
+    body.add(J.expr("out.writeTag(@L0, 2)", num));
+    body.add(J.expr("out.writeUInt32NoTag(bodySize)"));
     body.add(
         J.forEachVar("_x", "@E0", getter)
-            .body(J.expr("_o.writeEnumNoTag(_x.getNumber())"))
+            .body(J.expr("out.writeEnumNoTag(_x.getNumber())"))
             .build());
-    body.add(J.expr("out.writeByteArray(@L0, bodyBuf)", num));
     return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
   }
 

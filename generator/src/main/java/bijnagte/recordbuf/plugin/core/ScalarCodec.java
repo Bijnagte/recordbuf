@@ -208,11 +208,11 @@ final class ScalarCodec implements FieldCodec {
     }
     // Packed scalar: emit one length-delimited group when the list is non-empty.
     List<Element> body = new ArrayList<>(packedBodySizeExpr(wire, getter));
-    body.add(J.local(TypeRef.BYTES, "bodyBuf", "new byte[bodySize]"));
-    body.add(J.var("_o", "@T0.newInstance(bodyBuf)", TypeRefs.CODED_OUTPUT_STREAM));
+    // Straight into the output: the length is known, so no buffer of the body is needed.
+    body.add(J.expr("out.writeTag(@L0, 2)", num));
+    body.add(J.expr("out.writeUInt32NoTag(bodySize)"));
     body.add(
-        J.forEachVar("_x", "@E0", getter).body(J.expr("_o.@N0(_x)", packedNoTag(wire))).build());
-    body.add(J.expr("out.writeByteArray(@L0, bodyBuf)", num));
+        J.forEachVar("_x", "@E0", getter).body(J.expr("out.@N0(_x)", packedNoTag(wire))).build());
     return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
   }
 
