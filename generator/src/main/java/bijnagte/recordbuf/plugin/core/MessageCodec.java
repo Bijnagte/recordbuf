@@ -32,7 +32,7 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Element decodeLocal(Field f) {
-    return J.local(f.type(), f.javaName(), "null");
+    return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
   }
 
   @Override
@@ -129,9 +129,10 @@ final class MessageCodec implements FieldCodec {
   private static Case emitMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.ifThen("@N0 == null", f.javaName())
-            .body(J.expr("@N0 = @T1.decodeNested(in)", f.javaName(), codecRef(f)))
-            .else_(List.of(mergeLater(f, f.javaName())))
+        J.ifThen("@N0 == null", CodecTraits.local(f.javaName()))
+            .body(
+                J.expr("@N0 = @T1.decodeNested(in)", CodecTraits.local(f.javaName()), codecRef(f)))
+            .else_(List.of(mergeLater(f, CodecTraits.local(f.javaName()))))
             .build());
   }
 
@@ -139,7 +140,7 @@ final class MessageCodec implements FieldCodec {
   private static Case emitRepeatedMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.expr("@N0.add(@T1.decodeNested(in))", f.javaName(), codecRef(f)));
+        J.expr("@N0.add(@T1.decodeNested(in))", CodecTraits.local(f.javaName()), codecRef(f)));
   }
 
   /**

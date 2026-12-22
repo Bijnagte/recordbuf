@@ -35,7 +35,7 @@ final class EnumCodec implements FieldCodec {
 
   @Override
   public Element decodeLocal(Field f) {
-    return J.local(f.type(), f.javaName(), "null");
+    return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
   }
 
   @Override
@@ -142,7 +142,7 @@ final class EnumCodec implements FieldCodec {
   /** Singular ENUM decode: assign EnumName.forNumber(in.readEnum()). */
   private static Case emitEnumDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     // A number no constant has stays in the unknown-field carrier, so it re-emits on encode.
     return J.caseArm(
         String.valueOf(num),
@@ -157,7 +157,7 @@ final class EnumCodec implements FieldCodec {
   /** Repeated ENUM decode: add EnumName.forNumber(in.readEnum()) to the list. */
   private static Case emitRepeatedEnumDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     // A packed group (wire type 2) or one tagged element, whichever the writer chose.
     return J.caseArm(
         String.valueOf(num),

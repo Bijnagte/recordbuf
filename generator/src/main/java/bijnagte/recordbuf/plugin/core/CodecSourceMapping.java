@@ -380,8 +380,8 @@ public final class CodecSourceMapping {
     TypeRef impl = f.isMap() ? TypeRefs.HASH_MAP : TypeRefs.ARRAY_LIST;
     List<Element> body = new ArrayList<>();
     body.add(
-        J.ifThen("@N0 == null", f.javaName())
-            .body(J.expr("@N0 = new @T1<>()", f.javaName(), impl))
+        J.ifThen("@N0 == null", CodecTraits.local(f.javaName()))
+            .body(J.expr("@N0 = new @T1<>()", CodecTraits.local(f.javaName()), impl))
             .build());
     body.addAll(c.body());
     return J.caseArm(c.patterns(), body.toArray(new Element[0]));
@@ -490,7 +490,8 @@ public final class CodecSourceMapping {
     RawExpr decoded = J.raw("@T0.decode(@N1.bytes(@L2))", codec, merges, f.number());
     for (Oneof o : m.oneofs()) {
       if (o.members().contains(f)) {
-        String held = target + o.componentName();
+        String held =
+            target.isEmpty() ? CodecTraits.local(o.componentName()) : target + o.componentName();
         return o.isIdentity(f)
             ? J.expr("@N0 = @E1", held, decoded)
             : J.expr(
@@ -500,7 +501,10 @@ public final class CodecSourceMapping {
                 decoded);
       }
     }
-    return J.expr("@N0 = @E1", target + f.javaName(), decoded);
+    return J.expr(
+        "@N0 = @E1",
+        target.isEmpty() ? CodecTraits.local(f.javaName()) : target + f.javaName(),
+        decoded);
   }
 
   /**
@@ -516,7 +520,7 @@ public final class CodecSourceMapping {
                 TypeRefs.VIOLATION_COLLECTOR,
                 m.type(),
                 property,
-                f.javaName())
+                CodecTraits.local(f.javaName()))
             : J.raw(
                 "@N0 = @T1.nested(@N0, @T2.class, @S3, violation$)",
                 CodecTraits.VIOLATIONS,
@@ -550,7 +554,7 @@ public final class CodecSourceMapping {
   /** The initializer of a field's decode local in a narrow message. */
   private static Element decodeLocal(Field f) {
     if (CodecTraits.isLazyCollection(f)) {
-      return J.local(f.type(), f.javaName(), "null");
+      return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
     }
     return FieldCodecs.of(f).decodeLocal(f);
   }
@@ -558,7 +562,7 @@ public final class CodecSourceMapping {
   /** The record-constructor argument for a lazy collection: the local, or an immutable empty. */
   private static RawExpr lazyResult(Field f) {
     TypeRef empty = f.isMap() ? TypeRefs.MAP : TypeRefs.LIST;
-    return J.raw("@N0 == null ? @T1.of() : @N0", f.javaName(), empty);
+    return J.raw("@N0 == null ? @T1.of() : @N0", CodecTraits.local(f.javaName()), empty);
   }
 
   /**
@@ -680,8 +684,9 @@ public final class CodecSourceMapping {
         List<Element> body = new ArrayList<>();
         body.add(
             a.localType() != null
-                ? J.local(a.localType(), a.local(), "decodeCarrier.@N0", a.local())
-                : J.var(a.local(), "decodeCarrier.@N0", a.local()));
+                ? J.local(
+                    a.localType(), CodecTraits.local(a.local()), "decodeCarrier.@N0", a.local())
+                : J.var(CodecTraits.local(a.local()), "decodeCarrier.@N0", a.local()));
         if (a.catches()) {
           body.add(
               J.var(CodecTraits.VIOLATIONS, "decodeCarrier.@N0", CodecTraits.CARRIER_VIOLATIONS));
@@ -690,7 +695,7 @@ public final class CodecSourceMapping {
           body.add(J.var(CodecTraits.MERGES, "decodeCarrier.@N0", CodecTraits.CARRIER_MERGES));
         }
         body.addAll(a.arm().body());
-        body.add(J.expr("decodeCarrier.@N0 = @N0", a.local()));
+        body.add(J.expr("decodeCarrier.@N0 = @N1", a.local(), CodecTraits.local(a.local())));
         if (a.merges()) {
           body.add(
               J.expr("decodeCarrier.@N0 = @N1", CodecTraits.CARRIER_MERGES, CodecTraits.MERGES));
@@ -750,7 +755,7 @@ public final class CodecSourceMapping {
     // Oneof locals: each defaults to null (the absent case). Proto3 oneof semantics: last
     // same-tag member seen wins, so a repeated same-tag member overwrites the prior value.
     for (Oneof o : m.oneofs()) {
-      method.body(J.local(o.iface(), o.componentName(), "null"));
+      method.body(J.local(o.iface(), CodecTraits.local(o.componentName()), "null"));
     }
     if (CodecTraits.collectsDecode(m) || CodecTraits.hasRequired(m)) {
       // Created on the first violation only, so a valid decode allocates nothing for it.
@@ -786,11 +791,14 @@ public final class CodecSourceMapping {
     // Construct the record, passing the carrier as the last argument.
     List<Formattable> allNames = new ArrayList<>();
     for (Field f : m.fields()) {
-      allNames.add(CodecTraits.isLazyCollection(f) ? lazyResult(f) : J.raw("@N0", f.javaName()));
+      allNames.add(
+          CodecTraits.isLazyCollection(f)
+              ? lazyResult(f)
+              : J.raw("@N0", CodecTraits.local(f.javaName())));
     }
     // oneof components: pass the oneof local (assigned in the tag loop, or null).
     for (var oneof : m.oneofs()) {
-      allNames.add(J.raw("@N0", oneof.componentName()));
+      allNames.add(J.raw("@N0", CodecTraits.local(oneof.componentName())));
     }
     if (jackson) {
       allNames.add(J.raw("null"));
@@ -836,7 +844,7 @@ public final class CodecSourceMapping {
    * member's own type for an identity case, else in the member's wrapper record.
    */
   private static List<Case> emitOneofDecodeCase(Oneof o, TypeRef.Named recordRef) {
-    String cmp = o.componentName();
+    String cmp = CodecTraits.local(o.componentName());
     List<Case> arms = new ArrayList<>();
     for (Field f : o.members()) {
       // The per-member wrapper record, nested as <Record>.<Iface>.<Name>Value. The renderer drops

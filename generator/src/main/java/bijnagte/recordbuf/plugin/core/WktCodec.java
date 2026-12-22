@@ -41,7 +41,7 @@ final class WktCodec implements FieldCodec {
   public Element decodeLocal(Field f) {
     if (CodecTraits.isRequired(f)) {
       // A not_null well-known type starts absent, so a missing value reaches the constructor.
-      return J.local(f.type(), f.javaName(), "null");
+      return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
     }
     return localInitElement(f, wkt(f));
   }
@@ -113,7 +113,7 @@ final class WktCodec implements FieldCodec {
       return dynamicLocalInit(f, entry);
     }
     TypeRef type = requireType(entry);
-    String name = f.javaName();
+    String name = CodecTraits.local(f.javaName());
     if (f.label() == FieldLabel.REPEATED) {
       TypeRef namedList = TypeRefs.LIST.withGenerics(requireType(entry));
       return J.local(namedList, name, "new @T0<>()", TypeRefs.ARRAY_LIST);
@@ -188,7 +188,7 @@ final class WktCodec implements FieldCodec {
       return dynamicDecodeCase(f, entry, in);
     }
     int num = f.number();
-    String name = f.javaName();
+    String name = CodecTraits.local(f.javaName());
     RawExpr read = J.raw("@N0.readByteArray()", in);
     TypeRef wktRef = TypeRefs.WKT;
 
@@ -245,7 +245,7 @@ final class WktCodec implements FieldCodec {
 
   static Element dynamicLocalInit(Field f, WellKnownType entry) {
     TypeRef type = Objects.requireNonNull(entry.nodeType(), "dynamic WKT has no node type");
-    String name = f.javaName();
+    String name = CodecTraits.local(f.javaName());
     if (f.label() == FieldLabel.REPEATED) {
       TypeRef namedList = TypeRefs.LIST.withGenerics(type);
       return J.local(namedList, name, "new @T0<>()", TypeRefs.ARRAY_LIST);
@@ -285,8 +285,8 @@ final class WktCodec implements FieldCodec {
     RawExpr decoded = valueDecoded(entry, J.raw("@N0.readByteArray()", in));
     Element assignment =
         f.label() == FieldLabel.REPEATED
-            ? J.expr("@N0.add(@E1)", f.javaName(), decoded)
-            : J.expr("@N0 = @E1", f.javaName(), decoded);
+            ? J.expr("@N0.add(@E1)", CodecTraits.local(f.javaName()), decoded)
+            : J.expr("@N0 = @E1", CodecTraits.local(f.javaName()), decoded);
     return J.caseArm(String.valueOf(f.number()), assignment);
   }
 

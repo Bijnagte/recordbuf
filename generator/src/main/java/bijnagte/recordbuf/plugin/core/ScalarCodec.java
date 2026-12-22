@@ -42,10 +42,14 @@ final class ScalarCodec implements FieldCodec {
       // Optional scalar starts at null and is set on its tag.
       TypeRef localType =
           CodecTraits.isFormatField(f) ? f.type() : TypeRef.boxedFor(scalar.proto().protoName());
-      return J.local(localType, f.javaName(), "null");
+      return J.local(localType, CodecTraits.local(f.javaName()), "null");
     }
     return J.local(
-        decodeLocalType(f), f.javaName(), "@T0.@N1()", TypeRefs.CODEC_DEFAULTS, defaultMethod(f));
+        decodeLocalType(f),
+        CodecTraits.local(f.javaName()),
+        "@T0.@N1()",
+        TypeRefs.CODEC_DEFAULTS,
+        defaultMethod(f));
   }
 
   @Override
@@ -333,7 +337,7 @@ final class ScalarCodec implements FieldCodec {
 
   private static Case emitScalarDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     String pattern = String.valueOf(num);
     return switch (wireScalar(f)) {
       case STRING ->
@@ -354,7 +358,7 @@ final class ScalarCodec implements FieldCodec {
 
   private static Case emitRepeatedScalarDecodeCase(Field f) {
     int num = f.number();
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     WireScalar wire = wireScalar(f);
     // Length-delimited scalars: each tag occurrence carries exactly one element.
     if (wire == WireScalar.STRING) {

@@ -65,7 +65,7 @@ final class MapCodec implements FieldCodec {
   @Override
   public Case decodeCase(Field f) {
     String entryName = mapEntryName(f);
-    String local = f.javaName();
+    String local = CodecTraits.local(f.javaName());
     int num = f.number();
     return J.caseArm(
         String.valueOf(num),
@@ -117,7 +117,7 @@ final class MapCodec implements FieldCodec {
 
   /** The entry record name for a MAP field: <CapitalizedFieldName>Entry. */
   private static String mapEntryName(Field f) {
-    String javaName = f.javaName();
+    String javaName = CodecTraits.local(f.javaName());
     String entryName =
         javaName.isEmpty() ? "" : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1);
     return entryName + "Entry";

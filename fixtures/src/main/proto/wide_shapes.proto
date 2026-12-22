@@ -122,3 +122,17 @@ message NarrowB {
     string pick_label = 34;
   }
 }
+
+// Field names that generated converters have used for their own locals: compiling the output is the
+// check.
+message LocalNames {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ONE = 1;
+  }
+  repeated Kind v = 1;
+  repeated int32 e = 2;
+  string unknown = 3;
+  string tag = 4;
+  string in = 5;
+}

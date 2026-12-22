@@ -9,6 +9,7 @@ import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -38,6 +39,18 @@ public final class CodecTraits {
 
   /** The carrier field of {@link #MERGES}. */
   static final String CARRIER_MERGES = "recordbufDecodeMerges";
+
+  /** The names a decode method declares itself, which a field's local must not take. */
+  private static final Set<String> DECODE_NAMES =
+      Set.of("in", "tag", "unknown", "inBytes", "decodeCarrier", "decodeFieldNo");
+
+  /**
+   * The decode local of the field or oneof named {@code name}: the name itself, unless the decode
+   * method already uses it. A {@code $} cannot occur in a proto name.
+   */
+  static String local(String name) {
+    return DECODE_NAMES.contains(name) ? name + "$" : name;
+  }
 
   /** The singular message fields and message oneof members, whose occurrences merge. */
   static List<Field> mergedFields(Message m) {
