@@ -221,11 +221,6 @@ public record PetId(
       return DecodeScope.nested(in, PetIdCodec::decodeBody);
     }
 
-    public static PetId decodeNestedInto(@Nullable PetId base, CodedInputStream in)
-        throws IOException {
-      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
-    }
-
     public static PetId decodeInto(@Nullable PetId base, byte[] inBytes) throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
     }

@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -209,11 +210,6 @@ public record LegacyPet(
       return DecodeScope.nested(in, LegacyPetCodec::decodeBody);
     }
 
-    public static LegacyPet decodeNestedInto(@Nullable LegacyPet base, CodedInputStream in)
-        throws IOException {
-      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
-    }
-
     public static LegacyPet decodeInto(@Nullable LegacyPet base, byte[] inBytes)
         throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
@@ -224,6 +220,7 @@ public record LegacyPet(
       LegacyPetId petId = null;
       LegacyPetData data = null;
       @Nullable ViolationCollector violations$ = null;
+      @Nullable PendingMerges merges$ = null;
       while (true) {
         int tag = Wire.readTag(in);
         if (tag == 0) {
@@ -235,7 +232,13 @@ public record LegacyPet(
               unknown.add(in, tag);
             } else {
               try {
-                petId = LegacyPetId.LegacyPetIdCodec.decodeNestedInto(petId, in);
+                if (petId == null) {
+                  petId = LegacyPetId.LegacyPetIdCodec.decodeNested(in);
+                } else {
+                  merges$ =
+                      PendingMerges.add(
+                          merges$, 1, petId, LegacyPetId.LegacyPetIdCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, LegacyPet.class, "petId", violation$);
@@ -247,7 +250,13 @@ public record LegacyPet(
               unknown.add(in, tag);
             } else {
               try {
-                data = LegacyPetData.LegacyPetDataCodec.decodeNestedInto(data, in);
+                if (data == null) {
+                  data = LegacyPetData.LegacyPetDataCodec.decodeNested(in);
+                } else {
+                  merges$ =
+                      PendingMerges.add(
+                          merges$, 2, data, LegacyPetData.LegacyPetDataCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, LegacyPet.class, "data", violation$);
@@ -256,6 +265,24 @@ public record LegacyPet(
           }
 // --8<-- [start:decode]
           default -> unknown.add(in, tag); // (1)
+        }
+      }
+      if (merges$ != null) {
+        if (merges$.holds(1)) {
+          try {
+            petId = LegacyPetId.LegacyPetIdCodec.decode(merges$.bytes(1));
+          } catch (RecordViolationException violation$) {
+            violations$ =
+                ViolationCollector.nested(violations$, LegacyPet.class, "petId", violation$);
+          }
+        }
+        if (merges$.holds(2)) {
+          try {
+            data = LegacyPetData.LegacyPetDataCodec.decode(merges$.bytes(2));
+          } catch (RecordViolationException violation$) {
+            violations$ =
+                ViolationCollector.nested(violations$, LegacyPet.class, "data", violation$);
+          }
         }
       }
       ViolationCollector.throwIfAny(violations$);

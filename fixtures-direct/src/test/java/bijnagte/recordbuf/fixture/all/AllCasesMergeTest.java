@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
  * unknown fields of both are kept. {@code protobuf-java} parses the same bytes, so it is the
  * oracle.
  *
- * <p>{@code decodeInto(base, bytes)} is the entry point the field arms use; it parses the base's
- * serialized form followed by the new bytes, which is protobuf's own definition of a merge. {@code
+ * <p>{@code decodeInto(base, bytes)} merges bytes into a record: it parses the base's serialized
+ * form followed by the new bytes, which is protobuf's own definition of a merge. {@code
  * TestAllTypesProto3} (the wide builder path) is covered by the conformance mirrors.
  */
 class AllCasesMergeTest {
@@ -87,6 +87,42 @@ class AllCasesMergeTest {
     Part item = (Part) decoded.choice();
     assertEquals("abc", item.name(), "the second, empty occurrence keeps the name");
     assertEquals(1, item.unknownFields().fields().size());
+    assertEquals(
+        ReferenceMessages.parse("bijnagte.recordbuf.fixture.all.Selection", wire),
+        ReferenceMessages.parse("bijnagte.recordbuf.fixture.all.Selection", decoded.toByteArray()));
+  }
+
+  @Test
+  void threeOccurrences_mergeInWireOrder() throws Exception {
+    byte[] wire =
+        bytes(out -> {
+          out.writeByteArray(6, part(7, "seven", 1));
+          out.writeByteArray(6, part(null, "eight", 2));
+          out.writeByteArray(6, part(9, null, 3));
+        });
+
+    Part nested = Combined.fromBytes(wire).nested();
+
+    assertEquals(9, nested.id());
+    assertEquals("eight", nested.name());
+    assertEquals(3, nested.unknownFields().fields().size());
+  }
+
+  @Test
+  void oneofMember_replacedByAnother_forgetsWhatItHadMerged() throws Exception {
+    byte[] wire =
+        bytes(out -> {
+          out.writeByteArray(3, bytes(o -> o.writeString(2, "first")));
+          out.writeByteArray(3, bytes(o -> o.writeInt32(1, 4)));
+          out.writeInt32(2, 5);
+          out.writeByteArray(3, bytes(o -> o.writeInt32(1, 8)));
+        });
+
+    Selection decoded = Selection.fromBytes(wire);
+
+    Part item = (Part) decoded.choice();
+    assertEquals(8, item.id());
+    assertEquals("", item.name(), "nothing survives from before the other member");
     assertEquals(
         ReferenceMessages.parse("bijnagte.recordbuf.fixture.all.Selection", wire),
         ReferenceMessages.parse("bijnagte.recordbuf.fixture.all.Selection", decoded.toByteArray()));

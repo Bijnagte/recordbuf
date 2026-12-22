@@ -11,6 +11,7 @@ import bijnagte.recordbuf.json.FormatDeserializer;
 import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -446,11 +447,6 @@ public record UpdatePetRequest(
       return DecodeScope.nested(in, UpdatePetRequestCodec::decodeBody);
     }
 
-    public static UpdatePetRequest decodeNestedInto(
-        @Nullable UpdatePetRequest base, CodedInputStream in) throws IOException {
-      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
-    }
-
     public static UpdatePetRequest decodeInto(@Nullable UpdatePetRequest base, byte[] inBytes)
         throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
@@ -462,6 +458,7 @@ public record UpdatePetRequest(
       PetId petId = null;
       PetData data = null;
       @Nullable ViolationCollector violations$ = null;
+      @Nullable PendingMerges merges$ = null;
       while (true) {
         int tag = Wire.readTag(in);
         if (tag == 0) {
@@ -473,7 +470,11 @@ public record UpdatePetRequest(
               unknown.add(in, tag);
             } else {
               try {
-                petId = PetId.PetIdCodec.decodeNestedInto(petId, in);
+                if (petId == null) {
+                  petId = PetId.PetIdCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 1, petId, PetId.PetIdCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(
@@ -486,7 +487,11 @@ public record UpdatePetRequest(
               unknown.add(in, tag);
             } else {
               try {
-                data = PetData.PetDataCodec.decodeNestedInto(data, in);
+                if (data == null) {
+                  data = PetData.PetDataCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 2, data, PetData.PetDataCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(
@@ -495,6 +500,24 @@ public record UpdatePetRequest(
             }
           }
           default -> unknown.add(in, tag);
+        }
+      }
+      if (merges$ != null) {
+        if (merges$.holds(1)) {
+          try {
+            petId = PetId.PetIdCodec.decode(merges$.bytes(1));
+          } catch (RecordViolationException violation$) {
+            violations$ =
+                ViolationCollector.nested(violations$, UpdatePetRequest.class, "petId", violation$);
+          }
+        }
+        if (merges$.holds(2)) {
+          try {
+            data = PetData.PetDataCodec.decode(merges$.bytes(2));
+          } catch (RecordViolationException violation$) {
+            violations$ =
+                ViolationCollector.nested(violations$, UpdatePetRequest.class, "data", violation$);
+          }
         }
       }
       @Nullable UpdatePetRequest decoded$ = null;

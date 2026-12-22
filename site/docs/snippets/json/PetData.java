@@ -10,6 +10,7 @@ import java.util.Objects;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.CodecDefaults;
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -369,11 +370,6 @@ public record PetData(
       return DecodeScope.nested(in, PetDataCodec::decodeBody);
     }
 
-    public static PetData decodeNestedInto(@Nullable PetData base, CodedInputStream in)
-        throws IOException {
-      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
-    }
-
     public static PetData decodeInto(@Nullable PetData base, byte[] inBytes) throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
     }
@@ -386,6 +382,7 @@ public record PetData(
       long priceCents = CodecDefaults.int64();
       Kind kind = null;
       @Nullable ViolationCollector violations$ = null;
+      @Nullable PendingMerges merges$ = null;
       while (true) {
         int tag = Wire.readTag(in);
         if (tag == 0) {
@@ -428,8 +425,17 @@ public record PetData(
             if (Wire.tagWireType(tag) != 2) {
               unknown.add(in, tag);
             } else {
+              if (merges$ != null) {
+                merges$.discard(3);
+                merges$.discard(4);
+              }
               try {
-                kind = Dog.DogCodec.decodeNestedInto(kind instanceof Dog _w ? _w : null, in);
+                var _held2 = kind instanceof Dog _w ? _w : null;
+                if (_held2 == null) {
+                  kind = Dog.DogCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 2, _held2, Dog.DogCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, PetData.class, "dog", violation$);
@@ -440,8 +446,17 @@ public record PetData(
             if (Wire.tagWireType(tag) != 2) {
               unknown.add(in, tag);
             } else {
+              if (merges$ != null) {
+                merges$.discard(2);
+                merges$.discard(4);
+              }
               try {
-                kind = Cat.CatCodec.decodeNestedInto(kind instanceof Cat _w ? _w : null, in);
+                var _held3 = kind instanceof Cat _w ? _w : null;
+                if (_held3 == null) {
+                  kind = Cat.CatCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 3, _held3, Cat.CatCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, PetData.class, "cat", violation$);
@@ -452,8 +467,17 @@ public record PetData(
             if (Wire.tagWireType(tag) != 2) {
               unknown.add(in, tag);
             } else {
+              if (merges$ != null) {
+                merges$.discard(2);
+                merges$.discard(3);
+              }
               try {
-                kind = Bird.BirdCodec.decodeNestedInto(kind instanceof Bird _w ? _w : null, in);
+                var _held4 = kind instanceof Bird _w ? _w : null;
+                if (_held4 == null) {
+                  kind = Bird.BirdCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 4, _held4, Bird.BirdCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, PetData.class, "bird", violation$);
@@ -461,6 +485,29 @@ public record PetData(
             }
           }
           default -> unknown.add(in, tag);
+        }
+      }
+      if (merges$ != null) {
+        if (merges$.holds(2)) {
+          try {
+            kind = Dog.DogCodec.decode(merges$.bytes(2));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, PetData.class, "dog", violation$);
+          }
+        }
+        if (merges$.holds(3)) {
+          try {
+            kind = Cat.CatCodec.decode(merges$.bytes(3));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, PetData.class, "cat", violation$);
+          }
+        }
+        if (merges$.holds(4)) {
+          try {
+            kind = Bird.BirdCodec.decode(merges$.bytes(4));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, PetData.class, "bird", violation$);
+          }
         }
       }
       ViolationCollector.throwIfAny(violations$);

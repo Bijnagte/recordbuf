@@ -6,6 +6,8 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.types.TypeRefs;
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -64,10 +66,25 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
-    // A message that occurs again merges into the one the oneof already holds.
+    String local = "_held" + f.number();
     return J.caseArm(
         String.valueOf(f.number()),
-        assign.apply(J.raw("@T0.decodeNestedInto(@E1, in)", codecRef(f), held)));
+        J.var(local, "@E0", held),
+        J.ifThen("@N0 == null", local)
+            .body(assign.apply(J.raw("@T0.decodeNested(in)", codecRef(f))))
+            .else_(List.of(mergeLater(f, local)))
+            .build());
+  }
+
+  /** A message that occurs again is collected, to be merged after the last field. */
+  private static Element mergeLater(Field f, String held) {
+    return J.expr(
+        "@N0 = @T1.add(@N0, @L2, @N3, @T4::encode, in)",
+        CodecTraits.MERGES,
+        TypeRefs.PENDING_MERGES,
+        f.number(),
+        held,
+        codecRef(f));
   }
 
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
@@ -108,11 +125,14 @@ final class MessageCodec implements FieldCodec {
         .build();
   }
 
-  /** Singular MESSAGE decode: read length-delimited and decode via the codec. */
+  /** Singular MESSAGE decode: read the value, or collect a later occurrence to merge. */
   private static Case emitMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.expr("@N0 = @T1.decodeNestedInto(@N0, in)", f.javaName(), codecRef(f)));
+        J.ifThen("@N0 == null", f.javaName())
+            .body(J.expr("@N0 = @T1.decodeNested(in)", f.javaName(), codecRef(f)))
+            .else_(List.of(mergeLater(f, f.javaName())))
+            .build());
   }
 
   /** Repeated MESSAGE decode: read length-delimited, add to the list. */

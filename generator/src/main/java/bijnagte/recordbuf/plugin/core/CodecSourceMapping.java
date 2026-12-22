@@ -12,6 +12,7 @@ import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -354,19 +355,9 @@ public final class CodecSourceMapping {
             .thrown(TypeRef.IO_EXCEPTION)
             .body(J.ret("@T0.nested(in, @T1::decodeBody)", TypeRefs.DECODE_SCOPE, codecType))
             .build(),
-        J.method("decodeNestedInto")
-            .public_()
-            .static_()
-            .returns(returnType)
-            .param(J.param(returnType, "base", Annotation.NULLABLE))
-            .param(TypeRefs.CODED_INPUT_STREAM, "in")
-            .thrown(TypeRef.IO_EXCEPTION)
-            .body(J.ret("base == null ? decodeNested(in) : decodeInto(base, in.readByteArray())"))
-            .build(),
-        // Protobuf merges a message field that occurs again on the wire into the one already
-        // read, which is parsing the two serialized forms one after the other: the later
-        // occurrence's set fields override, its repeated fields append, and the unknown fields of
-        // both are kept.
+        // Protobuf merges by parsing the two serialized forms one after the other: the later bytes'
+        // set fields override, their repeated fields append, and the unknown fields of both are
+        // kept. Field decoding collects its repeats instead (PendingMerges), to merge them once.
         J.method("decodeInto")
             .public_()
             .static_()
@@ -401,7 +392,12 @@ public final class CodecSourceMapping {
    * it reports violations (it catches a nested record's or a format value's).
    */
   private record DecodeArm(
-      int number, String local, Case arm, boolean catches, @Nullable TypeRef localType) {}
+      int number,
+      String local,
+      Case arm,
+      boolean catches,
+      boolean merges,
+      @Nullable TypeRef localType) {}
 
   /** The decode arms of every field, then every oneof member, in declaration order. */
   private static List<DecodeArm> decodeArms(Message m) {
@@ -412,7 +408,12 @@ public final class CodecSourceMapping {
       Case arm = catches ? catching(m, f, f.javaName(), c) : c;
       arms.add(
           new DecodeArm(
-              f.number(), f.javaName(), wireGuarded(f, lazyGuarded(f, arm)), catches, f.type()));
+              f.number(),
+              f.javaName(),
+              wireGuarded(f, lazyGuarded(f, arm)),
+              catches,
+              CodecTraits.mergedFields(m).contains(f),
+              f.type()));
     }
     for (Oneof o : m.oneofs()) {
       for (Case c : emitOneofDecodeCase(o, m.type())) {
@@ -420,11 +421,86 @@ public final class CodecSourceMapping {
         Field member =
             o.members().stream().filter(x -> x.number() == number).findFirst().orElseThrow();
         boolean catches = CodecTraits.catches(member);
-        Case arm = catches ? catching(m, member, member.javaName(), c) : c;
-        arms.add(new DecodeArm(number, o.componentName(), wireGuarded(member, arm), catches, null));
+        Case guarded = catches ? catching(m, member, member.javaName(), c) : c;
+        Case arm = discardingSiblings(o, member, guarded);
+        boolean merges = o.members().stream().anyMatch(CodecTraits.mergedFields(m)::contains);
+        arms.add(
+            new DecodeArm(
+                number, o.componentName(), wireGuarded(member, arm), catches, merges, null));
       }
     }
     return arms;
+  }
+
+  /** A oneof member's arm, first dropping what is pending for the members it replaces. */
+  private static Case discardingSiblings(Oneof o, Field member, Case c) {
+    List<Element> discards = new ArrayList<>();
+    for (Field sibling : o.members()) {
+      if (sibling.number() != member.number() && sibling.shape() instanceof FieldShape.Message) {
+        discards.add(J.expr("@N0.discard(@L1)", CodecTraits.MERGES, sibling.number()));
+      }
+    }
+    if (discards.isEmpty()) {
+      return c;
+    }
+    List<Element> body = new ArrayList<>();
+    body.add(J.ifThen("@N0 != null", CodecTraits.MERGES).body(discards).build());
+    body.addAll(c.body());
+    return J.caseArm(c.patterns(), body.toArray(new Element[0]));
+  }
+
+  /**
+   * After the last field: decodes each field that occurred more than once from all its occurrences.
+   *
+   * @param target what the decoded values are assigned through: empty for locals, the carrier's
+   *     name and a dot in a wide message
+   * @param merges the expression holding the pending merges
+   * @param violations the expression holding the violation collector
+   */
+  private static List<Element> applyMerges(
+      Message m, String target, String merges, String violations) {
+    List<Element> merged = new ArrayList<>();
+    for (Field f : CodecTraits.mergedFields(m)) {
+      TypeRef codec = MessageCodec.codecRef(f);
+      Element assign = mergedAssignment(m, f, target, merges, codec);
+      if (CodecTraits.catches(f)) {
+        assign =
+            J.tryCatch(
+                List.of(assign),
+                TypeRefs.RECORD_VIOLATION_EXCEPTION,
+                "violation$",
+                List.of(
+                    J.expr(
+                        "@N0 = @T1.nested(@N0, @T2.class, @S3, violation$)",
+                        violations,
+                        TypeRefs.VIOLATION_COLLECTOR,
+                        m.type(),
+                        f.javaName())));
+      }
+      merged.add(J.ifThen("@N0.holds(@L1)", merges, f.number()).body(assign).build());
+    }
+    if (merged.isEmpty()) {
+      return merged;
+    }
+    return List.of(J.ifThen("@N0 != null", merges).body(merged).build());
+  }
+
+  private static Element mergedAssignment(
+      Message m, Field f, String target, String merges, TypeRef codec) {
+    RawExpr decoded = J.raw("@T0.decode(@N1.bytes(@L2))", codec, merges, f.number());
+    for (Oneof o : m.oneofs()) {
+      if (o.members().contains(f)) {
+        String held = target + o.componentName();
+        return o.isIdentity(f)
+            ? J.expr("@N0 = @E1", held, decoded)
+            : J.expr(
+                "@N0 = new @T1(@E2)",
+                held,
+                m.type().sub(o.ifaceName()).sub(Oneof.valueRecordName(f)),
+                decoded);
+      }
+    }
+    return J.expr("@N0 = @E1", target + f.javaName(), decoded);
   }
 
   /**
@@ -511,6 +587,12 @@ public final class CodecSourceMapping {
                         .build())
                 .build(),
             J.expr("decodeCarrier.unknownFields = unknown.build()"))
+        .body(
+            applyMerges(
+                m,
+                "decodeCarrier.",
+                "decodeCarrier." + CodecTraits.CARRIER_MERGES,
+                "decodeCarrier." + CodecTraits.CARRIER_VIOLATIONS))
         .body(
             construct(
                 m,
@@ -604,8 +686,15 @@ public final class CodecSourceMapping {
           body.add(
               J.var(CodecTraits.VIOLATIONS, "decodeCarrier.@N0", CodecTraits.CARRIER_VIOLATIONS));
         }
+        if (a.merges()) {
+          body.add(J.var(CodecTraits.MERGES, "decodeCarrier.@N0", CodecTraits.CARRIER_MERGES));
+        }
         body.addAll(a.arm().body());
         body.add(J.expr("decodeCarrier.@N0 = @N0", a.local()));
+        if (a.merges()) {
+          body.add(
+              J.expr("decodeCarrier.@N0 = @N1", CodecTraits.CARRIER_MERGES, CodecTraits.MERGES));
+        }
         if (a.catches()) {
           body.add(
               J.expr(
@@ -670,6 +759,12 @@ public final class CodecSourceMapping {
               .annotation(Annotation.NULLABLE));
     }
 
+    if (!CodecTraits.mergedFields(m).isEmpty()) {
+      method.body(
+          J.local(TypeRefs.PENDING_MERGES, CodecTraits.MERGES, "null")
+              .annotation(Annotation.NULLABLE));
+    }
+
     // Tag loop: a while-loop wrapping a pattern-matching switch of tag-case arms.
 
     Switch.Builder switchB = J.switchOn("@T0.tagFieldNumber(tag)", TypeRefs.WIRE);
@@ -686,6 +781,7 @@ public final class CodecSourceMapping {
                 J.ifThen("tag == 0").body(J.breakLoop()).build(),
                 switchB.build())
             .build());
+    method.body(applyMerges(m, "", CodecTraits.MERGES, CodecTraits.VIOLATIONS));
 
     // Construct the record, passing the carrier as the last argument.
     List<Formattable> allNames = new ArrayList<>();

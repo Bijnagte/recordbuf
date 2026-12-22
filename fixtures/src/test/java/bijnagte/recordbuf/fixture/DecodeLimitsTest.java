@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.fixture;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,6 +35,9 @@ class DecodeLimitsTest {
 
   /** The bytes a one-level chain hands to its nested decode: one {@code optional_int32} field. */
   private static final long NESTED_BYTES_OF_ONE_LEVEL = 2;
+
+  /** {@code repeated_int32}'s field number in {@code TestAllTypesProto3}. */
+  private static final int REPEATED_INT32_FIELD = 31;
 
   /** {@code recursive_message}'s field number in {@code TestAllTypesProto3}. */
   private static final int RECURSIVE_MESSAGE_FIELD = 27;
@@ -76,6 +80,35 @@ class DecodeLimitsTest {
         InvalidProtocolBufferException.class,
         () -> decodeWith(sizeLimit(NESTED_BYTES_OF_ONE_LEVEL - 1), input),
         "nested bytes one over the cap");
+  }
+
+  /**
+   * A singular message field may occur many times, each merging into the one before. The work, and
+   * so the nested bytes charged, must grow with the input, not with the square of it.
+   */
+  @Test
+  void repeatedOccurrencesOfAMessageField_areChargedLinearly() throws IOException {
+    byte[] input = repeatedOccurrences(2_000);
+
+    TestAllTypesProto3 decoded = decodeWith(sizeLimit(10L * input.length), input);
+
+    assertEquals(2_000, decoded.recursiveMessage().repeatedInt32().size());
+  }
+
+  /** {@code recursive_message} occurring {@code count} times, each adding one repeated element. */
+  private static byte[] repeatedOccurrences(int count) throws IOException {
+    var element = new ByteArrayOutputStream();
+    var nested = CodedOutputStream.newInstance(element);
+    nested.writeInt32(REPEATED_INT32_FIELD, LEVEL_VALUE);
+    nested.flush();
+
+    var bytes = new ByteArrayOutputStream();
+    var out = CodedOutputStream.newInstance(bytes);
+    for (int i = 0; i < count; i++) {
+      out.writeByteArray(RECURSIVE_MESSAGE_FIELD, element.toByteArray());
+    }
+    out.flush();
+    return bytes.toByteArray();
   }
 
   @Test

@@ -1100,6 +1100,15 @@ public final class RecordSourceMapping {
               .private_()
               .build());
     }
+    if (withCodec && CodecTraits.isWide(m) && !CodecTraits.mergedFields(m).isEmpty()) {
+      // Where a wide message's decode parts collect repeated occurrences of message fields.
+      builderClz.field(
+          J.field(TypeRefs.PENDING_MERGES, CodecTraits.CARRIER_MERGES)
+              .annotation(Annotation.NULLABLE)
+              .initializer(J.raw("null"))
+              .private_()
+              .build());
+    }
     if (jackson) {
       // Storage for the jsonExtras component: a fresh mutable map.
       builderClz.field(

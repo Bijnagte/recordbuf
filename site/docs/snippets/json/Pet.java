@@ -13,6 +13,7 @@ import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -545,10 +546,6 @@ public record Pet(
       return DecodeScope.nested(in, PetCodec::decodeBody);
     }
 
-    public static Pet decodeNestedInto(@Nullable Pet base, CodedInputStream in) throws IOException {
-      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
-    }
-
     public static Pet decodeInto(@Nullable Pet base, byte[] inBytes) throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
     }
@@ -560,6 +557,7 @@ public record Pet(
       PetData data = null;
       PetMetadata metadata = null;
       @Nullable ViolationCollector violations$ = null;
+      @Nullable PendingMerges merges$ = null;
       while (true) {
         int tag = Wire.readTag(in);
         if (tag == 0) {
@@ -571,7 +569,11 @@ public record Pet(
               unknown.add(in, tag);
             } else {
               try {
-                petId = PetId.PetIdCodec.decodeNestedInto(petId, in);
+                if (petId == null) {
+                  petId = PetId.PetIdCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 1, petId, PetId.PetIdCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, Pet.class, "petId", violation$);
@@ -583,7 +585,11 @@ public record Pet(
               unknown.add(in, tag);
             } else {
               try {
-                data = PetData.PetDataCodec.decodeNestedInto(data, in);
+                if (data == null) {
+                  data = PetData.PetDataCodec.decodeNested(in);
+                } else {
+                  merges$ = PendingMerges.add(merges$, 2, data, PetData.PetDataCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ = ViolationCollector.nested(violations$, Pet.class, "data", violation$);
               }
@@ -594,7 +600,13 @@ public record Pet(
               unknown.add(in, tag);
             } else {
               try {
-                metadata = PetMetadata.PetMetadataCodec.decodeNestedInto(metadata, in);
+                if (metadata == null) {
+                  metadata = PetMetadata.PetMetadataCodec.decodeNested(in);
+                } else {
+                  merges$ =
+                      PendingMerges.add(
+                          merges$, 3, metadata, PetMetadata.PetMetadataCodec::encode, in);
+                }
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, Pet.class, "metadata", violation$);
@@ -602,6 +614,29 @@ public record Pet(
             }
           }
           default -> unknown.add(in, tag);
+        }
+      }
+      if (merges$ != null) {
+        if (merges$.holds(1)) {
+          try {
+            petId = PetId.PetIdCodec.decode(merges$.bytes(1));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, Pet.class, "petId", violation$);
+          }
+        }
+        if (merges$.holds(2)) {
+          try {
+            data = PetData.PetDataCodec.decode(merges$.bytes(2));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, Pet.class, "data", violation$);
+          }
+        }
+        if (merges$.holds(3)) {
+          try {
+            metadata = PetMetadata.PetMetadataCodec.decode(merges$.bytes(3));
+          } catch (RecordViolationException violation$) {
+            violations$ = ViolationCollector.nested(violations$, Pet.class, "metadata", violation$);
+          }
         }
       }
       @Nullable Pet decoded$ = null;
