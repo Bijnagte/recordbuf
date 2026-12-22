@@ -43,6 +43,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - uses: ./.github/actions/maven-wrapper
+
       # Full gate first: a release must never be uploaded from a red build.
       - run: ./gradlew -PreleaseVersion=${{ steps.version.outputs.version }} build
 

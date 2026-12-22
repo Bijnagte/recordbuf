@@ -1,0 +1,19 @@
+# The Maven Wrapper downloads Maven on first use and gives up at the first network error, which fails a job before it
+# has done anything. This downloads it up front, with retries; later wrapper calls find it in ~/.m2/wrapper.
+name: Download Maven
+description: Downloads the Maven that maven-plugin/ and the Quarkus sample use, with retries.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: maven-plugin
+      run: |
+        # mvnw and mvnw.cmd keep their downloads apart, so each system fetches with the one its build runs.
+        if [ "$RUNNER_OS" = "Windows" ]; then wrapper=(cmd //c mvnw.cmd); else wrapper=(./mvnw); fi
+        for attempt in 1 2 3 4 5; do
+          "${wrapper[@]}" --version && exit 0
+          echo "::warning::Maven download failed (attempt $attempt of 5)"
+          sleep $((attempt * 10))
+        done
+        exit 1

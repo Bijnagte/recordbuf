@@ -20,6 +20,8 @@ jobs:
       # gradle/gradle-build-action is archived; setup-gradle provides the same caching.
       - uses: gradle/actions/setup-gradle@v6
 
+      - uses: ./.github/actions/maven-wrapper
+
       - run: ./gradlew build
 
   # The oldest protobuf-java, Avro and grpc-java the libraries support. Other versions: compat.yml.
@@ -88,6 +90,8 @@ jobs:
           java-version: "25"
 
       - uses: gradle/actions/setup-gradle@v6
+
+      - uses: ./.github/actions/maven-wrapper
 
       # Every published module, not only the generator: the generator's POM names the others (runtime,
       # json, ...) at the same version, and Maven resolves them from the local repository too. An
