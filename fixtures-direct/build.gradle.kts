@@ -26,6 +26,10 @@ repositories {
 }
 
 recordbuf {
+    // Set by the root build for -Pcompat with a protobuf version: its classes come from the matching protoc.
+    if (extra.has("compatProtoc")) {
+        protocVersion = extra["compatProtoc"] as String
+    }
     graphql = true
     jsonSchema = true
     nativeImage = true
@@ -192,7 +196,7 @@ tasks.test {
         layout.buildDirectory.dir("generated/sources/recordbuf/main/java").get().asFile.absolutePath,
     )
     // Avro refuses to instantiate a specific record class it does not trust.
-    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture")
+    jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture,bijnagte.recordbuf.avro.wkt")
 }
 
 // Coverage gate for this module alone: the runtime/json/avro/graphql/grpc module classes plus
@@ -299,7 +303,11 @@ tasks.register<Exec>("generateReferenceDescriptorSet") {
     inputs.dir(project(":recordbuf-options").layout.projectDirectory.dir("src/main/proto"))
     inputs.files(fileTree(descriptorWktDir.get().asFile) { include("google/protobuf/*.proto") })
     outputs.file(descriptorOut.get().file("reference/fixtures.dsc"))
-    doFirst { descriptorOut.get().asFile.mkdirs() }
+    doFirst {
+        descriptorOut.get().asFile.mkdirs()
+        // A downloaded protoc is not executable until something marks it.
+        configurations.named<Configuration>("recordbufProtoc").get().files.first().setExecutable(true)
+    }
     commandLine(
         listOf(
             configurations.named<Configuration>("recordbufProtoc").get().files.first().absolutePath,

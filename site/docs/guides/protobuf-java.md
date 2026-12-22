@@ -49,8 +49,9 @@ Use it at the seams of a gradual migration: keep calling protobuf-java APIs at t
 ## protobuf-java versions
 
 recordbuf is built with protobuf-java 4 and brings it in. The libraries and the generated records also
-run on protobuf-java 3.25, for a platform that pins it: every build compiles and tests them against
-3.25.8.
+run on protobuf-java 3.25, for a platform that pins it: every change is tested on 3.25.8. See
+[Library versions](../modules/index.md#library-versions) for Avro and gRPC, and for checking a version
+of your own.
 
 With `proto_mode=native` or `both`, protoc writes the protobuf-java classes, and those need a runtime at
 least as new as the protoc that wrote them. On 3.25, run that protoc too:

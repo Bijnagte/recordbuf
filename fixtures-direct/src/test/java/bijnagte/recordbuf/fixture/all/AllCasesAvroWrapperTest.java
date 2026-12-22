@@ -13,6 +13,7 @@ import bijnagte.recordbuf.fixture.all.rec.Happening;
 import bijnagte.recordbuf.fixture.all.rec.Hue;
 import bijnagte.recordbuf.fixture.all.rec.JdkTemporals;
 import bijnagte.recordbuf.fixture.all.rec.Wkts;
+import bijnagte.recordbuf.fixture.avro.AvroTrust;
 import bijnagte.recordbuf.runtime.Bytes;
 import java.nio.ByteBuffer;
 import java.time.Duration;
@@ -25,7 +26,6 @@ import java.util.UUID;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.generic.IndexedRecord;
-import org.apache.avro.util.ClassSecurityValidator;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -172,11 +172,10 @@ class AllCasesAvroWrapperTest {
   /** Paired oneof members round-trip through the wrapper's Avro binary. */
   @Test
   void pairedOneofMembersRoundTripThroughAvroBinary() throws Exception {
-    ClassSecurityValidator.Builder trusted = ClassSecurityValidator.builder();
-    for (String name : List.of("HappeningAvro", "RecordbufOneofValue", "RecordbufUnknownField")) {
-      trusted.add("bijnagte.recordbuf.fixture.all." + name);
-    }
-    ClassSecurityValidator.setGlobal(trusted.build());
+    AvroTrust.trust(
+        "bijnagte.recordbuf.fixture.all.HappeningAvro",
+        "bijnagte.recordbuf.fixture.all.RecordbufOneofValue",
+        "bijnagte.recordbuf.fixture.all.RecordbufUnknownField");
     for (Happening.When when :
         List.of(
             new Happening.When.AtValue(Instant.ofEpochSecond(1_763_614_896L, 789_000)),
@@ -217,11 +216,10 @@ class AllCasesAvroWrapperTest {
   /** The envelope survives Avro binary with every node intact. */
   @Test
   void envelopeSurvivesAvroBinaryWithNodesIntact() throws Exception {
-    ClassSecurityValidator.Builder trusted = ClassSecurityValidator.builder();
-    for (String name : List.of("DynamicsAvro", "RecordbufDynamicWkt", "RecordbufUnknownField")) {
-      trusted.add("bijnagte.recordbuf.fixture.all." + name);
-    }
-    ClassSecurityValidator.setGlobal(trusted.build());
+    AvroTrust.trust(
+        "bijnagte.recordbuf.fixture.all.DynamicsAvro",
+        "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt",
+        "bijnagte.recordbuf.fixture.all.RecordbufUnknownField");
     for (JsonNode payload : List.of(WktCases.structAny(), WktCases.opaqueAny())) {
       Dynamics dynamics = WktCases.dynamics(payload);
 

@@ -3,7 +3,9 @@ package bijnagte.recordbuf.fixture.golden.format;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import bijnagte.recordbuf.fixture.avro.AvroTrust;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenFormat;
 import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
@@ -80,6 +82,7 @@ class AvroJsonFormatTest {
    */
   @Test
   void trust_isEnsuredByTheAdapterAndLeavesTheInstalledValidatorInPlace() throws Exception {
+    assumeTrue(AvroTrust.hasValidator());
     var previous = ClassSecurityValidator.getGlobal();
     try {
       var installed = ClassSecurityValidator.builder().add(String.class).build();

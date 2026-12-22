@@ -39,8 +39,8 @@ final class AvroClassParts {
   static Component schemaConstant(Schema schema) {
     String json = schema.toString();
     List<Object> pieces = new ArrayList<>();
-    StringBuilder template = new StringBuilder("@T0.parseInternal(");
-    pieces.add(AvroTypes.JSON_SCHEMA_PARSER);
+    StringBuilder template = new StringBuilder("@T0.parseSchema(");
+    pieces.add(AvroTypes.WRAPPER_VALUES);
     for (int start = 0; start < json.length(); start += SCHEMA_PIECE) {
       if (start > 0) {
         template.append(", ");

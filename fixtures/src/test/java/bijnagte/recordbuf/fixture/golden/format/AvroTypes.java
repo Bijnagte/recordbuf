@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.fixture.golden.format;
 
+import bijnagte.recordbuf.fixture.avro.AvroTrust;
 import bijnagte.recordbuf.avro.wrapper.RecordWrapper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -23,7 +24,6 @@ import java.util.stream.Stream;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.IndexedRecord;
 import org.apache.avro.specific.SpecificData;
-import org.apache.avro.util.ClassSecurityValidator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -124,28 +124,13 @@ final class AvroTypes {
     }
 
     /**
-     * Makes sure Avro's global {@link ClassSecurityValidator} trusts the specific record class and
-     * every named class its schema reaches (nested records, enums, fixed types).
+     * Makes sure Avro trusts the specific record class and every named class its schema reaches (nested records, enums, fixed types).
      */
     void ensureTrusted() throws ReflectiveOperationException {
       List<Class<?>> reached = new ArrayList<>();
       collectNamedClasses(
           schema(), specificType.getClassLoader(), reached, new IdentityHashMap<>());
-      ClassSecurityValidator.Builder untrusted = ClassSecurityValidator.builder();
-      boolean anyUntrusted = false;
-      for (Class<?> type : reached) {
-        try {
-          ClassSecurityValidator.validate(type);
-        } catch (SecurityException notTrusted) {
-          untrusted.add(type);
-          anyUntrusted = true;
-        }
-      }
-      if (anyUntrusted) {
-        ClassSecurityValidator.setGlobal(
-            ClassSecurityValidator.composite(
-                ClassSecurityValidator.getGlobal(), untrusted.build()));
-      }
+      AvroTrust.trust(reached.stream().map(Class::getName).toArray(String[]::new));
     }
   }
 

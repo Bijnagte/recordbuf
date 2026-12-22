@@ -327,6 +327,11 @@ details. Rules:
 - Full check (compile + test + assemble + coverage gate): `./gradlew build`
 - Tests (JUnit Platform — no AssertJ/Mockito are in this project's classpath
   yet): `./gradlew test`
+- Other library versions: `./gradlew compatTest -Pcompat=oldest`, or any versions
+  (`-Pcompat=org.apache.avro:1.12.0,io.grpc:1.70.0`). It swaps them on the library tests and on
+  `:recordbuf-fixtures-direct`, whose generated code it compiles against them. CI runs `oldest` on every change
+  (`build.yml`) and the newest releases weekly (`compat.yml`). Do not raise an `oldest-*` version in the catalog
+  without asking: it drops support. Library and generated code must not use an API newer than those versions.
 - Missing golden seeding (writes missing only, never overwrites):
   `./gradlew :recordbuf-fixtures-native:seedGoldens`
 - Coverage report: `./gradlew :recordbuf-fixtures-direct:jacocoTestReport` / `:recordbuf-fixtures-native:jacocoTestReport` (also `:recordbuf-generator:` and `:recordbuf-codegen:`)

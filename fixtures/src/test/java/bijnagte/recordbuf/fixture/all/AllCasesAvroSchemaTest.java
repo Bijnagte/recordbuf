@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import java.util.HexFormat;
-import org.apache.avro.SchemaFormatter;
+import org.apache.avro.SchemaNormalization;
 import org.apache.avro.SchemaNormalization;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +24,7 @@ class AllCasesAvroSchemaTest {
 
   @Test
   void canonicalSchemaMatchesCommittedGolden() {
-    String actual = SchemaFormatter.getInstance("canonical").format(DynamicsAvro.SCHEMA$);
+    String actual = SchemaNormalization.toParsingForm(DynamicsAvro.SCHEMA$);
     String expected =
         GoldenStore.classpath().loadText(SCHEMA_FAMILY, "dynamics-canonical-schema", "json");
     GoldenAssertions.assertJsonMatches(

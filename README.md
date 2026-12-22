@@ -306,6 +306,15 @@ classes and the module's `.rec` output. The vendored corpus package is excluded 
 runs `jacocoTestCoverageVerification`, whose minimums are line 0.8 and
 branch 0.7 (raised from the pre-restructure baseline). Those minimums do not go down. Report: `./gradlew :recordbuf-fixtures:jacocoTestReport`.
 
+### Other library versions
+
+`./gradlew compatTest -Pcompat=<versions>` runs the library tests and the direct fixture suite on other versions of
+protobuf-java, Avro, grpc-java or any other library, with no change to the repository. `-Pcompat=oldest` uses the oldest
+supported ones (`oldest-*` in `gradle/libs.versions.toml`); CI runs that on every change. The `compat` workflow does the
+same from the Actions tab with versions you type in, and every week with the newest releases. The syntax, including
+replacing an artifact with a repackaged one, is in the
+[docs](https://bijnagte.github.io/recordbuf/modules/#library-versions).
+
 ## Project layout
 
 Thirteen co-versioned subprojects (`io.github.bijnagte.recordbuf:<version>`) live in role-named directories under the
