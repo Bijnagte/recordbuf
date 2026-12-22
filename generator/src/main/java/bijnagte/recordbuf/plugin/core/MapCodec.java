@@ -69,7 +69,7 @@ final class MapCodec implements FieldCodec {
     int num = f.number();
     return J.caseArm(
         String.valueOf(num),
-        J.var("_entry", "@N0.@N0Codec.decode(in.readByteArray())", entryName),
+        J.var("_entry", "@N0.@N0Codec.decodeFrom(in)", entryName),
         J.expr("@N0.put(_entry.key(), _entry.value())", local));
   }
 

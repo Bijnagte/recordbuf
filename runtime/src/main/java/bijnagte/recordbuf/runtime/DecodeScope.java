@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.runtime;
 
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
 
@@ -12,10 +13,10 @@ import java.io.IOException;
  */
 public final class DecodeScope {
 
-  /** One message level's decode body, given that level's wire bytes. */
+  /** One message's decode body: it reads fields until the end of the input's current limit. */
   @FunctionalInterface
   public interface Body<T> {
-    T decode(byte[] inBytes) throws IOException;
+    T decode(CodedInputStream in) throws IOException;
   }
 
   /**
@@ -49,17 +50,66 @@ public final class DecodeScope {
    */
   public static <T> T decode(byte[] inBytes, Body<T> body) throws IOException {
     if (!CURRENT.isBound()) {
-      State top = new State(DecodeLimits.CURRENT.orElse(DecodeLimits.defaults()));
-      return ScopedValue.where(CURRENT, top).call(() -> body.decode(inBytes));
+      return top(() -> body.decode(CodedInputStream.newInstance(inBytes)));
     }
 
     State state = CURRENT.get();
     enter(state, inBytes.length);
     try {
-      return body.decode(inBytes);
+      return body.decode(CodedInputStream.newInstance(inBytes));
     } finally {
       state.depth--;
     }
+  }
+
+  /**
+   * Like {@link #decode(byte[], Body)} for a nested message that is next on {@code in} as a length
+   * and that many bytes: {@code body} reads it in place, so nothing is copied.
+   *
+   * @throws InvalidProtocolBufferException when the length is invalid, or nesting exceeds a limit
+   */
+  public static <T> T nested(CodedInputStream in, Body<T> body) throws IOException {
+    if (!CURRENT.isBound()) {
+      return top(() -> nested(in, body));
+    }
+
+    int length = in.readRawVarint32();
+    int limit = in.pushLimit(length);
+    State state = CURRENT.get();
+    try {
+      enter(state, length);
+      try {
+        return body.decode(in);
+      } finally {
+        state.depth--;
+      }
+    } finally {
+      leave(in, limit);
+    }
+  }
+
+  /**
+   * Reads a length-delimited region of {@code in} in place without counting a nesting level, for a
+   * map entry: protobuf-java counts only the value message.
+   */
+  public static <T> T delimited(CodedInputStream in, Body<T> body) throws IOException {
+    int limit = in.pushLimit(in.readRawVarint32());
+    try {
+      return body.decode(in);
+    } finally {
+      leave(in, limit);
+    }
+  }
+
+  private static <T> T top(ScopedValue.CallableOp<T, IOException> operation) throws IOException {
+    State top = new State(DecodeLimits.CURRENT.orElse(DecodeLimits.defaults()));
+    return ScopedValue.where(CURRENT, top).call(operation);
+  }
+
+  /** Skips what the body left of its region (it stops at a zero tag) and restores the limit. */
+  private static void leave(CodedInputStream in, int limit) throws IOException {
+    in.skipRawBytes(in.getBytesUntilLimit());
+    in.popLimit(limit);
   }
 
   /** Enters one nested level of {@code length} bytes, or throws when it passes a limit. */

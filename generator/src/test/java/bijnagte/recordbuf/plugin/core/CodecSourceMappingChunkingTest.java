@@ -240,7 +240,8 @@ class CodecSourceMappingChunkingTest {
 
     assertTrue(codec.contains("unknown.addVarint(2, _n)"), "an unknown enum number is kept");
     assertTrue(codec.contains("choice = new Choice.NumValue(in.readInt32())"), "scalar decode");
-    assertTrue(codec.contains("new Choice.SubValue(Sub.SubCodec.decodeInto("), "message merge");
+    assertTrue(
+        codec.contains("new Choice.SubValue(Sub.SubCodec.decodeNestedInto("), "message merge");
     assertTrue(codec.contains("new Choice.AtValue(Wkt.parseTimestamp("), "WKT decode");
   }
 }

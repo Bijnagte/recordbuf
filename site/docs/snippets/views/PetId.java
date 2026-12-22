@@ -8,7 +8,6 @@ import java.util.UUID;
 import bijnagte.recordbuf.json.FormatDeserializer;
 import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.Decoder;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -22,6 +21,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
@@ -170,10 +170,8 @@ public record PetId(
 
     public static void encodeTo(CodedOutputStream out, int fieldNum, PetId v) throws IOException {
       var sizes = new SizeCache();
-      int size = bodySize(v, sizes);
-      out.writeTag(fieldNum, 2);
-      out.writeUInt32NoTag(size);
-      writeBody(out, v, sizes);
+      nestedSize(v, sizes);
+      writeNested(out, fieldNum, v, sizes);
     }
 
     public static int nestedSize(PetId v, SizeCache sizes) throws IOException {
@@ -219,14 +217,21 @@ public record PetId(
       return DecodeScope.decode(inBytes, PetIdCodec::decodeBody);
     }
 
+    public static PetId decodeNested(CodedInputStream in) throws IOException {
+      return DecodeScope.nested(in, PetIdCodec::decodeBody);
+    }
+
+    public static PetId decodeNestedInto(@Nullable PetId base, CodedInputStream in)
+        throws IOException {
+      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
+    }
+
     public static PetId decodeInto(@Nullable PetId base, byte[] inBytes) throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
     }
 
     @SuppressWarnings("NullAway")
-    private static PetId decodeBody(byte[] inBytes) throws IOException {
-      var dec = Decoder.start(inBytes);
-      var in = dec.in();
+    private static PetId decodeBody(CodedInputStream in) throws IOException {
       var unknown = UnknownFields.builder();
       UUID id = null;
       @Nullable ViolationCollector violations$ = null;

@@ -67,7 +67,7 @@ final class MessageCodec implements FieldCodec {
     // A message that occurs again merges into the one the oneof already holds.
     return J.caseArm(
         String.valueOf(f.number()),
-        assign.apply(J.raw("@T0.decodeInto(@E1, in.readByteArray())", codecRef(f), held)));
+        assign.apply(J.raw("@T0.decodeNestedInto(@E1, in)", codecRef(f), held)));
   }
 
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
@@ -112,14 +112,14 @@ final class MessageCodec implements FieldCodec {
   private static Case emitMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.expr("@N0 = @T1.decodeInto(@N0, in.readByteArray())", f.javaName(), codecRef(f)));
+        J.expr("@N0 = @T1.decodeNestedInto(@N0, in)", f.javaName(), codecRef(f)));
   }
 
   /** Repeated MESSAGE decode: read length-delimited, add to the list. */
   private static Case emitRepeatedMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.expr("@N0.add(@T1.decode(in.readByteArray()))", f.javaName(), codecRef(f)));
+        J.expr("@N0.add(@T1.decodeNested(in))", f.javaName(), codecRef(f)));
   }
 
   /**

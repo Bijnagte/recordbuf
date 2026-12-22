@@ -3,6 +3,7 @@ package bijnagte.recordbuf.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -168,5 +169,40 @@ class DecodeScopeTest {
   void nonPositiveLimitIsRejectedAtConstruction() {
     assertThrows(IllegalArgumentException.class, () -> new DecodeLimits(0, 1));
     assertThrows(IllegalArgumentException.class, () -> new DecodeLimits(1, 0));
+  }
+
+  private static CodedInputStream input(int... bytes) {
+    byte[] data = new byte[bytes.length];
+    for (int i = 0; i < bytes.length; i++) {
+      data[i] = (byte) bytes[i];
+    }
+    return CodedInputStream.newInstance(data);
+  }
+
+  @Test
+  void aNestedReadSkipsWhatTheBodyLeftAndStopsAtItsLength() throws IOException {
+    CodedInputStream in = input(2, 7, 8, 9);
+
+    int first = DecodeScope.nested(in, nested -> nested.readRawByte());
+
+    assertEquals(7, first);
+    assertEquals(9, in.readRawByte(), "the parent continues after the nested region");
+  }
+
+  @Test
+  void aNestedReadLongerThanTheInputIsRejected() {
+    assertThrows(
+        InvalidProtocolBufferException.class, () -> DecodeScope.nested(input(3, 1), nested -> 0));
+  }
+
+  @Test
+  void aNestedReadCountsAgainstTheByteBudget() {
+    assertThrows(
+        InvalidProtocolBufferException.class,
+        () ->
+            withLimits(
+                new DecodeLimits(100, 1),
+                new byte[0],
+                in -> DecodeScope.nested(input(2, 1, 1), nested -> 0)));
   }
 }

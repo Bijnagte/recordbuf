@@ -13,7 +13,6 @@ import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.Decoder;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -26,6 +25,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 import io.github.bijnagte.petstore.domain.Priced;
 import io.github.bijnagte.petstore.model.PetData.Kind;
@@ -480,10 +480,8 @@ public record Pet(
 
     public static void encodeTo(CodedOutputStream out, int fieldNum, Pet v) throws IOException {
       var sizes = new SizeCache();
-      int size = bodySize(v, sizes);
-      out.writeTag(fieldNum, 2);
-      out.writeUInt32NoTag(size);
-      writeBody(out, v, sizes);
+      nestedSize(v, sizes);
+      writeNested(out, fieldNum, v, sizes);
     }
 
     public static int nestedSize(Pet v, SizeCache sizes) throws IOException {
@@ -541,14 +539,20 @@ public record Pet(
       return DecodeScope.decode(inBytes, PetCodec::decodeBody);
     }
 
+    public static Pet decodeNested(CodedInputStream in) throws IOException {
+      return DecodeScope.nested(in, PetCodec::decodeBody);
+    }
+
+    public static Pet decodeNestedInto(@Nullable Pet base, CodedInputStream in) throws IOException {
+      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
+    }
+
     public static Pet decodeInto(@Nullable Pet base, byte[] inBytes) throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
     }
 
     @SuppressWarnings("NullAway")
-    private static Pet decodeBody(byte[] inBytes) throws IOException {
-      var dec = Decoder.start(inBytes);
-      var in = dec.in();
+    private static Pet decodeBody(CodedInputStream in) throws IOException {
       var unknown = UnknownFields.builder();
       PetId petId = null;
       PetData data = null;
@@ -565,7 +569,7 @@ public record Pet(
               unknown.add(in, tag);
             } else {
               try {
-                petId = PetId.PetIdCodec.decodeInto(petId, in.readByteArray());
+                petId = PetId.PetIdCodec.decodeNestedInto(petId, in);
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, Pet.class, "petId", violation$);
@@ -578,7 +582,7 @@ public record Pet(
               unknown.add(in, tag);
             } else {
               try {
-                data = PetData.PetDataCodec.decodeInto(data, in.readByteArray());
+                data = PetData.PetDataCodec.decodeNestedInto(data, in);
               } catch (RecordViolationException violation$) {
                 violations$ = ViolationCollector.nested(violations$, Pet.class, "data", violation$); // (1)
               }
@@ -590,7 +594,7 @@ public record Pet(
               unknown.add(in, tag);
             } else {
               try {
-                metadata = PetMetadata.PetMetadataCodec.decodeInto(metadata, in.readByteArray());
+                metadata = PetMetadata.PetMetadataCodec.decodeNestedInto(metadata, in);
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, Pet.class, "metadata", violation$);

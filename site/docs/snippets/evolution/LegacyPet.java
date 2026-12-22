@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.Decoder;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -18,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -150,10 +150,8 @@ public record LegacyPet(
     public static void encodeTo(CodedOutputStream out, int fieldNum, LegacyPet v)
         throws IOException {
       var sizes = new SizeCache();
-      int size = bodySize(v, sizes);
-      out.writeTag(fieldNum, 2);
-      out.writeUInt32NoTag(size);
-      writeBody(out, v, sizes);
+      nestedSize(v, sizes);
+      writeNested(out, fieldNum, v, sizes);
     }
 
     public static int nestedSize(LegacyPet v, SizeCache sizes) throws IOException {
@@ -207,14 +205,21 @@ public record LegacyPet(
       return DecodeScope.decode(inBytes, LegacyPetCodec::decodeBody);
     }
 
+    public static LegacyPet decodeNested(CodedInputStream in) throws IOException {
+      return DecodeScope.nested(in, LegacyPetCodec::decodeBody);
+    }
+
+    public static LegacyPet decodeNestedInto(@Nullable LegacyPet base, CodedInputStream in)
+        throws IOException {
+      return base == null ? decodeNested(in) : decodeInto(base, in.readByteArray());
+    }
+
     public static LegacyPet decodeInto(@Nullable LegacyPet base, byte[] inBytes)
         throws IOException {
       return base == null ? decode(inBytes) : decode(Wire.concat(encode(base), inBytes));
     }
 
-    private static LegacyPet decodeBody(byte[] inBytes) throws IOException {
-      var dec = Decoder.start(inBytes);
-      var in = dec.in();
+    private static LegacyPet decodeBody(CodedInputStream in) throws IOException {
       var unknown = UnknownFields.builder();
       LegacyPetId petId = null;
       LegacyPetData data = null;
@@ -230,7 +235,7 @@ public record LegacyPet(
               unknown.add(in, tag);
             } else {
               try {
-                petId = LegacyPetId.LegacyPetIdCodec.decodeInto(petId, in.readByteArray());
+                petId = LegacyPetId.LegacyPetIdCodec.decodeNestedInto(petId, in);
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, LegacyPet.class, "petId", violation$);
@@ -242,7 +247,7 @@ public record LegacyPet(
               unknown.add(in, tag);
             } else {
               try {
-                data = LegacyPetData.LegacyPetDataCodec.decodeInto(data, in.readByteArray());
+                data = LegacyPetData.LegacyPetDataCodec.decodeNestedInto(data, in);
               } catch (RecordViolationException violation$) {
                 violations$ =
                     ViolationCollector.nested(violations$, LegacyPet.class, "data", violation$);

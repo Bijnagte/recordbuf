@@ -191,10 +191,8 @@ public final class CodecSourceMapping {
         .thrown(TypeRef.IO_EXCEPTION)
         .body(
             J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
-            J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
-            J.expr("out.writeTag(fieldNum, 2)"),
-            J.expr("out.writeUInt32NoTag(size)"),
-            J.expr("writeBody(out, v, sizes)"))
+            J.expr("nestedSize(v, sizes)"),
+            J.expr("writeNested(out, fieldNum, v, sizes)"))
         .build();
   }
 
@@ -347,6 +345,24 @@ public final class CodecSourceMapping {
             .thrown(TypeRef.IO_EXCEPTION)
             .body(J.ret("@T0.decode(inBytes, @T1::decodeBody)", TypeRefs.DECODE_SCOPE, codecType))
             .build(),
+        // A nested message is read in place from the parent's input.
+        J.method("decodeNested")
+            .public_()
+            .static_()
+            .returns(returnType)
+            .param(TypeRefs.CODED_INPUT_STREAM, "in")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(J.ret("@T0.nested(in, @T1::decodeBody)", TypeRefs.DECODE_SCOPE, codecType))
+            .build(),
+        J.method("decodeNestedInto")
+            .public_()
+            .static_()
+            .returns(returnType)
+            .param(J.param(returnType, "base", Annotation.NULLABLE))
+            .param(TypeRefs.CODED_INPUT_STREAM, "in")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(J.ret("base == null ? decodeNested(in) : decodeInto(base, in.readByteArray())"))
+            .build(),
         // Protobuf merges a message field that occurs again on the wire into the one already
         // read, which is parsing the two serialized forms one after the other: the later
         // occurrence's set fields override, its repeated fields append, and the unknown fields of
@@ -479,11 +495,9 @@ public final class CodecSourceMapping {
         .private_()
         .static_()
         .returns(m.type())
-        .param(TypeRef.BYTES, "inBytes")
+        .param(TypeRefs.CODED_INPUT_STREAM, "in")
         .thrown(TypeRef.IO_EXCEPTION)
         .body(
-            J.var("dec", "@T0.start(inBytes)", TypeRefs.DECODER),
-            J.var("in", "dec.in()"),
             J.var("decodeCarrier", "new @T0()", m.type().sub("Builder")),
             J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS),
             J.whileLoop("true")
@@ -632,9 +646,8 @@ public final class CodecSourceMapping {
             .private_()
             .static_()
             .returns(m.type())
-            .param(TypeRef.BYTES, "inBytes")
+            .param(TypeRefs.CODED_INPUT_STREAM, "in")
             .thrown(TypeRef.IO_EXCEPTION)
-            .body(J.var("dec", "@T0.start(inBytes)", TypeRefs.DECODER), J.var("in", "dec.in()"))
 
             // The unknown-fields accumulator, as a fresh builder.
             .body(J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));

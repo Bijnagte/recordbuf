@@ -65,8 +65,8 @@ final class MapEntryCodecSourceMapping {
         .final_()
         .constructor(J.constructor().private_().build())
         .method(encoding.toArray(new Method[0]))
-        // A map entry is not a nesting level (protobuf-java counts only the value message), so its
-        // decode is the plain body, not a DecodeScope delegate.
+        // A map entry is not a nesting level (protobuf-java counts only the value message), so it
+        // is read as a plain delimited region.
         .method(
             J.method("decode")
                 .public_()
@@ -74,9 +74,29 @@ final class MapEntryCodecSourceMapping {
                 .returns(entryRef)
                 .param(TypeRef.BYTES, "inBytes")
                 .thrown(TypeRef.IO_EXCEPTION)
+                .body(J.ret("decodeBody(@T0.newInstance(inBytes))", TypeRefs.CODED_INPUT_STREAM))
+                .build())
+        .method(
+            J.method("decodeFrom")
+                .public_()
+                .static_()
+                .returns(entryRef)
+                .param(TypeRefs.CODED_INPUT_STREAM, "in")
+                .thrown(TypeRef.IO_EXCEPTION)
                 .body(
-                    J.var("dec", "@T0.start(inBytes)", TypeRefs.DECODER),
-                    J.var("in", "dec.in()"),
+                    J.ret(
+                        "@T0.delimited(in, @T1::decodeBody)",
+                        TypeRefs.DECODE_SCOPE,
+                        entryRef.sub(codecName)))
+                .build())
+        .method(
+            J.method("decodeBody")
+                .private_()
+                .static_()
+                .returns(entryRef)
+                .param(TypeRefs.CODED_INPUT_STREAM, "in")
+                .thrown(TypeRef.IO_EXCEPTION)
+                .body(
                     J.var("unknown", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS),
                     emitFieldLocalInit("key", keyWire, TypeRefs.CODEC_DEFAULTS),
                     entryValueLocalInit(map, valueType),
@@ -174,10 +194,8 @@ final class MapEntryCodecSourceMapping {
             .thrown(TypeRef.IO_EXCEPTION)
             .body(
                 J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
-                J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
-                J.expr("out.writeTag(fieldNum, 2)"),
-                J.expr("out.writeUInt32NoTag(size)"),
-                J.expr("writeBody(out, v, sizes)"))
+                J.expr("nestedSize(v, sizes)"),
+                J.expr("writeNested(out, fieldNum, v, sizes)"))
             .build(),
         CodecSourceMapping.nestedSize(entryRef),
         CodecSourceMapping.writeNested(entryRef),
@@ -295,7 +313,7 @@ final class MapEntryCodecSourceMapping {
   private static Case entryValueDecodeCase(Field f, FieldShape.Map map, TypeRef valueType) {
     return switch (map.value()) {
       case FieldShape.Message _ ->
-          J.caseArm("2", J.expr("value = @T0.decode(in.readByteArray())", entryValueCodec(f)));
+          J.caseArm("2", J.expr("value = @T0.decodeNested(in)", entryValueCodec(f)));
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
       case FieldShape.Enum _ ->
           J.caseArm("2", J.expr("value = @T0.forNumber(in.readEnum())", valueType));
