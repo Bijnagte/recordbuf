@@ -542,9 +542,9 @@ public final class RecordSourceMapping {
 
   /**
    * Whether a record component for a proto field should carry the {@code @Nullable} annotation:
-   * singular {@code MESSAGE}, {@code ENUM}, {@code WKT}, and {@code optional} scalars (the field's
-   * own {@link Field#isNullable()}) are presence-tracked, so their Java component is
-   * {@code @Nullable} in the record.
+   * singular {@code MESSAGE}, {@code WKT}, and {@code optional} scalars and enums (the field's own
+   * {@link Field#isNullable()}) are presence-tracked, so their Java component is {@code @Nullable}
+   * in the record. A plain enum has no absent state: unset, it is its zero constant.
    */
   private static boolean isComponentNullable(Field f) {
     // REPEATED fields render as List<> / Map<> which are non-null; only singular fields can be
@@ -553,9 +553,9 @@ public final class RecordSourceMapping {
       return false;
     }
     return switch (f.shape()) {
-      case FieldShape.Message _, FieldShape.Enum _, FieldShape.Wkt _ -> true;
+      case FieldShape.Message _, FieldShape.Wkt _ -> true;
       case FieldShape.Map _ -> false;
-      case FieldShape.Scalar _ -> f.isNullable();
+      case FieldShape.Scalar _, FieldShape.Enum _ -> f.isNullable();
     };
   }
 
@@ -574,9 +574,9 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * Whether a field's record component is a non-{@code @Nullable} reference (a plain {@code string}
-   * or {@code bytes}): it has no absent state, so a null reaching it is rejected. Collections
-   * (normalized to empty) and primitives (never null) are not strict.
+   * Whether a field's record component is a non-{@code @Nullable} reference (a plain {@code
+   * string}, {@code bytes} or enum): it has no absent state, so a null reaching it is rejected.
+   * Collections (normalized to empty) and primitives (never null) are not strict.
    */
   static boolean isStrictComponent(Field f) {
     return !CodecTraits.isLazyCollection(f)
@@ -1298,8 +1298,8 @@ public final class RecordSourceMapping {
   private record BuilderEmission(Method factory, ClassSpec nested) {}
 
   /**
-   * The default initializer for a builder's storage field: "" for String, 0 for numeric, null for
-   * others.
+   * The default initializer for a builder's storage field: "" for String, 0 for numeric, the zero
+   * constant for a plain enum, null for others.
    */
   private static RawExpr defaultFor(Field f) {
     boolean repeated = f.label() == FieldLabel.REPEATED;
@@ -1325,12 +1325,16 @@ public final class RecordSourceMapping {
               J.raw("0");
         };
       }
-      // Singular MESSAGE/ENUM components are @Nullable in the record (presence-tracked; see
-      // scalarComponentType), so their builder-storage default is null -- not the boxed 0 a
-      // scalar would get (which would not even compile against a reference type). A repeated one
-      // gets a mutable list.
-      case FieldShape.Message _, FieldShape.Enum _ ->
+      // A singular message is presence-tracked, so its default is null. A repeated one gets a
+      // mutable list.
+      case FieldShape.Message _ ->
           repeated ? J.raw("new @T0<>()", TypeRefs.ARRAY_LIST) : J.raw("null");
+      case FieldShape.Enum _ -> {
+        if (repeated) {
+          yield J.raw("new @T0<>()", TypeRefs.ARRAY_LIST);
+        }
+        yield f.isNullable() ? J.raw("null") : EnumCodec.zero(f);
+      }
       // Map field: empty mutable map default.
       case FieldShape.Map _ -> J.raw("new @T0<>()", TypeRefs.HASH_MAP);
     };

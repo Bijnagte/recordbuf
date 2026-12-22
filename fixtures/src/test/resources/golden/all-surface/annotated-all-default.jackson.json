@@ -1,4 +1,5 @@
 {
   "id" : 0,
-  "tags" : { }
+  "tags" : { },
+  "stage" : "STAGE_UNSET"
 }

@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 public interface PetDataView {
   String name(); // (1)
 
-  @Nullable PetStatus status();
+  PetStatus status();
 
   List<String> tags();
 

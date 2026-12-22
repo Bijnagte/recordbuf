@@ -1195,9 +1195,7 @@ public final class AvroConverterSourceMapping {
     if (f.isNullable()) {
       return J.expr("@N0(@E1 == null ? null : @E1.name())", setter, accessor);
     }
-    TypeRef enumType = enumType(f);
-    return J.expr(
-        "@N0(@E1 == null ? @E2.name() : @E1.name())", setter, accessor, firstConstant(enumType));
+    return J.expr("@N0(@E1.name())", setter, accessor);
   }
 
   private static Element oneofFromRecord(

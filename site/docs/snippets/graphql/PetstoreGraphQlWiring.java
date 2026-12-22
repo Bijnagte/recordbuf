@@ -137,12 +137,7 @@ public final class PetstoreGraphQlWiring implements GraphQlFileWiring {
         "PetData",
         type ->
             type.dataFetcher("name", env -> Sources.source(env, PetData.class).name())
-                .dataFetcher(
-                    "status",
-                    env -> {
-                      PetStatus value = Sources.source(env, PetData.class).status();
-                      return value == null ? PetStatus.forNumber(0) : value;
-                    })
+                .dataFetcher("status", env -> Sources.source(env, PetData.class).status())
                 .dataFetcher("tags", env -> Sources.source(env, PetData.class).tags())
                 .dataFetcher("priceCents", env -> Sources.source(env, PetData.class).priceCents())
                 .dataFetcher("kind", env -> Sources.source(env, PetData.class).kind()));
@@ -183,12 +178,7 @@ public final class PetstoreGraphQlWiring implements GraphQlFileWiring {
                             Sources.source(env, OrderData.class).petIds().stream()
                                 .map(PetId::toKey)
                                 .toList()))
-                .dataFetcher(
-                    "status",
-                    env -> {
-                      OrderStatus value = Sources.source(env, OrderData.class).status();
-                      return value == null ? OrderStatus.forNumber(0) : value;
-                    })
+                .dataFetcher("status", env -> Sources.source(env, OrderData.class).status())
                 .dataFetcher(
                     "attributes",
                     env ->
@@ -208,11 +198,7 @@ public final class PetstoreGraphQlWiring implements GraphQlFileWiring {
         "OrderStatusChange",
         type ->
             type.dataFetcher(
-                "status",
-                env -> {
-                  OrderStatus value = Sources.source(env, OrderStatusChange.class).status();
-                  return value == null ? OrderStatus.forNumber(0) : value;
-                }));
+                "status", env -> Sources.source(env, OrderStatusChange.class).status()));
   }
 
 // --8<-- [start:pet]
@@ -227,12 +213,7 @@ public final class PetstoreGraphQlWiring implements GraphQlFileWiring {
                       return value == null ? null : FormatRegistry.format(UUID.class).format(value); // (1)
                     })
                 .dataFetcher("name", env -> Sources.source(env, Pet.class).name()) // (2)
-                .dataFetcher(
-                    "status",
-                    env -> {
-                      PetStatus value = Sources.source(env, Pet.class).status();
-                      return value == null ? PetStatus.forNumber(0) : value;
-                    })
+                .dataFetcher("status", env -> Sources.source(env, Pet.class).status())
                 .dataFetcher("tags", env -> Sources.source(env, Pet.class).tags())
                 .dataFetcher("priceCents", env -> Sources.source(env, Pet.class).priceCents())
                 .dataFetcher("kind", env -> Sources.source(env, Pet.class).kind())
@@ -263,12 +244,7 @@ public final class PetstoreGraphQlWiring implements GraphQlFileWiring {
                                 .map(PetId::toKey)
                                 .toList()))
 // --8<-- [end:edge]
-                .dataFetcher(
-                    "status",
-                    env -> {
-                      OrderStatus value = Sources.source(env, Order.class).status();
-                      return value == null ? OrderStatus.forNumber(0) : value;
-                    })
+                .dataFetcher("status", env -> Sources.source(env, Order.class).status())
                 .dataFetcher(
                     "attributes",
                     env -> List.copyOf(Sources.source(env, Order.class).attributes().entrySet()))
@@ -296,12 +272,7 @@ public final class PetstoreGraphQlWiring implements GraphQlFileWiring {
                       UUID value = Sources.source(env, OrderStatusUpdate.class).id();
                       return value == null ? null : FormatRegistry.format(UUID.class).format(value);
                     })
-                .dataFetcher(
-                    "status",
-                    env -> {
-                      OrderStatus value = Sources.source(env, OrderStatusUpdate.class).status();
-                      return value == null ? OrderStatus.forNumber(0) : value;
-                    })
+                .dataFetcher("status", env -> Sources.source(env, OrderStatusUpdate.class).status())
                 .dataFetcher("at", env -> Sources.source(env, OrderStatusUpdate.class).at()));
   }
 
@@ -315,12 +286,7 @@ public final class PetstoreGraphQlWiring implements GraphQlFileWiring {
                       UUID value = Sources.source(env, OrderEvent.class).id();
                       return value == null ? null : FormatRegistry.format(UUID.class).format(value);
                     })
-                .dataFetcher(
-                    "status",
-                    env -> {
-                      OrderStatus value = Sources.source(env, OrderEvent.class).status();
-                      return value == null ? OrderStatus.forNumber(0) : value;
-                    })
+                .dataFetcher("status", env -> Sources.source(env, OrderEvent.class).status())
                 .dataFetcher(
                     "occurredAt", env -> Sources.source(env, OrderEvent.class).occurredAt())
                 .dataFetcher("order", env -> Sources.source(env, OrderEvent.class).order()));

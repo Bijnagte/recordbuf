@@ -123,12 +123,15 @@ public final class InteropSourceMapping {
     for (Field f : m.fields()) {
       method.body(fromLocal(f));
       if (isEnum(f) && !f.isRepeated()) {
-        // The enum read as absent although the reference holds a number: no constant has it.
+        // The enum read as absent, or as its default, although the reference holds another number:
+        // no constant has it.
         String cap = JavaNames.protobufJavaFieldAccessor(f.name());
-        RawExpr held =
-            f.isNullable() ? J.raw("x.has@N0()", cap) : J.raw("x.get@N0Value() != 0", cap);
+        RawExpr unknown =
+            f.isNullable()
+                ? J.raw("_@N0 == null && x.has@N1()", f.javaName(), cap)
+                : J.raw("_@N0.getNumber() != x.get@N1Value()", f.javaName(), cap);
         method.body(
-            J.ifThen("_@N0 == null && @E1", f.javaName(), held)
+            J.ifThen("@E0", unknown)
                 .body(J.expr("unknown$.addVarint(@L0, x.get@N1Value())", f.number(), cap))
                 .build());
       }
@@ -376,17 +379,15 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * A singular enum's record value. proto3 has no enum presence, so the default 0 reads as absent
-   * (null); an explicit {@code optional} enum has presence, so its set 0 is the zero constant.
+   * A singular enum's record value. An {@code optional} enum is null when absent, or when no
+   * constant has its number; a plain one is its zero constant then. The number itself rides the
+   * carrier.
    */
   private static RawExpr singularEnumFrom(Field f) {
     String cap = JavaNames.protobufJavaFieldAccessor(f.name());
-    // forNumberOrNull: a number no constant has reads as absent here and rides the carrier.
-    RawExpr known = J.raw("@T0.forNumberOrNull(x.get@N1Value())", f.elementType(), cap);
-    if (f.isNullable()) {
-      return J.raw("x.has@N0() ? @E1 : null", cap, known);
-    }
-    return J.raw("x.get@N0Value() == 0 ? null : @E1", cap, known);
+    return f.isNullable()
+        ? J.raw("x.has@N0() ? @T1.forNumberOrNull(x.get@N0Value()) : null", cap, f.elementType())
+        : J.raw("@T0.forNumber(x.get@N1Value())", f.elementType(), cap);
   }
 
   // -- to(record) -> reference --------------------------------------------------
@@ -464,6 +465,9 @@ public final class InteropSourceMapping {
             .build();
       }
       return J.expr("_b.addAll@N0(@E1)", cap, src);
+    }
+    if (isEnum(f) && !f.isNullable()) {
+      return J.expr("_b.set@N0(@E1)", setterStem(f), valueTo(f, src));
     }
     if (f.isMessage() || isEnum(f)) {
       // Use a local variable so NullAway can track the non-null guard

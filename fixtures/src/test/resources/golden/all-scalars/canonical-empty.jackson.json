@@ -9,6 +9,7 @@
   "flag" : false,
   "text" : "",
   "blob" : "",
+  "shade" : "SHADE_ZERO",
   "tags" : [ ],
   "attrs" : { }
 }

@@ -35,7 +35,8 @@ final class EnumCodec implements FieldCodec {
 
   @Override
   public Element decodeLocal(Field f) {
-    return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
+    return J.local(
+        f.type(), CodecTraits.local(f.javaName()), "@E0", f.isNullable() ? J.raw("null") : zero(f));
   }
 
   @Override
@@ -146,7 +147,9 @@ final class EnumCodec implements FieldCodec {
     return J.caseArm(
         String.valueOf(num),
         J.expr(
-            "@N0 = @T1.enumOrUnknown(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @N0)",
+            f.isNullable()
+                ? "@N0 = @T1.enumOrUnknown(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @N0)"
+                : "@N0 = @T1.enumOrCurrent(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @N0)",
             local,
             TypeRefs.WIRE,
             num,
@@ -169,6 +172,14 @@ final class EnumCodec implements FieldCodec {
                 local)));
   }
 
+  /**
+   * The value of an unset plain enum: the zero constant, as protobuf-java reads it. A closed proto2
+   * enum with no zero constant gives its first one.
+   */
+  static RawExpr zero(Field f) {
+    return J.raw("@T0.forNumber(0)", f.type());
+  }
+
   /** The packed size of one enum element, reading it as {@code _x}. */
   private static RawExpr enumElementSize() {
     return J.raw("@T0.computeEnumSizeNoTag(_x.getNumber())", TypeRefs.CODED_OUTPUT_STREAM);
@@ -182,6 +193,6 @@ final class EnumCodec implements FieldCodec {
   private static If.Builder enumPresent(Field f, RawExpr getter) {
     return f.isNullable()
         ? J.ifThen("@E0 != null", getter)
-        : J.ifThen("@E0 != null && @E0.getNumber() != 0", getter);
+        : J.ifThen("@E0.getNumber() != 0", getter);
   }
 }

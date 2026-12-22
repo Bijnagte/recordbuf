@@ -342,11 +342,6 @@ final class ValueCoders {
           "@T0.enumByName(@T1.values(), @T0.string(@E2))", AvroTypes.WRAPPER_VALUES, type, datum);
     }
 
-    /** The first constant, the proto3 default a null component writes. */
-    RawExpr firstConstant() {
-      return J.raw("@T0.firstConstant(@T1.values())", AvroTypes.WRAPPER_VALUES, type);
-    }
-
     @Override
     public String branch() {
       return "string";

@@ -62,7 +62,9 @@ A `Pet`, written by a plain `JsonMapper`:
 The three views a `Pet` flattens (`PetId`, `PetData`, `PetMetadata`) are one flat object. The UUID
 and the timestamp are strings, the enum is its constant name, and the oneof is the `"kind"`
 discriminator next to the member it names. The unset `updatedAt` is left out: a well-known type is
-a message field, so it is absent, not its zero value.
+a message field, so it is absent, not its zero value. Plain scalars and enums are
+always written, defaults included: a `Pet` with no status has `"status" : "PET_STATUS_UNSPECIFIED"`.
+Mark the field `optional` to tell unset from the default.
 
 ## The generated Java
 

@@ -1,8 +1,10 @@
 {
+  "hue" : "HUE_UNSPECIFIED",
   "kind" : "KIND_ZERO",
   "packedKinds" : [ ],
   "packedHues" : [ ],
   "unpackedKinds" : [ ],
   "unpackedHues" : [ ],
+  "flavor" : "FLAVOR_ZERO",
   "flavors" : [ ]
 }

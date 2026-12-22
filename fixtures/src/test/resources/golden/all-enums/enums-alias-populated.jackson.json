@@ -1,4 +1,6 @@
 {
+  "hue" : "HUE_UNSPECIFIED",
+  "kind" : "KIND_ZERO",
   "packedKinds" : [ ],
   "packedHues" : [ ],
   "unpackedKinds" : [ ],

@@ -148,24 +148,8 @@ final class FieldCoders {
       this.local = "v" + ctx.schemaField(f.name()).pos();
     }
 
-    /**
-     * A singular enum without presence: its component may still be null, which writes the default.
-     */
-    private boolean enumDefault() {
-      return !nullable && leaf instanceof ValueCoders.EnumName;
-    }
-
     @Override
     public List<Element> encode() {
-      if (enumDefault()) {
-        ValueCoders.EnumName enumName = (ValueCoders.EnumName) leaf;
-        return List.of(
-            J.local(f.type(), local, accessor(name)),
-            J.expr(
-                "out.writeString(@E0 == null ? @E1.name() : @E0.name())",
-                ref(local),
-                enumName.firstConstant()));
-      }
       return writeValue(leaf, nullable, f.type(), local, accessor(name));
     }
 
@@ -176,15 +160,6 @@ final class FieldCoders {
 
     @Override
     public List<Element> get() {
-      if (enumDefault()) {
-        ValueCoders.EnumName enumName = (ValueCoders.EnumName) leaf;
-        return List.of(
-            J.local(f.type(), local, accessor(name)),
-            J.expr(
-                "result = @E0 == null ? @E1.name() : @E0.name()",
-                ref(local),
-                enumName.firstConstant()));
-      }
       if (!nullable) {
         return List.of(J.expr("result = @E0", leaf.toAvro(accessor(name))));
       }
