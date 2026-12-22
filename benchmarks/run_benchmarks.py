@@ -174,6 +174,48 @@ def tables(scores):
     )
 
 
+def chart(title, unit, values, reference):
+    """A horizontal Mermaid bar chart, with a line at the reference value."""
+    labels = ", ".join(f'"{label}"' for label, _ in values)
+    bars = ", ".join(f"{value:.2f}" for _, value in values)
+    line = ", ".join(f"{reference:.2f}" for _ in values)
+    top = max([reference] + [value for _, value in values]) * 1.1
+    return "\n".join(
+        [
+            "```mermaid",
+            "xychart-beta horizontal",
+            f'    title "{title}"',
+            f"    x-axis [{labels}]",
+            f'    y-axis "{unit}" 0 --> {top:.1f}',
+            f"    bar [{bars}]",
+            f"    line [{line}]",
+            "```",
+        ]
+    )
+
+
+def charts(scores):
+    """Throughput as a multiple of the alternative a user would otherwise pick."""
+    series = [
+        ("Protobuf encode", "protobuf-java", "", "encode", "protoEncodeUncached"),
+        ("Protobuf decode", "protobuf-java", "", "decode", "protoDecode"),
+        ("Avro encode", "the converter", "Avro", "wrapperEncode", "converterEncode"),
+        ("Avro decode", "the converter", "Avro", "wrapperDecode", "converterDecode"),
+    ]
+    out = []
+    for title, baseline, prefix, ours, theirs in series:
+        values = [
+            (
+                label.replace(" (3 fields)", "").replace(" (all field types)", ""),
+                get(scores, prefix + name, ours, size)[0]
+                / get(scores, prefix + name, theirs, size)[0],
+            )
+            for label, name, size in ROWS
+        ]
+        out.append(chart(title, f"times {baseline} (longer is faster)", values, 1.0))
+    return "\n\n".join(out)
+
+
 def replace_region(text, name, body):
     start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
     if start not in text or end not in text:
@@ -209,17 +251,17 @@ def report():
     files = [ROOT / module / "build/results/jmh/results.json" for module in MODULES]
     scores, runs = load(files)
     head = summary(scores, proto_sizes(WORKLOADS.read_text()))
-    body, env = tables(scores), environment(runs)
+    body, env, graphs = tables(scores), environment(runs), charts(scores)
     raw = "\n".join(
         f"{run['benchmark'].removeprefix(PACKAGE)} {run.get('params', {}).get('size', '')} "
         f"{run['primaryMetric']['score']:.0f} +- {float(run['primaryMetric']['scoreError']):.0f} ops/s"
         for run in runs
     )
-    page = replace_region(PAGE.read_text(), "benchmarks-summary", head)
+    page = replace_region(PAGE.read_text(), "benchmarks-summary", graphs + "\n\n" + head)
     page = replace_region(page, "benchmarks-tables", env + "\n\n" + body)
     RESULTS.write_text(
         "# Workload benchmarks\n\nWritten by `python3 benchmarks/run_benchmarks.py`.\n\n"
-        f"{env}\n\n## recordbuf against protobuf-java\n\n{head}\n\n{body}\n\n"
+        f"{env}\n\n## Charts\n\n{graphs}\n\n## recordbuf against protobuf-java\n\n{head}\n\n{body}\n\n"
         f"## All scores\n\n```\n{raw}\n```\n"
     )
     PAGE.write_text(page)

@@ -29,6 +29,13 @@ class VerdictTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_chart_has_a_bar_and_a_reference_point_per_row(self):
+        chart = bench.chart("T", "u", [("a", 2.0), ("b", 0.5)], 1.0)
+        self.assertIn('x-axis ["a", "b"]', chart)
+        self.assertIn('y-axis "u" 0 --> 2.2', chart)
+        self.assertIn("bar [2.00, 0.50]", chart)
+        self.assertIn("line [1.00, 1.00]", chart)
+
     def test_missing_result_is_an_error(self):
         with self.assertRaises(SystemExit):
             bench.get({}, "Order", "encode", "small")

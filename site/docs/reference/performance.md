@@ -4,10 +4,11 @@ How fast the generated records encode and decode, compared with protobuf-java fo
 Avro's own classes for Avro. These are microbenchmarks on one machine: use them to compare the
 options, and measure your own messages before relying on an absolute number.
 
-## recordbuf against protobuf-java
+## Summary
 
-Throughput of the generated codec as a multiple of protobuf-java's, so above 1.00x means recordbuf
-is faster.
+The charts show throughput as a multiple of the alternative: protobuf-java for protobuf, and the
+converter into Avro's generated classes for Avro. The line marks 1.0, so a bar past it means
+recordbuf is faster. The table gives the protobuf multiples as numbers.
 
 <!-- benchmarks-summary:start -->
 
