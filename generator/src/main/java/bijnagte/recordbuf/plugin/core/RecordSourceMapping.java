@@ -353,7 +353,7 @@ public final class RecordSourceMapping {
     if (jackson) {
       cc.body(
           J.expr(
-              "jsonExtras = new @T0<>(jsonExtras == null ? new @T0<>() : jsonExtras)",
+              "jsonExtras = jsonExtras == null ? new @T0<>() : new @T0<>(jsonExtras)",
               TypeRefs.LINKED_HASH_MAP));
     }
     result.constructor(cc.build());
