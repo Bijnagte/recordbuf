@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
@@ -94,6 +95,33 @@ class FileDescriptorsTest {
             .get(0)
             .getMessageType()
             .getFullName());
+  }
+
+  /**
+   * protobuf-java 4 ships java_features.proto; version 3 does not, and there nothing imports it.
+   */
+  @Test
+  void aFileThatImportsJavaFeaturesBuildsOnProtobufJava4() {
+    assumeTrue(hasJavaFeatures());
+    FileDescriptorProto file =
+        FileDescriptorProto.newBuilder()
+            .setName("reg/f/features.proto")
+            .setSyntax("proto3")
+            .addDependency("google/protobuf/java_features.proto")
+            .build();
+
+    FileDescriptor built = FileDescriptors.source("reg/f/features.proto", chunks(file)).get();
+
+    assertEquals("google/protobuf/java_features.proto", built.getDependencies().get(0).getName());
+  }
+
+  private static boolean hasJavaFeatures() {
+    try {
+      Class.forName("com.google.protobuf.JavaFeaturesProto");
+      return true;
+    } catch (ClassNotFoundException e) {
+      return false;
+    }
   }
 
   @Test

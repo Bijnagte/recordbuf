@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.protobuf.UnknownFieldSet;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -38,5 +39,24 @@ class UnknownFieldsTest {
   @Test
   void emptyCarrierIsEmpty() {
     assertTrue(UnknownFields.empty().isEmpty());
+  }
+
+  @Test
+  void fromProtoOfAnEmptySetIsTheSharedEmpty() {
+    assertSame(UnknownFields.empty(), UnknownFields.fromProto(null));
+    assertSame(
+        UnknownFields.empty(), UnknownFields.fromProto(UnknownFieldSet.getDefaultInstance()));
+  }
+
+  @Test
+  void fromProtoKeepsTheField() {
+    UnknownFieldSet proto =
+        UnknownFieldSet.newBuilder()
+            .addField(7, UnknownFieldSet.Field.newBuilder().addVarint(1).build())
+            .build();
+
+    assertEquals(
+        List.of(new UnknownField(7, WireType.VARINT, new byte[] {1})),
+        UnknownFields.fromProto(proto).fields());
   }
 }

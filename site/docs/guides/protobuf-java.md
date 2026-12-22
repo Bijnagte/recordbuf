@@ -45,6 +45,38 @@ SubOuterClass.Sub again = Sub.Interop.to(record);  // and back
 
 Use it at the seams of a gradual migration: keep calling protobuf-java APIs at the edges and move the domain model to records one service at a time.
 
+## protobuf-java versions
+
+recordbuf is built with protobuf-java 4 and brings it in. The libraries and the generated records also
+run on protobuf-java 3.25, for a platform that pins it: every build compiles and tests them against
+3.25.8.
+
+With `proto_mode=native` or `both`, protoc writes the protobuf-java classes, and those need a runtime at
+least as new as the protoc that wrote them. On 3.25, run that protoc too:
+
+=== "Gradle (Kotlin)"
+
+    ```kotlin
+    recordbuf {
+        protocVersion = "3.25.8"
+    }
+    ```
+
+=== "Maven"
+
+    ```xml
+    <protocVersion>3.25.8</protocVersion>
+    ```
+
+The generator itself needs protobuf-java 4. If your Gradle build forces 3.25 on every configuration, leave
+out the recordbuf ones, or generation fails with a missing `com/google/protobuf/GeneratedFile`:
+
+```kotlin
+configurations.matching { !it.name.startsWith("recordbuf") }.configureEach {
+    resolutionStrategy.force("com.google.protobuf:protobuf-java:3.25.8")
+}
+```
+
 ## Moving a codebase
 
 1. Add the build setup ([Gradle](../setup/gradle.md) or [Maven](../setup/maven.md)) with `protoMode = "both"` (which defaults the package suffix to `.rec`), as above.

@@ -77,7 +77,8 @@ public final class UnknownFields {
    *     empty input)
    */
   public static UnknownFields fromProto(@Nullable UnknownFieldSet proto) {
-    if (proto == null || proto.isEmpty()) {
+    // Not proto.isEmpty(): protobuf-java 3 does not have it.
+    if (proto == null || proto.asMap().isEmpty()) {
       return EMPTY;
     }
     List<UnknownField> fields = new ArrayList<>();
