@@ -189,6 +189,18 @@ Avro object, with no record involved.
 
 The tables mark where a target is missed.
 
+## Slower cases
+
+The messages above do not cover these, where recordbuf is behind protobuf-java. The figures are from
+short exploratory runs, so read them as rough.
+
+- **`google.protobuf.Any` with a payload of your own message type**, at about 0.4x for encode and
+  decode. The record holds the payload as base64 text in a Jackson node, so that it prints as JSON
+  and compares equal however it was read. protobuf-java keeps the raw bytes. An `Any` holding a
+  `Struct`, `Value` or `ListValue` is kept as a node tree and does not pay this.
+- **Long lists of numbers, enums or booleans**, at about 0.4x to 0.7x for decode. A record holds a
+  `List<Integer>` and the like, so each value is boxed, where protobuf-java keeps primitive arrays.
+
 ## Results
 
 The same numbers, with every raw score, are in
