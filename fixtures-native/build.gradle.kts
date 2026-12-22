@@ -215,6 +215,8 @@ val extractWkt =
 
 // The protoc executable the recordbuf plugin resolves for its own runs, reused here.
 val protocExe = configurations.named<Configuration>("recordbufProtoc").get().files.first()
+// Every Exec task here runs it, and a downloaded protoc is not executable until something marks it.
+tasks.withType<Exec>().configureEach { doFirst { protocExe.setExecutable(true) } }
 
 // protoc-gen-grpc-java, for the reference stubs the gRPC interop tests call the recordbuf
 // stubs from and to. The protoc-gen-grpc-java executable for this platform (a classified
