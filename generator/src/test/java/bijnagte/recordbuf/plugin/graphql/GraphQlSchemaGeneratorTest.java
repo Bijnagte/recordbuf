@@ -252,9 +252,8 @@ class GraphQlSchemaGeneratorTest {
   }
 
   @Test
-  void theSameMessageInTwoIdentityCasesFailsGeneration() {
-    // Both cases are identity subtypes of the one message, so the Java type does not say which
-    // case a value is, and a GraphQL type resolver could not either.
+  void theSameMessageInTwoCasesIsAUnionOfWrappers() {
+    // The Java type does not say which case a value is, so neither case is an identity subtype.
     DescriptorProto.Builder holder = message("Holder");
     withOneof(
         holder,
@@ -264,10 +263,13 @@ class GraphQlSchemaGeneratorTest {
     FileDescriptorProto file =
         shopFile(List.of(), message("Address", stringField("street", 1)), holder);
 
-    String failure = failureOf(file);
+    TypeDefinitionRegistry registry = parse(sdl(file));
 
-    assertTrue(failure.contains("shop.Address"), failure);
-    assertTrue(failure.contains("identity subtype"), failure);
+    UnionTypeDefinition union = registry.getTypeOrNull("HolderContact", UnionTypeDefinition.class);
+    assertNotNull(union);
+    assertEquals(
+        List.of("HolderContactHome", "HolderContactWork"),
+        union.getMemberTypes().stream().map(t -> ((TypeName) t).getName()).toList());
   }
 
   // --- maps ---

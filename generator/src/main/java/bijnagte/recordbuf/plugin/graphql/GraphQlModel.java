@@ -839,18 +839,6 @@ final class GraphQlModel {
               ? protoFqn
               : null;
       boolean direct = directFqn != null;
-      if (identity && shared) {
-        throw new IllegalStateException(
-            "GraphQL: oneof "
-                + where
-                + "."
-                + oneof.name()
-                + " has several cases of type "
-                + typeKey(member)
-                + ", and the case "
-                + member.name()
-                + " is an identity subtype, so a GraphQL type resolver could not tell the cases apart");
-      }
       String typeName =
           directFqn != null
               ? GraphQlNames.typeNameOf(table, directFqn)

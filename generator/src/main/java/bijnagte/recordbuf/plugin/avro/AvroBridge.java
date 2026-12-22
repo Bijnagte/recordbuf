@@ -490,7 +490,7 @@ public final class AvroBridge implements FormatBridge {
       try (var walk = Files.walk(outDir)) {
         for (Path p :
             walk.filter(q -> q.getFileName().toString().endsWith(".java")).sorted().toList()) {
-          String source = stableConversionOrder(Files.readString(p));
+          String source = nullUnmarked(stableConversionOrder(Files.readString(p)));
           files.add(
               new SpecificFile(
                   declaredPackage(source),
@@ -548,6 +548,17 @@ public final class AvroBridge implements FormatBridge {
       i = end;
     }
     return String.join("\n", lines);
+  }
+
+  /**
+   * Marks a specific class {@code @NullUnmarked}. {@code SpecificCompiler} writes no nullness
+   * annotations, but its class can share a {@code @NullMarked} package with the records (no package
+   * suffix), where a null checker would read every setter parameter as non-null.
+   */
+  static String nullUnmarked(String source) {
+    return source.replaceFirst(
+        "(?m)^@org\\.apache\\.avro\\.specific\\.AvroGenerated$",
+        "@org.jspecify.annotations.NullUnmarked\n$0");
   }
 
   /** The MODEL$ conversion-registration call in a generated specific record, at any indentation. */

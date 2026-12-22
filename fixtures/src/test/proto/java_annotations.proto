@@ -9,9 +9,6 @@ package bijnagte.recordbuf.fixture.javaannotations;
 
 option java_package = "bijnagte.recordbuf.fixture.javaannotations";
 option java_multiple_files = true;
-// The Avro bridge is off: the fixture is about the Java surface, and the nested Pet.Tag would need
-// an Avro twin the test source set does not compile.
-option (.recordbuf.avro) = RECORDBUF_AVRO_OFF;
 
 import "recordbuf_options.proto";
 
@@ -121,4 +118,20 @@ message AllKinds {
   };
 
   string text = 1;
+}
+
+// Names and shapes that once broke generation: a field named like a codec local, and two oneof cases
+// of one message type, which both keep their value record.
+message Regressions {
+  message Twin {
+    string text = 1;
+  }
+
+  string tag = 1;
+  // to_string is only taken as a record component: as a oneof member it stays legal.
+  oneof pick {
+    Twin left = 2;
+    Twin right = 3;
+    string to_string = 4;
+  }
 }

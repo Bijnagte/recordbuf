@@ -46,6 +46,21 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ModelLoader {
 
+  /** Java names a record component cannot take; see {@link #requireFreeComponentName}. */
+  private static final Set<String> TAKEN_COMPONENT_NAMES =
+      Set.of(
+          "builder",
+          "clone",
+          "finalize",
+          "getClass",
+          "hashCode",
+          "notify",
+          "notifyAll",
+          "toBuilder",
+          "toByteArray",
+          "toString",
+          "wait");
+
   private final FileTable table;
   private final String javaPkgOf; // java package of the file being loaded, computed outside
 
@@ -292,6 +307,8 @@ public final class ModelLoader {
       }
     }
     fields = maybeExpandMaps(fields, m, protoScope);
+    // Only record components: a oneof member of one of these names compiles.
+    fields.forEach(f -> requireFreeComponentName("field", f.name(), f.javaName(), m.getName()));
     // Constraint applicability needs the final field shape, so it runs once maps are expanded (a
     // map is a repeated message field until then). Oneof members are checked alongside.
     fields.forEach(ModelLoader::requireApplicableConstraints);
@@ -320,7 +337,10 @@ public final class ModelLoader {
                 + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
       }
       requireUsableJavaName("oneof", od.getName(), JavaNames.camel(od.getName()), m.getName());
-      TypeRef.Named ifaceRef = type.sub(JavaNames.cap(JavaNames.camel(od.getName())));
+      requireFreeComponentName("oneof", od.getName(), JavaNames.camel(od.getName()), m.getName());
+      String ifaceName = JavaNames.cap(JavaNames.camel(od.getName()));
+      requireUsableInterfaceName(m, type, od.getName(), ifaceName);
+      TypeRef.Named ifaceRef = type.sub(ifaceName);
       oneofs.add(
           Oneof.builder()
               .name(od.getName())
@@ -415,6 +435,59 @@ public final class ModelLoader {
               + "\", a reserved word in Java; rename the "
               + kind
               + " (a field keeps its JSON name through json_name)");
+    }
+  }
+
+  /**
+   * Fails generation when a field or oneof would become a record component whose name the record
+   * already uses: a component Java forbids (JLS 8.10.3), or one whose accessor would clash with a
+   * generated no-argument method. The record writer checks the carrier components.
+   */
+  private void requireFreeComponentName(
+      String kind, String protoName, String javaName, String messageName) {
+    if (TAKEN_COMPONENT_NAMES.contains(javaName)) {
+      throw new IllegalArgumentException(
+          fileName
+              + ": message "
+              + messageName
+              + ": "
+              + kind
+              + " \""
+              + protoName
+              + "\" maps to the Java name \""
+              + javaName
+              + "\", which the generated record already uses; rename the "
+              + kind
+              + " (a field keeps its JSON name through json_name)");
+    }
+  }
+
+  /**
+   * Fails generation when a oneof's sealed interface, nested in the record, would take a name Java
+   * does not allow there: that of the record or a record enclosing it (JLS 8.1), of a nested
+   * message or enum, or of the record's {@code Builder}.
+   */
+  private void requireUsableInterfaceName(
+      DescriptorProto owner, TypeRef.Named type, String oneofName, String ifaceName) {
+    String enclosing = type.fqn().substring(javaPkgOf.isEmpty() ? 0 : javaPkgOf.length() + 1);
+    boolean taken =
+        ifaceName.equals("Builder")
+            || Arrays.asList(enclosing.split("\\.")).contains(ifaceName)
+            || owner.getNestedTypeList().stream()
+                .anyMatch(n -> JavaNames.cap(n.getName()).equals(ifaceName))
+            || owner.getEnumTypeList().stream()
+                .anyMatch(e -> JavaNames.cap(e.getName()).equals(ifaceName));
+    if (taken) {
+      throw new IllegalArgumentException(
+          fileName
+              + ": message "
+              + owner.getName()
+              + ": oneof \""
+              + oneofName
+              + "\" needs a nested Java interface named \""
+              + ifaceName
+              + "\", which clashes with a message, enum or Builder of the same name;"
+              + " rename the oneof");
     }
   }
 

@@ -55,7 +55,7 @@ class OneofLoaderTest {
   /** The group/stop-flatten case: one {@code oneof payload} plus a plain field. */
   @Test
   void realOneofMembersLeaveFlatFieldsIntoAnOneofEntry() {
-    Message msg = loadMessage("com.example", "Payload", oneofPayload().build());
+    Message msg = loadMessage("com.example", "Envelope", oneofPayload().build());
 
     // exactly one oneof, named "payload", with its three members in declaration order:
     assertEquals(1, msg.oneofs().size(), () -> "expected one oneof, had " + msg.oneofs());
@@ -126,7 +126,7 @@ class OneofLoaderTest {
 
   private static DescriptorProto.Builder oneofPayload() {
     return DescriptorProto.newBuilder()
-        .setName("Payload")
+        .setName("Envelope")
         .addOneofDecl(OneofDescriptorProto.newBuilder().setName("payload").build())
         .addField(field("a", 1, Type.TYPE_STRING).setOneofIndex(0))
         .addField(field("b", 2, Type.TYPE_INT32).setOneofIndex(0))
