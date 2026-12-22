@@ -79,6 +79,9 @@ dependencies {
     } else {
         implementation("io.micronaut:micronaut-jackson-databind")
     }
+    // Writes the OpenAPI document of the REST controllers at compile time (see openapi/OpenApiController).
+    annotationProcessor("io.micronaut.openapi:micronaut-openapi")
+    compileOnly("io.micronaut.openapi:micronaut-openapi-annotations")
     implementation("io.micronaut.graphql:micronaut-graphql")
     implementation("io.micronaut.grpc:micronaut-grpc-server-runtime")
     // Serves gRPC server reflection from the descriptors the generated stubs embed.
@@ -93,6 +96,8 @@ dependencies {
     runtimeOnly("ch.qos.logback:logback-classic")
 
     testImplementation("io.grpc:grpc-inprocess")
+    // Checks real responses against the served OpenAPI schemas (OpenApiScenarios).
+    testImplementation(libs.json.schema.validator)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -108,6 +113,10 @@ recordbuf {
     // README). It lands in the resources (META-INF/native-image/recordbuf-generated/**), and
     // native-image reads it from the class path.
     nativeImage = true
+    // The JSON Schema of the records' Jackson JSON
+    // (jsonschema/<java package path>/petstore.schema.json, also in the resources). It is what
+    // openapi/OpenApiController serves as the OpenAPI document's component schemas.
+    jsonSchema = true
     // Experimental: shapes the generated Jackson surface for Micronaut Serde (no serializer or
     // null-handling attributes its processor rejects, a @JsonClassDescription on each record, a
     // visible jsonExtras, a nullable creator collection). See SERDE.md.

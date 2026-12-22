@@ -3,7 +3,7 @@ icon: simple/json
 ---
 #:simple-json: JSON Schema bridge
 
-The JSON Schema bridge is opt-in. For each proto file it writes one JSON Schema document that describes the JSON the file's records read and write through the [Jackson surface](bindings.md). Clients can generate models from it or use it to check a payload before sending it.
+The JSON Schema bridge is opt-in. For each proto file it writes one JSON Schema document that describes the JSON the file's records read and write through the [Jackson surface](bindings.md). Clients can generate models from it or use it to check a payload before sending it. It can also supply the schemas of an [OpenAPI 3.1 document](../features/json.md#publishing-the-shape-json-schema-and-openapi).
 
 Turn it on for every file with the plugin parameter `jsonschema=on`, or for one file with `option (recordbuf.json_schema) = true;`. The file option wins over the parameter, so `option (recordbuf.json_schema) = false;` opts one file out. The schema describes the Jackson JSON, so a file with the bridge on and `recordbuf.jackson = false` fails generation, and the error names both options. It adds no Java and no dependency: the schema is the whole output.
 

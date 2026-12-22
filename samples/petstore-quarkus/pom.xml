@@ -34,6 +34,7 @@
     <grpc.version>1.84.1</grpc.version>
     <protobuf.version>4.36.2</protobuf.version>
     <jspecify.version>1.0.1</jspecify.version>
+    <json-schema-validator.version>3.0.9</json-schema-validator.version>
 
     <maven.compiler.plugin.version>3.16.0</maven.compiler.plugin.version>
     <maven.surefire.plugin.version>3.7.0</maven.surefire.plugin.version>
@@ -136,6 +137,11 @@
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-hibernate-validator</artifactId>
     </dependency>
+    <!-- Serves the OpenAPI document of the REST endpoints at /q/openapi, and Swagger UI. -->
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-smallrye-openapi</artifactId>
+    </dependency>
     <!-- Serves gRPC server reflection from the descriptors the generated stubs embed. -->
     <dependency>
       <groupId>io.grpc</groupId>
@@ -150,6 +156,13 @@
     <dependency>
       <groupId>io.grpc</groupId>
       <artifactId>grpc-inprocess</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Checks real responses against the served OpenAPI schemas (OpenApiScenarios). -->
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>${json-schema-validator.version}</version>
       <scope>test</scope>
     </dependency>
     <!-- The launcher API, for NativeAppSessionListener. -->
@@ -189,6 +202,10 @@
                (META-INF/native-image/recordbuf-generated/**), and native-image reads it from the
                class path. -->
           <nativeImage>true</nativeImage>
+          <!-- The JSON Schema of the records' Jackson JSON
+               (jsonschema/<java package path>/petstore.schema.json, also in the resources). It is
+               what openapi/RecordbufSchemaFilter puts in the OpenAPI document. -->
+          <jsonSchema>true</jsonSchema>
         </configuration>
       </plugin>
 

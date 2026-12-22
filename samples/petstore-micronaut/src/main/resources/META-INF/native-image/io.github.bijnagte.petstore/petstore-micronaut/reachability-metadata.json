@@ -72,5 +72,9 @@
       "allDeclaredMethods": true,
       "allDeclaredFields": true
     }
+  ],
+  "resources": [
+    {"glob": "META-INF/swagger/**"},
+    {"glob": "jsonschema/**"}
   ]
 }

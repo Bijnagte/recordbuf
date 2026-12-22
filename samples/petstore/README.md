@@ -13,6 +13,9 @@ flowchart TB
   svc --> gql["GraphQL controllers (/graphql)"]
   proto -->|"graphql = true"| sdl["petstore.graphqls + PetstoreGraphQlWiring"]
   sdl --> gql
+  proto -->|"jsonSchema = true"| schema["petstore.schema.json"]
+  schema --> openapi["OpenAPI document (/v3/api-docs, Swagger UI)"]
+  rest --> openapi
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
   grpc --> watch["WatchOrder (server streaming)"]
@@ -30,6 +33,7 @@ flowchart TB
 | Your own interface on a record (`java_interface`) | `Pet` implements `domain/Priced` |
 | Builders instead of constructors | every `*.builder()` and `toBuilder()` call in `domain/` |
 | REST with the records as bodies, via Jackson | `rest/` |
+| An OpenAPI document whose schemas are the generated JSON Schema, served by springdoc | `jsonSchema = true` in the `recordbuf` block of `build.gradle.kts`, `openapi/OpenApiConfig`, `OpenApiScenarios` |
 | gRPC stubs generated from the proto's `service`s, with the records as the messages | `PetServiceGrpc` and `OrderServiceGrpc` (generated), extended in `grpc/` |
 | gRPC server reflection, so grpcurl works | `io.grpc:grpc-services` in `build.gradle.kts`, `grpc/GrpcReflectionTest` (the other gRPC scenarios are `GrpcScenarios`) |
 | Server streaming | `WatchOrder` in `grpc/OrderGrpcService` |
@@ -83,6 +87,9 @@ curl -X POST localhost:8080/orders -H 'content-type: application/json' \
   -d '{"petIds":[{"id":"<a pet id from /pets>"}]}'
 curl localhost:8080/events        # the order event, decoded from Avro
 ```
+
+Swagger UI is at <http://localhost:8080/swagger-ui.html>, and the OpenAPI document it shows at
+`/v3/api-docs` (`/v3/api-docs.yaml` for YAML).
 
 GraphQL is one endpoint, `POST /graphql`. A query, with the `Order.pets` edge and the `kind` union:
 
@@ -164,6 +171,25 @@ copy under `site/docs/snippets/` no longer matches the file it was copied from: 
 generated output, its sources, or the test-only `src/test/proto/tutorial/v1/greeting.proto`, the
 tutorial's schema. `LandingPageExamplesTest` runs the usage code the landing page shows, and checks
 the JSON it prints against `src/test/resources/docs/landing/`, which the page embeds.
+
+## How the OpenAPI side works
+
+[springdoc](https://springdoc.org/) builds the paths and operations from the REST controllers. The
+component schemas come from the proto: `jsonSchema = true` in `build.gradle.kts` generates
+`petstore.schema.json`, the [JSON Schema](https://bijnagte.github.io/recordbuf/reference/json-schema/)
+of the records' Jackson JSON, and `openapi/OpenApiConfig` puts those definitions in place of the
+ones springdoc infers from the record classes. OpenAPI 3.1 schemas are JSON Schema 2020-12, so only
+the `$ref` paths change.
+
+The inferred schemas have the right property names but lose rules the model has: the required fields
+and constraints of `Pet` and `Order` (they sit in the flattened views), the values of `kind`, and
+that at most one of `dog`, `cat` and `bird` is set. The shared `OpenApiScenarios` check that the served schemas
+equal the generated ones, that each operation uses the right one, and that real responses validate
+against them.
+
+The schemas describe what the records can read, so they are a little wider than what the app writes:
+a timestamp also allows a number, though responses always carry an ISO-8601 string. The document
+does not describe the error responses.
 
 ## How the gRPC side works
 
@@ -290,7 +316,7 @@ This build is the template, with two differences:
   resolves the released generator from Maven Central.
 
 `build.gradle.kts` is the Kotlin DSL. The `recordbuf` block holds the generator settings
-(`srcDir`, `graphql`), and generation runs before `compileJava` with no other wiring. Two things to
+(`srcDir`, `graphql`, `jsonSchema`), and generation runs before `compileJava` with no other wiring. Two things to
 know when you read it:
 
 - It does not turn on `protobufJava`, because nothing here uses protobuf-java message classes.

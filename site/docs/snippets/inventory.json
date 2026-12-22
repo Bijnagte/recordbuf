@@ -16,6 +16,8 @@
   "json/PetData.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetData.java",
   "json/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java",
   "json/PetController.java": "src/main/java/io/github/bijnagte/petstore/rest/PetController.java",
+  "json/OpenApiConfig.java": "src/main/java/io/github/bijnagte/petstore/openapi/OpenApiConfig.java",
+  "json/petstore.schema.json": "build/generated/resources/recordbuf/main/jsonschema/io/github/bijnagte/petstore/model/petstore.schema.json",
   "json/RestExceptionHandler.java": "src/main/java/io/github/bijnagte/petstore/rest/RestExceptionHandler.java",
   "views/petstore.proto": "../proto/petstore/v1/petstore.proto",
   "views/PetDataView.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetDataView.java",

@@ -4,6 +4,9 @@ protobuf = "4.36.2"
 recordbuf = "0.0.1-SNAPSHOT"
 # Not managed by Spring Boot; serves the federation _entities and _service fields.
 federation-jvm = "7.1.1"
+# Not managed by Spring Boot; serves the OpenAPI document and Swagger UI. 3.x is the Spring Boot 4 line.
+springdoc = "3.3.0"
+json-schema-validator = "3.0.9"
 spotless = "8.11.0"
 google-java-format = "2.0.0"
 
@@ -14,6 +17,8 @@ recordbuf-avro = { module = "io.github.bijnagte.recordbuf:recordbuf-avro", versi
 recordbuf-graphql = { module = "io.github.bijnagte.recordbuf:recordbuf-graphql", version.ref = "recordbuf" }
 recordbuf-grpc = { module = "io.github.bijnagte.recordbuf:recordbuf-grpc", version.ref = "recordbuf" }
 federation-graphql-java-support = { module = "com.apollographql.federation:federation-graphql-java-support", version.ref = "federation-jvm" }
+springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
 
