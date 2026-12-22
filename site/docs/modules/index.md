@@ -296,9 +296,23 @@ they support:
 | Avro | 1.11.4 |
 | grpc-java | 1.63.0 |
 
-Two limits apply to Avro. `avro_mode=native` compiles classes for the Avro version recordbuf is built
-with, so it is not covered. Before 1.12.2 there is no `ClassSecurityValidator`: trust a package with the
-`org.apache.avro.SERIALIZABLE_PACKAGES` system property instead.
+Two things to know for an older Avro:
+
+- **`avro_mode=native`.** Avro's own compiler writes the classes, inside the generator, so it needs the
+  version your app runs on. With the Gradle plugin:
+
+    ```kotlin
+    configurations.named("recordbufGenerator") {
+        resolutionStrategy.force("org.apache.avro:avro:1.11.4", "org.apache.avro:avro-compiler:1.11.4")
+    }
+    ```
+
+- **Trusting a package.** Before 1.12.2 there is no `ClassSecurityValidator`; use the
+  `org.apache.avro.SERIALIZABLE_PACKAGES` system property.
+
+Avoid Avro 1.12.0 with native mode, or with any plain Avro reader: it reads an array of `double` through
+`float` and changes the values (0.1 becomes 0.10000000149011612). Later versions do not, and recordbuf's
+default wrappers read arrays themselves, so they are not affected.
 
 **Check a version of your own.** Any other version can be tried from a clone of the repository, with no
 change to it:
@@ -320,5 +334,5 @@ The replacement must keep the original package names. A protobuf-java version al
 `protobuf-java-util` of that version; `-PcompatProtoc=3.25.8` names another, for an artifact with a version
 number of its own.
 
-On Avro 1.12.0 and 1.12.1, four checks of Avro's JSON encoding fail: those versions print a `float` of -0.0
-and the smallest `float` differently. The binary encoding is not affected.
+On Avro 1.12.0 and 1.12.1 some checks fail. Both print a `float` of -0.0 and the smallest `float` differently in
+Avro's JSON encoding, and 1.12.0 has the array problem above.

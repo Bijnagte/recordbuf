@@ -294,8 +294,9 @@ subprojects {
 //
 // An entry is `group:version`, `group:name:version`, or `group:name=group:name:version` to put another artifact, such as
 // a repackaged one, in its place. `-PcompatRepository=<url>` adds a repository to find them in. compatTest runs the
-// library tests on those versions with the libraries compiled as they are published, and the direct fixture suite with
-// its generated code compiled against them, as an adopter's build does. A protobuf-java version also selects the protoc
+// library tests on those versions with the libraries compiled as they are published, and the direct and native fixture
+// suites with their generated code compiled against them, as an adopter's build does. In the native suite an Avro
+// version is also the version of Avro's compiler, which the generator runs. A protobuf-java version also selects the protoc
 // of that version; `-PcompatProtoc=<version>` names another.
 class CompatEntry(val group: String, val name: String?, val target: String?, val version: String)
 
@@ -329,12 +330,14 @@ val compatEntries: List<CompatEntry> =
 
 val compatLibraries = listOf("runtime", "json", "avro", "graphql", "grpc").map { ":recordbuf-$it" }
 val compatSuite = ":recordbuf-fixtures-direct"
+val compatSuites = listOf(compatSuite, ":recordbuf-fixtures-native")
 
 if (compatEntries.isNotEmpty()) {
-    fun Project.useCompatVersions(vararg names: String) {
+    fun Project.useCompatVersions(vararg names: String, only: String? = null, except: String? = null) {
         providers.gradleProperty("compatRepository").orNull?.let { url -> repositories { maven { setUrl(url) } } }
         configurations.matching { it.name in names }.configureEach {
             resolutionStrategy.eachDependency {
+                if ((only != null && requested.group != only) || requested.group == except) return@eachDependency
                 val entry =
                     compatNamed.firstOrNull { it.group == requested.group && it.name == requested.name }
                         ?: compatNamed.firstOrNull { it.group == requested.group && it.name == null }
@@ -347,13 +350,21 @@ if (compatEntries.isNotEmpty()) {
         }
     }
     compatLibraries.forEach { project(it) { useCompatVersions("testRuntimeClasspath") } }
-    project(compatSuite) {
-        useCompatVersions("compileClasspath", "runtimeClasspath", "testRuntimeClasspath")
-        if (compatProtoc != null) {
-            extra["compatProtoc"] = compatProtoc
+    compatSuites.forEach { path ->
+        project(path) {
+            // The native suite holds protoc-gen-grpc-java's stubs for reference, which need the grpc-java they are for.
+            val except = "io.grpc".takeIf { path != compatSuite }
+            useCompatVersions("compileClasspath", "runtimeClasspath", "testRuntimeClasspath", except = except)
+            // Only Avro: the generator itself needs the protobuf-java it is built with.
+            useCompatVersions("recordbufGenerator", only = "org.apache.avro")
+            if (compatProtoc != null) {
+                extra["compatProtoc"] = compatProtoc
+            }
+            // Compares this output with the packaged generator's, which has its own Avro.
+            tasks.withType<Test>().configureEach { exclude("**/GradlePluginParityTest.class") }
+            // Another version deprecates other things, which is no reason to fail.
+            tasks.withType<JavaCompile>().configureEach { doFirst { options.compilerArgs.remove("-Werror") } }
         }
-        // Another version deprecates other things, which is no reason to fail.
-        tasks.withType<JavaCompile>().configureEach { doFirst { options.compilerArgs.remove("-Werror") } }
     }
 }
 
@@ -379,11 +390,11 @@ val compatVersions =
 
 tasks.register("compatTest") {
     group = "verification"
-    description = "Runs the library tests and the direct fixture suite on the versions -Pcompat names."
+    description = "Runs the library tests and the direct and native fixture suites on the versions -Pcompat names."
     dependsOn(compatVersions)
-    dependsOn((compatLibraries + compatSuite).map { "$it:test" })
+    dependsOn((compatLibraries + compatSuites).map { "$it:test" })
 }
-(compatLibraries + compatSuite).forEach { path ->
+(compatLibraries + compatSuites).forEach { path ->
     project(path) { tasks.withType<Test>().configureEach { mustRunAfter(compatVersions) } }
 }
 

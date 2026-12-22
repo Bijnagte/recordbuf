@@ -1,4 +1,4 @@
-# compat: runs the library tests and the direct fixture suite on other versions of protobuf-java, Avro and grpc-java
+# compat: runs the library tests and the direct and native fixture suites on other versions of protobuf-java, Avro and grpc-java
 # (compatTest in build.gradle.kts).
 #
 # Run by hand from the Actions tab with any versions, to check a report without a change to the repository. Every week it

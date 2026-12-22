@@ -308,7 +308,7 @@ branch 0.7 (raised from the pre-restructure baseline). Those minimums do not go 
 
 ### Other library versions
 
-`./gradlew compatTest -Pcompat=<versions>` runs the library tests and the direct fixture suite on other versions of
+`./gradlew compatTest -Pcompat=<versions>` runs the library tests and the direct and native fixture suites on other versions of
 protobuf-java, Avro, grpc-java or any other library, with no change to the repository. `-Pcompat=oldest` uses the oldest
 supported ones (`oldest-*` in `gradle/libs.versions.toml`); CI runs that on every change. The `compat` workflow does the
 same from the Actions tab with versions you type in, and every week with the newest releases. The syntax, including

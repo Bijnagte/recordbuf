@@ -21,7 +21,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
+import org.apache.avro.Conversions;
 import org.apache.avro.Schema;
+import org.apache.avro.data.TimeConversions;
 import org.apache.avro.generic.IndexedRecord;
 import org.apache.avro.specific.SpecificData;
 import tools.jackson.databind.JsonNode;
@@ -66,7 +68,24 @@ final class AvroTypes {
   private static final Map<ClassLoader, Map<Class<?>, Class<?>>> WRAPPERS =
       new ConcurrentHashMap<>();
 
+  /**
+   * The model the harness reads and writes SpecificCompiler classes with: the logical types of the
+   * bridge converted, as each class's own model does. Avro's global model has these conversions
+   * only from 1.12.2 on.
+   */
+  private static final SpecificData NATIVE_MODEL = nativeModel();
+
   private AvroTypes() {}
+
+  private static SpecificData nativeModel() {
+    SpecificData model = new SpecificData(AvroTypes.class.getClassLoader());
+    model.addLogicalTypeConversion(new TimeConversions.TimestampMicrosConversion());
+    model.addLogicalTypeConversion(new TimeConversions.LocalTimestampMicrosConversion());
+    model.addLogicalTypeConversion(new TimeConversions.DateConversion());
+    model.addLogicalTypeConversion(new TimeConversions.TimeMicrosConversion());
+    model.addLogicalTypeConversion(new Conversions.UUIDConversion());
+    return model;
+  }
 
   /** The generated Avro surface of one record type: a converter pair, or a wrapper. */
   static final class Binding {
@@ -116,6 +135,11 @@ final class AvroTypes {
     /** Converts an Avro specific record to its recordbuf record. */
     Object toRecord(Object specific) throws Exception {
       return wrapper ? ((RecordWrapper<?, ?>) specific).record() : invoke(toRecord, specific);
+    }
+
+    /** The model of {@link AvroPath#INDEXED}: field by field, with no custom coders. */
+    SpecificData indexedModel() {
+      return wrapper ? SpecificData.get() : NATIVE_MODEL;
     }
 
     /** Returns the schema of the specific record. */
@@ -267,7 +291,7 @@ final class AvroTypes {
    * booleans false before true).
    */
   static Object withOrderedMaps(Schema schema, Object datum) {
-    return orderMaps(schema, SpecificData.get().deepCopy(schema, datum), null);
+    return orderMaps(schema, NATIVE_MODEL.deepCopy(schema, datum), null);
   }
 
   /**
@@ -311,7 +335,7 @@ final class AvroTypes {
       }
       case UNION ->
           orderMaps(
-              schema.getTypes().get(SpecificData.get().resolveUnion(schema, value)),
+              schema.getTypes().get(NATIVE_MODEL.resolveUnion(schema, value)),
               value,
               holdingFieldName);
       default -> value;

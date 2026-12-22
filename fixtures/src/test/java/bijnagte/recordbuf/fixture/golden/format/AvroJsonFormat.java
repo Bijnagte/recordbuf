@@ -10,7 +10,6 @@ import org.apache.avro.io.Decoder;
 import org.apache.avro.io.DecoderFactory;
 import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.io.JsonEncoder;
-import org.apache.avro.specific.SpecificData;
 import org.apache.avro.specific.SpecificDatumReader;
 import org.apache.avro.specific.SpecificDatumWriter;
 
@@ -94,7 +93,7 @@ public final class AvroJsonFormat implements GoldenFormat.Json {
     Schema schema = binding.schema();
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     JsonEncoder encoder = EncoderFactory.get().jsonEncoder(schema, out, false);
-    writer(schema).write(specific, encoder);
+    writer(binding, schema).write(specific, encoder);
     encoder.flush();
     return out.toString(StandardCharsets.UTF_8);
   }
@@ -108,19 +107,19 @@ public final class AvroJsonFormat implements GoldenFormat.Json {
     Object specific =
         path == AvroPath.REVERSED_WRITER
             ? ReversedWriter.read(schema, text)
-            : reader(schema).read(null, text);
+            : reader(binding, schema).read(null, text);
     return binding.toRecord(specific);
   }
 
-  private SpecificDatumWriter<Object> writer(Schema schema) {
+  private SpecificDatumWriter<Object> writer(AvroTypes.Binding binding, Schema schema) {
     return path == AvroPath.INDEXED
-        ? new SpecificDatumWriter<>(schema, SpecificData.get())
+        ? new SpecificDatumWriter<>(schema, binding.indexedModel())
         : new SpecificDatumWriter<>(schema);
   }
 
-  private SpecificDatumReader<Object> reader(Schema schema) {
+  private SpecificDatumReader<Object> reader(AvroTypes.Binding binding, Schema schema) {
     return path == AvroPath.INDEXED
-        ? new SpecificDatumReader<>(schema, schema, SpecificData.get())
+        ? new SpecificDatumReader<>(schema, schema, binding.indexedModel())
         : new SpecificDatumReader<>(schema);
   }
 }
