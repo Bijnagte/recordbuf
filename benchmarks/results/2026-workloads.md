@@ -2,203 +2,241 @@
 
 Written by `python3 benchmarks/run_benchmarks.py`.
 
-- Measured 2026-12-22 at commit `39eb5ec3`.
+- Measured 2026-12-22 at commit `1c587f0b`.
 - Machine: Apple M5 Max, 48 GiB, Darwin 27.2.0 (arm64).
 - JDK 25.0.5 (OpenJDK 64-Bit Server VM), JMH 1.37.
 - Throughput mode, 5 x 1 s warmup, 10 x 1 s measurement, 1 fork, `gc` profiler.
+
+## Charts
+
+```mermaid
+xychart-beta horizontal
+    title "Protobuf encode"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times protobuf-java (longer is faster)" 0 --> 5.0
+    bar [1.11, 4.53, 1.39, 1.18, 1.02, 1.40, 0.71, 1.51]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+xychart-beta horizontal
+    title "Protobuf decode"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times protobuf-java (longer is faster)" 0 --> 2.1
+    bar [1.02, 1.89, 1.39, 1.32, 1.16, 1.16, 1.59, 1.38]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+xychart-beta horizontal
+    title "Avro encode"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the converter (longer is faster)" 0 --> 18.7
+    bar [1.59, 16.97, 2.46, 2.12, 2.59, 1.61, 1.49, 1.18]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
+
+```mermaid
+xychart-beta horizontal
+    title "Avro decode"
+    x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
+    y-axis "times the converter (longer is faster)" 0 --> 4.3
+    bar [1.28, 3.88, 1.88, 1.50, 1.65, 1.16, 2.02, 2.62]
+    line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
+```
 
 ## recordbuf against protobuf-java
 
 | Message | Protobuf bytes | Encode | Decode |
 | --- | ---: | ---: | ---: |
-| Small (3 fields) | - | 1.09x | 0.94x |
-| Conformance (all field types) | - | 4.41x | 1.70x |
-| Order, small | 228 | 0.87x | 1.13x |
-| Order, large | 5152 | 0.91x | 0.75x |
-| Event, small | 101 | 1.04x | 1.23x |
-| Event, large | 3754 | 0.92x | 0.82x |
-| Config, small | 132 | 0.62x | 0.96x |
-| Config, large | 19702 | 0.40x | 0.84x |
+| Small (3 fields) | - | 1.11x | 1.02x |
+| Conformance (all field types) | - | 4.53x | 1.89x |
+| Order, small | 228 | 1.39x | 1.39x |
+| Order, large | 5152 | 1.18x | 1.32x |
+| Event, small | 101 | 1.02x | 1.16x |
+| Event, large | 3754 | 1.40x | 1.16x |
+| Config, small | 132 | 0.71x | 1.59x |
+| Config, large | 19702 | 1.51x | 1.38x |
 
 ### Protobuf encode
 
 | Message | recordbuf | protobuf-java | protobuf-java, reused instance | via interop | B/op (ours / Java) | Bar |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 14.44M | 13.28M | 39.33M | 7.48M | 136 / 136 | Pass |
-| Conformance (all field types) | 9.47M | 2.15M | 4.21M | 909.5K | 104 / 3840 | Pass |
-| Order, small | 2.32M | 2.68M | 3.35M | 2.88M | 848 / 736 | **Miss:** slower, not above interop |
-| Order, large | 171.0K | 188.4K | 309.6K | 157.9K | 15696 / 14984 | **Miss:** slower |
-| Event, small | 5.51M | 5.28M | 7.56M | 5.52M | 424 / 408 | **Miss:** not above interop |
-| Event, large | 183.8K | 199.4K | 440.3K | 176.5K | 12536 / 11568 | **Miss:** slower |
-| Config, small | 2.15M | 3.46M | 3.62M | 2.23M | 800 / 944 | **Miss:** slower, not above interop |
-| Config, large | 8.4K | 20.8K | 33.5K | 16.9K | 75977 / 85432 | **Miss:** slower, not above interop |
+| Small (3 fields) | 10.90M | 9.79M | 40.68M | 6.47M | 136 / 136 | Pass |
+| Conformance (all field types) | 9.73M | 2.15M | 4.23M | 907.2K | 128 / 3840 | Pass |
+| Order, small | 3.21M | 2.31M | 2.91M | 2.88M | 952 / 736 | **Miss:** allocates more |
+| Order, large | 221.0K | 186.9K | 331.9K | 153.7K | 15992 / 14984 | Pass |
+| Event, small | 4.30M | 4.23M | 5.99M | 5.47M | 424 / 336 | **Miss:** not above interop, allocates more |
+| Event, large | 277.9K | 198.6K | 442.7K | 176.3K | 12096 / 11568 | Pass |
+| Config, small | 2.61M | 3.67M | 2.99M | 2.25M | 624 / 944 | **Miss:** slower |
+| Config, large | 29.9K | 19.8K | 32.0K | 16.8K | 78912 / 85288 | Pass |
 
 ### Protobuf decode
 
 | Message | recordbuf | protobuf-java | via interop | B/op (ours / Java) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 13.19M | 13.97M | 12.94M | 560 / 448 | **Miss:** slower, allocates more |
-| Conformance (all field types) | 4.71M | 2.78M | 1.12M | 1624 / 1656 | Pass |
-| Order, small | 2.83M | 2.50M | 2.00M | 3160 / 2280 | **Miss:** allocates more |
-| Order, large | 129.7K | 172.5K | 136.9K | 56336 / 27760 | **Miss:** slower, not above interop, allocates more |
-| Event, small | 6.57M | 5.36M | 3.87M | 1336 / 1080 | **Miss:** allocates more |
-| Event, large | 199.0K | 243.3K | 191.7K | 43664 / 21648 | **Miss:** slower, allocates more |
-| Config, small | 2.29M | 2.37M | 1.75M | 3576 / 2888 | **Miss:** slower, allocates more |
-| Config, large | 18.8K | 22.3K | 14.8K | 525960 / 275880 | **Miss:** slower, allocates more |
+| Small (3 fields) | 13.63M | 13.42M | 13.47M | 544 / 448 | **Miss:** allocates more |
+| Conformance (all field types) | 5.01M | 2.65M | 1.12M | 1608 / 1656 | Pass |
+| Order, small | 3.48M | 2.50M | 2.11M | 2232 / 2280 | Pass |
+| Order, large | 225.6K | 170.4K | 136.0K | 31872 / 27760 | Pass |
+| Event, small | 5.97M | 5.16M | 3.90M | 1128 / 1080 | Pass |
+| Event, large | 278.1K | 240.2K | 192.6K | 23040 / 21648 | Pass |
+| Config, small | 3.67M | 2.30M | 1.84M | 1920 / 2936 | Pass |
+| Config, large | 27.3K | 19.8K | 15.1K | 202704 / 275880 | Pass |
 
 ### Avro encode
 
 | Message | Wrapper | Converter | Native | B/op (W / C / N) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 25.18M | 15.73M | 16.08M | 184 / 280 / 224 | Pass |
-| Conformance (all field types) | 6.79M | 392.8K | 753.7K | 352 / 12336 / 2928 | Pass |
-| Order, small | 3.39M | 1.86M | 2.27M | 432 / 1720 / 784 | Pass |
-| Order, large | 269.7K | 140.5K | 172.9K | 5184 / 20320 / 11144 | Pass |
-| Event, small | 10.05M | 3.79M | 4.69M | 344 / 960 / 392 | Pass |
-| Event, large | 318.3K | 217.7K | 269.8K | 3600 / 11576 / 5640 | Pass |
-| Config, small | 3.59M | 2.42M | 3.81M | 408 / 1920 / 352 | Pass |
-| Config, large | 23.6K | 20.6K | 28.2K | 31664 / 138144 / 31096 | **Miss** |
+| Small (3 fields) | 25.22M | 15.89M | 16.20M | 184 / 280 / 224 | Pass |
+| Conformance (all field types) | 6.74M | 397.0K | 760.5K | 352 / 12336 / 2928 | Pass |
+| Order, small | 4.65M | 1.89M | 2.27M | 432 / 1784 / 784 | Pass |
+| Order, large | 299.4K | 141.4K | 170.1K | 5184 / 20320 / 11144 | Pass |
+| Event, small | 10.17M | 3.92M | 4.59M | 344 / 960 / 392 | Pass |
+| Event, large | 352.9K | 219.9K | 270.6K | 3600 / 11576 / 5640 | Pass |
+| Config, small | 3.61M | 2.43M | 3.86M | 408 / 1920 / 352 | Pass |
+| Config, large | 24.2K | 20.6K | 28.1K | 31664 / 138144 / 31096 | **Miss** |
 
 ### Avro decode
 
 | Message | Wrapper | Converter | Native | B/op (W / C / N) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 8.26M | 6.29M | 10.05M | 656 / 1392 / 824 | Pass |
-| Conformance (all field types) | 1.27M | 325.1K | 721.9K | 4600 / 17544 / 3984 | Pass |
-| Order, small | 1.95M | 1.27M | 2.42M | 2336 / 5408 / 2392 | Pass |
-| Order, large | 156.6K | 112.1K | 192.1K | 32176 / 63512 / 31944 | Pass |
-| Event, small | 4.32M | 2.62M | 6.23M | 1176 / 2424 / 1072 | Pass |
-| Event, large | 178.7K | 161.0K | 311.9K | 29264 / 45736 / 22832 | **Miss** |
-| Config, small | 2.58M | 1.27M | 3.24M | 2432 / 5856 / 1984 | Pass |
-| Config, large | 21.0K | 8.1K | 27.1K | 302928 / 832905 / 224744 | Pass |
+| Small (3 fields) | 8.24M | 6.44M | 10.03M | 656 / 1392 / 824 | Pass |
+| Conformance (all field types) | 1.27M | 326.0K | 734.3K | 4600 / 17544 / 3984 | Pass |
+| Order, small | 2.41M | 1.28M | 2.40M | 2336 / 5296 / 2392 | Pass |
+| Order, large | 168.8K | 112.5K | 192.4K | 32176 / 63608 / 31944 | Pass |
+| Event, small | 4.28M | 2.60M | 6.23M | 1176 / 2424 / 1072 | Pass |
+| Event, large | 182.5K | 157.7K | 300.4K | 29264 / 45672 / 22832 | **Miss** |
+| Config, small | 2.54M | 1.26M | 3.23M | 2432 / 5856 / 1984 | Pass |
+| Config, large | 21.0K | 8.0K | 27.0K | 302928 / 811145 / 224744 | Pass |
 
 ## All scores
 
 ```
-AvroConfigBenchmark.wrapperDecode small 2575215 +- 2631 ops/s
-AvroConfigBenchmark.wrapperDecode large 20966 +- 25 ops/s
-AvroConfigBenchmark.wrapperEncode small 3586171 +- 6931 ops/s
-AvroConfigBenchmark.wrapperEncode large 23610 +- 147 ops/s
-AvroConformanceBenchmark.wrapperDecode  1267877 +- 5217 ops/s
-AvroConformanceBenchmark.wrapperEncode  6791367 +- 64862 ops/s
-AvroConformanceBenchmark.wrapperEncodeIndexed  697878 +- 6351 ops/s
-AvroEventBenchmark.wrapperDecode small 4315621 +- 22139 ops/s
-AvroEventBenchmark.wrapperDecode large 178652 +- 1366 ops/s
-AvroEventBenchmark.wrapperEncode small 10047263 +- 642894 ops/s
-AvroEventBenchmark.wrapperEncode large 318253 +- 3381 ops/s
-AvroOrderBenchmark.wrapperDecode small 1952562 +- 569628 ops/s
-AvroOrderBenchmark.wrapperDecode large 156599 +- 8720 ops/s
-AvroOrderBenchmark.wrapperEncode small 3388255 +- 711797 ops/s
-AvroOrderBenchmark.wrapperEncode large 269663 +- 36369 ops/s
-AvroSmallMessageBenchmark.wrapperDecode  8264708 +- 84134 ops/s
-AvroSmallMessageBenchmark.wrapperEncode  25176376 +- 231065 ops/s
-AvroSmallMessageBenchmark.wrapperEncodeIndexed  13109413 +- 160387 ops/s
-ConfigBenchmark.decode small 2286036 +- 5650 ops/s
-ConfigBenchmark.decode large 18823 +- 115 ops/s
-ConfigBenchmark.encode small 2148494 +- 13833 ops/s
-ConfigBenchmark.encode large 8437 +- 55 ops/s
-ConfigBenchmark.fromProto small 8652887 +- 42443 ops/s
-ConfigBenchmark.fromProto large 76977 +- 1020 ops/s
-ConfigBenchmark.interopDecode small 1748054 +- 10593 ops/s
-ConfigBenchmark.interopDecode large 14850 +- 103 ops/s
-ConfigBenchmark.interopEncode small 2230799 +- 18908 ops/s
-ConfigBenchmark.interopEncode large 16889 +- 133 ops/s
-ConfigBenchmark.protoDecode small 2370086 +- 11341 ops/s
-ConfigBenchmark.protoDecode large 22333 +- 139 ops/s
-ConfigBenchmark.protoEncode small 3618497 +- 18208 ops/s
-ConfigBenchmark.protoEncode large 33453 +- 173 ops/s
-ConfigBenchmark.protoEncodeUncached small 3462944 +- 19202 ops/s
-ConfigBenchmark.protoEncodeUncached large 20848 +- 123 ops/s
-ConfigBenchmark.toProto small 6057228 +- 28960 ops/s
-ConfigBenchmark.toProto large 62551 +- 401 ops/s
-ConformanceBenchmark.decode  4713046 +- 32986 ops/s
-ConformanceBenchmark.encode  9474337 +- 61895 ops/s
-ConformanceBenchmark.fromProto  1862718 +- 9472 ops/s
-ConformanceBenchmark.interopDecode  1117331 +- 7294 ops/s
-ConformanceBenchmark.interopEncode  909544 +- 4026 ops/s
-ConformanceBenchmark.protoDecode  2776581 +- 72770 ops/s
-ConformanceBenchmark.protoEncode  4213664 +- 17464 ops/s
-ConformanceBenchmark.protoEncodeUncached  2147020 +- 15034 ops/s
-ConformanceBenchmark.toProto  1658592 +- 11771 ops/s
-EventBenchmark.decode small 6572584 +- 26881 ops/s
-EventBenchmark.decode large 198980 +- 791 ops/s
-EventBenchmark.encode small 5513594 +- 24031 ops/s
-EventBenchmark.encode large 183827 +- 1436 ops/s
-EventBenchmark.fromProto small 22325304 +- 139570 ops/s
-EventBenchmark.fromProto large 889992 +- 4325 ops/s
-EventBenchmark.interopDecode small 3874586 +- 15100 ops/s
-EventBenchmark.interopDecode large 191654 +- 1328 ops/s
-EventBenchmark.interopEncode small 5517328 +- 509280 ops/s
-EventBenchmark.interopEncode large 176523 +- 1140 ops/s
-EventBenchmark.protoDecode small 5356672 +- 27563 ops/s
-EventBenchmark.protoDecode large 243349 +- 1808 ops/s
-EventBenchmark.protoEncode small 7561892 +- 252550 ops/s
-EventBenchmark.protoEncode large 440320 +- 4162 ops/s
-EventBenchmark.protoEncodeUncached small 5283941 +- 28289 ops/s
-EventBenchmark.protoEncodeUncached large 199441 +- 1176 ops/s
-EventBenchmark.toProto small 21946621 +- 81598 ops/s
-EventBenchmark.toProto large 1361237 +- 5640 ops/s
-OrderBenchmark.decode small 2827806 +- 17621 ops/s
-OrderBenchmark.decode large 129732 +- 904 ops/s
-OrderBenchmark.encode small 2319834 +- 43988 ops/s
-OrderBenchmark.encode large 171017 +- 1076 ops/s
-OrderBenchmark.fromProto small 14247666 +- 52110 ops/s
-OrderBenchmark.fromProto large 560685 +- 2332 ops/s
-OrderBenchmark.interopDecode small 1998011 +- 11373 ops/s
-OrderBenchmark.interopDecode large 136855 +- 847 ops/s
-OrderBenchmark.interopEncode small 2877926 +- 14124 ops/s
-OrderBenchmark.interopEncode large 157873 +- 974 ops/s
-OrderBenchmark.protoDecode small 2502540 +- 11023 ops/s
-OrderBenchmark.protoDecode large 172544 +- 1122 ops/s
-OrderBenchmark.protoEncode small 3353046 +- 16283 ops/s
-OrderBenchmark.protoEncode large 309645 +- 1807 ops/s
-OrderBenchmark.protoEncodeUncached small 2676316 +- 21225 ops/s
-OrderBenchmark.protoEncodeUncached large 188350 +- 1201 ops/s
-OrderBenchmark.toProto small 12539420 +- 60921 ops/s
-OrderBenchmark.toProto large 1011924 +- 5259 ops/s
-SmallMessageBenchmark.decode  13193641 +- 155157 ops/s
-SmallMessageBenchmark.encode  14444355 +- 72974 ops/s
-SmallMessageBenchmark.fromProto  123805945 +- 374116 ops/s
-SmallMessageBenchmark.interopDecode  12937999 +- 43112 ops/s
-SmallMessageBenchmark.interopEncode  7479730 +- 40544 ops/s
-SmallMessageBenchmark.protoDecode  13973800 +- 276477 ops/s
-SmallMessageBenchmark.protoEncode  39333285 +- 3440269 ops/s
-SmallMessageBenchmark.protoEncodeUncached  13280199 +- 82967 ops/s
-SmallMessageBenchmark.toProto  43682472 +- 202754 ops/s
-ViolationBenchmark.decode  1413953 +- 9527 ops/s
-ViolationBenchmark.decode  698095 +- 3620 ops/s
-ViolationBenchmark.decode  125913 +- 696 ops/s
-ViolationBenchmark.decode  1503 +- 7 ops/s
-AvroConfigBenchmark.converterDecode small 1266553 +- 3286 ops/s
-AvroConfigBenchmark.converterDecode large 8091 +- 47 ops/s
-AvroConfigBenchmark.converterEncode small 2420919 +- 30606 ops/s
-AvroConfigBenchmark.converterEncode large 20627 +- 125 ops/s
-AvroConfigBenchmark.nativeDecode small 3241115 +- 21470 ops/s
-AvroConfigBenchmark.nativeDecode large 27106 +- 133 ops/s
-AvroConfigBenchmark.nativeEncode small 3806422 +- 30314 ops/s
-AvroConfigBenchmark.nativeEncode large 28167 +- 224 ops/s
-AvroConformanceBenchmark.converterDecode  325126 +- 1505 ops/s
-AvroConformanceBenchmark.converterEncode  392840 +- 1758 ops/s
-AvroConformanceBenchmark.nativeDecode  721898 +- 2892 ops/s
-AvroConformanceBenchmark.nativeEncode  753714 +- 3667 ops/s
-AvroEventBenchmark.converterDecode small 2617235 +- 19318 ops/s
-AvroEventBenchmark.converterDecode large 161002 +- 1050 ops/s
-AvroEventBenchmark.converterEncode small 3794749 +- 168478 ops/s
-AvroEventBenchmark.converterEncode large 217689 +- 1443 ops/s
-AvroEventBenchmark.nativeDecode small 6231507 +- 34077 ops/s
-AvroEventBenchmark.nativeDecode large 311895 +- 2133 ops/s
-AvroEventBenchmark.nativeEncode small 4694876 +- 25521 ops/s
-AvroEventBenchmark.nativeEncode large 269805 +- 1653 ops/s
-AvroOrderBenchmark.converterDecode small 1266630 +- 3649 ops/s
-AvroOrderBenchmark.converterDecode large 112071 +- 573 ops/s
-AvroOrderBenchmark.converterEncode small 1860990 +- 11879 ops/s
-AvroOrderBenchmark.converterEncode large 140530 +- 589 ops/s
-AvroOrderBenchmark.nativeDecode small 2416469 +- 17067 ops/s
-AvroOrderBenchmark.nativeDecode large 192066 +- 1097 ops/s
-AvroOrderBenchmark.nativeEncode small 2265764 +- 11120 ops/s
-AvroOrderBenchmark.nativeEncode large 172947 +- 1264 ops/s
-AvroSmallMessageBenchmark.converterDecode  6294587 +- 51825 ops/s
-AvroSmallMessageBenchmark.converterEncode  15731315 +- 140129 ops/s
-AvroSmallMessageBenchmark.nativeDecode  10053142 +- 60256 ops/s
-AvroSmallMessageBenchmark.nativeEncode  16079607 +- 326674 ops/s
+AvroConfigBenchmark.wrapperDecode small 2537144 +- 13413 ops/s
+AvroConfigBenchmark.wrapperDecode large 21035 +- 113 ops/s
+AvroConfigBenchmark.wrapperEncode small 3607806 +- 15389 ops/s
+AvroConfigBenchmark.wrapperEncode large 24205 +- 146 ops/s
+AvroConformanceBenchmark.wrapperDecode  1266489 +- 5980 ops/s
+AvroConformanceBenchmark.wrapperEncode  6736690 +- 24590 ops/s
+AvroConformanceBenchmark.wrapperEncodeIndexed  713068 +- 7376 ops/s
+AvroEventBenchmark.wrapperDecode small 4283685 +- 16833 ops/s
+AvroEventBenchmark.wrapperDecode large 182476 +- 927 ops/s
+AvroEventBenchmark.wrapperEncode small 10167366 +- 58932 ops/s
+AvroEventBenchmark.wrapperEncode large 352900 +- 2043 ops/s
+AvroOrderBenchmark.wrapperDecode small 2410952 +- 11474 ops/s
+AvroOrderBenchmark.wrapperDecode large 168788 +- 1073 ops/s
+AvroOrderBenchmark.wrapperEncode small 4646008 +- 27900 ops/s
+AvroOrderBenchmark.wrapperEncode large 299416 +- 1964 ops/s
+AvroSmallMessageBenchmark.wrapperDecode  8244371 +- 45151 ops/s
+AvroSmallMessageBenchmark.wrapperEncode  25222112 +- 178328 ops/s
+AvroSmallMessageBenchmark.wrapperEncodeIndexed  13103299 +- 153400 ops/s
+ConfigBenchmark.decode small 3669514 +- 23858 ops/s
+ConfigBenchmark.decode large 27306 +- 118 ops/s
+ConfigBenchmark.encode small 2605042 +- 126971 ops/s
+ConfigBenchmark.encode large 29924 +- 166 ops/s
+ConfigBenchmark.fromProto small 8924877 +- 33459 ops/s
+ConfigBenchmark.fromProto large 74464 +- 452 ops/s
+ConfigBenchmark.interopDecode small 1838667 +- 10956 ops/s
+ConfigBenchmark.interopDecode large 15052 +- 53 ops/s
+ConfigBenchmark.interopEncode small 2250060 +- 13830 ops/s
+ConfigBenchmark.interopEncode large 16787 +- 67 ops/s
+ConfigBenchmark.protoDecode small 2303771 +- 13111 ops/s
+ConfigBenchmark.protoDecode large 19757 +- 118 ops/s
+ConfigBenchmark.protoEncode small 2991918 +- 132863 ops/s
+ConfigBenchmark.protoEncode large 32047 +- 753 ops/s
+ConfigBenchmark.protoEncodeUncached small 3672921 +- 19254 ops/s
+ConfigBenchmark.protoEncodeUncached large 19769 +- 843 ops/s
+ConfigBenchmark.toProto small 6082613 +- 29260 ops/s
+ConfigBenchmark.toProto large 62695 +- 487 ops/s
+ConformanceBenchmark.decode  5009108 +- 59928 ops/s
+ConformanceBenchmark.encode  9729243 +- 49429 ops/s
+ConformanceBenchmark.fromProto  1873023 +- 8368 ops/s
+ConformanceBenchmark.interopDecode  1115664 +- 9349 ops/s
+ConformanceBenchmark.interopEncode  907235 +- 7311 ops/s
+ConformanceBenchmark.protoDecode  2650613 +- 116586 ops/s
+ConformanceBenchmark.protoEncode  4229722 +- 41128 ops/s
+ConformanceBenchmark.protoEncodeUncached  2148654 +- 12721 ops/s
+ConformanceBenchmark.toProto  1659032 +- 19454 ops/s
+EventBenchmark.decode small 5965064 +- 26571 ops/s
+EventBenchmark.decode large 278109 +- 846 ops/s
+EventBenchmark.encode small 4300668 +- 247018 ops/s
+EventBenchmark.encode large 277855 +- 1451 ops/s
+EventBenchmark.fromProto small 23032561 +- 180691 ops/s
+EventBenchmark.fromProto large 1167749 +- 4144 ops/s
+EventBenchmark.interopDecode small 3900431 +- 12149 ops/s
+EventBenchmark.interopDecode large 192593 +- 1053 ops/s
+EventBenchmark.interopEncode small 5472618 +- 612037 ops/s
+EventBenchmark.interopEncode large 176326 +- 636 ops/s
+EventBenchmark.protoDecode small 5155445 +- 20288 ops/s
+EventBenchmark.protoDecode large 240192 +- 1402 ops/s
+EventBenchmark.protoEncode small 5988288 +- 606291 ops/s
+EventBenchmark.protoEncode large 442680 +- 3181 ops/s
+EventBenchmark.protoEncodeUncached small 4228258 +- 425947 ops/s
+EventBenchmark.protoEncodeUncached large 198601 +- 1837 ops/s
+EventBenchmark.toProto small 21940345 +- 79237 ops/s
+EventBenchmark.toProto large 1371074 +- 6690 ops/s
+OrderBenchmark.decode small 3476018 +- 16252 ops/s
+OrderBenchmark.decode large 225630 +- 1102 ops/s
+OrderBenchmark.encode small 3208472 +- 32966 ops/s
+OrderBenchmark.encode large 221030 +- 1097 ops/s
+OrderBenchmark.fromProto small 14587181 +- 33046 ops/s
+OrderBenchmark.fromProto large 754880 +- 9364 ops/s
+OrderBenchmark.interopDecode small 2107107 +- 6659 ops/s
+OrderBenchmark.interopDecode large 136018 +- 829 ops/s
+OrderBenchmark.interopEncode small 2878503 +- 10423 ops/s
+OrderBenchmark.interopEncode large 153660 +- 1017 ops/s
+OrderBenchmark.protoDecode small 2499932 +- 12051 ops/s
+OrderBenchmark.protoDecode large 170400 +- 995 ops/s
+OrderBenchmark.protoEncode small 2913402 +- 161750 ops/s
+OrderBenchmark.protoEncode large 331878 +- 1197 ops/s
+OrderBenchmark.protoEncodeUncached small 2314085 +- 133102 ops/s
+OrderBenchmark.protoEncodeUncached large 186861 +- 1100 ops/s
+OrderBenchmark.toProto small 12556307 +- 58760 ops/s
+OrderBenchmark.toProto large 1021538 +- 5037 ops/s
+SmallMessageBenchmark.decode  13631113 +- 44782 ops/s
+SmallMessageBenchmark.encode  10897061 +- 1036220 ops/s
+SmallMessageBenchmark.fromProto  124119053 +- 332472 ops/s
+SmallMessageBenchmark.interopDecode  13467288 +- 114631 ops/s
+SmallMessageBenchmark.interopEncode  6471937 +- 658314 ops/s
+SmallMessageBenchmark.protoDecode  13422643 +- 451787 ops/s
+SmallMessageBenchmark.protoEncode  40683719 +- 742211 ops/s
+SmallMessageBenchmark.protoEncodeUncached  9791941 +- 1332220 ops/s
+SmallMessageBenchmark.toProto  43308339 +- 246070 ops/s
+ViolationBenchmark.decode  2556002 +- 19320 ops/s
+ViolationBenchmark.decode  681741 +- 6060 ops/s
+ViolationBenchmark.decode  124308 +- 965 ops/s
+ViolationBenchmark.decode  1503 +- 10 ops/s
+AvroConfigBenchmark.converterDecode small 1255717 +- 3331 ops/s
+AvroConfigBenchmark.converterDecode large 8029 +- 68 ops/s
+AvroConfigBenchmark.converterEncode small 2427435 +- 23157 ops/s
+AvroConfigBenchmark.converterEncode large 20581 +- 151 ops/s
+AvroConfigBenchmark.nativeDecode small 3229811 +- 8565 ops/s
+AvroConfigBenchmark.nativeDecode large 26954 +- 70 ops/s
+AvroConfigBenchmark.nativeEncode small 3858315 +- 24054 ops/s
+AvroConfigBenchmark.nativeEncode large 28074 +- 196 ops/s
+AvroConformanceBenchmark.converterDecode  326003 +- 2687 ops/s
+AvroConformanceBenchmark.converterEncode  396972 +- 3060 ops/s
+AvroConformanceBenchmark.nativeDecode  734326 +- 3839 ops/s
+AvroConformanceBenchmark.nativeEncode  760460 +- 3420 ops/s
+AvroEventBenchmark.converterDecode small 2598994 +- 20915 ops/s
+AvroEventBenchmark.converterDecode large 157738 +- 1198 ops/s
+AvroEventBenchmark.converterEncode small 3919195 +- 63526 ops/s
+AvroEventBenchmark.converterEncode large 219864 +- 1097 ops/s
+AvroEventBenchmark.nativeDecode small 6225116 +- 22747 ops/s
+AvroEventBenchmark.nativeDecode large 300448 +- 2205 ops/s
+AvroEventBenchmark.nativeEncode small 4594170 +- 279302 ops/s
+AvroEventBenchmark.nativeEncode large 270554 +- 2018 ops/s
+AvroOrderBenchmark.converterDecode small 1282581 +- 8047 ops/s
+AvroOrderBenchmark.converterDecode large 112490 +- 576 ops/s
+AvroOrderBenchmark.converterEncode small 1891648 +- 16821 ops/s
+AvroOrderBenchmark.converterEncode large 141411 +- 757 ops/s
+AvroOrderBenchmark.nativeDecode small 2395498 +- 61850 ops/s
+AvroOrderBenchmark.nativeDecode large 192405 +- 844 ops/s
+AvroOrderBenchmark.nativeEncode small 2267090 +- 10786 ops/s
+AvroOrderBenchmark.nativeEncode large 170086 +- 931 ops/s
+AvroSmallMessageBenchmark.converterDecode  6443590 +- 16807 ops/s
+AvroSmallMessageBenchmark.converterEncode  15888671 +- 59093 ops/s
+AvroSmallMessageBenchmark.nativeDecode  10029060 +- 34312 ops/s
+AvroSmallMessageBenchmark.nativeEncode  16198856 +- 337013 ops/s
 ```
