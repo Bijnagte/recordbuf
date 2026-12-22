@@ -25,6 +25,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.JavaAnnotation;
+import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ViewNames;
@@ -35,7 +36,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -178,27 +178,6 @@ public final class RecordSourceMapping {
         refHost);
   }
 
-  /**
-   * Fails generation when a field or oneof takes the name of a carrier component the record is
-   * about to get. Checked here, after view indexing, so that a view's clash is reported with the
-   * other view conflicts.
-   */
-  private static void requireFreeCarrierNames(Message m, String sourceName, boolean jackson) {
-    Stream.concat(
-            m.fields().stream().map(Field::javaName), m.oneofs().stream().map(Oneof::componentName))
-        .filter(n -> n.equals("unknownFields") || (jackson && n.equals("jsonExtras")))
-        .findFirst()
-        .ifPresent(n -> {
-          throw new IllegalArgumentException(
-              sourceName
-                  + ": message "
-                  + m.name()
-                  + ": a field or oneof maps to the Java name \""
-                  + n
-                  + "\", which the generated record already uses; rename it");
-        });
-  }
-
   private static RecordSpec emit(
       Message m,
       String sourceName,
@@ -209,7 +188,6 @@ public final class RecordSourceMapping {
       @Nullable String refHost) {
     // The Serde shape replaces the (de)serializer pairs: under it they are omitted.
     boolean serializers = jackson && !micronautSerde;
-    requireFreeCarrierNames(m, sourceName, jackson);
     TypeRef.Named recordRef = m.type();
     // The same components as toSource, plus the nested types and the constructor.
     RecordSpec.Builder result =
@@ -225,6 +203,7 @@ public final class RecordSourceMapping {
       result.implement(TypeRefs.PROTOBUF_MESSAGE);
     }
     if (jackson) {
+      requireFreeExtrasProperty(m, sourceName);
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
       // object rather than written as null; a missing property still reads back as null.
       result.annotation(jsonIncludeNonNull());
@@ -1357,13 +1336,28 @@ public final class RecordSourceMapping {
     };
   }
 
+  /**
+   * Fails generation when a field, a flattened one included, has the JSON name {@code jsonExtras}:
+   * Jackson leaves a property named like the any-getter's component out of the JSON, so the field's
+   * value would be lost without a word.
+   */
+  private static void requireFreeExtrasProperty(Message m, String sourceName) {
+    Set<String> jsonNames = new HashSet<>();
+    CompositeJsonSourceMapping.addNames(m, new HashSet<>(), jsonNames);
+    if (jsonNames.contains("jsonExtras")) {
+      throw new IllegalArgumentException(
+          sourceName
+              + ": message "
+              + m.name()
+              + ": a field has the JSON name \"jsonExtras\", which Jackson would leave out of the"
+              + " JSON because the record's jsonExtras component holds the unknown properties; give"
+              + " it another name with recordbuf.json_name (recordbuf.json_oneof for a oneof)");
+    }
+  }
+
   /** The simple name of the record nested in a message for its map field {@code f}. */
   public static String mapEntryName(Field f) {
-    String javaName = f.javaName();
-    return (javaName.isEmpty()
-            ? ""
-            : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1))
-        + "Entry";
+    return JavaNames.cap(JavaNames.camel(f.name())) + "Entry";
   }
 
   /**

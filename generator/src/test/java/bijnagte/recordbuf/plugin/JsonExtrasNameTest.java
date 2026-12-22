@@ -11,11 +11,9 @@ import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
-/** A field that takes the name of a record's carrier component fails generation. */
-class CarrierNameClashTest {
+/** A field with the JSON name of the {@code jsonExtras} carrier fails generation. */
+class JsonExtrasNameTest {
 
   private static CodeGeneratorResponse generate(String field) {
     FileDescriptorProto file =
@@ -42,19 +40,18 @@ class CarrierNameClashTest {
                 .build());
   }
 
-  @ParameterizedTest
-  @ValueSource(strings = {"unknown_fields", "json_extras"})
-  void carrierName(String field) {
+  @Test
+  void jsonNameOfTheExtrasFails() {
     IllegalArgumentException e =
-        assertThrows(IllegalArgumentException.class, () -> generate(field));
+        assertThrows(IllegalArgumentException.class, () -> generate("json_extras"));
 
     String error = Objects.requireNonNull(e.getMessage(), "exception message should be set");
-    assertTrue(error.contains("already uses"), error);
+    assertTrue(error.contains("json_name"), error);
   }
 
   @Test
-  void anyOtherNameGenerates() {
-    CodeGeneratorResponse response = generate("extras");
+  void theOtherCarrierNameGenerates() {
+    CodeGeneratorResponse response = generate("unknown_fields");
 
     assertFalse(response.hasError(), response.getError());
   }

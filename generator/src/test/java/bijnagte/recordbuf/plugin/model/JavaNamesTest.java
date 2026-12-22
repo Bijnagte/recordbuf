@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -109,5 +110,26 @@ class JavaNamesTest {
   @Test
   void protobufJavaAccessor_empty() {
     assertEquals("", JavaNames.protobufJavaAccessor(""));
+  }
+
+  @Test
+  void usable_escapesReservedWordsAndTakenNames() {
+    for (String name : List.of("default", "class", "hashCode", "builder", "unknownFields")) {
+      assertEquals(name + "_", JavaNames.usable(name));
+    }
+  }
+
+  @Test
+  void usable_leavesOtherNamesAlone() {
+    for (String name : List.of("record", "tag", "in", "toKey", "Default")) {
+      assertEquals(name, JavaNames.usable(name));
+    }
+  }
+
+  @Test
+  void protobufJavaFieldAccessor_followsProtocsForbiddenNames() {
+    assertEquals("Class_", JavaNames.protobufJavaFieldAccessor("class"));
+    assertEquals("SerializedSize_", JavaNames.protobufJavaFieldAccessor("serialized_size"));
+    assertEquals("Default", JavaNames.protobufJavaFieldAccessor("default"));
   }
 }

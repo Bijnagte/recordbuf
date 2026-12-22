@@ -88,18 +88,19 @@ public record Oneof(
 
   /**
    * The one record component's Java name: the camel-cased proto name of the group. E.g. oneof
-   * {@code choice} -> {@code choice}; oneof {@code my_member} -> {@code myMember}.
+   * {@code choice} -> {@code choice}; oneof {@code my_member} -> {@code myMember}. A name a
+   * component cannot have gets a trailing underscore ({@link JavaNames#usable(String)}).
    */
   public String componentName() {
-    return JavaNames.camel(name);
+    return JavaNames.usable(JavaNames.camel(name));
   }
 
   /**
    * The oneof's JSON discriminator property, which is also its GraphQL field name: {@link
-   * #jsonOneof()} when set, else {@link #componentName()}.
+   * #jsonOneof()} when set, else the camel-cased proto name.
    */
   public String jsonProperty() {
-    return jsonOneof != null ? jsonOneof : componentName();
+    return jsonOneof != null ? jsonOneof : JavaNames.camel(name);
   }
 
   /**

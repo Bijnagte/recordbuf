@@ -350,9 +350,10 @@ final class JacksonLeafSurface {
       Set<String> javaNames,
       boolean micronautSerde) {
     String property = oneof.jsonProperty();
-    String method = oneof.componentName() + "Type";
+    String base = JavaNames.camel(oneof.name());
+    String method = base + "Type";
     for (int attempt = 1; javaNames.contains(method); attempt++) {
-      method = oneof.componentName() + "JsonType" + (attempt == 1 ? "" : attempt);
+      method = base + "JsonType" + (attempt == 1 ? "" : attempt);
     }
     javaNames.add(method);
 

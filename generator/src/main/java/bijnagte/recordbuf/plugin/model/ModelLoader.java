@@ -1,6 +1,5 @@
 package bijnagte.recordbuf.plugin.model;
 
-import bijnagte.recordbuf.codegen.source.JavaKeywords;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.FieldShape.ElementShape;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
@@ -45,21 +44,6 @@ import org.jspecify.annotations.Nullable;
  * stays a top-level field.
  */
 public final class ModelLoader {
-
-  /** Java names a record component cannot take; see {@link #requireFreeComponentName}. */
-  private static final Set<String> TAKEN_COMPONENT_NAMES =
-      Set.of(
-          "builder",
-          "clone",
-          "finalize",
-          "getClass",
-          "hashCode",
-          "notify",
-          "notifyAll",
-          "toBuilder",
-          "toByteArray",
-          "toString",
-          "wait");
 
   private final FileTable table;
   private final String javaPkgOf; // java package of the file being loaded, computed outside
@@ -307,8 +291,6 @@ public final class ModelLoader {
       }
     }
     fields = maybeExpandMaps(fields, m, protoScope);
-    // Only record components: a oneof member of one of these names compiles.
-    fields.forEach(f -> requireFreeComponentName("field", f.name(), f.javaName(), m.getName()));
     // Constraint applicability needs the final field shape, so it runs once maps are expanded (a
     // map is a repeated message field until then). Oneof members are checked alongside.
     fields.forEach(ModelLoader::requireApplicableConstraints);
@@ -336,8 +318,6 @@ public final class ModelLoader {
                 + od.getName()
                 + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
       }
-      requireUsableJavaName("oneof", od.getName(), JavaNames.camel(od.getName()), m.getName());
-      requireFreeComponentName("oneof", od.getName(), JavaNames.camel(od.getName()), m.getName());
       String ifaceName = JavaNames.cap(JavaNames.camel(od.getName()));
       requireUsableInterfaceName(m, type, od.getName(), ifaceName);
       TypeRef.Named ifaceRef = type.sub(ifaceName);
@@ -412,54 +392,6 @@ public final class ModelLoader {
       annotations.add(JavaAnnotation.from(option, element, i + 1, values.get(i)));
     }
     return List.copyOf(annotations);
-  }
-
-  /**
-   * Fails generation when a field or oneof would become a record component named by a Java reserved
-   * word ({@code default}, {@code package}, ...): the component name is spliced into the generated
-   * source as an identifier, so the output could not compile.
-   */
-  private void requireUsableJavaName(
-      String kind, String protoName, String javaName, String messageName) {
-    if (JavaKeywords.isReserved(javaName)) {
-      throw new IllegalArgumentException(
-          fileName
-              + ": message "
-              + messageName
-              + ": "
-              + kind
-              + " \""
-              + protoName
-              + "\" maps to the Java name \""
-              + javaName
-              + "\", a reserved word in Java; rename the "
-              + kind
-              + " (a field keeps its JSON name through json_name)");
-    }
-  }
-
-  /**
-   * Fails generation when a field or oneof would become a record component whose name the record
-   * already uses: a component Java forbids (JLS 8.10.3), or one whose accessor would clash with a
-   * generated no-argument method. The record writer checks the carrier components.
-   */
-  private void requireFreeComponentName(
-      String kind, String protoName, String javaName, String messageName) {
-    if (TAKEN_COMPONENT_NAMES.contains(javaName)) {
-      throw new IllegalArgumentException(
-          fileName
-              + ": message "
-              + messageName
-              + ": "
-              + kind
-              + " \""
-              + protoName
-              + "\" maps to the Java name \""
-              + javaName
-              + "\", which the generated record already uses; rename the "
-              + kind
-              + " (a field keeps its JSON name through json_name)");
-    }
   }
 
   /**
@@ -781,8 +713,7 @@ public final class ModelLoader {
 
   private Field loadField(
       DescriptorProto owner, FieldDescriptorProto f, String protoScope, List<Integer> path) {
-    String javaName = JavaNames.component(f.getName());
-    requireUsableJavaName("field", f.getName(), javaName, owner.getName());
+    String javaName = JavaNames.usable(JavaNames.component(f.getName()));
     FieldLabel label = label(f.getLabel());
 
     String typeUrl =

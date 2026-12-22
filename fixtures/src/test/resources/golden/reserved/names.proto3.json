@@ -1,0 +1,25 @@
+{
+  "default": "d",
+  "class": [1, 2],
+  "public": {
+    "package": "p"
+  },
+  "hashCode": "7",
+  "toString": "s",
+  "import": {
+    "k": {
+      "package": "i"
+    }
+  },
+  "builder": "b",
+  "toByteArray": true,
+  "tag": {
+    "t": 3
+  },
+  "in": {
+    "n": {
+      "package": "in"
+    }
+  },
+  "case": "c"
+}

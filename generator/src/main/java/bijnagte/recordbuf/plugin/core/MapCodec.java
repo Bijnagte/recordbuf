@@ -22,7 +22,7 @@ final class MapCodec implements FieldCodec {
   /** MAP encode: iterate the map's entry set, encode each entry via its entry codec. */
   @Override
   public Element writeSlot(Field f) {
-    String entryName = mapEntryName(f);
+    String entryName = RecordSourceMapping.mapEntryName(f);
     return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
             J.expr(
@@ -37,7 +37,7 @@ final class MapCodec implements FieldCodec {
   /** Size computation for a MAP field: mirrors {@link #writeSlot}. */
   @Override
   public Element sizeSlot(Field f) {
-    String entryName = mapEntryName(f);
+    String entryName = RecordSourceMapping.mapEntryName(f);
     return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
             J.expr(
@@ -64,7 +64,7 @@ final class MapCodec implements FieldCodec {
   /** Decode case for a MAP field: read the length-delimited entry, decode via its entry codec. */
   @Override
   public Case decodeCase(Field f) {
-    String entryName = mapEntryName(f);
+    String entryName = RecordSourceMapping.mapEntryName(f);
     String local = CodecTraits.local(f.javaName());
     int num = f.number();
     return J.caseArm(
@@ -113,13 +113,5 @@ final class MapCodec implements FieldCodec {
       return map;
     }
     throw new UnsupportedOperationException("not a map field: " + f.name());
-  }
-
-  /** The entry record name for a MAP field: <CapitalizedFieldName>Entry. */
-  private static String mapEntryName(Field f) {
-    String javaName = CodecTraits.local(f.javaName());
-    String entryName =
-        javaName.isEmpty() ? "" : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1);
-    return entryName + "Entry";
   }
 }

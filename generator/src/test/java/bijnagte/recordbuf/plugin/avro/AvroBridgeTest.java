@@ -307,6 +307,21 @@ class AvroBridgeTest {
   }
 
   @Test
+  void aFieldNamedLikeAnAccessorOfTheSpecificClassFailsNamingFileMessageAndField() {
+    AvroBridge bridge = new AvroBridge(avsc -> List.of());
+    Message holder =
+        message("Holder", "a", List.of(field("unknown_fields", 1, "string")), List.of());
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> bridge.emit(file("a.proto", "a", holder), context()));
+
+    String text = Objects.requireNonNull(e.getMessage());
+    assertTrue(text.contains("a.proto: message Holder: \"unknown_fields\""), text);
+  }
+
+  @Test
   void aSchemaTheAvroParserRejectsFailsTheRunInsteadOfSkippingTheClasses() {
     AvroBridge bridge =
         new AvroBridge(avsc -> {

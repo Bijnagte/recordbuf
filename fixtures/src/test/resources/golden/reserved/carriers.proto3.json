@@ -1,0 +1,8 @@
+{
+  "unknownFields": "u",
+  "jsonExtras": ["x", "y"],
+  "serializedSize": 9,
+  "allFields": {
+    "a": "b"
+  }
+}
