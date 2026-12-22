@@ -7,6 +7,7 @@ import java.util.Map;
 import bijnagte.recordbuf.runtime.DecodeScope;
 import bijnagte.recordbuf.runtime.Decoder;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
+import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
@@ -45,7 +46,7 @@ public record LegacyPet(
     if (unknownFields == null) {
       unknownFields = UnknownFields.empty();
     }
-    jsonExtras = new LinkedHashMap<>(jsonExtras == null ? new LinkedHashMap<>() : jsonExtras);
+    jsonExtras = jsonExtras == null ? new LinkedHashMap<>() : new LinkedHashMap<>(jsonExtras);
   }
 
   /**
@@ -137,28 +138,46 @@ public record LegacyPet(
     private LegacyPetCodec() {}
 
     public static byte[] encode(LegacyPet v) throws IOException {
-      int size = getSerializedSize(v);
+      var sizes = new SizeCache();
+      int size = bodySize(v, sizes);
       byte[] buf = new byte[size];
       var out = CodedOutputStream.newInstance(buf);
-      writeBody(out, v);
+      writeBody(out, v, sizes);
       out.checkNoSpaceLeft();
       return buf;
     }
 
     public static void encodeTo(CodedOutputStream out, int fieldNum, LegacyPet v)
         throws IOException {
-      int size = getSerializedSize(v);
+      var sizes = new SizeCache();
+      int size = bodySize(v, sizes);
       out.writeTag(fieldNum, 2);
       out.writeUInt32NoTag(size);
-      writeBody(out, v);
+      writeBody(out, v, sizes);
     }
 
-    private static void writeBody(CodedOutputStream out, LegacyPet v) throws IOException {
+    public static int nestedSize(LegacyPet v, SizeCache sizes) throws IOException {
+      int slot = sizes.reserve();
+      int size = bodySize(v, sizes);
+      sizes.set(slot, size);
+      return size;
+    }
+
+    public static void writeNested(
+        CodedOutputStream out, int fieldNum, LegacyPet v, SizeCache sizes) throws IOException {
+      out.writeTag(fieldNum, 2);
+      out.writeUInt32NoTag(sizes.next());
+      writeBody(out, v, sizes);
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static void writeBody(CodedOutputStream out, LegacyPet v, SizeCache sizes)
+        throws IOException {
       if (v.petId() != null) {
-        LegacyPetId.LegacyPetIdCodec.encodeTo(out, 1, v.petId());
+        LegacyPetId.LegacyPetIdCodec.writeNested(out, 1, v.petId(), sizes);
       }
       if (v.data() != null) {
-        LegacyPetData.LegacyPetDataCodec.encodeTo(out, 2, v.data());
+        LegacyPetData.LegacyPetDataCodec.writeNested(out, 2, v.data(), sizes);
       }
 // --8<-- [start:encode]
       if (!v.unknownFields().isEmpty()) {
@@ -168,12 +187,17 @@ public record LegacyPet(
     }
 
     public static int getSerializedSize(LegacyPet v) throws IOException {
+      return bodySize(v, new SizeCache());
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static int bodySize(LegacyPet v, SizeCache sizes) throws IOException {
       int size = 0;
       if (v.petId() != null) {
-        size += Wire.lenDelimSize(1, LegacyPetId.LegacyPetIdCodec.getSerializedSize(v.petId()));
+        size += Wire.lenDelimSize(1, LegacyPetId.LegacyPetIdCodec.nestedSize(v.petId(), sizes));
       }
       if (v.data() != null) {
-        size += Wire.lenDelimSize(2, LegacyPetData.LegacyPetDataCodec.getSerializedSize(v.data()));
+        size += Wire.lenDelimSize(2, LegacyPetData.LegacyPetDataCodec.nestedSize(v.data(), sizes));
       }
       size += v.unknownFields().getSerializedSize();
       return size;

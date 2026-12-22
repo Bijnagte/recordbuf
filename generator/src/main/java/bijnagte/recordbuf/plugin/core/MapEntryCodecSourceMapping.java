@@ -4,12 +4,14 @@ import bijnagte.recordbuf.codegen.source.Case;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.J;
+import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WireScalar;
+import java.util.List;
 
 /**
  * Maps a map field's entry to the nested {@code <Entry>Codec} class of its entry record. The entry
@@ -48,6 +50,12 @@ final class MapEntryCodecSourceMapping {
                 ? FormatConversions.formatWrite(map.key().formatJavaType(), J.raw("v.key()"))
                 : J.raw("v.key()");
 
+    // A message value is sized through the size cache, so those entries take the cached forms.
+    List<Method> encoding =
+        map.value() instanceof FieldShape.Message
+            ? messageValueEncoding(entryRef, f, map, keyWire, keyArg)
+            : plainEncoding(entryRef, f, map, keyWire, keyArg);
+
     return J.classType(entryRef.sub(codecName))
         .javadoc(
             GeneratedDocs.generated(
@@ -56,54 +64,7 @@ final class MapEntryCodecSourceMapping {
         .static_()
         .final_()
         .constructor(J.constructor().private_().build())
-        .method(
-            J.method("encode")
-                .public_()
-                .static_()
-                .returns(TypeRef.BYTES)
-                .param(entryRef, "v")
-                .thrown(TypeRef.IO_EXCEPTION)
-                .body(
-                    J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
-                    J.local(TypeRef.BYTES, "buf", "new byte[size]"),
-                    J.var("out", "@T0.newInstance(buf)", TypeRefs.CODED_OUTPUT_STREAM),
-                    J.expr("writeBody(out, v)"),
-                    J.ret("buf"))
-                .build())
-        .method(
-            J.method("encodeTo")
-                .public_()
-                .static_()
-                .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
-                .param(TypeRef.Primitive.INT, "fieldNum")
-                .param(entryRef, "v")
-                .thrown(TypeRef.IO_EXCEPTION)
-                .body(
-                    J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
-                    J.expr("out.writeTag(fieldNum, 2)"),
-                    J.expr("out.writeUInt32NoTag(size)"),
-                    J.expr("writeBody(out, v)"))
-                .build())
-        .method(
-            J.method("writeBody")
-                .private_()
-                .static_()
-                .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
-                .param(entryRef, "v")
-                .thrown(TypeRef.IO_EXCEPTION)
-                .body(
-                    J.expr("out.@N0(1, @E1)", ScalarCodec.encodeCall(keyWire), keyArg),
-                    entryValueEncode(f, map))
-                .build())
-        .method(
-            J.method("getSerializedSize")
-                .public_()
-                .static_()
-                .returns(TypeRef.Primitive.INT)
-                .param(entryRef, "v")
-                .thrown(TypeRef.IO_EXCEPTION)
-                .body(mapEntrySizeBody(f, map, keyWire, keyArg))
-                .build())
+        .method(encoding.toArray(new Method[0]))
         // A map entry is not a nesting level (protobuf-java counts only the value message), so its
         // decode is the plain body, not a DecodeScope delegate.
         .method(
@@ -136,6 +97,113 @@ final class MapEntryCodecSourceMapping {
         .build();
   }
 
+  /** The encode methods of an entry whose value needs no size cache. */
+  private static List<Method> plainEncoding(
+      TypeRef.Named entryRef, Field f, FieldShape.Map map, WireScalar keyWire, RawExpr keyArg) {
+    return List.of(
+        J.method("encode")
+            .public_()
+            .static_()
+            .returns(TypeRef.BYTES)
+            .param(entryRef, "v")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(
+                J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+                J.local(TypeRef.BYTES, "buf", "new byte[size]"),
+                J.var("out", "@T0.newInstance(buf)", TypeRefs.CODED_OUTPUT_STREAM),
+                J.expr("writeBody(out, v)"),
+                J.ret("buf"))
+            .build(),
+        J.method("encodeTo")
+            .public_()
+            .static_()
+            .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
+            .param(TypeRef.Primitive.INT, "fieldNum")
+            .param(entryRef, "v")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(
+                J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+                J.expr("out.writeTag(fieldNum, 2)"),
+                J.expr("out.writeUInt32NoTag(size)"),
+                J.expr("writeBody(out, v)"))
+            .build(),
+        J.method("writeBody")
+            .private_()
+            .static_()
+            .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
+            .param(entryRef, "v")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(
+                J.expr("out.@N0(1, @E1)", ScalarCodec.encodeCall(keyWire), keyArg),
+                entryValueEncode(f, map))
+            .build(),
+        J.method("getSerializedSize")
+            .public_()
+            .static_()
+            .returns(TypeRef.Primitive.INT)
+            .param(entryRef, "v")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(mapEntrySizeBody(f, map, keyWire, keyArg))
+            .build());
+  }
+
+  /** The encode methods of a message-valued entry: the same shape as a message codec's. */
+  private static List<Method> messageValueEncoding(
+      TypeRef.Named entryRef, Field f, FieldShape.Map map, WireScalar keyWire, RawExpr keyArg) {
+    return List.of(
+        J.method("encode")
+            .public_()
+            .static_()
+            .returns(TypeRef.BYTES)
+            .param(entryRef, "v")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(
+                J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
+                J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
+                J.local(TypeRef.BYTES, "buf", "new byte[size]"),
+                J.var("out", "@T0.newInstance(buf)", TypeRefs.CODED_OUTPUT_STREAM),
+                J.expr("writeBody(out, v, sizes)"),
+                J.ret("buf"))
+            .build(),
+        J.method("encodeTo")
+            .public_()
+            .static_()
+            .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
+            .param(TypeRef.Primitive.INT, "fieldNum")
+            .param(entryRef, "v")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(
+                J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
+                J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
+                J.expr("out.writeTag(fieldNum, 2)"),
+                J.expr("out.writeUInt32NoTag(size)"),
+                J.expr("writeBody(out, v, sizes)"))
+            .build(),
+        CodecSourceMapping.nestedSize(entryRef),
+        CodecSourceMapping.writeNested(entryRef),
+        J.method("writeBody")
+            .private_()
+            .static_()
+            .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
+            .param(entryRef, "v")
+            .param(TypeRefs.SIZE_CACHE, "sizes")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(
+                J.expr("out.@N0(1, @E1)", ScalarCodec.encodeCall(keyWire), keyArg),
+                entryValueEncode(f, map))
+            .build(),
+        CodecSourceMapping.getSerializedSize(entryRef),
+        J.method("bodySize")
+            .private_()
+            .static_()
+            .returns(TypeRef.Primitive.INT)
+            .param(entryRef, "v")
+            .param(TypeRefs.SIZE_CACHE, "sizes")
+            .thrown(TypeRef.IO_EXCEPTION)
+            .body(mapEntrySizeBody(f, map, keyWire, keyArg))
+            .build());
+  }
+
   private static FieldShape.Map mapShape(Field f) {
     if (f.shape() instanceof FieldShape.Map map) {
       return map;
@@ -160,7 +228,7 @@ final class MapEntryCodecSourceMapping {
       // every level of maps nested in messages.
       case FieldShape.Message _ ->
           J.ret(
-              "@E0 + @T1.lenDelimSize(2, @T2.getSerializedSize(v.value()))",
+              "@E0 + @T1.lenDelimSize(2, @T2.nestedSize(v.value(), sizes))",
               keySize,
               TypeRefs.WIRE,
               entryValueCodec(f));
@@ -192,7 +260,8 @@ final class MapEntryCodecSourceMapping {
   /** The entry encoder's write of the value (field 2), which is written unconditionally. */
   private static Element entryValueEncode(Field f, FieldShape.Map map) {
     return switch (map.value()) {
-      case FieldShape.Message _ -> J.expr("@T0.encodeTo(out, 2, v.value())", entryValueCodec(f));
+      case FieldShape.Message _ ->
+          J.expr("@T0.writeNested(out, 2, v.value(), sizes)", entryValueCodec(f));
       case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
       case FieldShape.Enum _ -> J.expr("out.writeEnum(2, v.value().getNumber())");
       case FieldShape.Scalar value -> {

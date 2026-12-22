@@ -10,6 +10,7 @@ import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.runtime.DecodeScope;
 import bijnagte.recordbuf.runtime.Decoder;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
+import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.format.FormatRegistry;
@@ -55,7 +56,7 @@ public record PetId(
     if (unknownFields == null) {
       unknownFields = UnknownFields.empty();
     }
-    jsonExtras = new LinkedHashMap<>(jsonExtras == null ? new LinkedHashMap<>() : jsonExtras);
+    jsonExtras = jsonExtras == null ? new LinkedHashMap<>() : new LinkedHashMap<>(jsonExtras);
   }
 
   /**
@@ -158,22 +159,40 @@ public record PetId(
     private PetIdCodec() {}
 
     public static byte[] encode(PetId v) throws IOException {
-      int size = getSerializedSize(v);
+      var sizes = new SizeCache();
+      int size = bodySize(v, sizes);
       byte[] buf = new byte[size];
       var out = CodedOutputStream.newInstance(buf);
-      writeBody(out, v);
+      writeBody(out, v, sizes);
       out.checkNoSpaceLeft();
       return buf;
     }
 
     public static void encodeTo(CodedOutputStream out, int fieldNum, PetId v) throws IOException {
-      int size = getSerializedSize(v);
+      var sizes = new SizeCache();
+      int size = bodySize(v, sizes);
       out.writeTag(fieldNum, 2);
       out.writeUInt32NoTag(size);
-      writeBody(out, v);
+      writeBody(out, v, sizes);
     }
 
-    private static void writeBody(CodedOutputStream out, PetId v) throws IOException {
+    public static int nestedSize(PetId v, SizeCache sizes) throws IOException {
+      int slot = sizes.reserve();
+      int size = bodySize(v, sizes);
+      sizes.set(slot, size);
+      return size;
+    }
+
+    public static void writeNested(CodedOutputStream out, int fieldNum, PetId v, SizeCache sizes)
+        throws IOException {
+      out.writeTag(fieldNum, 2);
+      out.writeUInt32NoTag(sizes.next());
+      writeBody(out, v, sizes);
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static void writeBody(CodedOutputStream out, PetId v, SizeCache sizes)
+        throws IOException {
       if (v.id() != null) {
         out.writeString(1, FormatRegistry.format(UUID.class).format(v.id()));
       }
@@ -183,6 +202,11 @@ public record PetId(
     }
 
     public static int getSerializedSize(PetId v) throws IOException {
+      return bodySize(v, new SizeCache());
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static int bodySize(PetId v, SizeCache sizes) throws IOException {
       int size = 0;
       if (v.id() != null) {
         size += Wire.lenDelimSize(1, FormatRegistry.format(UUID.class).wireBytes(v.id()));

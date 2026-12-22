@@ -26,7 +26,9 @@ final class MapCodec implements FieldCodec {
     return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
             J.expr(
-                "@N1.@N1Codec.encodeTo(out, @L0, new @N1(_e.getKey(), _e.getValue()))",
+                holdsMessages(f)
+                    ? "@N1.@N1Codec.writeNested(out, @L0, new @N1(_e.getKey(), _e.getValue()), sizes)"
+                    : "@N1.@N1Codec.encodeTo(out, @L0, new @N1(_e.getKey(), _e.getValue()))",
                 f.number(),
                 entryName))
         .build();
@@ -39,11 +41,19 @@ final class MapCodec implements FieldCodec {
     return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.getSerializedSize(new @N1(_e.getKey(),"
-                    + " _e.getValue())))",
+                holdsMessages(f)
+                    ? "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.nestedSize(new @N1(_e.getKey(),"
+                        + " _e.getValue()), sizes))"
+                    : "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.getSerializedSize(new @N1("
+                        + "_e.getKey(), _e.getValue())))",
                 f.number(),
                 entryName))
         .build();
+  }
+
+  /** Whether the map's values are messages, which the entry sizes through the size cache. */
+  private static boolean holdsMessages(Field f) {
+    return f.shape() instanceof FieldShape.Map map && map.value() instanceof FieldShape.Message;
   }
 
   @Override

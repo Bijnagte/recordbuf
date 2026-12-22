@@ -12,6 +12,7 @@ import bijnagte.recordbuf.runtime.CodecDefaults;
 import bijnagte.recordbuf.runtime.DecodeScope;
 import bijnagte.recordbuf.runtime.Decoder;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
+import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
@@ -63,7 +64,7 @@ public record PetData(
     if (unknownFields == null) {
       unknownFields = UnknownFields.empty();
     }
-    jsonExtras = new LinkedHashMap<>(jsonExtras == null ? new LinkedHashMap<>() : jsonExtras);
+    jsonExtras = jsonExtras == null ? new LinkedHashMap<>() : new LinkedHashMap<>(jsonExtras);
   }
 // --8<-- [end:constructor]
 
@@ -266,33 +267,51 @@ public record PetData(
     private PetDataCodec() {}
 
     public static byte[] encode(PetData v) throws IOException {
-      int size = getSerializedSize(v);
+      var sizes = new SizeCache();
+      int size = bodySize(v, sizes);
       byte[] buf = new byte[size];
       var out = CodedOutputStream.newInstance(buf);
-      writeBody(out, v);
+      writeBody(out, v, sizes);
       out.checkNoSpaceLeft();
       return buf;
     }
 
     public static void encodeTo(CodedOutputStream out, int fieldNum, PetData v) throws IOException {
-      int size = getSerializedSize(v);
+      var sizes = new SizeCache();
+      int size = bodySize(v, sizes);
       out.writeTag(fieldNum, 2);
       out.writeUInt32NoTag(size);
-      writeBody(out, v);
+      writeBody(out, v, sizes);
     }
 
-    private static void writeBody(CodedOutputStream out, PetData v) throws IOException {
+    public static int nestedSize(PetData v, SizeCache sizes) throws IOException {
+      int slot = sizes.reserve();
+      int size = bodySize(v, sizes);
+      sizes.set(slot, size);
+      return size;
+    }
+
+    public static void writeNested(CodedOutputStream out, int fieldNum, PetData v, SizeCache sizes)
+        throws IOException {
+      out.writeTag(fieldNum, 2);
+      out.writeUInt32NoTag(sizes.next());
+      writeBody(out, v, sizes);
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static void writeBody(CodedOutputStream out, PetData v, SizeCache sizes)
+        throws IOException {
       if (!v.name().isEmpty()) {
         out.writeString(1, v.name());
       }
       if (v.kind() instanceof Dog d_) {
-        Dog.DogCodec.encodeTo(out, 2, d_);
+        Dog.DogCodec.writeNested(out, 2, d_, sizes);
       }
       if (v.kind() instanceof Cat c_) {
-        Cat.CatCodec.encodeTo(out, 3, c_);
+        Cat.CatCodec.writeNested(out, 3, c_, sizes);
       }
       if (v.kind() instanceof Bird b_) {
-        Bird.BirdCodec.encodeTo(out, 4, b_);
+        Bird.BirdCodec.writeNested(out, 4, b_, sizes);
       }
       if (v.status() != null && v.status().getNumber() != 0) {
         out.writeEnum(5, v.status().getNumber());
@@ -309,18 +328,23 @@ public record PetData(
     }
 
     public static int getSerializedSize(PetData v) throws IOException {
+      return bodySize(v, new SizeCache());
+    }
+
+    @SuppressWarnings("UnusedVariable")
+    private static int bodySize(PetData v, SizeCache sizes) throws IOException {
       int size = 0;
       if (!v.name().isEmpty()) {
         size += CodedOutputStream.computeStringSize(1, v.name());
       }
       if (v.kind() instanceof Dog d_) {
-        size += Wire.lenDelimSize(2, Dog.DogCodec.getSerializedSize(d_));
+        size += Wire.lenDelimSize(2, Dog.DogCodec.nestedSize(d_, sizes));
       }
       if (v.kind() instanceof Cat c_) {
-        size += Wire.lenDelimSize(3, Cat.CatCodec.getSerializedSize(c_));
+        size += Wire.lenDelimSize(3, Cat.CatCodec.nestedSize(c_, sizes));
       }
       if (v.kind() instanceof Bird b_) {
-        size += Wire.lenDelimSize(4, Bird.BirdCodec.getSerializedSize(b_));
+        size += Wire.lenDelimSize(4, Bird.BirdCodec.nestedSize(b_, sizes));
       }
       if (v.status() != null && v.status().getNumber() != 0) {
         size += CodedOutputStream.computeInt32Size(5, v.status().getNumber());

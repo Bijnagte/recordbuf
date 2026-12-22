@@ -50,13 +50,13 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Element writeValue(Field f, RawExpr value) {
-    return J.expr("@T0.encodeTo(out, @L1, @E2)", codecRef(f), f.number(), value);
+    return J.expr("@T0.writeNested(out, @L1, @E2, sizes)", codecRef(f), f.number(), value);
   }
 
   @Override
   public Element sizeValue(Field f, RawExpr value) {
     return J.expr(
-        "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(@E2))",
+        "size += Wire.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
         f.number(),
         codecRef(f),
         value);
@@ -73,14 +73,16 @@ final class MessageCodec implements FieldCodec {
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
   private static Element emitMessageEncode(Field f) {
     return J.ifThen("v.@N0() != null", f.javaName())
-        .body(J.expr("@T1.encodeTo(out, @L0, v.@N2())", f.number(), codecRef(f), f.javaName()))
+        .body(
+            J.expr(
+                "@T1.writeNested(out, @L0, v.@N2(), sizes)", f.number(), codecRef(f), f.javaName()))
         .build();
   }
 
   /** Repeated MESSAGE encode: one encodeTo per element. */
   private static Element emitRepeatedMessageEncode(Field f) {
     return J.forEachVar("_m", "@E0", CodecTraits.accessor(f.javaName()))
-        .body(J.expr("@T1.encodeTo(out, @L0, _m)", f.number(), codecRef(f)))
+        .body(J.expr("@T1.writeNested(out, @L0, _m, sizes)", f.number(), codecRef(f)))
         .build();
   }
 
@@ -89,7 +91,7 @@ final class MessageCodec implements FieldCodec {
     return J.ifThen("@E0 != null", getter)
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(@E2))",
+                "size += Wire.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
                 f.number(),
                 codecRef(f),
                 getter))
@@ -100,7 +102,7 @@ final class MessageCodec implements FieldCodec {
     return J.forEachVar("_m", "@E0", CodecTraits.accessor(f.javaName()))
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @T1.getSerializedSize(_m))",
+                "size += Wire.lenDelimSize(@L0, @T1.nestedSize(_m, sizes))",
                 f.number(),
                 codecRef(f)))
         .build();

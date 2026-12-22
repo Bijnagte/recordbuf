@@ -70,8 +70,10 @@ public final class CodecSourceMapping {
         .constructor(J.constructor().private_().build())
         .method(encode(m))
         .method(encodeTo(m))
+        .method(nestedSize(m.type()), writeNested(m.type()))
         .method(writeBody(m))
-        .method(getSerializedSize(m))
+        .method(getSerializedSize(m.type()))
+        .method(bodySize(m))
         .method(chunkParts(m).toArray(new Method[0]))
         .method(scopedDecode(m.type(), codecType).toArray(new Method[0]))
         .method(decodeParts(m).toArray(new Method[0]))
@@ -91,10 +93,11 @@ public final class CodecSourceMapping {
         .param(m.type(), "v")
         .thrown(TypeRef.IO_EXCEPTION)
         .body(
-            J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+            J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
+            J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
             J.local(TypeRef.BYTES, "buf", "new byte[size]"),
             J.var("out", "@T0.newInstance(buf)", TypeRefs.CODED_OUTPUT_STREAM),
-            J.expr("writeBody(out, v)"),
+            J.expr("writeBody(out, v, sizes)"),
             J.expr("out.checkNoSpaceLeft()"),
             J.ret("buf"))
         .build();
@@ -136,10 +139,12 @@ public final class CodecSourceMapping {
     for (int i = 0; i * CodecTraits.CHUNK_SLOTS < w.size(); i++) {
       var write =
           J.method("writeBodyPart" + i)
+              .annotation(J.suppressWarnings("UnusedVariable"))
               .private_()
               .static_()
               .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
               .param(m.type(), "v")
+              .param(TypeRefs.SIZE_CACHE, "sizes")
               .thrown(TypeRef.IO_EXCEPTION);
       for (EncodeSlot slot :
           w.subList(
@@ -152,10 +157,12 @@ public final class CodecSourceMapping {
     for (int i = 0; i * CodecTraits.CHUNK_SLOTS < z.size(); i++) {
       var size =
           J.method("sizePart" + i)
+              .annotation(J.suppressWarnings("UnusedVariable"))
               .private_()
               .static_()
               .returns(TypeRef.Primitive.INT)
               .param(m.type(), "v")
+              .param(TypeRefs.SIZE_CACHE, "sizes")
               .thrown(TypeRef.IO_EXCEPTION)
               .body(J.local(TypeRef.Primitive.INT, "size", "0"));
       for (EncodeSlot slot :
@@ -183,10 +190,48 @@ public final class CodecSourceMapping {
         .param(m.type(), "v")
         .thrown(TypeRef.IO_EXCEPTION)
         .body(
-            J.local(TypeRef.Primitive.INT, "size", "getSerializedSize(v)"),
+            J.var("sizes", "new @T0()", TypeRefs.SIZE_CACHE),
+            J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
             J.expr("out.writeTag(fieldNum, 2)"),
             J.expr("out.writeUInt32NoTag(size)"),
-            J.expr("writeBody(out, v)"))
+            J.expr("writeBody(out, v, sizes)"))
+        .build();
+  }
+
+  /**
+   * The {@code int nestedSize(Message v, SizeCache sizes)} method: the body size of a nested
+   * message, recorded for {@code writeNested}.
+   */
+  static Method nestedSize(TypeRef type) {
+    return J.method("nestedSize")
+        .public_()
+        .static_()
+        .returns(TypeRef.Primitive.INT)
+        .param(type, "v")
+        .param(TypeRefs.SIZE_CACHE, "sizes")
+        .thrown(TypeRef.IO_EXCEPTION)
+        .body(
+            J.local(TypeRef.Primitive.INT, "slot", "sizes.reserve()"),
+            J.local(TypeRef.Primitive.INT, "size", "bodySize(v, sizes)"),
+            J.expr("sizes.set(slot, size)"),
+            J.ret("size"))
+        .build();
+  }
+
+  /** The nested write matching {@code nestedSize}: the length prefix comes from the cache. */
+  static Method writeNested(TypeRef type) {
+    return J.method("writeNested")
+        .public_()
+        .static_()
+        .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
+        .param(TypeRef.Primitive.INT, "fieldNum")
+        .param(type, "v")
+        .param(TypeRefs.SIZE_CACHE, "sizes")
+        .thrown(TypeRef.IO_EXCEPTION)
+        .body(
+            J.expr("out.writeTag(fieldNum, 2)"),
+            J.expr("out.writeUInt32NoTag(sizes.next())"),
+            J.expr("writeBody(out, v, sizes)"))
         .build();
   }
 
@@ -197,10 +242,13 @@ public final class CodecSourceMapping {
   private static Method writeBody(Message m) {
     var method =
         J.method("writeBody")
+            // Unused when the message has no nested message.
+            .annotation(J.suppressWarnings("UnusedVariable"))
             .private_()
             .static_()
             .param(TypeRefs.CODED_OUTPUT_STREAM, "out")
             .param(m.type(), "v")
+            .param(TypeRefs.SIZE_CACHE, "sizes")
             .thrown(TypeRef.IO_EXCEPTION);
 
     List<EncodeSlot> slots = writeSlots(m);
@@ -213,7 +261,7 @@ public final class CodecSourceMapping {
       // (HugeMethodLimit), so split the field writes into bounded private parts that the main
       // method calls in order.
       for (int i = 0; i * CodecTraits.CHUNK_SLOTS < slots.size(); i++) {
-        method.body(J.expr("writeBodyPart@L0(out, v)", i));
+        method.body(J.expr("writeBodyPart@L0(out, v, sizes)", i));
       }
     }
 
@@ -226,14 +274,28 @@ public final class CodecSourceMapping {
     return method.build();
   }
 
-  /** The {@code int getSerializedSize(Message v)} method body. */
-  private static Method getSerializedSize(Message m) {
+  /** The public {@code int getSerializedSize(Message v)} method. */
+  static Method getSerializedSize(TypeRef type) {
+    return J.method("getSerializedSize")
+        .public_()
+        .static_()
+        .returns(TypeRef.Primitive.INT)
+        .param(type, "v")
+        .thrown(TypeRef.IO_EXCEPTION)
+        .body(J.ret("bodySize(v, new @T0())", TypeRefs.SIZE_CACHE))
+        .build();
+  }
+
+  /** The {@code int bodySize(Message v, SizeCache sizes)} method body. */
+  private static Method bodySize(Message m) {
     var method =
-        J.method("getSerializedSize")
-            .public_()
+        J.method("bodySize")
+            .annotation(J.suppressWarnings("UnusedVariable"))
+            .private_()
             .static_()
             .returns(TypeRef.Primitive.INT)
             .param(m.type(), "v")
+            .param(TypeRefs.SIZE_CACHE, "sizes")
             .thrown(TypeRef.IO_EXCEPTION)
             .body(J.local(TypeRef.Primitive.INT, "size", "0"));
 
@@ -244,7 +306,7 @@ public final class CodecSourceMapping {
       }
     } else {
       for (int i = 0; i * CodecTraits.CHUNK_SLOTS < slots.size(); i++) {
-        method.body(J.expr("size += sizePart@L0(v)", i));
+        method.body(J.expr("size += sizePart@L0(v, sizes)", i));
       }
     }
 

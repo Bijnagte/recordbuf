@@ -48,7 +48,7 @@ class MapEntryCodecSourceMappingTest {
                     TypeRef.named(PKG, "Holder").sub("ChildrenEntry"), messageValued),
                 Set.of()));
 
-    assertEquals(1, codec.split("getSerializedSize\\(v\\.value\\(\\)\\)", -1).length - 1, codec);
+    assertEquals(1, codec.split("nestedSize\\(v\\.value\\(\\), sizes\\)", -1).length - 1, codec);
   }
 
   @Test
