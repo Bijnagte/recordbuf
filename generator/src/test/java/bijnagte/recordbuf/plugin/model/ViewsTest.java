@@ -458,16 +458,6 @@ class ViewsTest {
   }
 
   @Test
-  void leafNamedLikeACarrierFails() {
-    DescriptorProto.Builder data = message("PetData", stringField("unknown_fields", 1));
-    DescriptorProto.Builder pet = message("Pet", flat("data", 1, "PetData"));
-
-    String m = failureOf(file(SHOP, null, data, pet));
-
-    assertTrue(m.contains("\"unknownFields\"") && m.contains("carrier"), m);
-  }
-
-  @Test
   void fieldNamedLikeAViewSubBuilderFails() {
     DescriptorProto.Builder data = message("PetData", stringField("name", 1));
     DescriptorProto.Builder pet =
@@ -649,12 +639,12 @@ class ViewsTest {
   @Test
   void everyConflictIsListedInOneFailure() {
     DescriptorProto.Builder node = message("Node", flat("next", 1, "Node"));
-    DescriptorProto.Builder data = message("PetData", stringField("jsonExtras", 1));
+    DescriptorProto.Builder data = message("PetData", stringField("to_key", 1));
     DescriptorProto.Builder pet = message("Pet", flat("data", 1, "PetData"));
 
     String m = failureOf(file(SHOP, null, node, data, pet));
 
-    assertTrue(m.contains("cycle") && m.contains("\"jsonExtras\""), m);
+    assertTrue(m.contains("cycle") && m.contains("\"toKey\""), m);
   }
 
   // --- R30 ---

@@ -63,10 +63,24 @@ A oneof's sealed interface is nested in the record, so generation fails when its
 of the record or an enclosing record, of a nested message or enum, or `Builder` (`message Choice`
 with `oneof choice`). Rename the oneof.
 
-It also fails for a field or oneof whose Java name the record already uses: `builder`, `clone`,
-`finalize`, `getClass`, `hashCode`, `notify`, `notifyAll`, `toBuilder`, `toByteArray`, `toString`,
-`unknownFields`, `wait`, and `jsonExtras` with the Jackson surface. A oneof member may use these
-names. A renamed field keeps its JSON name through `json_name`.
+## Names a component cannot have
+
+A field or oneof keeps its proto name even when Java does not allow it as a record component. The
+component, its accessor and its builder setter get a trailing underscore: `string default = 1;` is
+`default_()`, and `hash_code` is `hashCode_()`. This applies to Java's reserved words, and to
+`builder`, `clone`, `finalize`, `getClass`, `hashCode`, `jsonExtras`, `notify`, `notifyAll`, `toBuilder`,
+`toByteArray`, `toString`, `unknownFields` and `wait`. Only the Java name changes: the wire, JSON,
+GraphQL and Avro names stay the proto's. A violation path uses the Java name.
+
+Three names still need your help, because another library uses them:
+
+- A field with the JSON name `jsonExtras` (such as `json_extras`) fails generation with the Jackson
+  surface on, because Jackson would leave it out of the JSON. Rename it there with
+  `(recordbuf.json_name)`.
+- With `avro_mode=native`, `unknown_fields` and `class_schema` fail generation: Avro's own class already
+  has those accessors.
+- With Avro on, a field spelled `unknownFields` in the proto fails generation, because the Avro schema
+  has a field of that name. `unknown_fields` is fine.
 
 The plugin speaks the standard protoc plugin protocol: it reads a `CodeGeneratorRequest` from
 stdin and writes a `CodeGeneratorResponse` to stdout. Generation errors go in the response's

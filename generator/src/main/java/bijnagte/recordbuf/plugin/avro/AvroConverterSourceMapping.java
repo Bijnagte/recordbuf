@@ -24,6 +24,9 @@ import bijnagte.recordbuf.plugin.types.WellKnownType;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
+import org.apache.avro.Schema;
+import org.apache.avro.compiler.specific.SpecificCompiler;
 
 /**
  * Maps a top-level message's Avro {@code <X>AvroConverter} (record &harr; Avro-specific-record
@@ -48,6 +51,8 @@ import java.util.Set;
  * cannot convert fails loud.
  */
 public final class AvroConverterSourceMapping {
+  /** The accessors, without {@code get}, that a field must not need in native mode. */
+  private static final Set<String> TAKEN_ACCESSORS = Set.of("ClassSchema", "UnknownFields");
 
   /**
    * Whether the WKT's Avro value is the record's value as it is (a number, a Timestamp's Instant, a
@@ -103,6 +108,7 @@ public final class AvroConverterSourceMapping {
       String recordPkg,
       AvroRegistry registry,
       Formatter formatter) {
+    requireFreeAccessors(protoFile, message);
     TypeRef.Named recordClass = message.type();
     TypeRef.Named avroSpecific = TypeRef.named(specificRecordPkg, avroName);
     String className = avroName + "Converter";
@@ -175,7 +181,7 @@ public final class AvroConverterSourceMapping {
 
   private static Element toRecordField(
       Field f, String param, String builder, AvroRegistry registry, String specificRecordPkg) {
-    RawExpr getter = call(member(param, "get" + cap(f.javaName())));
+    RawExpr getter = call(member(param, "get" + accessorStem(f.name())));
     String var = member(builder, f.javaName());
 
     // A node-typed dynamic WKT on a jackson-enabled file round-trips as the shared envelope record
@@ -592,7 +598,7 @@ public final class AvroConverterSourceMapping {
 
   private static Element oneofToRecord(
       Oneof oneof, String param, String builder, AvroRegistry registry, String specificRecordPkg) {
-    RawExpr getter = call(member(param, "get" + cap(oneof.componentName())));
+    RawExpr getter = call(member(param, "get" + accessorStem(oneof.name())));
     String var = member(builder, oneof.componentName());
     If.Builder b = J.ifThen("@E0 == null", getter).body(J.expr("@N0(null)", var));
     // Message members each ride their own specific-record subtype in the Avro union; the
@@ -902,7 +908,7 @@ public final class AvroConverterSourceMapping {
 
   private static Element fromRecordField(
       Field f, String param, String record, AvroRegistry registry, String specificRecordPkg) {
-    String setter = member(param, "set" + cap(f.javaName()));
+    String setter = member(param, "set" + accessorStem(f.name()));
     RawExpr accessor = call(member(record, f.javaName()));
 
     // A node-typed dynamic WKT component round-trips as the shared envelope record. An absent
@@ -1196,7 +1202,7 @@ public final class AvroConverterSourceMapping {
 
   private static Element oneofFromRecord(
       Oneof oneof, String param, String record, AvroRegistry registry, String specificRecordPkg) {
-    String setter = member(param, "set" + cap(oneof.componentName()));
+    String setter = member(param, "set" + accessorStem(oneof.name()));
     RawExpr accessor = call(member(record, oneof.componentName()));
     If.Builder b = J.ifThen("@E0 == null", accessor).body(J.expr("@N0(null)", setter));
     for (Field member : oneof.members()) {
@@ -1314,7 +1320,37 @@ public final class AvroConverterSourceMapping {
     return J.raw("@T0.stream(@T1.values()).findFirst().orElseThrow()", TypeRefs.ARRAYS, enumType);
   }
 
-  private static String cap(String s) {
-    return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+  /**
+   * The name after {@code get}/{@code set} in the accessors Avro's SpecificCompiler generates for
+   * the schema field of a proto field or oneof, which keeps its proto name. Avro itself answers, so
+   * a name it escapes ({@code default} → {@code getDefault$}) matches.
+   */
+  private static String accessorStem(String protoName) {
+    Schema.Field field = new Schema.Field(protoName, Schema.create(Schema.Type.INT));
+    Schema owner = Schema.createRecord("Owner", null, null, false, List.of(field));
+    return SpecificCompiler.generateGetMethod(owner, field).substring("get".length());
+  }
+
+  /**
+   * Fails generation when a field or oneof needs an accessor that Avro's specific class always has
+   * here ({@code getUnknownFields()} and {@code getClassSchema()}): Avro does not escape those.
+   */
+  private static void requireFreeAccessors(String protoFile, Message message) {
+    Stream.concat(
+            message.fields().stream().map(Field::name), message.oneofs().stream().map(Oneof::name))
+        .filter(name -> TAKEN_ACCESSORS.contains(accessorStem(name)))
+        .findFirst()
+        .ifPresent(name -> {
+          throw new IllegalArgumentException(
+              protoFile
+                  + ": message "
+                  + message.name()
+                  + ": \""
+                  + name
+                  + "\" needs an accessor get"
+                  + accessorStem(name)
+                  + "(), which Avro's specific class already has; rename it, or use"
+                  + " avro_mode=direct");
+        });
   }
 }

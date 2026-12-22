@@ -1,0 +1,20 @@
+// Fields named like a record's carrier components, or like a method of every protobuf-java message.
+// Avro is off: its native classes have a getUnknownFields() of their own.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.reserved;
+
+option java_package = "bijnagte.recordbuf.fixture.reserved";
+option java_multiple_files = true;
+
+import "recordbuf_options.proto";
+
+option (.recordbuf.avro) = RECORDBUF_AVRO_OFF;
+
+message ReservedCarriers {
+  string unknown_fields = 1;
+  // The JSON name jsonExtras fails generation, so this field needs one of its own.
+  repeated string json_extras = 2 [(.recordbuf.json_name) = "extras"];
+  int32 serialized_size = 3;
+  map<string, string> all_fields = 4;
+}

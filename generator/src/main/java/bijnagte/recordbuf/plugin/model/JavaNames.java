@@ -1,6 +1,9 @@
 package bijnagte.recordbuf.plugin.model;
 
+import bijnagte.recordbuf.codegen.source.JavaKeywords;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,10 +13,31 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@link #cap(String)} capitalizes the first letter (for type names).
  *   <li>{@link #camel(String)} converts {@code foo_bar_baz} → {@code fooBarBaz}.
  *   <li>{@link #component(String)} is {@code camel} with an upper-case start lowered.
+ *   <li>{@link #usable(String)} appends an underscore to a name a record component cannot have.
  *   <li>{@link #snakeUpper(String)} produces an UPPER_SNAKE constant name.
  * </ul>
  */
 public final class JavaNames {
+  /**
+   * Names a record component cannot have besides the reserved words: those Java forbids (JLS
+   * 8.10.3), and those of the generated no-argument methods and the carrier components.
+   */
+  private static final Set<String> TAKEN_COMPONENT_NAMES =
+      Set.of(
+          "builder",
+          "clone",
+          "finalize",
+          "getClass",
+          "hashCode",
+          "jsonExtras",
+          "notify",
+          "notifyAll",
+          "toBuilder",
+          "toByteArray",
+          "toString",
+          "unknownFields",
+          "wait");
+
   private JavaNames() {}
 
   public static String cap(String s) {
@@ -69,8 +93,44 @@ public final class JavaNames {
     return Character.toLowerCase(camel.charAt(0)) + camel.substring(1);
   }
 
+  /**
+   * {@code name} as a record component: with a trailing underscore when it is a reserved word or
+   * one the record already uses ({@code default} → {@code default_}, {@code hashCode} → {@code
+   * hashCode_}), otherwise unchanged. {@link #camel(String)} drops every underscore, so the result
+   * is never another field's name.
+   */
+  public static String usable(String name) {
+    return TAKEN_COMPONENT_NAMES.contains(name) ? name + "_" : JavaKeywords.safe(name);
+  }
+
   public static String snakeUpper(String s) {
     return s.toUpperCase(Locale.ROOT).replace('-', '_');
+  }
+
+  /**
+   * The camel-cased field names protoc's Java generator appends an underscore to, because their
+   * getter would clash with a method every protobuf-java message has.
+   */
+  private static final Set<String> PROTOBUF_JAVA_FORBIDDEN =
+      Set.of(
+          "allFields",
+          "cachedSize",
+          "class",
+          "defaultInstanceForType",
+          "descriptorForType",
+          "initializationErrorString",
+          "parserForType",
+          "serializedSize",
+          "unknownFields");
+
+  /**
+   * The protobuf-java accessor stem of a field: {@link #protobufJavaAccessor(String)}, with the
+   * underscore protoc appends to a name that would clash ({@code class} → {@code Class_}, read by
+   * {@code getClass_()}). A oneof's own name takes no underscore, so it uses the plain stem.
+   */
+  public static String protobufJavaFieldAccessor(String protoName) {
+    String stem = Objects.requireNonNull(protobufJavaAccessor(protoName));
+    return PROTOBUF_JAVA_FORBIDDEN.contains(component(protoName)) ? stem + "_" : stem;
   }
 
   /**

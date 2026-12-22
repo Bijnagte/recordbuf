@@ -1,0 +1,38 @@
+{
+  "default" : "d",
+  "class" : [ 1, 2 ],
+  "public" : {
+    "bijnagte.recordbuf.fixture.reserved.PlainAvro" : {
+      "package" : "p",
+      "unknownFields" : [ ]
+    }
+  },
+  "hash_code" : {
+    "long" : 7
+  },
+  "to_string" : "s",
+  "import" : {
+    "k" : {
+      "package" : "i",
+      "unknownFields" : [ ]
+    }
+  },
+  "builder" : "b",
+  "to_byte_array" : true,
+  "tag" : {
+    "t" : 3
+  },
+  "in" : {
+    "n" : {
+      "package" : "in",
+      "unknownFields" : [ ]
+    }
+  },
+  "switch" : {
+    "bijnagte.recordbuf.fixture.reserved.PlainAvro" : {
+      "package" : "member",
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

@@ -1,0 +1,32 @@
+// Fields whose Java name a record component cannot have: reserved words, the methods every record
+// or generated record has, and the locals of the generated codec. The component gets a trailing
+// underscore; the wire, JSON, Avro and GraphQL names stay the proto's. Fields named like the
+// carriers are in reserved_carriers.proto.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.reserved;
+
+option java_package = "bijnagte.recordbuf.fixture.reserved";
+option java_multiple_files = true;
+
+message Plain {
+  string package = 1;
+}
+
+message ReservedNames {
+  string default = 1;
+  repeated int32 class = 2;
+  Plain public = 3;
+  optional int64 hash_code = 4;
+  string to_string = 5;
+  map<string, Plain> import = 6;
+  string builder = 7;
+  bool to_byte_array = 8;
+  // Not escaped: these are names of the generated decoder's locals.
+  map<string, int32> tag = 9;
+  map<string, Plain> in = 10;
+  oneof switch {
+    string case = 11;
+    Plain wait = 12;
+  }
+}

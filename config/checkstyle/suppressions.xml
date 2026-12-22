@@ -21,4 +21,6 @@
   <suppress checks="ConstantName" files="[\\/]build[\\/]generated[\\/]sources[\\/]recordbuf[\\/]" message="(SCHEMA|MODEL)\$"/>
   <suppress checks="TypeName" files="[\\/]build[\\/]generated[\\/]sources[\\/]recordbuf[\\/].*Avro\.java$"/>
   <suppress checks="IllegalInstantiation" files="^(?!.*[\\/]generator[\\/]src[\\/]).*$"/>
+  <!-- A field whose Java name a record component cannot have gets a trailing underscore. -->
+  <suppress checks="MemberName|ParameterName" files="[\\/]build[\\/]generated[\\/]sources[\\/]recordbuf[\\/]" message="'[a-zA-Z0-9]+_'"/>
 </suppressions>

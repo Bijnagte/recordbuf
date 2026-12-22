@@ -11,28 +11,8 @@ import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
-/** A field or oneof that would take a name Java rejects fails generation. */
+/** A oneof whose sealed interface would take a name Java rejects fails generation. */
 class NameClashTest {
-
-  @Test
-  void oneofNamedLikeARecordMethod() {
-    assertTrue(failureOf(withOneof("Holder", "hash_code")).contains("\"hashCode\""));
-  }
-
-  @Test
-  void fieldNamedLikeARecordMethod() {
-    var message =
-        DescriptorProto.newBuilder()
-            .setName("Holder")
-            .addField(
-                FieldDescriptorProto.newBuilder()
-                    .setName("to_string")
-                    .setNumber(1)
-                    .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)
-                    .setType(FieldDescriptorProto.Type.TYPE_STRING));
-
-    assertTrue(failureOf(message).contains("rename the field"));
-  }
 
   private static DescriptorProto.Builder withOneof(String message, String oneof) {
     return DescriptorProto.newBuilder()

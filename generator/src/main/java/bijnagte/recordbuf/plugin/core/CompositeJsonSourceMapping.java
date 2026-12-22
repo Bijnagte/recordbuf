@@ -49,7 +49,8 @@ final class CompositeJsonSourceMapping {
     }
   }
 
-  private static void addNames(Message view, Set<String> javaNames, Set<String> jsonNames) {
+  /** Adds the names of {@code view}'s fields and oneofs, and of what it flattens. */
+  static void addNames(Message view, Set<String> javaNames, Set<String> jsonNames) {
     for (Field f : view.fields()) {
       javaNames.add(f.javaName());
       FlattenedView flattened = f.flattened();

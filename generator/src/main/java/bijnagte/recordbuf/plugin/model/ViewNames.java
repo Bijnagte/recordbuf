@@ -21,7 +21,7 @@ public final class ViewNames {
    * method that creates it on first use.
    */
   public static String subBuilder(Field f) {
-    return f.javaName() + "Builder";
+    return JavaNames.component(f.name()) + "Builder";
   }
 
   /** The name of the {@code to<View>()} method of {@code view}. */
