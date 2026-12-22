@@ -122,7 +122,7 @@ final class ScalarCodec implements FieldCodec {
               CodecTraits.isFormatField(f)
                   ? FormatConversions.formatParse(f, J.raw("in.readStringRequireUtf8()"))
                   : J.raw("in.readStringRequireUtf8()");
-          case BYTES -> J.raw("@T0.of(in.readBytes().toByteArray())", TypeRefs.BYTES);
+          case BYTES -> J.raw("@T0.read(in)", TypeRefs.BYTES);
           case INT32,
               UINT32,
               SINT_32,
@@ -349,9 +349,7 @@ final class ScalarCodec implements FieldCodec {
                       local,
                       FormatConversions.formatParse(f, J.raw("in.readStringRequireUtf8()"))))
               : J.caseArm(pattern, J.expr("@N0 = in.readStringRequireUtf8()", local));
-      case BYTES ->
-          J.caseArm(
-              pattern, J.expr("@N0 = @T1.of(in.readBytes().toByteArray())", local, TypeRefs.BYTES));
+      case BYTES -> J.caseArm(pattern, J.expr("@N0 = @T1.read(in)", local, TypeRefs.BYTES));
       default -> J.caseArm(pattern, J.expr("@N0 = @E1", local, decodeCall(wireScalar(f))));
     };
   }
@@ -373,9 +371,7 @@ final class ScalarCodec implements FieldCodec {
       return J.caseArm(String.valueOf(num), J.expr("@N0.add(in.readStringRequireUtf8())", local));
     }
     if (wire == WireScalar.BYTES) {
-      return J.caseArm(
-          String.valueOf(num),
-          J.expr("@N0.add(@T1.of(in.readBytes().toByteArray()))", local, TypeRefs.BYTES));
+      return J.caseArm(String.valueOf(num), J.expr("@N0.add(@T1.read(in))", local, TypeRefs.BYTES));
     }
     return J.caseArm(
         String.valueOf(num), packedOrSingle(J.expr("@N0.add(@E1)", local, decodeCall(wire))));

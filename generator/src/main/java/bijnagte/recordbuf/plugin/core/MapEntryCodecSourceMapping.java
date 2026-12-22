@@ -380,7 +380,7 @@ final class MapEntryCodecSourceMapping {
         String.valueOf(fieldNum),
         switch (ws) {
           case STRING -> J.expr("@N0 = in.readStringRequireUtf8()", name);
-          case BYTES -> J.expr("@N0 = @T1.of(in.readBytes().toByteArray())", name, TypeRefs.BYTES);
+          case BYTES -> J.expr("@N0 = @T1.read(in)", name, TypeRefs.BYTES);
           default -> J.expr("@N0 = @E1", name, ScalarCodec.decodeCall(ws));
         });
   }
