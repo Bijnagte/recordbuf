@@ -13,14 +13,14 @@ is faster.
 
 | Message | Protobuf bytes | Encode | Decode |
 | --- | ---: | ---: | ---: |
-| Small (3 fields) | - | 1.09x | 0.95x |
-| Conformance (all field types) | - | 4.47x | 1.82x |
-| Order, small | 228 | 0.89x | 1.15x |
-| Order, large | 5152 | 0.90x | 0.73x |
-| Event, small | 101 | 1.07x | 1.06x |
-| Event, large | 3754 | 0.89x | 0.82x |
-| Config, small | 132 | 0.42x | 0.91x |
-| Config, large | 19702 | 0.10x | 0.90x |
+| Small (3 fields) | - | 1.09x | 0.94x |
+| Conformance (all field types) | - | 4.41x | 1.70x |
+| Order, small | 228 | 0.87x | 1.13x |
+| Order, large | 5152 | 0.91x | 0.75x |
+| Event, small | 101 | 1.04x | 1.23x |
+| Event, large | 3754 | 0.92x | 0.82x |
+| Config, small | 132 | 0.62x | 0.96x |
+| Config, large | 19702 | 0.40x | 0.84x |
 
 <!-- benchmarks-summary:end -->
 
@@ -64,7 +64,7 @@ To run them yourself: `python3 benchmarks/run_benchmarks.py`.
 
 <!-- benchmarks-tables:start -->
 
-- Measured 2026-12-21 at commit `1bc502f0`.
+- Measured 2026-12-22 at commit `39eb5ec3`.
 - Machine: Apple M5 Max, 48 GiB, Darwin 27.2.0 (arm64).
 - JDK 25.0.5 (OpenJDK 64-Bit Server VM), JMH 1.37.
 - Throughput mode, 5 x 1 s warmup, 10 x 1 s measurement, 1 fork, `gc` profiler.
@@ -73,52 +73,52 @@ To run them yourself: `python3 benchmarks/run_benchmarks.py`.
 
 | Message | recordbuf | protobuf-java | protobuf-java, reused instance | via interop | B/op (ours / Java) | Bar |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 14.31M | 13.15M | 40.56M | 8.52M | 136 / 136 | Pass |
-| Conformance (all field types) | 9.65M | 2.16M | 4.23M | 905.5K | 104 / 3840 | Pass |
-| Order, small | 2.34M | 2.64M | 3.42M | 2.87M | 848 / 736 | **Miss:** slower, not above interop |
-| Order, large | 171.1K | 189.1K | 340.5K | 156.3K | 15696 / 14984 | **Miss:** slower |
-| Event, small | 5.55M | 5.21M | 7.52M | 5.45M | 424 / 408 | Pass |
-| Event, large | 182.1K | 205.2K | 438.7K | 176.4K | 11576 / 11568 | **Miss:** slower |
-| Config, small | 1.47M | 3.51M | 3.59M | 2.29M | 800 / 944 | **Miss:** slower, not above interop |
-| Config, large | 2.1K | 20.9K | 33.6K | 16.5K | 136811 / 85432 | **Miss:** slower, not above interop, allocates more |
+| Small (3 fields) | 14.44M | 13.28M | 39.33M | 7.48M | 136 / 136 | Pass |
+| Conformance (all field types) | 9.47M | 2.15M | 4.21M | 909.5K | 104 / 3840 | Pass |
+| Order, small | 2.32M | 2.68M | 3.35M | 2.88M | 848 / 736 | **Miss:** slower, not above interop |
+| Order, large | 171.0K | 188.4K | 309.6K | 157.9K | 15696 / 14984 | **Miss:** slower |
+| Event, small | 5.51M | 5.28M | 7.56M | 5.52M | 424 / 408 | **Miss:** not above interop |
+| Event, large | 183.8K | 199.4K | 440.3K | 176.5K | 12536 / 11568 | **Miss:** slower |
+| Config, small | 2.15M | 3.46M | 3.62M | 2.23M | 800 / 944 | **Miss:** slower, not above interop |
+| Config, large | 8.4K | 20.8K | 33.5K | 16.9K | 75977 / 85432 | **Miss:** slower, not above interop |
 
 ### Protobuf decode
 
 | Message | recordbuf | protobuf-java | via interop | B/op (ours / Java) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 13.37M | 14.10M | 12.97M | 560 / 448 | **Miss:** slower, allocates more |
-| Conformance (all field types) | 4.94M | 2.72M | 1.12M | 1624 / 1656 | Pass |
-| Order, small | 2.87M | 2.50M | 2.01M | 3160 / 2280 | **Miss:** allocates more |
-| Order, large | 127.1K | 173.4K | 137.8K | 56336 / 27760 | **Miss:** slower, not above interop, allocates more |
-| Event, small | 5.54M | 5.24M | 3.79M | 1336 / 1128 | Pass |
-| Event, large | 199.0K | 243.6K | 192.3K | 43664 / 21648 | **Miss:** slower, allocates more |
-| Config, small | 2.16M | 2.39M | 1.84M | 3784 / 2888 | **Miss:** slower, allocates more |
-| Config, large | 17.1K | 19.0K | 14.9K | 525224 / 294216 | **Miss:** slower, allocates more |
+| Small (3 fields) | 13.19M | 13.97M | 12.94M | 560 / 448 | **Miss:** slower, allocates more |
+| Conformance (all field types) | 4.71M | 2.78M | 1.12M | 1624 / 1656 | Pass |
+| Order, small | 2.83M | 2.50M | 2.00M | 3160 / 2280 | **Miss:** allocates more |
+| Order, large | 129.7K | 172.5K | 136.9K | 56336 / 27760 | **Miss:** slower, not above interop, allocates more |
+| Event, small | 6.57M | 5.36M | 3.87M | 1336 / 1080 | **Miss:** allocates more |
+| Event, large | 199.0K | 243.3K | 191.7K | 43664 / 21648 | **Miss:** slower, allocates more |
+| Config, small | 2.29M | 2.37M | 1.75M | 3576 / 2888 | **Miss:** slower, allocates more |
+| Config, large | 18.8K | 22.3K | 14.8K | 525960 / 275880 | **Miss:** slower, allocates more |
 
 ### Avro encode
 
 | Message | Wrapper | Converter | Native | B/op (W / C / N) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 25.25M | 15.52M | 16.18M | 184 / 280 / 224 | Pass |
-| Conformance (all field types) | 6.73M | 395.1K | 754.3K | 352 / 12336 / 2928 | Pass |
-| Order, small | 4.58M | 1.88M | 2.29M | 432 / 1784 / 784 | Pass |
-| Order, large | 293.6K | 141.2K | 171.2K | 5184 / 20320 / 11144 | Pass |
-| Event, small | 10.32M | 3.86M | 5.02M | 344 / 928 / 392 | Pass |
-| Event, large | 295.9K | 200.4K | 272.1K | 3600 / 11576 / 5640 | Pass |
-| Config, small | 3.59M | 2.42M | 3.86M | 408 / 1920 / 352 | Pass |
-| Config, large | 23.9K | 20.6K | 28.3K | 31664 / 138144 / 31096 | **Miss** |
+| Small (3 fields) | 25.18M | 15.73M | 16.08M | 184 / 280 / 224 | Pass |
+| Conformance (all field types) | 6.79M | 392.8K | 753.7K | 352 / 12336 / 2928 | Pass |
+| Order, small | 3.39M | 1.86M | 2.27M | 432 / 1720 / 784 | Pass |
+| Order, large | 269.7K | 140.5K | 172.9K | 5184 / 20320 / 11144 | Pass |
+| Event, small | 10.05M | 3.79M | 4.69M | 344 / 960 / 392 | Pass |
+| Event, large | 318.3K | 217.7K | 269.8K | 3600 / 11576 / 5640 | Pass |
+| Config, small | 3.59M | 2.42M | 3.81M | 408 / 1920 / 352 | Pass |
+| Config, large | 23.6K | 20.6K | 28.2K | 31664 / 138144 / 31096 | **Miss** |
 
 ### Avro decode
 
 | Message | Wrapper | Converter | Native | B/op (W / C / N) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 8.25M | 6.08M | 9.87M | 656 / 1392 / 824 | Pass |
-| Conformance (all field types) | 1.29M | 325.2K | 736.7K | 4544 / 17544 / 3984 | Pass |
-| Order, small | 2.41M | 1.29M | 2.41M | 2336 / 5264 / 2392 | Pass |
-| Order, large | 166.6K | 111.9K | 190.4K | 32176 / 63384 / 31944 | Pass |
-| Event, small | 4.31M | 2.65M | 6.23M | 1176 / 2424 / 1072 | Pass |
-| Event, large | 178.8K | 160.7K | 303.9K | 29264 / 45736 / 22832 | **Miss** |
-| Config, small | 2.53M | 1.06M | 3.23M | 2432 / 6688 / 1984 | Pass |
-| Config, large | 20.9K | 8.3K | 27.2K | 302928 / 832905 / 224744 | Pass |
+| Small (3 fields) | 8.26M | 6.29M | 10.05M | 656 / 1392 / 824 | Pass |
+| Conformance (all field types) | 1.27M | 325.1K | 721.9K | 4600 / 17544 / 3984 | Pass |
+| Order, small | 1.95M | 1.27M | 2.42M | 2336 / 5408 / 2392 | Pass |
+| Order, large | 156.6K | 112.1K | 192.1K | 32176 / 63512 / 31944 | Pass |
+| Event, small | 4.32M | 2.62M | 6.23M | 1176 / 2424 / 1072 | Pass |
+| Event, large | 178.7K | 161.0K | 311.9K | 29264 / 45736 / 22832 | **Miss** |
+| Config, small | 2.58M | 1.27M | 3.24M | 2432 / 5856 / 1984 | Pass |
+| Config, large | 21.0K | 8.1K | 27.1K | 302928 / 832905 / 224744 | Pass |
 
 <!-- benchmarks-tables:end -->
