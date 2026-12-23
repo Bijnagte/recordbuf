@@ -397,6 +397,10 @@ git tag v0.0.2
 git push origin v0.0.2
 ```
 
+After the release, set `api-baseline` in `gradle/libs.versions.toml` to it. `./gradlew apiCheck`, part of every build,
+compares the public API of the libraries with that release, so an app can upgrade recordbuf without regenerating the
+libraries it uses. Intended breaks are listed with their reason in `config/api/accepted-breaks.txt`.
+
 The `publish` workflow (`.github/workflows/publish.yml`) runs on every `v*` tag. It rejects tags that are not
 `v<major>.<minor>.<patch>[-qualifier]`, builds the project, and uploads every artifact to the Central Portal as one
 deployment. Then, in the [Central Portal](https://central.sonatype.com/publishing/deployments), open the new deployment,
