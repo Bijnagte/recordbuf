@@ -34,6 +34,9 @@ dependencies {
         // Aligned to 2.22, not the catalog's 2.21 pin: see `jackson-annotations-aligned` in libs.versions.toml.
         api(libs.jackson.annotations.aligned)
         api(libs.avro)
+        // Raised past advisories in the versions Avro brings. Maven sees them only here.
+        api(libs.jackson2.core)
+        api(libs.jackson2.databind)
         api(libs.graphql.java)
         api(libs.federation.graphql.java.support)
         api(libs.grpc.api)

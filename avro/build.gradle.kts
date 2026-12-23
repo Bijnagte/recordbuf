@@ -27,6 +27,11 @@ dependencies {
     // flows api to the fixture module and the generated output (R3).
     api(libs.avro)
 
+    constraints {
+        api(libs.jackson2.core) { because("advisories in the version Avro brings") }
+        api(libs.jackson2.databind) { because("advisories in the version Avro brings") }
+    }
+
     // The WKT bridge reuses runtime helpers (UnknownFields / Decoder / Encoder)
     // and the runtime is null-free-by-construction; it flows api so generated
     // code that references bijnagte.recordbuf.runtime.* compiles.

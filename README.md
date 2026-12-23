@@ -390,6 +390,18 @@ the staged files and upload them to the Central Portal (wiring at the end of `ge
 through its own `distributionManagement` repository (the root's `mavenPluginStage` task runs `maven-plugin/mvnw deploy` into the same
 directory). There is no other publishing plugin.
 
+Before a release, on the `main` commit to release:
+
+1. **Benchmarks.** Run `python3 benchmarks/run_benchmarks.py` with nothing else running on the machine. It measures everything
+   in three forks, and rewrites `benchmarks/results/2026-workloads.md` and the
+   [performance page](https://bijnagte.github.io/recordbuf/reference/performance/). Compare with the previous numbers in the
+   diff, look into anything that got clearly slower or allocates more, and merge the result.
+2. **Release workflow.** Run `release` by hand from the Actions tab. It builds and tests the zip of every platform and
+   releases nothing.
+3. **Library versions.** Run the `compat` workflow by hand, which tests the newest protobuf-java, Avro and grpc-java.
+
+After it, add the breaking changes to the top of the GitHub release's notes; the generated ones list only the commits.
+
 To release, push a version tag. The tag is the version, so `v0.0.2` publishes `0.0.2`:
 
 ```bash
