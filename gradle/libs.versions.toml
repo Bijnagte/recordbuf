@@ -57,19 +57,19 @@ junit-platform    = "6.1.3"   # junit-platform-* modules are versioned 1.x, pair
 # :recordbuf-json, and the fixtures. The retained com.fasterxml.jackson piece is ONLY the
 # annotations jar (the 3.x line keeps it at 2.21.x per the 3.0 release notes) -- see
 # `jackson-annotations` below.
-jackson           = "3.1.8"
+jackson           = "3.3.1"
 # com.fasterxml.jackson.core:jackson-annotations -- the 3.x line keeps annotations on its own
 # 2.21.x cadence (a separate module, not covered by the jackson 3.x pin). Pinned at 2.21 (the GA
 # coordinate has no patch suffix; the handoff's "2.21.0" 404s on Central) to match jackson-bom
 # 3.1.8, which manages the same artifact at 2.21, so the two never diverge.
-jackson-annotations = "2.21"
+jackson-annotations = "2.23"
 # The version the BOM aligns jackson-annotations to. avro 1.12.2 brings jackson-databind 2.22.1, which needs
 # annotations 2.22, so the BOM pins 2.22 (the highest, which Gradle already resolves when avro is present)
 # rather than the 2.21 above: a 2.21 pin would downgrade the annotations under databind 2.22.
-jackson-annotations-aligned = "2.22"
+jackson-annotations-aligned = "2.23"
 # Jackson 2 and Guava come only through Avro and grpc-java. These raise them past published advisories (jackson-core
 # and jackson-databind before 2.22.3, guava before 33.7.2). Drop each when the library brings a fixed version itself.
-jackson2          = "2.22.4"
+jackson2          = "2.23.1"
 guava             = "33.7.2"
 json-schema-validator = "3.0.9"   # com.networknt -- test-only: validates the generated JSON Schemas (needs the Jackson 3 line, like the fixtures)
 slf4j             = "2.0.20"   # org.slf4j -- latest GA (2.1.x is still alpha); generator and fixtures-test logging only
