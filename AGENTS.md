@@ -299,7 +299,7 @@ five `GoldenFormat` adapters live in `golden/format/`: protobuf binary (`.pb.hex
 the generated `Interop` (`.proto3.json`), Jackson (`.jackson.json`), Avro binary (`.avro.hex`) and
 canonical Avro JSON (`.avro.json`). `GoldenMatrix` turns each applicable pair into a forward and a
 reverse test, and `GoldenStore` resolves goldens at `golden/<family>/<case>.<ext>`. The case sources
-the seeder walks are listed in `GoldenCaseRegistry`. The README's *Compatibility suite* section has the
+the seeder walks are listed in `GoldenCaseRegistry`. `docs/compatibility-suite.md` has the
 details. Rules:
 
 - **Goldens are frozen.** A golden changes only by reviewed hand edit. Adding or renaming a golden
@@ -396,7 +396,7 @@ details. Rules:
   Coordinates are `io.github.bijnagte.recordbuf:<module>:<version>`.
 - **Version comes from one place:** the `releaseVersion` Gradle property, read in the root `build.gradle.kts` and
   inherited by every subproject. Do not hard-code a version in a module's build file.
-- **Before a release**, follow the checklist in the README's *Publishing* section: benchmarks, a dry run of the `release`
+- **Before a release**, follow the checklist in `RELEASING.md`: benchmarks, a dry run of the `release`
   workflow and a `compat` run.
 - **Release = push a tag** `v<version>` (e.g. `v0.0.2`). `.github/workflows/publish.yml` validates the tag,
   runs `./gradlew build`, stages with `publishAllPublicationsToStagingRepository`, then uploads with

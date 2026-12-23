@@ -48,7 +48,7 @@ subprojects {
 //     Gradle module metadata) into ONE local Maven-layout directory, build/staging-deploy.
 //  2. In generator/build.gradle.kts: JReleaser signs what is staged and uploads it to the Central Portal
 //     as a single deployment (`jreleaserDeploy`). Credentials and the GPG key are read there from
-//     JRELEASER_* environment variables; see the README's Publishing section.
+//     JRELEASER_* environment variables; see RELEASING.md.
 //
 // Only the modules a consumer puts on a classpath, a protoc include path or a build tool's plugin classpath are
 // published. `fixtures` (the compatibility suite) is never released. `generator` is published as its thin jar
