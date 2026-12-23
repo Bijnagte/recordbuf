@@ -31,7 +31,7 @@
     <smallrye-graphql.version>3.0.1</smallrye-graphql.version>
     <!-- grpc-java and protobuf-java as recordbuf builds against them. The Quarkus platform manages
          older ones, so the grpc BOM is imported before it and protobuf-java is managed directly. -->
-    <grpc.version>1.84.1</grpc.version>
+    <grpc.version>1.86.0</grpc.version>
     <protobuf.version>4.37.1</protobuf.version>
     <jspecify.version>1.0.1</jspecify.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
