@@ -11,8 +11,6 @@ java {
     }
 }
 
-// The pins below mirror gradle/libs.versions.toml of the repository root; the smoke build is a standalone
-// adopter-style project, so it does not use the catalog.
 dependencies {
     // The generated records call into the runtime; JSON and Avro are default-on bindings, so their support
     // libraries must be on the compile classpath too. The GraphQL wiring needs the graphql module.
@@ -20,8 +18,8 @@ dependencies {
     implementation("io.github.bijnagte.recordbuf:recordbuf-json")
     implementation("io.github.bijnagte.recordbuf:recordbuf-avro")
     implementation("io.github.bijnagte.recordbuf:recordbuf-graphql")
-    implementation("org.jspecify:jspecify:1.0.1")
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation(libs.jspecify)
+    implementation(libs.protobuf)
 }
 
 recordbuf {

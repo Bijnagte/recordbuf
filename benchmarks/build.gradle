@@ -27,7 +27,6 @@ jmh {
         includes = [providers.gradleProperty('jmhIncludes').get()]
     }
 }
-def protobufJavaArtifact = 'com.google.protobuf:protobuf-java:4.36.2'
 
 // Records go to the `.rec` sibling package, beside the protobuf-java reference in the natural one.
 // The CLI supplies the options proto itself, so it is not a source dir here.
@@ -54,7 +53,7 @@ dependencies {
     implementation project(':recordbuf-json')
     implementation project(':recordbuf-avro')
     implementation libs.jspecify
-    implementation protobufJavaArtifact
+    implementation libs.protobuf
 
     errorprone libs.nullaway
     errorprone libs.error.prone.core

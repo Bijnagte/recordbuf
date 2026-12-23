@@ -1,4 +1,8 @@
-# Version updates once a month, grouped so each ecosystem is one pull request. Major versions come one by one.
+# Version updates once a month, in groups of dependencies that belong together, so one bad update does not hold up the
+# rest. A named group takes every update of its dependencies, major versions too. `other` takes the minor and patch
+# updates of the rest, whose major versions come one by one.
+#
+# recordbuf's own artifacts and plugins are ignored: the samples and the Maven plugin use this repository's code.
 #
 # Not updated by this: versions no dependency uses, such as `oldest-*` and `api-baseline` in gradle/libs.versions.toml,
 # which are promises and not pins.
@@ -13,16 +17,44 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: gradle
+    # `/` covers gradle-plugin too: it is an included build and reads the root's version catalog.
     directories:
       - /
-      - /gradle-plugin
       - /samples/petstore
       - /samples/petstore-dgs
       - /samples/petstore-micronaut
     schedule:
       interval: monthly
+    # The default of 5 is fewer than the groups.
+    open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "io.github.bijnagte.recordbuf*"
     groups:
-      gradle:
+      protobuf:
+        patterns: ["com.google.protobuf*"]
+      # Before merging: grpc in the catalog follows the version Spring gRPC manages.
+      grpc:
+        patterns: ["io.grpc:*"]
+      # Jackson 2 and 3 share jackson-annotations.
+      jackson:
+        patterns: ["tools.jackson*", "com.fasterxml.jackson*"]
+      # Spring Boot manages graphql-java, and DGS and springdoc are built on Spring Boot.
+      spring:
+        patterns:
+          - "org.springframework*"
+          - "org.springdoc:*"
+          - "com.netflix.graphql.dgs*"
+          - "com.graphql-java:*"
+      error-prone:
+        patterns: ["com.google.errorprone:*", "com.uber.nullaway:*", "net.ltgt.errorprone"]
+      formatting:
+        patterns: ["com.diffplug.spotless", "com.google.googlejavaformat:*"]
+      junit:
+        patterns: ["org.junit*"]
+      gradle-wrapper:
+        patterns: ["gradle-wrapper"]
+      other:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   - package-ecosystem: maven
@@ -31,8 +63,23 @@ updates:
       - /samples/petstore-quarkus
     schedule:
       interval: monthly
+    open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "io.github.bijnagte.recordbuf*"
     groups:
-      maven:
+      # Before merging protobuf, grpc or error-prone: the same versions are in gradle/libs.versions.toml.
+      protobuf:
+        patterns: ["com.google.protobuf*"]
+      grpc:
+        patterns: ["io.grpc:*"]
+      quarkus:
+        patterns: ["io.quarkus*", "io.smallrye*"]
+      error-prone:
+        patterns: ["com.google.errorprone:*", "com.uber.nullaway:*"]
+      junit:
+        patterns: ["org.junit*"]
+      other:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   - package-ecosystem: pip
