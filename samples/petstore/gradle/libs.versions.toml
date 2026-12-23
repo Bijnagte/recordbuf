@@ -1,6 +1,6 @@
 [versions]
 spring-boot = "4.2.0"
-protobuf = "4.36.2"
+protobuf = "4.37.1"
 recordbuf = "0.0.1-SNAPSHOT"
 # Not managed by Spring Boot; serves the federation _entities and _service fields.
 federation-jvm = "7.1.1"

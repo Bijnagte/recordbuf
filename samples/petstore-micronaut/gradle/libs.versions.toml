@@ -7,7 +7,7 @@ micronaut-gradle-plugin = "5.1.0"
 # grpc-java as recordbuf-grpc builds against it. The Micronaut platform manages an older grpc (1.82),
 # and Gradle would mix the two, so the sample imports this BOM to keep every io.grpc artifact aligned.
 grpc = "1.84.1"
-protobuf = "4.36.2"
+protobuf = "4.37.1"
 recordbuf = "0.0.1-SNAPSHOT"
 # Not managed by the Micronaut platform; serves the federation _entities and _service fields.
 federation-jvm = "7.1.1"
