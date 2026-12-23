@@ -156,7 +156,7 @@ public final class RelationDescriptors {
   public static ProtoFile load(FileDescriptorProto target, FileDescriptorProto... others) {
     FileTable table = new FileTable("");
     table.addAll(Stream.concat(Stream.of(target), Arrays.stream(others)).toList());
-    return new ModelLoader(table, PACKAGE).load(target);
+    return Protos.load(table, PACKAGE, target);
   }
 
   public static Message messageNamed(ProtoFile file, String name) {

@@ -148,7 +148,7 @@ class ViewsTest {
     Map<String, ProtoFile> loaded = new LinkedHashMap<>();
     for (String name : generating) {
       FileDescriptorProto fdp = Objects.requireNonNull(table.byName(name), name);
-      loaded.put(name, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
+      loaded.put(name, Protos.load(table, table.javaPackage(fdp), fdp));
     }
     Views views = Views.of(table, loaded, pluginRule);
     Map<String, ProtoFile> applied = new LinkedHashMap<>();
@@ -656,7 +656,7 @@ class ViewsTest {
     FileDescriptorProto shop = file(SHOP, null, petId(), pet);
     FileTable table = new FileTable("");
     table.addAll(List.of(shop));
-    ProtoFile plain = new ModelLoader(table, "shop").load(shop);
+    ProtoFile plain = Protos.load(table, "shop", shop);
 
     Views views = Views.of(table, Map.of(SHOP, plain), new ViewNaming("I", "Facet"));
 
@@ -669,8 +669,8 @@ class ViewsTest {
     FileDescriptorProto other = file("other.proto", null, message("Plain", stringField("name", 1)));
     FileTable table = new FileTable("");
     table.addAll(List.of(shop, other));
-    ProtoFile plainShop = new ModelLoader(table, "shop").load(shop);
-    ProtoFile plainOther = new ModelLoader(table, "shop").load(other);
+    ProtoFile plainShop = Protos.load(table, "shop", shop);
+    ProtoFile plainOther = Protos.load(table, "shop", other);
 
     Views views =
         Views.of(table, Map.of(SHOP, plainShop, "other.proto", plainOther), NO_PLUGIN_RULE);

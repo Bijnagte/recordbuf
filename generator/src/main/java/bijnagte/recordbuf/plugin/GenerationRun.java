@@ -346,7 +346,7 @@ final class GenerationRun {
       if (f.shape() instanceof FieldShape.Scalar scalar
           && scalar.formatJavaType() != null
           && f.label() != FieldLabel.REPEATED
-          && !f.proto3Optional()) {
+          && !f.facts().presence()) {
         throw new IllegalStateException(
             "recordbuf.java_type is set on field \""
                 + f.name()

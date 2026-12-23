@@ -11,8 +11,8 @@ import bijnagte.recordbuf.plugin.bridge.PluginParameters.AvroMode;
 import bijnagte.recordbuf.plugin.bridge.PluginParameters.ProtoMode;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.Protos;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
 import java.util.EnumMap;
@@ -65,7 +65,7 @@ class FeatureToggleTest {
             .setName("f.proto")
             .setOptions(options)
             .build();
-    return new ModelLoader(new FileTable(""), "pkg").load(descriptor);
+    return Protos.load(new FileTable(""), "pkg", descriptor);
   }
 
   @Test
@@ -208,7 +208,7 @@ class FeatureToggleTest {
             .setName("f.proto")
             .setOptions(options)
             .build();
-    ProtoFile file = new ModelLoader(new FileTable(""), "pkg").load(descriptor);
+    ProtoFile file = Protos.load(new FileTable(""), "pkg", descriptor);
     assertTrue(file.featureOptions().isEmpty());
     assertFalse(BridgeContext.parse("avro=off").enabled(Feature.AVRO, file));
     assertTrue(BridgeContext.empty().enabled(Feature.AVRO, file));

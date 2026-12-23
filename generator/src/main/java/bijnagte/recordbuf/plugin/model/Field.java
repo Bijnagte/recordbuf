@@ -23,16 +23,11 @@ import org.jspecify.annotations.Nullable;
  *     List<T>}/{@code Map<K,V>} for repeated/map fields, the referenced record/enum's fully-typed
  *     {@link TypeRef.Named} (the class the field comes from), or a well-known type's native Java
  *     type
- * @param proto3Optional the raw {@code optional} keyword flag, used (with the kind/label) to decide
- *     presence — see {@link #isNullable()}
- * @param defaultValue textual default (only meaningful for proto2 optionals and for map/scalar
- *     defaults)
+ * @param facts what the file's syntax and settings mean for the field, such as its presence; see
+ *     {@link #isNullable()}
  * @param comment the field's own leading doc comment, if captured
  * @param deprecated {@code option deprecated = true} on the field (rendered as a bare
  *     {@code @Deprecated} on the record component)
- * @param unpacked {@code [packed = false]} on a repeated numeric scalar or enum field: the encoder
- *     writes one tagged element each instead of the packed group (the default). The decoder reads
- *     both forms whatever this says
  * @param jacksonFormat the resolved {@code recordbuf.jackson_format} option (temporal rendering on
  *     a {@code recordbuf.jackson}-enabled file), or {@code null} when absent; the loader fails loud
  *     when set on a file without the toggle
@@ -57,13 +52,11 @@ public record Field(
     FieldLabel label,
     FieldShape shape,
     TypeRef type,
-    boolean proto3Optional,
-    @Nullable Object defaultValue,
+    FieldFacts facts,
     @Nullable String comment,
     boolean deprecated,
     @Nullable JacksonTemporalFormat jacksonFormat,
     String jsonName,
-    boolean unpacked,
     @Nullable Constraints constraints,
     @Nullable Ref ref,
     List<JavaAnnotation> javaAnnotations,
@@ -75,6 +68,7 @@ public record Field(
    *     integral, {@code bool} or {@code string} scalar
    */
   public Field {
+    facts = (facts == null) ? FieldFacts.PLAIN : facts;
     javaAnnotations = (javaAnnotations == null) ? List.of() : List.copyOf(javaAnnotations);
     if (shape instanceof FieldShape.Map map) {
       if (label == FieldLabel.REPEATED) {
@@ -183,21 +177,21 @@ public record Field(
   }
 
   /**
-   * Whether this field tracks presence in proto3: whether its Java record component is a boxed or
-   * {@code @Nullable} reference rather than a fixed default-valued component.
+   * Whether the field's Java record component is a boxed or {@code @Nullable} reference rather than
+   * a fixed default-valued component.
    *
-   * <p>Proto3 presence rules: a singular <em>message</em> always carries presence; a singular
-   * <em>scalar</em>/<em>enum</em> carries presence only when the {@code optional} keyword is used —
-   * or a singular {@code java_type} format field (absent decodes to null). Repeated fields
-   * (including a repeated format field, whose list is always present) and maps default to empty
-   * containers and never carry presence.
+   * <p>A singular <em>message</em> always carries presence; a singular
+   * <em>scalar</em>/<em>enum</em> when the schema says so ({@link FieldFacts#presence()}, in proto3
+   * the {@code optional} keyword) — or a singular {@code java_type} format field (absent decodes to
+   * null). Repeated fields (including a repeated format field, whose list is always present) and
+   * maps default to empty containers and never carry presence.
    */
   public boolean isNullable() {
     return switch (shape) {
       case FieldShape.Message _, FieldShape.Wkt _ -> label != FieldLabel.REPEATED;
       case FieldShape.Scalar scalar ->
-          label != FieldLabel.REPEATED && (proto3Optional || scalar.formatJavaType() != null);
-      case FieldShape.Enum _ -> label != FieldLabel.REPEATED && proto3Optional;
+          label != FieldLabel.REPEATED && (facts.presence() || scalar.formatJavaType() != null);
+      case FieldShape.Enum _ -> label != FieldLabel.REPEATED && facts.presence();
       case FieldShape.Map _ -> false;
     };
   }

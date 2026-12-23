@@ -130,14 +130,15 @@ class ConstraintOptionLoadTest {
   }
 
   private static ProtoFile load(DescriptorProto message) {
-    return new ModelLoader(new FileTable(""), "pkg")
-        .load(
-            FileDescriptorProto.newBuilder()
-                .setSyntax("proto3")
-                .setName("c.proto")
-                .setPackage("pkg")
-                .addMessageType(message)
-                .build());
+    return Protos.load(
+        new FileTable(""),
+        "pkg",
+        FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
+            .setName("c.proto")
+            .setPackage("pkg")
+            .addMessageType(message)
+            .build());
   }
 
   private static Field loaded(FieldDescriptorProto f) {

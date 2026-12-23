@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.plugin.model.Protos;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumOptions;
@@ -13,6 +14,7 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import recordbuf.RecordbufOptions;
 
@@ -27,7 +29,7 @@ class ImplementsClauseEmissionTest {
   private static String generatedSource(FileDescriptorProto fd, String fileToGenerate) {
     CodeGeneratorRequest request =
         CodeGeneratorRequest.newBuilder()
-            .addProtoFile(fd)
+            .addAllProtoFile(Protos.complete(List.of(fd)))
             .addFileToGenerate(fileToGenerate)
             .build();
     CodeGeneratorResponse resp = new CodeGenerator().generate(request);

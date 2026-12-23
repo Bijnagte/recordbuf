@@ -17,9 +17,9 @@ import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.Protos;
 import bijnagte.recordbuf.plugin.model.RelationDescriptors;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
@@ -488,8 +488,8 @@ class AvroBridgeTest {
             table,
             Formatter.IDENTITY,
             GraphQlInputs.none());
-    ProtoFile duo = new ModelLoader(table, "a").load(duoFile());
-    ProtoFile holder = new ModelLoader(table, "c").load(holderOfDuoFile());
+    ProtoFile duo = Protos.load(table, "a", duoFile());
+    ProtoFile holder = Protos.load(table, "c", holderOfDuoFile());
     AvroBridge bridge = new AvroBridge();
 
     List<CodeGeneratorResponse.File> fromDuo = bridge.emit(duo, context);

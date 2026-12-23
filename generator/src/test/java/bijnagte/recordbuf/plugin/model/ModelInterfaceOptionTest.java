@@ -30,7 +30,7 @@ class ModelInterfaceOptionTest {
             .setPackage("iface_test")
             .addMessageType(message)
             .build();
-    return new ModelLoader(new FileTable(), JAVA_PACKAGE).load(fd);
+    return Protos.load(new FileTable(), JAVA_PACKAGE, fd);
   }
 
   private static ProtoFile loadEnumFile(EnumDescriptorProto enumerate) {
@@ -41,7 +41,7 @@ class ModelInterfaceOptionTest {
             .setPackage("iface_test")
             .addEnumType(enumerate)
             .build();
-    return new ModelLoader(new FileTable(), JAVA_PACKAGE).load(fd);
+    return Protos.load(new FileTable(), JAVA_PACKAGE, fd);
   }
 
   private static DescriptorProto message(String name, MessageOptions.Builder opts) {

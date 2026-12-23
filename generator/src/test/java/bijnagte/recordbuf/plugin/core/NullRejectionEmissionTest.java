@@ -12,6 +12,7 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldFacts;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
@@ -125,7 +126,7 @@ final class NullRejectionEmissionTest {
         .label(FieldLabel.OPTIONAL)
         .shape(shape)
         .type(type)
-        .proto3Optional(proto3Optional)
+        .facts(new FieldFacts(proto3Optional, false))
         .jsonName(name)
         .constraints(constraints)
         .build();

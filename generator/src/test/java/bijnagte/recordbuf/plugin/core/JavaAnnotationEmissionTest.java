@@ -9,8 +9,8 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.plugin.GoogleJavaFormatter;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.Protos;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumValueDescriptorProto;
@@ -129,7 +129,7 @@ class JavaAnnotationEmissionTest {
             .build();
     FileTable table = new FileTable();
     table.addAll(List.of(fd));
-    ProtoFile loaded = new ModelLoader(table, PKG).load(fd);
+    ProtoFile loaded = Protos.load(table, PKG, fd);
     return render(loaded.messages().get(0), jackson);
   }
 

@@ -13,8 +13,8 @@ import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.Protos;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
@@ -28,7 +28,6 @@ import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.UnknownFieldSet;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -314,7 +313,7 @@ public final class GraphQlFixtures {
   /** The type table of a request holding {@code files}. */
   public static FileTable table(FileDescriptorProto... files) {
     FileTable table = new FileTable("");
-    table.addAll(List.of(files));
+    table.addAll(Protos.complete(List.of(files)));
     return table;
   }
 
@@ -326,12 +325,12 @@ public final class GraphQlFixtures {
     FileTable table = table(files);
     Map<String, ProtoFile> plain = new LinkedHashMap<>();
     for (FileDescriptorProto f : files) {
-      plain.put(f.getName(), new ModelLoader(table, table.javaPackage(f)).load(f));
+      plain.put(f.getName(), Protos.load(table, table.javaPackage(f), f));
     }
     IdentityCases identity = IdentityCases.of(table, plain);
     ProtoFile model = plain.get(target.getName());
     if (model == null) {
-      model = new ModelLoader(table, table.javaPackage(target)).load(target);
+      model = Protos.load(table, table.javaPackage(target), target);
     }
     return identity.apply(model);
   }
@@ -351,8 +350,7 @@ public final class GraphQlFixtures {
       String parameter, List<String> toGenerate, FileDescriptorProto... all) {
     CodeGeneratorRequest.Builder request =
         CodeGeneratorRequest.newBuilder().setParameter(parameter);
-    List<FileDescriptorProto> files = new ArrayList<>(List.of(all));
-    files.forEach(request::addProtoFile);
+    Protos.complete(List.of(all)).forEach(request::addProtoFile);
     toGenerate.forEach(request::addFileToGenerate);
     return request.build();
   }

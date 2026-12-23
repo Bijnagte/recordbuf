@@ -16,6 +16,7 @@ import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
 import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
+import com.google.protobuf.Descriptors.Descriptor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -93,10 +94,13 @@ public final class ModelLoader {
             CARRIER_JAVA_ANNOTATION,
             "file \"" + fileName + "\"",
             ProtoOptions.carrierJavaAnnotations(options));
+    List<Descriptor> linked = table.link(fdp).getMessageTypes();
     List<Message> topMsgs = new ArrayList<>();
     for (int i = 0; i < fdp.getMessageTypeCount(); i++) {
       DescriptorProto m = fdp.getMessageType(i);
-      topMsgs.add(loadMessage(m, /* protoScope= */ scopeRoot(fdp), /* basePath= */ path(4, i)));
+      topMsgs.add(
+          loadMessage(
+              m, linked.get(i), /* protoScope= */ scopeRoot(fdp), /* basePath= */ path(4, i)));
     }
     List<Enum> topEnums = new ArrayList<>();
     for (int i = 0; i < fdp.getEnumTypeCount(); i++) {
@@ -240,15 +244,20 @@ public final class ModelLoader {
 
   // --- messages ---
 
-  private Message loadMessage(DescriptorProto m, String protoScope, List<Integer> basePath) {
+  private Message loadMessage(
+      DescriptorProto m, Descriptor linked, String protoScope, List<Integer> basePath) {
     // Top-level messages are named in the file's java package; nested messages chain off their
     // parent's type via sub() (the enclosing chain, generics dropped).
     return loadMessageWithParent(
-        m, TypeRef.named(javaPkgOf, JavaNames.cap(m.getName())), protoScope, basePath);
+        m, linked, TypeRef.named(javaPkgOf, JavaNames.cap(m.getName())), protoScope, basePath);
   }
 
   private Message loadMessageWithParent(
-      DescriptorProto m, TypeRef.Named type, String protoScope, List<Integer> basePath) {
+      DescriptorProto m,
+      Descriptor linked,
+      TypeRef.Named type,
+      String protoScope,
+      List<Integer> basePath) {
     if (ProtoOptions.hasProtobufJava(m.getOptions())) {
       throw new IllegalStateException(
           "recordbuf.protobuf_java is set on message \""
@@ -259,7 +268,7 @@ public final class ModelLoader {
     }
     // Real oneof members are routed out of the flat fields list, grouped by their raw oneofIndex.
     // A proto3-optional scalar or enum also carries a synthetic oneofIndex, but its member stays a
-    // top-level field: a real oneof member is exactly hasOneofIndex() && !proto3Optional().
+    // top-level field (FieldFacts.isOneofMember).
     Map<Integer, List<Field>> oneofMembersByIndex = new LinkedHashMap<>();
     List<Field> fields = new ArrayList<>();
     for (int i = 0; i < m.getFieldCount(); i++) {
@@ -269,8 +278,9 @@ public final class ModelLoader {
         continue;
       }
       FieldDescriptorProto raw = m.getField(i);
-      Field f = loadField(m, raw, protoScope, child(basePath, 2, i));
-      if (raw.hasOneofIndex() && !raw.getProto3Optional()) {
+      FieldFacts facts = FieldFacts.of(linked.getFields().get(i));
+      Field f = loadField(m, raw, facts, protoScope, child(basePath, 2, i));
+      if (FieldFacts.isOneofMember(raw)) {
         if (!f.javaAnnotations().isEmpty()) {
           throw new IllegalStateException(
               FIELD_JAVA_ANNOTATION
@@ -346,6 +356,7 @@ public final class ModelLoader {
       nestedMsgs.add(
           loadMessageWithParent(
               nested,
+              linked.getNestedTypes().get(j),
               type.sub(JavaNames.cap(nested.getName())),
               protoScopeForNested(m, protoScope),
               child(basePath, 3, j)));
@@ -712,7 +723,11 @@ public final class ModelLoader {
   // --- fields ---
 
   private Field loadField(
-      DescriptorProto owner, FieldDescriptorProto f, String protoScope, List<Integer> path) {
+      DescriptorProto owner,
+      FieldDescriptorProto f,
+      FieldFacts facts,
+      String protoScope,
+      List<Integer> path) {
     String javaName = JavaNames.usable(JavaNames.component(f.getName()));
     FieldLabel label = label(f.getLabel());
 
@@ -722,14 +737,6 @@ public final class ModelLoader {
           default -> scalarTypeName(f.getType());
         };
 
-    Object defaultVal = extractDefault(f);
-    // proto3Optional carries only the optional keyword. Presence is decided by Field.isNullable(),
-    // which also treats singular messages as present and repeated or map fields as always
-    // defaulted.
-    // The label must not be folded in: in proto3 every singular field is LABEL_OPTIONAL, so that
-    // would
-    // mark plain scalars as present-able.
-    boolean proto3Opt = f.getProto3Optional();
     // Per-field temporal rendering for a Timestamp or Duration (recordbuf.jackson_format).
     JacksonTemporalFormat jacksonFormat = ProtoOptions.jacksonFormat(f.getOptions());
     if (jacksonFormat != null && !jacksonEnabled) {
@@ -800,17 +807,12 @@ public final class ModelLoader {
         .number(f.getNumber())
         .label(label)
         .shape(element)
-        .type(fieldType(element, typeUrl, label, proto3Opt, javaType))
-        .proto3Optional(proto3Opt)
-        .defaultValue(defaultVal)
+        .type(fieldType(element, typeUrl, label, facts.presence(), javaType))
+        .facts(facts)
         .comment(commentAtPath(path))
         .deprecated(f.getOptions().getDeprecated())
         .jacksonFormat(jacksonFormat)
         .jsonName(jsonName)
-        .unpacked(
-            label == FieldLabel.REPEATED
-                && f.getOptions().hasPacked()
-                && !f.getOptions().getPacked())
         .constraints(ProtoOptions.fieldConstraints(f))
         .ref(ref)
         .javaAnnotations(
@@ -1118,19 +1120,6 @@ public final class ModelLoader {
     };
   }
 
-  private static @Nullable Object extractDefault(FieldDescriptorProto f) {
-    if (f.getType() == FieldDescriptorProto.Type.TYPE_STRING) {
-      return f.hasDefaultValue() ? f.getDefaultValue() : "";
-    }
-    if (f.getType() == FieldDescriptorProto.Type.TYPE_BYTES) {
-      return f.hasDefaultValue() ? f.getDefaultValue() : "";
-    }
-    if (f.getType() == FieldDescriptorProto.Type.TYPE_BOOL) {
-      return f.hasDefaultValue() ? Boolean.parseBoolean(f.getDefaultValue()) : false;
-    }
-    return null;
-  }
-
   private static boolean isMapEntryDescriptor(DescriptorProto m) {
     return m.getOptions().getMapEntry();
   }
@@ -1160,14 +1149,13 @@ public final class ModelLoader {
       ElementShape shape,
       String typeUrl,
       FieldLabel label,
-      boolean proto3Optional,
+      boolean presence,
       @Nullable String javaType) {
     if (javaType != null) {
       return label == FieldLabel.REPEATED
           ? TypeRefs.LIST.withGenerics(TypeRef.of(javaType))
           : TypeRef.of(javaType);
     }
-    boolean presence = label != FieldLabel.REPEATED && proto3Optional;
     TypeRef element =
         switch (shape) {
           case FieldShape.Scalar s -> scalarElement(s.proto(), presence);

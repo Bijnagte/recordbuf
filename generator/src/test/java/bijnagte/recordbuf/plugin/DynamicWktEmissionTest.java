@@ -8,16 +8,16 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.Protos;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
-import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
+import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.UnknownFieldSet;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
@@ -96,11 +96,29 @@ class DynamicWktEmissionTest {
 
   @Test
   void avroBridgeFailsTheRunWhenAMessageHasNoAvroMapping() throws Exception {
-    // Without struct.proto in the request the Value reference has nothing to resolve to in Avro.
+    // A map of a dynamic well-known type has no Avro form; the JSON envelope covers fields only.
+    FileDescriptorProto.Builder file = descriptor(true).toBuilder();
+    file.getMessageTypeBuilder(0)
+        .addNestedType(
+            DescriptorProto.newBuilder()
+                .setName("ByNameEntry")
+                .setOptions(MessageOptions.newBuilder().setMapEntry(true))
+                .addField(entryField("key", 1, Type.TYPE_STRING))
+                .addField(
+                    entryField("value", 2, Type.TYPE_MESSAGE)
+                        .setTypeName(".google.protobuf.Value")))
+        .addField(
+            FieldDescriptorProto.newBuilder()
+                .setName("by_name")
+                .setNumber(3)
+                .setLabel(Label.LABEL_REPEATED)
+                .setType(Type.TYPE_MESSAGE)
+                .setTypeName(".com.example.Holder.ByNameEntry"));
     var request =
         CodeGeneratorRequest.newBuilder()
+            .setParameter("proto_mode=native")
             .addFileToGenerate("dynamic.proto")
-            .addProtoFile(descriptor(true))
+            .addAllProtoFile(Protos.complete(List.of(file.build())))
             .build();
     var e = assertThrows(IllegalStateException.class, () -> new CodeGenerator().generate(request));
     String message = Objects.requireNonNull(e.getMessage());
@@ -108,68 +126,21 @@ class DynamicWktEmissionTest {
     assertTrue(message.contains("RECORDBUF_AVRO_OFF"), message);
   }
 
+  private static FieldDescriptorProto.Builder entryField(String name, int number, Type type) {
+    return FieldDescriptorProto.newBuilder()
+        .setName(name)
+        .setNumber(number)
+        .setLabel(Label.LABEL_OPTIONAL)
+        .setType(type);
+  }
+
   private static CodeGeneratorResponse generate(FileDescriptorProto fd) {
     return new CodeGenerator()
         .generate(
             CodeGeneratorRequest.newBuilder()
                 .addFileToGenerate("dynamic.proto")
-                .addProtoFile(wktFile("google/protobuf/struct.proto"))
-                .addProtoFile(wktFile("google/protobuf/wrappers.proto"))
-                .addProtoFile(fd)
+                .addAllProtoFile(Protos.complete(List.of(fd)))
                 .build());
-  }
-
-  /**
-   * A minimal stand-in for a WKT descriptor file: package {@code google.protobuf} with the
-   * message/enum names the loader's resolveType needs (its javaFqn lookup is name-only).
-   */
-  private static FileDescriptorProto wktFile(String name) {
-    FileDescriptorProto.Builder b =
-        FileDescriptorProto.newBuilder()
-            .setSyntax("proto3")
-            .setName(name)
-            .setPackage("google.protobuf")
-            .addMessageType(DescriptorProto.newBuilder().setName("Value"))
-            .addMessageType(
-                DescriptorProto.newBuilder()
-                    .setName("Struct")
-                    .addField(
-                        FieldDescriptorProto.newBuilder()
-                            .setName("fields")
-                            .setNumber(1)
-                            .setLabel(Label.LABEL_REPEATED)
-                            .setType(Type.TYPE_MESSAGE)
-                            .setTypeName("Struct.FieldsEntry")))
-            .addMessageType(
-                DescriptorProto.newBuilder()
-                    .setName("ListValue")
-                    .addField(
-                        FieldDescriptorProto.newBuilder()
-                            .setName("values")
-                            .setNumber(1)
-                            .setLabel(Label.LABEL_REPEATED)
-                            .setType(Type.TYPE_MESSAGE)
-                            .setTypeName("google.protobuf.Value")))
-            .addEnumType(EnumDescriptorProto.newBuilder().setName("NullValue"))
-            .addMessageType(DescriptorProto.newBuilder().setName("Any"))
-            .addMessageType(DescriptorProto.newBuilder().setName("Timestamp"))
-            .addMessageType(DescriptorProto.newBuilder().setName("Duration"));
-    if (name.endsWith("wrappers.proto")) {
-      for (String w :
-          new String[] {
-            "FloatValue",
-            "Int32Value",
-            "Int64Value",
-            "UInt32Value",
-            "UInt64Value",
-            "DoubleValue",
-            "BoolValue",
-            "StringValue",
-          }) {
-        b.addMessageType(DescriptorProto.newBuilder().setName(w));
-      }
-    }
-    return b.build();
   }
 
   private static String read(CodeGeneratorResponse resp) {
@@ -185,12 +156,7 @@ class DynamicWktEmissionTest {
   void explicitOptOutFailsLoudOnADynamicWktField() throws Exception {
     var fd = descriptor(false);
     FileTable table = new FileTable();
-    table.addAll(
-        List.of(
-            wktFile("google/protobuf/struct.proto"), wktFile("google/protobuf/wrappers.proto")));
-    var ex =
-        assertThrows(
-            IllegalStateException.class, () -> new ModelLoader(table, "com.example").load(fd));
+    var ex = assertThrows(IllegalStateException.class, () -> Protos.load(table, "com.example", fd));
     String msg = Objects.requireNonNull(ex.getMessage());
     assertTrue(
         msg.contains("recordbuf.jackson"),
@@ -255,13 +221,11 @@ class DynamicWktEmissionTest {
                             .setName("a")
                             .setNumber(1)
                             .setLabel(Label.LABEL_OPTIONAL)
-                            .setType(Type.TYPE_MESSAGE)
+                            .setType(
+                                type.endsWith("NullValue") ? Type.TYPE_ENUM : Type.TYPE_MESSAGE)
                             .setTypeName(type)))
             .build();
     FileTable table = new FileTable();
-    table.addAll(
-        List.of(
-            wktFile("google/protobuf/struct.proto"), wktFile("google/protobuf/wrappers.proto")));
-    return new ModelLoader(table, "com.example").load(fd);
+    return Protos.load(table, "com.example", fd);
   }
 }

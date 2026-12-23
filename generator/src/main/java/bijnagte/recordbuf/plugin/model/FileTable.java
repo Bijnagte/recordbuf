@@ -3,6 +3,8 @@ package bijnagte.recordbuf.plugin.model;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.Descriptors.DescriptorValidationException;
+import com.google.protobuf.Descriptors.FileDescriptor;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,9 @@ public final class FileTable {
 
   /** The name of each enum's zero constant, by proto name. */
   private final Map<String, String> enumZeroNames = new HashMap<>();
+
+  /** The linked descriptors of the files asked for, and of what they import. */
+  private final Map<String, FileDescriptor> linked = new HashMap<>();
 
   private final String packageSuffix;
 
@@ -68,6 +73,37 @@ public final class FileTable {
    */
   public @Nullable String fileNameOf(String protoFqn) {
     return protoFqnToFileName.get(protoFqn);
+  }
+
+  /**
+   * The linked descriptor of a file, which has the settings of its syntax or edition resolved. Its
+   * imports come from this table.
+   *
+   * @throws IllegalArgumentException if an import is not in the table, or the file is not valid
+   */
+  FileDescriptor link(FileDescriptorProto file) {
+    FileDescriptor known = linked.get(file.getName());
+    if (known != null && known.toProto().equals(file)) {
+      return known;
+    }
+    FileDescriptor[] imports =
+        file.getDependencyList().stream()
+            .map(name -> {
+              FileDescriptorProto imported = byFileName.get(name);
+              if (imported == null) {
+                throw new IllegalArgumentException(
+                    file.getName() + ": the imported file " + name + " is not in the request");
+              }
+              return link(imported);
+            })
+            .toArray(FileDescriptor[]::new);
+    try {
+      FileDescriptor descriptor = FileDescriptor.buildFrom(file, imports);
+      linked.put(file.getName(), descriptor);
+      return descriptor;
+    } catch (DescriptorValidationException e) {
+      throw new IllegalArgumentException(file.getName() + ": " + e.getMessage(), e);
+    }
   }
 
   /** The file for a filename, or null if not present. */

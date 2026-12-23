@@ -14,6 +14,7 @@ import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Constraints.PatternFlag;
 import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FieldFacts;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
@@ -200,7 +201,7 @@ final class ConstraintAnnotationEmissionTest {
         .label(FieldLabel.OPTIONAL)
         .shape(shape)
         .type(type)
-        .proto3Optional(shape instanceof FieldShape.Message)
+        .facts(new FieldFacts(shape instanceof FieldShape.Message, false))
         .jsonName(name)
         .constraints(constraints)
         .build();

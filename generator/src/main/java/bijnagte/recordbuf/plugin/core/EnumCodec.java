@@ -95,7 +95,7 @@ final class EnumCodec implements FieldCodec {
   private static Element emitRepeatedEnumEncode(Field f) {
     RawExpr getter = CodecTraits.accessor(f.javaName());
     int num = f.number();
-    if (f.unpacked()) {
+    if (f.facts().unpacked()) {
       return J.forEachVar("_e", "@E0", getter)
           .body(J.expr("out.writeEnum(@L0, _e.getNumber())", num))
           .build();
@@ -125,7 +125,7 @@ final class EnumCodec implements FieldCodec {
 
   private static Element sizeRepeatedEnumEncode(Field f) {
     RawExpr getter = CodecTraits.accessor(f.javaName());
-    if (!f.unpacked()) {
+    if (!f.facts().unpacked()) {
       List<Element> body = new ArrayList<>(ScalarCodec.summedBodySize(getter, enumElementSize()));
       body.add(J.expr("size += @T1.lenDelimSize(@L0, bodySize)", f.number(), TypeRefs.WIRE));
       return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();

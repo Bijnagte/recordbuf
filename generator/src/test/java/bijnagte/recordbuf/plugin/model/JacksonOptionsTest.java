@@ -45,7 +45,7 @@ class JacksonOptionsTest {
             .setName("f.proto")
             .setOptions(FileOptions.newBuilder().mergeFrom(uf.toByteArray()))
             .build();
-    return new ModelLoader(new FileTable(""), "pkg").load(fd);
+    return Protos.load(new FileTable(""), "pkg", fd);
   }
 
   @Test
@@ -56,7 +56,7 @@ class JacksonOptionsTest {
     // explicit false opts out).
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder().setSyntax("proto3").setName("f.proto").build();
-    assertTrue(new ModelLoader(new FileTable(""), "pkg").load(fd).jackson());
+    assertTrue(Protos.load(new FileTable(""), "pkg", fd).jackson());
   }
 
   // --- per-field jackson_format ---
@@ -110,7 +110,7 @@ class JacksonOptionsTest {
       throws Exception {
     DescriptorProto msg =
         DescriptorProto.newBuilder().setName("Doc").addField(fieldWithFormatVarint(value)).build();
-    ProtoFile pf = new ModelLoader(new FileTable(""), "pkg").load(fileWithField(msg, enabled));
+    ProtoFile pf = Protos.load(new FileTable(""), "pkg", fileWithField(msg, enabled));
     return pf.messages().get(0).fields().get(0);
   }
 
@@ -169,7 +169,7 @@ class JacksonOptionsTest {
                     .setOneofIndex(0)
                     .build())
             .build();
-    ProtoFile pf = new ModelLoader(new FileTable(""), "pkg").load(fileWithField(msg, enabled));
+    ProtoFile pf = Protos.load(new FileTable(""), "pkg", fileWithField(msg, enabled));
     return pf.messages().get(0).oneofs().get(0);
   }
 
@@ -218,7 +218,7 @@ class JacksonOptionsTest {
     IllegalStateException e =
         assertThrows(
             IllegalStateException.class,
-            () -> new ModelLoader(new FileTable(""), "pkg").load(fileWithField(msg, true)));
+            () -> Protos.load(new FileTable(""), "pkg", fileWithField(msg, true)));
     String m = e.getMessage();
     assertNotNull(m, "exception message should be set");
     assertTrue(m.contains("recordbuf.json_ignored"), m);

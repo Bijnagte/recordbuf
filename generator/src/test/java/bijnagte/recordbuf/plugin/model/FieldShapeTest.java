@@ -96,7 +96,7 @@ class FieldShapeTest {
             .build();
     FileTable table = new FileTable();
     table.addAll(List.of(file));
-    return new ModelLoader(table, "pkg").load(file).messages().get(0);
+    return Protos.load(table, "pkg", file).messages().get(0);
   }
 
   private static Field only(DescriptorProto.Builder holder) {
@@ -484,7 +484,11 @@ class FieldShapeTest {
   // --- presence over the shape ---
 
   private static boolean nullable(FieldShape shape, FieldLabel label, boolean proto3Optional) {
-    return base(shape).label(label).proto3Optional(proto3Optional).build().isNullable();
+    return base(shape)
+        .label(label)
+        .facts(new FieldFacts(proto3Optional, false))
+        .build()
+        .isNullable();
   }
 
   @Test

@@ -228,7 +228,7 @@ public final class ProtoOptions {
         flatten(o)
             && f.getType() == FieldDescriptorProto.Type.TYPE_MESSAGE
             && f.getLabel() != FieldDescriptorProto.Label.LABEL_REPEATED
-            && !(f.hasOneofIndex() && !f.getProto3Optional());
+            && !FieldFacts.isOneofMember(f);
     if (!flattenedMessage) {
       return declared;
     }

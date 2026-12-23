@@ -128,7 +128,7 @@ class IdentityCasesTest {
     Map<String, FileDescriptorProto> all = files();
     for (String name : generating) {
       FileDescriptorProto fdp = Objects.requireNonNull(all.get(name), name);
-      loaded.put(name, new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
+      loaded.put(name, Protos.load(table, table.javaPackage(fdp), fdp));
     }
     return loaded;
   }

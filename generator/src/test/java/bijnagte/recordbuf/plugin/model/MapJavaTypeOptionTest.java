@@ -81,7 +81,7 @@ class MapJavaTypeOptionTest {
             .setPackage("pkg")
             .addMessageType(doc)
             .build();
-    return new ModelLoader(new FileTable(""), "pkg").load(file);
+    return Protos.load(new FileTable(""), "pkg", file);
   }
 
   private static String failure(Runnable load) {
