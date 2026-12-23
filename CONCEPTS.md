@@ -182,6 +182,18 @@ A singular field carrying the `not_null` constraint. Null is a field violation o
 builder and decode start it absent instead of at a default, so a missing value is reported rather than
 filled in. A plain proto3 scalar's absence is invisible on the wire, so there it is never flagged.
 
+### Presence
+Whether a field tells "not set" apart from its default. A field that tracks presence has a nullable
+component; one that does not is never null and starts at its default. In proto3 the `optional` keyword
+turns it on for a scalar or enum, in proto2 every singular field has it, and in an edition a feature
+setting decides, on by default. *Avoid:* optional (a proto keyword that means different things in
+proto2 and proto3).
+
+### Declared default
+The value a proto2 or editions schema names for a field that is not set (`[default = 3]`). It is never on
+the wire and does not replace the null of the component: a separate accessor returns it. *Avoid:* default
+value, which also means the zero value every type has.
+
 ### Violation collector
 The bounded accumulator generated code reports field violations into: created on the first violation
 (valid input allocates nothing), capped at a fixed number of reported violations with the rest only counted, and
