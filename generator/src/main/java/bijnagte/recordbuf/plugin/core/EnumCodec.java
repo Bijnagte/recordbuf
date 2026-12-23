@@ -70,14 +70,14 @@ final class EnumCodec implements FieldCodec {
 
   @Override
   public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
-    // A number no constant has stays in the unknown-field carrier and leaves the oneof as it was,
-    // so it re-emits on encode.
+    // A number no constant has stays in the unknown-field carrier, so it re-emits on encode. It
+    // replaces the member read before it, as any member does.
     return J.caseArm(
         String.valueOf(f.number()),
         J.local(TypeRef.Primitive.INT, "_n", "in.readEnum()"),
         J.var("_e", "@T0.forNumberOrNull(_n)", f.type()),
         J.ifThen("_e == null")
-            .body(J.expr("unknown.addVarint(@L0, _n)", f.number()))
+            .body(J.expr("unknown.addVarint(@L0, _n)", f.number()), assign.apply(J.raw("null")))
             .else_(assign.apply(J.raw("_e")))
             .build());
   }
@@ -148,12 +148,13 @@ final class EnumCodec implements FieldCodec {
         String.valueOf(num),
         J.expr(
             f.isNullable()
-                ? "@N0 = @T1.enumOrUnknown(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @N0)"
-                : "@N0 = @T1.enumOrCurrent(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @N0)",
+                ? "@N0 = @T1.enumOrUnknown(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @E4)"
+                : "@N0 = @T1.enumOrZero(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @E4)",
             local,
             TypeRefs.WIRE,
             num,
-            f.elementType()));
+            f.elementType(),
+            f.isNullable() ? J.raw("null") : zero(f)));
   }
 
   /** Repeated ENUM decode: add EnumName.forNumber(in.readEnum()) to the list. */

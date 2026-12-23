@@ -324,7 +324,9 @@ public final class RecordSourceMapping {
         J.constructor()
             .public_()
             .compact()
-            .javadoc(compactConstructorDoc(hasStrict, hasCollections, jackson));
+            .javadoc(
+                compactConstructorDoc(
+                    hasStrict, hasCollections, jackson, !supersededEnumNumbers(m).isEmpty()));
     if (hasStrict) {
       // Created on the first violation only, so a valid construction allocates nothing.
       cc.body(
@@ -351,6 +353,10 @@ public final class RecordSourceMapping {
         J.ifThen("unknownFields == null")
             .body(J.expr("unknownFields = @T0.empty()", TypeRefs.UNKNOWN_FIELDS))
             .build());
+    List<Element> supersede = supersededEnumNumbers(m);
+    if (!supersede.isEmpty()) {
+      cc.body(J.ifThen("!unknownFields.isEmpty()").body(supersede).build());
+    }
     if (jackson) {
       cc.body(
           J.expr(
@@ -438,7 +444,7 @@ public final class RecordSourceMapping {
    * has, and the {@code @throws} tag when a null component is a constraint violation.
    */
   private static Javadoc compactConstructorDoc(
-      boolean hasStrict, boolean hasCollections, boolean jackson) {
+      boolean hasStrict, boolean hasCollections, boolean jackson, boolean hasEnums) {
     Javadoc doc =
         J.doc(
                 "Checks and normalizes the components on every construction path (a direct @N0,"
@@ -450,6 +456,8 @@ public final class RecordSourceMapping {
                 hasCollections,
                 "null repeated and map components become immutable empty collections,")
             .sentenceIf(jackson, "the retained-JSON-properties map becomes a fresh mutable map,")
+            .sentenceIf(
+                hasEnums, "an unknown number kept for an enum field that has a value is dropped,")
             .sentence("and a null carrier becomes empty().");
     return hasStrict
         ? doc.blockTag(
@@ -1178,6 +1186,11 @@ public final class RecordSourceMapping {
         // A whole view replaces any leaf edits made so far.
         setter.body(J.expr("this.@N0 = null", ViewNames.subBuilder(f)));
       }
+      if (isSingularEnum(f)) {
+        // Also for the zero constant, which the constructor cannot tell from an unset field.
+        setter.body(
+            J.expr("this.unknownFields = this.unknownFields.withoutVarints(@L0)", f.number()));
+      }
       builderClz.method(setter.body(J.ret("this")).build());
     }
     // A flattened view's flat leaf setters and the accessor that creates its sub-builder.
@@ -1190,13 +1203,18 @@ public final class RecordSourceMapping {
     // Oneof fluent setter per component.
     for (var oneof : m.oneofs()) {
       String compName = oneof.componentName();
-      builderClz.method(
+      var setter =
           J.method(compName)
               .public_()
               .returns(builderType)
               .param(J.param(recordRef.sub(oneof.ifaceName()), compName, Annotation.NULLABLE))
-              .body(J.expr("this.@N0 = @N0", compName), J.ret("this"))
-              .build());
+              .body(J.expr("this.@N0 = @N0", compName));
+      if (hasEnumMember(oneof)) {
+        setter.body(
+            J.expr(
+                "this.unknownFields = this.unknownFields.withoutVarints(@E0)", enumNumbers(oneof)));
+      }
+      builderClz.method(setter.body(J.ret("this")).build());
     }
     // Carrier setter.
     builderClz.method(
@@ -1351,6 +1369,53 @@ public final class RecordSourceMapping {
               + " JSON because the record's jsonExtras component holds the unknown properties; give"
               + " it another name with recordbuf.json_name (recordbuf.json_oneof for a oneof)");
     }
+  }
+
+  /**
+   * The statements that drop the number the carrier keeps for an enum field, when the field has a
+   * value: the number would be written after the value and win. For a oneof any member counts.
+   */
+  private static List<Element> supersededEnumNumbers(Message m) {
+    List<Element> out = new ArrayList<>();
+    for (Field f : m.fields()) {
+      if (isSingularEnum(f)) {
+        out.add(
+            J.ifThen(f.isNullable() ? "@N0 != null" : "@N0.getNumber() != 0", f.javaName())
+                .body(J.expr("unknownFields = unknownFields.withoutVarints(@L0)", f.number()))
+                .build());
+      }
+    }
+    for (Oneof o : m.oneofs()) {
+      if (hasEnumMember(o)) {
+        out.add(
+            J.ifThen("@N0 != null", o.componentName())
+                .body(J.expr("unknownFields = unknownFields.withoutVarints(@E0)", enumNumbers(o)))
+                .build());
+      }
+    }
+    return out;
+  }
+
+  private static boolean isSingularEnum(Field f) {
+    return f.shape() instanceof FieldShape.Enum && !f.isRepeated();
+  }
+
+  private static boolean hasEnumMember(Oneof o) {
+    return o.members().stream().anyMatch(RecordSourceMapping::isSingularEnum);
+  }
+
+  /** The field numbers of a oneof's enum members, as an argument list. */
+  private static RawExpr enumNumbers(Oneof o) {
+    List<RawExpr> numbers =
+        o.members().stream()
+            .filter(RecordSourceMapping::isSingularEnum)
+            .map(f -> J.raw("@L0", f.number()))
+            .toList();
+    RawExpr all = numbers.getFirst();
+    for (RawExpr number : numbers.subList(1, numbers.size())) {
+      all = J.raw("@E0, @E1", all, number);
+    }
+    return all;
   }
 
   /** The simple name of the record nested in a message for its map field {@code f}. */

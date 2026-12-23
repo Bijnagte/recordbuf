@@ -57,7 +57,8 @@ public record PetData(
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
    * builder, the JSON creator and decode): a null non-nullable or not_null component is a
    * constraint violation, null repeated and map components become immutable empty collections, the
-   * retained-JSON-properties map becomes a fresh mutable map, and a null carrier becomes empty().
+   * retained-JSON-properties map becomes a fresh mutable map, an unknown number kept for an enum
+   * field that has a value is dropped, and a null carrier becomes empty().
    *
    * @throws jakarta.validation.ConstraintViolationException naming each null non-nullable or
    *     not_null component
@@ -71,6 +72,11 @@ public record PetData(
     ViolationCollector.throwIfAny(violations$); // (2)
     if (unknownFields == null) {
       unknownFields = UnknownFields.empty();
+    }
+    if (!unknownFields.isEmpty()) {
+      if (status.getNumber() != 0) {
+        unknownFields = unknownFields.withoutVarints(5);
+      }
     }
     jsonExtras = jsonExtras == null ? new LinkedHashMap<>() : new LinkedHashMap<>(jsonExtras);
   }
@@ -220,6 +226,7 @@ public record PetData(
 
     public Builder status(PetStatus status) {
       this.status = status;
+      this.unknownFields = this.unknownFields.withoutVarints(5);
       return this;
     }
 
@@ -394,7 +401,12 @@ public record PetData(
               unknown.add(in, tag);
             } else {
               status =
-                  Wire.enumOrCurrent(unknown, 5, in.readEnum(), PetStatus::forNumberOrNull, status);
+                  Wire.enumOrZero(
+                      unknown,
+                      5,
+                      in.readEnum(),
+                      PetStatus::forNumberOrNull,
+                      PetStatus.forNumber(0));
             }
           }
           case 6 -> {

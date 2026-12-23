@@ -44,6 +44,19 @@ class UnknownFieldsTest {
   }
 
   @Test
+  void withoutVarintsDropsOnlyTheVarintsOfThoseFields() {
+    UnknownField varint = new UnknownField(1, WireType.VARINT, new byte[] {5});
+    UnknownField text = new UnknownField(1, WireType.LENGTH_DELIMITED, new byte[] {0});
+    UnknownField other = new UnknownField(2, WireType.VARINT, new byte[] {5});
+    UnknownFields fields = UnknownFields.of(List.of(varint, text, other, varint));
+
+    assertEquals(List.of(text, other), fields.withoutVarints(1).fields());
+    assertEquals(List.of(text), fields.withoutVarints(1, 2).fields());
+    assertSame(fields, fields.withoutVarints(3));
+    assertSame(UnknownFields.empty(), UnknownFields.of(List.of(varint)).withoutVarints(1));
+  }
+
+  @Test
   void emptyCarrierIsEmpty() {
     assertTrue(UnknownFields.empty().isEmpty());
   }

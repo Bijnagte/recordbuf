@@ -9,6 +9,7 @@ import bijnagte.recordbuf.fixture.all.rec.Enums;
 import bijnagte.recordbuf.fixture.all.rec.Nesting;
 import bijnagte.recordbuf.fixture.all.rec.Nesting.NestingCodec;
 import bijnagte.recordbuf.fixture.all.rec.Part;
+import bijnagte.recordbuf.fixture.all.rec.Selection;
 import bijnagte.recordbuf.fixture.golden.format.ReferenceMessages;
 import com.google.protobuf.DynamicMessage;
 import java.util.List;
@@ -87,6 +88,54 @@ class AllCasesDirectTest {
     Enums record = Enums.fromBytes(reference().toByteArray());
 
     assertEquals(reference(), ReferenceMessages.parse(ENUMS, record.toByteArray()));
+  }
+
+  /**
+   * A reader with an older schema changes a field whose number it does not know. The new value must
+   * be the one other readers see, also when it is the zero constant.
+   */
+  @Test
+  void settingAnEnumReplacesTheUndeclaredNumber() throws Exception {
+    Enums read = Enums.fromBytes(reference().toByteArray());
+
+    for (Enums.Kind kind : List.of(Enums.Kind.ALPHA, Enums.Kind.KIND_ZERO)) {
+      byte[] written = read.toBuilder().kind(kind).build().toByteArray();
+      assertEquals(
+          kind.getNumber(), bijnagte.recordbuf.fixture.all.Enums.parseFrom(written).getKindValue());
+    }
+    // The numbers of the other fields stay.
+    assertEquals(
+        3, read.toBuilder().kind(Enums.Kind.ALPHA).build().unknownFields().fields().size());
+  }
+
+  @Test
+  void settingAOneofReplacesTheUndeclaredNumberOfItsEnumMember() throws Exception {
+    byte[] undeclared = {0x20, 5}; // color: 5
+    Selection read = Selection.fromBytes(undeclared);
+    Selection name = Selection.fromBytes(new byte[] {0x0a, 1, 'x'});
+
+    assertArrayEquals(undeclared, read.toByteArray());
+    assertArrayEquals(
+        name.toByteArray(), read.toBuilder().choice(name.choice()).build().toByteArray());
+    assertArrayEquals(new byte[0], read.toBuilder().choice(null).build().toByteArray());
+  }
+
+  /** Whatever the order on the wire, the last value counts, as for protobuf-java. */
+  @Test
+  void theLastValueOfAFieldOrOneofCounts() throws Exception {
+    byte[][] enums = {{0x10, 99, 0x10, 1}, {0x10, 1, 0x10, 99}};
+    for (byte[] message : enums) {
+      assertEquals(
+          bijnagte.recordbuf.fixture.all.Enums.parseFrom(message),
+          bijnagte.recordbuf.fixture.all.Enums.parseFrom(Enums.fromBytes(message).toByteArray()));
+    }
+    byte[][] oneofs = {{0x20, 5, 0x0a, 1, 'x'}, {0x0a, 1, 'x', 0x20, 5}};
+    for (byte[] message : oneofs) {
+      assertEquals(
+          bijnagte.recordbuf.fixture.all.Selection.parseFrom(message),
+          bijnagte.recordbuf.fixture.all.Selection.parseFrom(
+              Selection.fromBytes(message).toByteArray()));
+    }
   }
 
   /** A plain enum set to its zero constant, or not set, is that constant again after a decode. */
