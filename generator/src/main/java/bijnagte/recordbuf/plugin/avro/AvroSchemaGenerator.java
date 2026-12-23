@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.avro;
 
+import bijnagte.recordbuf.plugin.core.CodecTraits;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
@@ -22,6 +23,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -45,6 +47,9 @@ import tools.jackson.databind.node.ObjectNode;
  * null}-first union of its members. Every bridged record ends with the recordbuf unknown-field
  * carrier as a trailing {@code unknownFields} array field. It has the same shape as the proto
  * unknown-field carrier, so unrecognized fields survive the {@code .avsc} round trip.
+ *
+ * <p><b>Defaults.</b> Every field but a {@code not_null} one has its proto default as the Avro
+ * default, so a message can gain fields and still read older data.
  *
  * <p><b>WKTs.</b> A WKT reference maps to its fixed Avro fragment, not to the generated message
  * type:
@@ -538,8 +543,44 @@ public final class AvroSchemaGenerator {
   static ObjectNode fieldNode(Field f, AvroRegistry registry) {
     ObjectNode field = MAPPER.createObjectNode();
     field.put("name", f.name());
-    field.set("type", typeNode(f, registry));
+    JsonNode type = typeNode(f, registry);
+    field.set("type", type);
+    JsonNode value = defaultValue(f, type, registry);
+    if (value != null) {
+      field.set("default", value);
+    }
     return field;
+  }
+
+  /**
+   * A field's Avro default: the value the field has in proto when a message leaves it out. With it
+   * a reader accepts data from before the field existed. A {@code not_null} field that can be
+   * absent has none: adding one breaks older data in proto too, and Avro's compatibility check then
+   * says so.
+   */
+  private static @Nullable JsonNode defaultValue(Field f, JsonNode type, AvroRegistry registry) {
+    if (type.isArray()) {
+      return CodecTraits.isRequired(f) ? null : MAPPER.nullNode();
+    }
+    if (type.isObject()) {
+      return switch (type.path("type").asString("")) {
+        case "array" -> MAPPER.createArrayNode();
+        case "map" -> MAPPER.createObjectNode();
+        default -> null;
+      };
+    }
+    if (f.shape() instanceof FieldShape.Enum(String protoFqn)) {
+      String zero = registry.enumZeroName(normalizeRef(protoFqn));
+      return zero == null ? null : text(zero);
+    }
+    JsonNodeFactory nodes = JsonNodeFactory.instance;
+    return switch (type.asString("")) {
+      case "string", "bytes" -> text("");
+      case "int", "long" -> nodes.numberNode(0);
+      case "float", "double" -> nodes.numberNode(0.0);
+      case "boolean" -> nodes.booleanNode(false);
+      default -> null;
+    };
   }
 
   /**
@@ -590,6 +631,7 @@ public final class AvroSchemaGenerator {
       union.add(text(refName));
     }
     field.set("type", union);
+    field.putNull("default");
     return field;
   }
 

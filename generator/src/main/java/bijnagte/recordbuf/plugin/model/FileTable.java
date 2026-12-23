@@ -18,6 +18,10 @@ public final class FileTable {
   private final Map<String, String> javaFqnToJavaPackage = new HashMap<>();
   private final Map<String, FileDescriptorProto> byFileName = new HashMap<>();
   private final Map<String, String> protoFqnToFileName = new HashMap<>();
+
+  /** The name of each enum's zero constant, by proto name. */
+  private final Map<String, String> enumZeroNames = new HashMap<>();
+
   private final String packageSuffix;
 
   public FileTable() {
@@ -185,7 +189,25 @@ public final class FileTable {
       protoFqnToJavaFqn.put(protoFqn, javaFqn);
       protoFqnToFileName.put(protoFqn, f.getName());
       javaFqnToJavaPackage.put(javaFqn, javaPkg);
+      registerZeroName(protoFqn, e);
     }
+  }
+
+  private void registerZeroName(String protoFqn, EnumDescriptorProto e) {
+    e.getValueList().stream()
+        .filter(v -> v.getNumber() == 0)
+        .findFirst()
+        .ifPresent(v -> enumZeroNames.put(protoFqn, v.getName()));
+  }
+
+  /**
+   * The name of the zero constant of an enum of the request.
+   *
+   * @param protoFqn the enum's proto name, with no leading dot
+   * @return the name, or {@code null} for an unknown enum or one with no zero constant
+   */
+  public @Nullable String enumZeroName(String protoFqn) {
+    return enumZeroNames.get(protoFqn);
   }
 
   private void registerMessageTree(
@@ -209,6 +231,7 @@ public final class FileTable {
       protoFqnToJavaFqn.put(pe, je);
       protoFqnToFileName.put(pe, fileName);
       javaFqnToJavaPackage.put(je, javaPkg);
+      registerZeroName(pe, nested);
     }
   }
 

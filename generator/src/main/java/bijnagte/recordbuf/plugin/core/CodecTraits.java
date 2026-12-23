@@ -78,7 +78,7 @@ public final class CodecTraits {
   }
 
   /** Whether a singular field carries a {@code not_null} constraint: null is a violation. */
-  static boolean isRequired(Field f) {
+  public static boolean isRequired(Field f) {
     return f.constraints() != null
         && f.constraints().notNull()
         && !isLazyCollection(f)

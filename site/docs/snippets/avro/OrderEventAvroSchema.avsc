@@ -78,16 +78,19 @@
       "type" : {
         "type" : "array",
         "items" : "PetIdAvro"
-      }
+      },
+      "default" : [ ]
     }, {
       "name" : "status",
-      "type" : "string"
+      "type" : "string",
+      "default" : "ORDER_STATUS_UNSPECIFIED"
     }, {
       "name" : "attributes",
       "type" : {
         "type" : "map",
         "values" : "string"
-      }
+      },
+      "default" : { }
     }, {
       "name" : "unknownFields",
       "default" : [ ],
@@ -128,16 +131,19 @@
       "type" : [ "null", "OrderIdAvro" ]
     }, {
       "name" : "status",
-      "type" : "string"
+      "type" : "string",
+      "default" : "ORDER_STATUS_UNSPECIFIED"
     }, {
       "name" : "occurred_at",
       "type" : [ "null", {
         "type" : "long",
         "logicalType" : "timestamp-micros"
-      } ]
+      } ],
+      "default" : null
     }, {
       "name" : "order",
-      "type" : [ "null", "OrderAvro" ]
+      "type" : [ "null", "OrderAvro" ],
+      "default" : null
     }, {
       "name" : "unknownFields",
       "default" : [ ],
