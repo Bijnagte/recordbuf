@@ -25,7 +25,7 @@
     <recordbuf.version>0.0.1-SNAPSHOT</recordbuf.version>
     <!-- Quarkus 4 is the line on Jackson 3 (tools.jackson), which recordbuf-json targets; Quarkus 3
          is on Jackson 2 and cannot register recordbuf's module. -->
-    <quarkus.platform.version>4.0.1</quarkus.platform.version>
+    <quarkus.platform.version>4.0.2.1</quarkus.platform.version>
     <!-- Ahead of the Quarkus BOM (3.0.0.Beta9): 3.0.1 binds a Map field of a record input type.
          Drop it once the platform manages 3.0.1 or later. -->
     <smallrye-graphql.version>3.0.1</smallrye-graphql.version>
