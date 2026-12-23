@@ -17,6 +17,8 @@ protobuf-java's on every build.
   Jackson writes them back out (see [JSON](json.md)).
 - **Avro carries the wire's unknowns.** The Avro wrapper writes `unknownFields` as an array in the
   record, so wire fields survive a trip through Avro (see [Avro](avro.md)).
+- **Avro schemas can gain fields.** Every field that is not `not_null` has its proto default in the
+  schema, so new readers accept Avro data from before the field existed.
 - **The wire is protobuf's.** The codec writes the same bytes as protobuf-java 4.36.2, so recordbuf
   and protobuf-java services can talk to each other, in either direction.
 

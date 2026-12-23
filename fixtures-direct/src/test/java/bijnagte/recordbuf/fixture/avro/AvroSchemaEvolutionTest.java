@@ -1,16 +1,25 @@
 package bijnagte.recordbuf.fixture.avro;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.avro.wrapper.RecordWrapper;
+import bijnagte.recordbuf.fixture.all.EnumsAvro;
 import bijnagte.recordbuf.fixture.all.RecordbufUnknownField;
 import bijnagte.recordbuf.fixture.all.RepeatedWktsAvro;
+import bijnagte.recordbuf.fixture.all.rec.Enums;
 import bijnagte.recordbuf.fixture.all.rec.RepeatedWkts;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.apache.avro.Schema;
+import org.apache.avro.SchemaCompatibility;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericDatumWriter;
 import org.apache.avro.generic.GenericRecord;
@@ -19,6 +28,7 @@ import org.apache.avro.io.DecoderFactory;
 import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificData;
 import org.apache.avro.specific.SpecificDatumReader;
+import org.apache.avro.specific.SpecificRecord;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +48,7 @@ class AvroSchemaEvolutionTest {
   static void trustTheWrapper() {
     AvroTrust.trust(
         RepeatedWktsAvro.class.getName(),
+        EnumsAvro.class.getName(),
         RecordbufUnknownField.class.getName(),
         "bijnagte.recordbuf.fixture.all.RecordbufDynamicWkt",
         "bijnagte.recordbuf.avro.wkt.Duration",
@@ -119,14 +130,107 @@ class AvroSchemaEvolutionTest {
   void anIntWrittenWhereTheReaderHasALongPromotes() throws IOException {
     Schema writer =
         writerSchema(
-            "{\"name\":\"i64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"long\"]}}",
-            "{\"name\":\"i64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"int\"]}}");
+            "{\"name\":\"i64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"long\"]}",
+            "{\"name\":\"i64s\",\"type\":{\"type\":\"array\",\"items\":[\"null\",\"int\"]}");
     GenericRecord datum = datum(writer);
     datum.put("i64s", Arrays.asList(1, null, Integer.MAX_VALUE));
 
     for (RepeatedWkts read : readBothPaths(writer, write(writer, datum))) {
       assertEquals(Arrays.asList(1L, null, (long) Integer.MAX_VALUE), read.i64s());
     }
+  }
+
+  /**
+   * Every message can gain any field: data from before it had one reads as the empty message. Only
+   * a message with a {@code not_null} field cannot, and its schema says so with a missing default.
+   */
+  @Test
+  void dataFromBeforeAnyFieldExistedReadsAsTheEmptyMessage() throws Exception {
+    // The wrappers, and the records Avro generated beside them, such as map entries.
+    AvroTrust.trust(avroClasses().stream().map(Class::getName).toArray(String[]::new));
+    int read = 0;
+    for (Class<?> wrapper : wrappers()) {
+      Schema current = (Schema) wrapper.getMethod("getClassSchema").invoke(null);
+      Schema empty =
+          Schema.createRecord(current.getName(), null, current.getNamespace(), false, List.of());
+      boolean compatible =
+          SchemaCompatibility.checkReaderWriterCompatibility(current, empty).getType()
+              == SchemaCompatibility.SchemaCompatibilityType.COMPATIBLE;
+      assertEquals(
+          current.getFields().stream().allMatch(Schema.Field::hasDefaultValue),
+          compatible,
+          wrapper.getName());
+      if (!compatible) {
+        continue;
+      }
+      Class<?> record =
+          Arrays.stream(wrapper.getMethods())
+              .filter(m -> m.getName().equals("of"))
+              .findFirst()
+              .orElseThrow()
+              .getParameterTypes()[0];
+      Object expected = record.getMethod("fromBytes", byte[].class).invoke(null, new byte[0]);
+      for (SpecificDatumReader<RecordWrapper<?, ?>> reader :
+          List.of(
+              new SpecificDatumReader<RecordWrapper<?, ?>>(empty, current),
+              new SpecificDatumReader<RecordWrapper<?, ?>>(empty, current, SpecificData.get()))) {
+        RecordWrapper<?, ?> value =
+            reader.read(null, DecoderFactory.get().binaryDecoder(new byte[0], null));
+        assertEquals(expected, value.record(), wrapper.getName());
+      }
+      read++;
+    }
+    assertTrue(read > 40, "only " + read + " messages were read");
+  }
+
+  private static List<Class<?>> wrappers() throws Exception {
+    return avroClasses().stream().filter(RecordWrapper.class::isAssignableFrom).toList();
+  }
+
+  /** The generated Avro classes of the fixtures' main protos. */
+  private static List<Class<?>> avroClasses() throws Exception {
+    Path root =
+        Path.of(EnumsAvro.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    List<Class<?>> classes = new ArrayList<>();
+    try (Stream<Path> files = Files.walk(root)) {
+      for (Path file : files.filter(f -> f.toString().endsWith(".class")).sorted().toList()) {
+        String name = root.relativize(file).toString().replace('\\', '/').replace('/', '.');
+        if (name.contains("$") || name.endsWith("package-info.class")) {
+          continue;
+        }
+        Class<?> type = Class.forName(name.substring(0, name.length() - ".class".length()));
+        if (SpecificRecord.class.isAssignableFrom(type)) {
+          classes.add(type);
+        }
+      }
+    }
+    return classes;
+  }
+
+  /**
+   * The writer does not know the {@code kind} field, so its number is among the unknown fields, and
+   * the reader fills the field with its default after reading those. The number must stay.
+   */
+  @Test
+  void aFieldTheWriterDoesNotKnowKeepsItsNumberFromTheUnknownFields() throws IOException {
+    byte[] message = {0x10, 99}; // kind: 99
+    EnumsAvro known = EnumsAvro.of(Enums.fromBytes(message));
+    Schema current = EnumsAvro.getClassSchema();
+    List<Schema.Field> older =
+        current.getFields().stream()
+            .filter(field -> !field.name().equals("kind"))
+            .map(field -> new Schema.Field(field, field.schema()))
+            .toList();
+    Schema writer = Schema.createRecord("EnumsAvro", null, current.getNamespace(), false, older);
+    GenericRecord datum = new GenericData.Record(writer);
+    older.forEach(
+        field -> datum.put(field.name(), known.get(current.getField(field.name()).pos())));
+
+    EnumsAvro read =
+        new SpecificDatumReader<EnumsAvro>(writer, current)
+            .read(null, DecoderFactory.get().binaryDecoder(write(writer, datum), null));
+
+    assertArrayEquals(message, read.record().toByteArray());
   }
 
   private static Schema withoutUnknownFields() {

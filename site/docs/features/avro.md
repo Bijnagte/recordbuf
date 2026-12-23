@@ -48,7 +48,10 @@ The pet store appends an event to an Avro log each time an order is placed:
 ```
 
 Every field a proto3 reader could see as absent is a `["null", …]` union; an enum is its constant
-name; `unknownFields` defaults to empty, so a writer that predates it still resolves. Each `.avsc` is
+name. Each field has its proto default as the Avro `default`, so a message can gain fields: a reader with
+the new schema still reads older data, and a schema registry accepts the change as backward compatible. A
+field that is `not_null` (a required flattened view too) has no default, because adding one does break
+older data. Each `.avsc` is
 an Avro protocol holding every record its message reaches (here `OrderIdAvro`, `OrderAvro`, the pets
 and the unknown-field record), so one file is enough to read the event.
 
@@ -74,8 +77,8 @@ wrapper's static `write`, so there is no intermediate copy at any depth:
 2. The `Instant` as microseconds since the epoch.
 3. Fields this reader did not know, carried through.
 
-Reading resolves the writer's schema the way Avro always does, so a schema that grew or reordered its
-fields still reads:
+Reading resolves the writer's schema the way Avro always does, so data from before a field was added, or
+with the fields in another order, still reads:
 
 ``` java title="OrderEventAvro.java"
 --8<-- "snippets/avro/OrderEventAvro.java:readinto"

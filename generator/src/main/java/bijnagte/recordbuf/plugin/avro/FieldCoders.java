@@ -155,6 +155,21 @@ final class FieldCoders {
 
     @Override
     public List<Element> decode() {
+      if (f.shape() instanceof FieldShape.Enum) {
+        // The absent value is the builder's own. Setting it would drop an unknown number kept for
+        // the field, and a field the writer does not know is read after the unknown fields.
+        String read = "enum" + local;
+        return nullable
+            ? List.of(
+                J.ifThen("@T0.readNullFirstBranch(in)", AvroTypes.WRAPPER_WIRE)
+                    .body(J.expr("b.@N0(@E1)", name, leaf.read()))
+                    .build())
+            : List.of(
+                J.local(f.type(), read, leaf.read()),
+                J.ifThen("@N0.getNumber() != 0", read)
+                    .body(J.expr("b.@N0(@N1)", name, read))
+                    .build());
+      }
       return readValue(leaf, nullable, value -> J.expr("b.@N0(@E1)", name, value), J.raw("null"));
     }
 
@@ -650,7 +665,8 @@ final class FieldCoders {
       String branchVar = "branch" + slot;
       Switch.Builder arms =
           J.switchOn("@N0", branchVar)
-              .caseArm("0", J.expr("in.readNull()"), J.expr("b.@N0(null)", name));
+              // The builder starts with no member, and setting none would drop an unknown one.
+              .caseArm("0", J.expr("in.readNull()"));
       for (Member m : members) {
         if (!m.rides()) {
           arms.caseArm(

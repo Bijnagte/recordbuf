@@ -88,6 +88,7 @@ public final class AvroRegistry {
   private final Map<String, Message> messageByFqn;
   private final Map<Message, String> fqnByMessage;
   private final Set<String> enumFqns;
+  private final @Nullable FileTable table;
   private final Map<String, String> recordPackageByFqn;
 
   /**
@@ -142,6 +143,7 @@ public final class AvroRegistry {
       Map<String, Message> messageByFqn,
       Map<Message, String> fqnByMessage,
       Set<String> enumFqns,
+      @Nullable FileTable table,
       Map<String, String> recordPackageByFqn,
       boolean jacksonOn,
       IdentityHashMap<Field, String> namespaceByField,
@@ -158,6 +160,7 @@ public final class AvroRegistry {
     this.messageByFqn = messageByFqn;
     this.fqnByMessage = fqnByMessage;
     this.enumFqns = enumFqns;
+    this.table = table;
     this.recordPackageByFqn = recordPackageByFqn;
     this.jacksonOn = jacksonOn;
     this.namespaceByField = namespaceByField;
@@ -377,6 +380,7 @@ public final class AvroRegistry {
         messageByFqn,
         fqnByMessage,
         collectEnums(entries, enumIndexes),
+        table,
         recordPackageByFqn,
         jacksonOn,
         namespaceByField,
@@ -1015,6 +1019,11 @@ public final class AvroRegistry {
    */
   public static String mapEntryRecordName(Field f) {
     return JavaNames.cap(f.name()) + "EntryAvro";
+  }
+
+  /** The name of the zero constant of an enum, or {@code null} when it is not known. */
+  @Nullable String enumZeroName(String token) {
+    return table == null ? null : table.enumZeroName(normalize(token));
   }
 
   /** Whether the token names an enum this graph indexed (enum references map to a string). */
