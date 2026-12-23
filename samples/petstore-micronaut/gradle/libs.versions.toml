@@ -15,7 +15,7 @@ federation-jvm = "7.1.1"
 hibernate-validator = "9.2.0.Final"
 expressly = "6.0.0"
 json-schema-validator = "3.0.9"
-spotless = "8.11.0"
+spotless = "8.12.0"
 google-java-format = "2.0.0"
 
 [libraries]

@@ -6,7 +6,7 @@ jspecify          = "1.0.1"
 error-prone       = "2.51.0"
 nullaway          = "0.14.3"
 gradle-errorprone = "5.1.1"   # net.ltgt.errorprone Gradle plugin
-spotless          = "8.11.0"   # diffplug Spotless Gradle plugin (latest, 2026-10)
+spotless          = "8.12.0"   # diffplug Spotless Gradle plugin (latest, 2026-10)
 shadow            = "9.6.1"   # com.gradleup.shadow -- the generator's executable fat jar
 jreleaser         = "1.27.0"   # org.jreleaser -- jlink runtime zips + GitHub releases
 # Checkstyle TOOL version (the checkstyle gradle plugin is built-in and needs no catalog
