@@ -91,7 +91,8 @@ final class WktCodec implements FieldCodec {
   /** Its size is tag + length + the encoded bytes of the same expression the write arm uses. */
   @Override
   public Element sizeValue(Field f, RawExpr value) {
-    return J.expr("size += Wire.lenDelimSize(@L0, @E1)", f.number(), valueSize(wkt(f), value));
+    return J.expr(
+        "size += @T2.lenDelimSize(@L0, @E1)", f.number(), valueSize(wkt(f), value), TypeRefs.WIRE);
   }
 
   @Override
@@ -339,11 +340,21 @@ final class WktCodec implements FieldCodec {
       // Sized from the node, recording the nested lengths the encode arm reads back.
       if (f.label() == FieldLabel.REPEATED) {
         return J.forEachVar("e", "@E0", getter)
-            .body(J.expr("size += Wire.lenDelimSize(@L0, @E1)", num, valueSize(entry, J.raw("e"))))
+            .body(
+                J.expr(
+                    "size += @T2.lenDelimSize(@L0, @E1)",
+                    num,
+                    valueSize(entry, J.raw("e")),
+                    TypeRefs.WIRE))
             .build();
       }
       return J.ifThen("@E0 != null", getter)
-          .body(J.expr("size += Wire.lenDelimSize(@L0, @E1)", num, valueSize(entry, getter)))
+          .body(
+              J.expr(
+                  "size += @T2.lenDelimSize(@L0, @E1)",
+                  num,
+                  valueSize(entry, getter),
+                  TypeRefs.WIRE))
           .build();
     }
     String methodName = entry.sizeMethod();
@@ -352,42 +363,46 @@ final class WktCodec implements FieldCodec {
         return J.forEachVar("e", "@E0", getter)
             .body(
                 J.expr(
-                    "size += Wire.lenDelimSize(@L0, @T1.@N2(e))",
+                    "size += @T3.lenDelimSize(@L0, @T1.@N2(e))",
                     num,
                     TypeRefs.WKT,
-                    Objects.requireNonNull(methodName)))
+                    Objects.requireNonNull(methodName),
+                    TypeRefs.WIRE))
             .build();
       }
       String kind = wrapKind(entry);
       return J.forEachVar("e", "@E0", getter)
           .body(
               J.expr(
-                  "size += Wire.lenDelimSize(@L0, @T1.wrapSize(@T1.Wrap.@N2, e))",
+                  "size += @T3.lenDelimSize(@L0, @T1.wrapSize(@T1.Wrap.@N2, e))",
                   num,
                   TypeRefs.WKT,
-                  kind))
+                  kind,
+                  TypeRefs.WIRE))
           .build();
     }
     if (entry.isStructured()) {
       return J.ifThen("@E0 != null", getter)
           .body(
               J.expr(
-                  "size += Wire.lenDelimSize(@L0, @T1.@N2(@E3))",
+                  "size += @T4.lenDelimSize(@L0, @T1.@N2(@E3))",
                   num,
                   TypeRefs.WKT,
                   Objects.requireNonNull(methodName),
-                  getter))
+                  getter,
+                  TypeRefs.WIRE))
           .build();
     }
     String kind = wrapKind(entry);
     return J.ifThen("@E0 != null", getter)
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @T1.wrapSize(@T1.Wrap.@N2, @E3))",
+                "size += @T4.lenDelimSize(@L0, @T1.wrapSize(@T1.Wrap.@N2, @E3))",
                 num,
                 TypeRefs.WKT,
                 kind,
-                getter))
+                getter,
+                TypeRefs.WIRE))
         .build();
   }
 

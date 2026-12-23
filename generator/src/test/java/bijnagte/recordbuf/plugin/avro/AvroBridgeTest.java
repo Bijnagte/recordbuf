@@ -149,6 +149,7 @@ class AvroBridgeTest {
   /** {@code b.Far}: one message with a oneof of a single string member. */
   private static FileDescriptorProto farFile() {
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName("b.proto")
         .setPackage("b")
         .addMessageType(
@@ -337,6 +338,7 @@ class AvroBridgeTest {
   /** {@code b.Far}: one message with a {@code LocalDate} format field. */
   private static FileDescriptorProto farWithDayFile() {
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName("b.proto")
         .setPackage("b")
         .addMessageType(
@@ -427,6 +429,7 @@ class AvroBridgeTest {
             .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)
             .setOneofIndex(0);
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName("a.proto")
         .setPackage("a")
         .addMessageType(
@@ -440,6 +443,7 @@ class AvroBridgeTest {
 
   private static FileDescriptorProto holderOfDuoFile() {
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName("c.proto")
         .setPackage("c")
         .addMessageType(

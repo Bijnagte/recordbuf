@@ -100,7 +100,7 @@ class AvroRegistryTest {
 
   private static FileDescriptorProto fdp(String fileName, String pkg, String... messages) {
     FileDescriptorProto.Builder b =
-        FileDescriptorProto.newBuilder().setName(fileName).setPackage(pkg);
+        FileDescriptorProto.newBuilder().setSyntax("proto3").setName(fileName).setPackage(pkg);
     for (String m : messages) {
       b.addMessageType(DescriptorProto.newBuilder().setName(m));
     }
@@ -167,6 +167,7 @@ class AvroRegistryTest {
   void aNamespaceDefinesTheOneofValueWrapperOnlyWhenItsRecordsRideIt() throws Exception {
     FileDescriptorProto thingFile =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("b.proto")
             .setPackage("b")
             .addMessageType(

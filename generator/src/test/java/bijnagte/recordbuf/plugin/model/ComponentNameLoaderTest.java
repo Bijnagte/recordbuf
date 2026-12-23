@@ -23,6 +23,7 @@ class ComponentNameLoaderTest {
   private static Message loadMessage(DescriptorProto msg) {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("Edge.proto")
             .setPackage("com.example")
             .addMessageType(msg)

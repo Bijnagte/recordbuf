@@ -119,19 +119,23 @@ final class JsonSchemaRegistry {
     String pkg = recordType.getPackageName();
     String dir = ROOT + "/" + pkg.replace('.', '/') + "/";
     String name = recordType.getName().substring(pkg.length() + 1).replace('$', '.');
+    // A definition has the proto name, which may start with a lower-case letter.
+    String protoName = Character.toLowerCase(name.charAt(0)) + name.substring(1);
     List<String> found = new ArrayList<>();
     for (Map.Entry<String, JsonNode> entry : documents.entrySet()) {
       String path = entry.getKey();
       boolean sameDirectory = path.startsWith(dir) && path.indexOf('/', dir.length()) < 0;
-      if (sameDirectory && entry.getValue().path("$defs").has(name)) {
-        found.add(path);
+      for (String definition : List.of(name, protoName)) {
+        if (sameDirectory && entry.getValue().path("$defs").has(definition)) {
+          found.add("classpath:" + path + "#/$defs/" + definition);
+        }
       }
     }
     if (found.size() != 1) {
       throw new IllegalStateException(
           "expected exactly one schema holding " + name + " under " + dir + " but found " + found);
     }
-    return validator.getSchema(SchemaLocation.of("classpath:" + found.get(0) + "#/$defs/" + name));
+    return validator.getSchema(SchemaLocation.of(found.get(0)));
   }
 
   /** The validation messages for {@code json}, one per error, each prefixed by its location. */

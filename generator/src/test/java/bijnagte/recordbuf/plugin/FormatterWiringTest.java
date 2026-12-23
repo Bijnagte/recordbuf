@@ -108,6 +108,7 @@ class FormatterWiringTest {
   void singleMessageProducesGjfCleanRecordAndPackageInfo() {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("plain.proto")
             .setPackage("com.example")
             .addMessageType(
@@ -161,6 +162,7 @@ class FormatterWiringTest {
             .build();
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("richer.proto")
             .setPackage("com.example")
             .addMessageType(inner)

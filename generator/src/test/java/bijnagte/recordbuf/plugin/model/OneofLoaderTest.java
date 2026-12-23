@@ -25,6 +25,7 @@ class OneofLoaderTest {
   private static Message loadMessage(String pkg, String name, DescriptorProto msg) {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName(name + ".proto")
             .setPackage(pkg)
             .addMessageType(msg)

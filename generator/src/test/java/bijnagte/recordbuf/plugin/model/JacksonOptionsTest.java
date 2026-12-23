@@ -41,6 +41,7 @@ class JacksonOptionsTest {
             .build();
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("f.proto")
             .setOptions(FileOptions.newBuilder().mergeFrom(uf.toByteArray()))
             .build();
@@ -53,7 +54,8 @@ class JacksonOptionsTest {
     assertEquals(false, fileWithToggleVarint(0).jackson());
     // absent → true (default ON: a file without the option generates the Jackson surface; only an
     // explicit false opts out).
-    FileDescriptorProto fd = FileDescriptorProto.newBuilder().setName("f.proto").build();
+    FileDescriptorProto fd =
+        FileDescriptorProto.newBuilder().setSyntax("proto3").setName("f.proto").build();
     assertTrue(new ModelLoader(new FileTable(""), "pkg").load(fd).jackson());
   }
 
@@ -95,6 +97,7 @@ class JacksonOptionsTest {
     fileOpts.mergeFrom(uf.toByteArray());
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("f.proto")
             .setPackage("pkg")
             .setOptions(fileOpts.build())

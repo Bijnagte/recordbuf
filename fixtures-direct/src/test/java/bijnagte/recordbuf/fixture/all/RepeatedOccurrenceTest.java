@@ -7,6 +7,7 @@ import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenCaseRegistry;
 import bijnagte.recordbuf.fixture.golden.GoldenCaseSource;
 import bijnagte.recordbuf.fixture.golden.format.ReferenceMessages;
+import bijnagte.recordbuf.fixture.golden.format.ReferenceTypes;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.DynamicMessage;
@@ -44,10 +45,12 @@ class RepeatedOccurrenceTest {
     for (GoldenCaseSource source : GoldenCaseRegistry.sources()) {
       for (GoldenCase golden : source.cases()) {
         if (golden.record() instanceof ProtobufMessage record) {
-          String name =
+          String sameName =
               record.getClass().getPackageName().replaceFirst("\\.rec$", "")
                   + "."
                   + record.getClass().getSimpleName();
+          String name =
+              ReferenceTypes.referenceFor(record.getClass()).map(Class::getName).orElse(sameName);
           tests.add(
               DynamicTest.dynamicTest(
                   golden.family() + "/" + golden.name(), () -> check(record, name)));

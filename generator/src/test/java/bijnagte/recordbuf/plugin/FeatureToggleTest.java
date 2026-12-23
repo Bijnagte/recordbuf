@@ -60,7 +60,11 @@ class FeatureToggleTest {
       }
     }
     FileDescriptorProto descriptor =
-        FileDescriptorProto.newBuilder().setName("f.proto").setOptions(options).build();
+        FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
+            .setName("f.proto")
+            .setOptions(options)
+            .build();
     return new ModelLoader(new FileTable(""), "pkg").load(descriptor);
   }
 
@@ -199,7 +203,11 @@ class FeatureToggleTest {
     assertNull(Feature.AVRO.fileOption(FileOptions.getDefaultInstance()));
 
     FileDescriptorProto descriptor =
-        FileDescriptorProto.newBuilder().setName("f.proto").setOptions(options).build();
+        FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
+            .setName("f.proto")
+            .setOptions(options)
+            .build();
     ProtoFile file = new ModelLoader(new FileTable(""), "pkg").load(descriptor);
     assertTrue(file.featureOptions().isEmpty());
     assertFalse(BridgeContext.parse("avro=off").enabled(Feature.AVRO, file));

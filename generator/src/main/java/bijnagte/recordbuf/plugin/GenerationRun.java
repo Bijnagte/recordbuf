@@ -25,6 +25,7 @@ import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
 import bijnagte.recordbuf.plugin.model.JavaNames;
+import bijnagte.recordbuf.plugin.model.JavaTypeNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -113,6 +114,7 @@ final class GenerationRun {
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
     for (String fileName : filesToGenerate) {
       FileDescriptorProto fdp = requireFile(fileName);
+      requireProto3(fdp);
       ProtoFile plain = new ModelLoader(table, table.javaPackage(fdp)).load(fdp);
       if (protoMode != PluginParameters.ProtoMode.DIRECT) {
         // In native/both every message gets an Interop converter. A singular java_type (format)
@@ -126,6 +128,7 @@ final class GenerationRun {
       }
       plainModels.put(fileName, plain);
     }
+    JavaTypeNames.requireUsable(plainModels.values());
     IdentityCases identityCases = IdentityCases.of(table, plainModels);
     Map<String, ProtoFile> identityModels = new LinkedHashMap<>();
     plainModels.forEach(
@@ -142,6 +145,28 @@ final class GenerationRun {
         new BridgeRegistry(
             List.of(
                 new AvroBridge(), new GraphQlBridge(), new JsonSchemaBridge(), new GrpcBridge()));
+  }
+
+  /**
+   * Fails for a proto2 or editions file. Their defaults, field presence, closed enums and groups
+   * are not modelled, so generated code would lose or change data without a word. A file that is
+   * only imported does not matter. protoc rejects editions itself when it runs this as a plugin,
+   * but not when the CLI and the build plugins ask it for descriptors.
+   */
+  private static void requireProto3(FileDescriptorProto file) {
+    String syntax = file.getSyntax();
+    if (syntax.equals("proto3")) {
+      return;
+    }
+    // protoc leaves the syntax of a proto2 file empty.
+    String actual =
+        syntax.equals("editions")
+            ? "edition " + file.getEdition().name().replace("EDITION_", "")
+            : "proto2";
+    throw new IllegalArgumentException(
+        file.getName()
+            + ": recordbuf supports only syntax = \"proto3\", and this file uses "
+            + actual);
   }
 
   /** The run-wide {@code proto_mode}; see {@link PluginParameters#protoMode()}. */

@@ -80,6 +80,7 @@ public final class GeneratedFiles {
       Type top,
       Set<TypeRef> externalRefs,
       Formatter formatter) {
+    JavaLimits.check(protoFile, top);
     JavaFile javaFile = J.javaFile(javaPackage, top.annotated(GENERATED), externalRefs);
     return header(protoFile) + SourceRenderer.render(javaFile, formatter);
   }

@@ -89,6 +89,7 @@ class FieldShapeTest {
   private static Message load(DescriptorProto holder) {
     FileDescriptorProto file =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("holder.proto")
             .setPackage("pkg")
             .addMessageType(holder)

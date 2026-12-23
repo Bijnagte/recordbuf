@@ -6,6 +6,7 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
+import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.function.Function;
 
 /**
@@ -42,12 +43,13 @@ final class MapCodec implements FieldCodec {
         .body(
             J.expr(
                 holdsMessages(f)
-                    ? "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.nestedSize(new @N1(_e.getKey(),"
+                    ? "size += @T2.lenDelimSize(@L0, @N1.@N1Codec.nestedSize(new @N1(_e.getKey(),"
                         + " _e.getValue()), sizes))"
-                    : "size += Wire.lenDelimSize(@L0, @N1.@N1Codec.getSerializedSize(new @N1("
+                    : "size += @T2.lenDelimSize(@L0, @N1.@N1Codec.getSerializedSize(new @N1("
                         + "_e.getKey(), _e.getValue())))",
                 f.number(),
-                entryName))
+                entryName,
+                TypeRefs.WIRE))
         .build();
   }
 

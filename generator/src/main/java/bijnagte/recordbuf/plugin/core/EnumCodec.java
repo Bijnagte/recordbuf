@@ -127,7 +127,7 @@ final class EnumCodec implements FieldCodec {
     RawExpr getter = CodecTraits.accessor(f.javaName());
     if (!f.unpacked()) {
       List<Element> body = new ArrayList<>(ScalarCodec.summedBodySize(getter, enumElementSize()));
-      body.add(J.expr("size += Wire.lenDelimSize(@L0, bodySize)", f.number()));
+      body.add(J.expr("size += @T1.lenDelimSize(@L0, bodySize)", f.number(), TypeRefs.WIRE));
       return J.ifThen("!@E0.isEmpty()", getter).body(body.toArray(new Element[0])).build();
     }
     return J.forEachVar("_e", "@E0", getter)

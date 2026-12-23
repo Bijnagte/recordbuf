@@ -39,6 +39,7 @@ concurrency:
 
 jobs:
   build:
+    name: docs-build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # A release workflow that failed has nothing new to show.

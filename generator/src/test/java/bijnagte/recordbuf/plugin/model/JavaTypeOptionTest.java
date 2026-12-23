@@ -67,6 +67,7 @@ class JavaTypeOptionTest {
   /** The format Java type of a string field; null for a plain string. */
   private static FileDescriptorProto fileWith(String name, DescriptorProto message) {
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName(name)
         .setPackage("pkg")
         .addMessageType(message)

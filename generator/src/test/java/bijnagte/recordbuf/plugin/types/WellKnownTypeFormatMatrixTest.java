@@ -185,7 +185,8 @@ class WellKnownTypeFormatMatrixTest {
                 PACKAGE,
                 RecordSourceMapping.toSourceWithCodec(holder, "test.proto", true),
                 Formatter.IDENTITY);
-        case INTEROP -> InteropSourceMapping.toInterop(holder, PROBE_FILE, true, "probe.ref", null);
+        case INTEROP ->
+            InteropSourceMapping.toInterop(holder, PROBE_FILE, true, "probe.ref", List.of());
         case AVRO -> {
           AvroRegistry registry = AvroRegistry.build(file, holder, table, true);
           AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, holder, registry));

@@ -25,6 +25,7 @@ class ModelInterfaceOptionTest {
   private static ProtoFile loadMessageFile(DescriptorProto message) {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("iface_test.proto")
             .setPackage("iface_test")
             .addMessageType(message)
@@ -35,6 +36,7 @@ class ModelInterfaceOptionTest {
   private static ProtoFile loadEnumFile(EnumDescriptorProto enumerate) {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("iface_test.proto")
             .setPackage("iface_test")
             .addEnumType(enumerate)

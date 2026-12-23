@@ -949,11 +949,12 @@ public final class SourceRenderer {
      */
     private void renderLocalVar(LocalVar lv, StringBuilder out, ResolutionContext ctx) {
       // For local variables, annotations are inline (same line as the type), unlike class members.
-      for (Annotation a : lv.annotations()) {
+      DeclaredType declared = declaredType(lv.annotations(), localType(lv.type()));
+      for (Annotation a : declared.annotations()) {
         renderAnnotation(a, out);
         out.append(' ');
       }
-      out.append(localType(lv.type()))
+      out.append(declared.type())
           .append(' ')
           .append(lv.name())
           .append(lv.init() == null ? ";" : " = " + lv.init().render(ctx) + ";")
@@ -1020,7 +1021,10 @@ public final class SourceRenderer {
      * Outer.@Nullable Inner}.
      */
     private DeclaredType declaredType(List<Annotation> annotations, TypeRef type) {
-      String resolved = ci.use(type, scope());
+      return declaredType(annotations, ci.use(type, scope()));
+    }
+
+    private DeclaredType declaredType(List<Annotation> annotations, String resolved) {
       int generics = resolved.indexOf('<');
       int lastDot = resolved.lastIndexOf('.', generics < 0 ? resolved.length() - 1 : generics);
       if (lastDot < 0 || !annotations.contains(Annotation.NULLABLE)) {

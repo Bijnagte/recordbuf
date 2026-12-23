@@ -52,6 +52,7 @@ class RecordHookEmissionTest {
             .build();
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("plain.proto")
             .setPackage("com.example")
             .addMessageType(msg)

@@ -107,9 +107,10 @@ final class ScalarCodec implements FieldCodec {
     }
     if (CodecTraits.isFormatField(f)) {
       return J.expr(
-          "size += Wire.lenDelimSize(@L0, @E1)",
+          "size += @T2.lenDelimSize(@L0, @E1)",
           f.number(),
-          FormatConversions.formatWireBytes(f, value));
+          FormatConversions.formatWireBytes(f, value),
+          TypeRefs.WIRE);
     }
     return J.expr(
         "size += @T0.@N1(@L2, @E3)",
@@ -231,9 +232,10 @@ final class ScalarCodec implements FieldCodec {
         return J.ifThen("@E0 != null", getter)
             .body(
                 J.expr(
-                    "size += Wire.lenDelimSize(@L0, @E1)",
+                    "size += @T2.lenDelimSize(@L0, @E1)",
                     num,
-                    FormatConversions.formatWireBytes(f, getter)))
+                    FormatConversions.formatWireBytes(f, getter),
+                    TypeRefs.WIRE))
             .build();
       }
       return J.ifThen("@E0 != null", getter)
@@ -250,7 +252,7 @@ final class ScalarCodec implements FieldCodec {
               .build();
       case BYTES ->
           J.ifThen("!@E0.isEmpty()", getter)
-              .body(J.expr("size += Wire.lenDelimSize(@L0, @E1.size())", num, getter))
+              .body(J.expr("size += @T2.lenDelimSize(@L0, @E1.size())", num, getter, TypeRefs.WIRE))
               .build();
       default ->
           nonDefault(f, getter)
@@ -268,7 +270,7 @@ final class ScalarCodec implements FieldCodec {
     if (wire == WireScalar.BYTES) {
       // One tagged field per element (not packed).
       return J.forEachVar("_x", "@E0", getter)
-          .body(J.expr("size += Wire.lenDelimSize(@L0, _x.size())", num))
+          .body(J.expr("size += @T1.lenDelimSize(@L0, _x.size())", num, TypeRefs.WIRE))
           .build();
     }
     if (wire == WireScalar.STRING) {
@@ -278,9 +280,10 @@ final class ScalarCodec implements FieldCodec {
         return J.forEachVar("_x", "@E0", getter)
             .body(
                 J.expr(
-                    "size += Wire.lenDelimSize(@L0, @E1)",
+                    "size += @T2.lenDelimSize(@L0, @E1)",
                     num,
-                    FormatConversions.formatWireBytes(f, J.raw("_x"))))
+                    FormatConversions.formatWireBytes(f, J.raw("_x")),
+                    TypeRefs.WIRE))
             .build();
       }
       return J.forEachVar("_x", "@E0", getter)
@@ -336,7 +339,7 @@ final class ScalarCodec implements FieldCodec {
         .body(
             J.local(TypeRef.Primitive.INT, "_bodySize", "0"),
             J.forEachVar("_x", "@E0", getter).body(bodySizeExpr).build(),
-            J.expr("size += Wire.lenDelimSize(@L0, _bodySize)", num))
+            J.expr("size += @T1.lenDelimSize(@L0, _bodySize)", num, TypeRefs.WIRE))
         .build();
   }
 

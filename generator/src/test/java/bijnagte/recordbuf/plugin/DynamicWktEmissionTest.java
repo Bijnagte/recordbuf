@@ -40,7 +40,10 @@ class DynamicWktEmissionTest {
 
   private static FileDescriptorProto descriptor(boolean jackson) throws Exception {
     FileDescriptorProto.Builder b =
-        FileDescriptorProto.newBuilder().setName("dynamic.proto").setPackage("com.example");
+        FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
+            .setName("dynamic.proto")
+            .setPackage("com.example");
     // Always write the toggle explicitly (1 = on, 0 = off): the default-ON resolution is covered
     // by JacksonOptionsTest; this helper exists to exercise the explicit paths.
     b.setOptions(
@@ -123,6 +126,7 @@ class DynamicWktEmissionTest {
   private static FileDescriptorProto wktFile(String name) {
     FileDescriptorProto.Builder b =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName(name)
             .setPackage("google.protobuf")
             .addMessageType(DescriptorProto.newBuilder().setName("Value"))
@@ -228,6 +232,7 @@ class DynamicWktEmissionTest {
   private static ProtoFile loadSingleField(String type, boolean jackson) throws Exception {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("t.proto")
             .setPackage("com.example")
             .setOptions(
