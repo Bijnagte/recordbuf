@@ -16,6 +16,7 @@ import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -75,6 +76,14 @@ public record LegacyPet(
   public void collectUnrecognized(Collector found) {
     found.message("petId", petId);
     found.message("data", data);
+  }
+
+  @Override
+  public LegacyPet rewriteUnrecognized(Rewriter rewriter) {
+    Builder b$ = toBuilder();
+    b$.petId(rewriter.optionalMessage(petId));
+    b$.data(rewriter.optionalMessage(data));
+    return b$.build();
   }
 
   public static LegacyPet fromBytes(byte[] in) throws IOException {

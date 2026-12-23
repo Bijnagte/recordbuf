@@ -281,7 +281,7 @@ public final class OrderEventAvro extends RecordWrapper<OrderEvent, OrderEvent.B
       case 4 ->
           result =
               WrapperValues.copyList(
-                  r.unknownFields().fields(),
+                  r.unknownFields().requireNumbers().fields(),
                   SCHEMA$.getFields().get(4).schema(),
                   e ->
                       new RecordbufUnknownField(

@@ -20,8 +20,10 @@ import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.runtime.UnrecognizedEnum;
 import bijnagte.recordbuf.runtime.UnrecognizedEnums;
 import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -95,15 +97,15 @@ public record PetData(
     return new PetData.Builder(this);
   }
 
-  /** The number of {@code status} when {@code PetStatus} has no constant for it, else null. */
+  /** The value of {@code status} when {@code PetStatus} has no constant for it, else null. */
   @Nullable
-  public Integer statusUnrecognized() {
-    return UnrecognizedEnums.number(unknownFields, 5);
+  public UnrecognizedEnum statusUnrecognized() {
+    return UnrecognizedEnums.value(unknownFields, 5, "status", PetStatus.class);
   }
 
   @Override
   public void collectUnrecognized(Collector found) {
-    found.number("status", PetStatus.class, statusUnrecognized());
+    found.value("status", statusUnrecognized());
     if (kind instanceof Dog m$) {
       found.message("dog", m$);
     }
@@ -113,6 +115,19 @@ public record PetData(
     if (kind instanceof Bird m$) {
       found.message("bird", m$);
     }
+  }
+
+  @Override
+  public PetData rewriteUnrecognized(Rewriter rewriter) {
+    Builder b$ = toBuilder();
+    b$.kind(
+        kind instanceof Bird m$
+            ? rewriter.message(m$)
+            : kind instanceof Cat m$
+                ? rewriter.message(m$)
+                : kind instanceof Dog m$ ? rewriter.message(m$) : kind);
+    b$.unknownFields(rewriter.unknown(unknownFields).field("status", "status", 5).build());
+    return b$.build();
   }
 
   public static PetData fromBytes(byte[] in) throws IOException {

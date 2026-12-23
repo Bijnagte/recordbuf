@@ -3,6 +3,10 @@ package bijnagte.recordbuf.json;
 import bijnagte.recordbuf.runtime.Bytes;
 import bijnagte.recordbuf.runtime.Empty;
 import bijnagte.recordbuf.runtime.FieldMask;
+import bijnagte.recordbuf.runtime.UnrecognizedEnum;
+import java.util.Objects;
+import java.util.function.Consumer;
+import tools.jackson.databind.JacksonModule;
 import tools.jackson.databind.module.SimpleModule;
 
 /**
@@ -30,5 +34,28 @@ public final class RecordbufJsonModule extends SimpleModule {
     addDeserializer(FieldMask.class, new JsonFieldMask.Deserializer());
     addSerializer(Empty.class, new JsonEmpty.Serializer());
     addDeserializer(Empty.class, new JsonEmpty.Deserializer());
+  }
+
+  /**
+   * A module for an app that passes messages on and may have an older schema than the ones it talks
+   * to. A mapper with it reads an enum value that the schema does not have, instead of failing: the
+   * field has the default, and the record keeps the value and writes it back.
+   *
+   * <pre>{@code
+   * JsonMapper.builder()
+   *     .addModule(RecordbufJsonModule.keepUnknownEnums(e -> log.warn("Unknown enum value {}", e)))
+   *     .build();
+   * }</pre>
+   *
+   * <p>Use the same mapper to write: one without the module writes the default. A record that holds
+   * a name cannot be written to the protobuf wire or to Avro, because its number is not known; see
+   * {@link bijnagte.recordbuf.runtime.EnumChecks#withoutUnrecognizedNames()}.
+   *
+   * @param handler called with each such value when it is read, with its path in the document. What
+   *     it throws fails the read
+   * @return the module, to add beside this one
+   */
+  public static JacksonModule keepUnknownEnums(Consumer<UnrecognizedEnum> handler) {
+    return new KeepUnknownEnums(Objects.requireNonNull(handler, "handler"));
   }
 }

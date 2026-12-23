@@ -10,6 +10,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,6 +29,10 @@ import org.jspecify.annotations.Nullable;
  * <p>The fields are held as their wire bytes, one block for all of them, so a message of many small
  * unknown fields takes about the memory it took on the wire. {@link #fields()} makes the {@link
  * UnknownField}s from it.
+ *
+ * <p>It can also hold names of enum constants from JSON that the schema does not have, when an app
+ * chose to keep them. A name has no number, so it can be written to JSON but not to the wire:
+ * {@link #requireNumbers()} fails then, and so does everything that writes this carrier.
  */
 public final class UnknownFields {
 
@@ -35,19 +41,70 @@ public final class UnknownFields {
    * that saw nothing unknown; identity-equal so no per-record allocation is needed when there is
    * nothing to carry.
    */
-  public static final UnknownFields EMPTY = new UnknownFields(new byte[0]);
+  public static final UnknownFields EMPTY = new UnknownFields(new byte[0], List.of());
 
   private static final int MAX_FIELD_NUMBER = (1 << 29) - 1;
 
   /** The fields as on the wire, a tag and a value each: whole fields only. Never written to. */
   private final byte[] wire;
 
-  private UnknownFields(byte[] wire) {
+  private final List<UnknownName> names;
+
+  private UnknownFields(byte[] wire, List<UnknownName> names) {
     this.wire = wire;
+    this.names = names;
+  }
+
+  /**
+   * A name of an enum constant the schema does not have.
+   *
+   * @param field the number of the enum field
+   * @param key the key of the entry the name is the value of, null when the field is no map
+   * @param property the Java name of the field
+   * @param name the name as it was received
+   */
+  record UnknownName(int field, @Nullable Object key, String property, String name) {}
+
+  private static UnknownFields of(byte[] wire, List<UnknownName> names) {
+    return wire.length == 0 && names.isEmpty() ? EMPTY : new UnknownFields(wire, names);
   }
 
   private static UnknownFields ofWire(byte[] wire) {
-    return wire.length == 0 ? EMPTY : new UnknownFields(wire);
+    return of(wire, List.of());
+  }
+
+  List<UnknownName> names() {
+    return names;
+  }
+
+  UnknownFields withNames(List<UnknownName> newNames) {
+    return newNames.equals(names) ? this : of(wire, List.copyOf(newNames));
+  }
+
+  /** This carrier without the names that pass {@code drop}. */
+  UnknownFields withoutNames(Predicate<UnknownName> drop) {
+    return names.isEmpty() ? this : withNames(names.stream().filter(drop.negate()).toList());
+  }
+
+  /**
+   * This carrier, when it can be written to the protobuf wire or to Avro.
+   *
+   * @return this carrier
+   * @throws IllegalStateException if it holds a name of an unknown enum constant
+   */
+  public UnknownFields requireNumbers() {
+    if (!names.isEmpty()) {
+      UnknownName first = names.get(0);
+      throw new IllegalStateException(
+          "the enum value \""
+              + first.name()
+              + "\" of "
+              + first.property()
+              + (first.key() == null ? "" : "[" + first.key() + "]")
+              + " came from JSON and has no number in this schema, so only JSON can carry it; set"
+              + " the field, or write withoutUnrecognizedNames()");
+    }
+    return this;
   }
 
   /** The shared empty carrier ({@link #EMPTY}). */
@@ -99,6 +156,7 @@ public final class UnknownFields {
    * @return the number of bytes this carrier would occupy on the wire
    */
   public int getSerializedSize() {
+    requireNumbers();
     return wire.length;
   }
 
@@ -115,7 +173,9 @@ public final class UnknownFields {
     if (isEmpty()) {
       return other;
     }
-    return new UnknownFields(Wire.concat(wire, other.wire));
+    return new UnknownFields(
+        Wire.concat(wire, other.wire),
+        Stream.concat(names.stream(), other.names.stream()).toList());
   }
 
   /**
@@ -128,7 +188,8 @@ public final class UnknownFields {
    */
   public UnknownFields withoutVarints(int... fieldNumbers) {
     return without((number, type, wire, start, end) ->
-        type == WireType.VARINT && contains(fieldNumbers, number));
+            type == WireType.VARINT && contains(fieldNumbers, number))
+        .withoutNames(name -> contains(fieldNumbers, name.field()));
   }
 
   /** Looks at one field: its value is {@code wire} from {@code start} to {@code end}. */
@@ -175,7 +236,7 @@ public final class UnknownFields {
       return this;
     }
     kept.append(wire, keptTo, wire.length);
-    return ofWire(kept.toArray());
+    return of(kept.toArray(), names);
   }
 
   private static boolean contains(int[] numbers, int number) {
@@ -193,7 +254,7 @@ public final class UnknownFields {
    * @return {@code true} when this carrier holds nothing to re-emit.
    */
   public boolean isEmpty() {
-    return wire.length == 0;
+    return wire.length == 0 && names.isEmpty();
   }
 
   /**
@@ -206,8 +267,8 @@ public final class UnknownFields {
   }
 
   /**
-   * The captured fields in wire order, most-recently-seen last. The list is made anew by each call,
-   * so keep it rather than call this in a loop.
+   * The captured fields in wire order, most-recently-seen last, without the names of unknown enum
+   * constants. The list is made anew by each call, so keep it rather than call this in a loop.
    */
   public List<UnknownField> fields() {
     List<UnknownField> fields = new ArrayList<>();
@@ -229,17 +290,17 @@ public final class UnknownFields {
     if (!(o instanceof UnknownFields that)) {
       return false;
     }
-    return Arrays.equals(wire, that.wire);
+    return Arrays.equals(wire, that.wire) && names.equals(that.names);
   }
 
   @Override
   public int hashCode() {
-    return Arrays.hashCode(wire);
+    return 31 * Arrays.hashCode(wire) + names.hashCode();
   }
 
   @Override
   public String toString() {
-    return "UnknownFields" + fields();
+    return "UnknownFields" + fields() + (names.isEmpty() ? "" : names);
   }
 
   /**
@@ -247,6 +308,7 @@ public final class UnknownFields {
    * its exact post-tag value.
    */
   public void writeTo(CodedOutputStream out) throws IOException {
+    requireNumbers();
     out.writeRawBytes(wire);
   }
 
@@ -257,6 +319,7 @@ public final class UnknownFields {
    * @return the equivalent protobuf-java unknown-field set (the default instance when empty)
    */
   public UnknownFieldSet toProto() {
+    requireNumbers();
     try {
       return isEmpty() ? UnknownFieldSet.getDefaultInstance() : UnknownFieldSet.parseFrom(wire);
     } catch (IOException e) {

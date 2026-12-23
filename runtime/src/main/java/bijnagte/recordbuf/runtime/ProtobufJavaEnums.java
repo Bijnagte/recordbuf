@@ -37,6 +37,7 @@ public final class ProtobufJavaEnums {
     if (carrier.isEmpty()) {
       return carrier;
     }
+    carrier.requireNumbers();
     FieldDescriptor[] fields = enumFields(builder.getDescriptorForType());
     if (fields.length == 0) {
       return carrier;

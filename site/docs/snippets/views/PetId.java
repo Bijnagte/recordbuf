@@ -18,6 +18,7 @@ import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.format.FormatRegistry;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
@@ -82,6 +83,11 @@ public record PetId(
 
   @Override
   public void collectUnrecognized(Collector found) {}
+
+  @Override
+  public PetId rewriteUnrecognized(Rewriter rewriter) {
+    return this;
+  }
 
   public static PetId fromBytes(byte[] in) throws IOException {
     return PetIdCodec.decode(in);

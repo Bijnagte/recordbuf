@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Generated code around the enum numbers a schema has no constant for: the accessors that report
@@ -98,23 +99,31 @@ final class Unrecognized {
             .public_()
             .param(TypeRefs.UNRECOGNIZED_ENUMS_COLLECTOR, "found");
     for (Field f : m.fields()) {
-      if (f.shape() instanceof FieldShape.Enum || isEnumMap(f)) {
-        method.body(report(f, taken));
-      } else if (f.shape() instanceof FieldShape.Message) {
+      if (isEnumMap(f)) {
+        method.body(
+            J.expr("found.values(@S0, @N1(), @E2)", f.jsonName(), name(f, taken), mapKey(f)));
+      } else if (f.shape() instanceof FieldShape.Enum) {
         method.body(
             J.expr(
-                f.isRepeated() ? "found.messages(@S0, @N1)" : "found.message(@S0, @N1)",
-                f.javaName(),
-                f.javaName()));
-      } else if (f.shape() instanceof FieldShape.Map map
-          && map.value() instanceof FieldShape.Message) {
+                f.isRepeated() ? "found.values(@S0, @N1())" : "found.value(@S0, @N1())",
+                f.jsonName(),
+                name(f, taken)));
+      } else if (f.shape() instanceof FieldShape.Message) {
+        String collect =
+            f.flattened() != null
+                ? "found.view(@S0, @N1)"
+                : f.isRepeated() ? "found.messages(@S0, @N1)" : "found.message(@S0, @N1)";
+        method.body(J.expr(collect, f.javaName(), f.javaName()));
+      } else if (isMessageMap(f)) {
         method.body(J.expr("found.messageValues(@S0, @N1)", f.javaName(), f.javaName()));
       }
     }
     for (Oneof o : m.oneofs()) {
       for (Field f : o.members()) {
         if (f.shape() instanceof FieldShape.Enum) {
-          method.body(report(f, taken));
+          method.body(
+              J.expr(
+                  "found.member(@S0, @S1, @N2())", f.jsonName(), o.jsonProperty(), name(f, taken)));
         } else if (f.shape() instanceof FieldShape.Message) {
           method.body(
               J.ifThen(
@@ -134,18 +143,113 @@ final class Unrecognized {
     return method.build();
   }
 
-  private static Element report(Field f, Set<String> taken) {
-    if (isEnumMap(f)) {
-      return J.expr(
-          "found.entries(@S0, @T1.class, @N2())", f.javaName(), f.mapValueType(), name(f, taken));
+  private static boolean isMessageMap(Field f) {
+    return f.shape() instanceof FieldShape.Map map && map.value() instanceof FieldShape.Message;
+  }
+
+  /**
+   * The record's {@code rewriteUnrecognized}: a copy with each field that an unrecognized value
+   * concerns passed through the rewriter.
+   */
+  static Method rewrite(Message m, TypeRef.Named recordRef) {
+    List<Element> changes = new ArrayList<>();
+    RawExpr unknown = J.raw("rewriter.unknown(unknownFields)");
+    boolean hasEnums = false;
+    for (Field f : m.fields()) {
+      RawExpr changed = rewritten(f);
+      if (changed != null) {
+        changes.add(J.expr("b$.@N0(@E1)", f.javaName(), changed));
+      }
+      if (f.shape() instanceof FieldShape.Enum || isEnumMap(f)) {
+        unknown = unknownValue(unknown, f);
+        hasEnums = true;
+      }
     }
-    return J.expr(
-        f.isRepeated()
-            ? "found.numbers(@S0, @T1.class, @N2())"
-            : "found.number(@S0, @T1.class, @N2())",
-        f.javaName(),
-        f.isRepeated() ? f.elementType() : f.type(),
-        name(f, taken));
+    for (Oneof o : m.oneofs()) {
+      RawExpr changed = J.raw("@N0", o.componentName());
+      boolean change = false;
+      for (Field f : o.members()) {
+        if (f.shape() instanceof FieldShape.Enum) {
+          changed = J.raw("rewriter.optional(@S0, @E1)", f.jsonName(), changed);
+          unknown = unknownValue(unknown, f);
+          hasEnums = true;
+          change = true;
+        }
+      }
+      for (Field f : o.members()) {
+        if (f.shape() instanceof FieldShape.Message) {
+          TypeRef caseRef = JacksonLeafSurface.caseRef(recordRef, o, f);
+          changed =
+              o.isIdentity(f)
+                  ? J.raw(
+                      "@N0 instanceof @T1 m$ ? rewriter.message(m$) : @E2",
+                      o.componentName(),
+                      caseRef,
+                      changed)
+                  : J.raw(
+                      "@N0 instanceof @T1 m$ ? new @T1(rewriter.message(m$.value())) : @E2",
+                      o.componentName(),
+                      caseRef,
+                      changed);
+          change = true;
+        }
+      }
+      if (change) {
+        changes.add(J.expr("b$.@N0(@E1)", o.componentName(), changed));
+      }
+    }
+    Method.Builder method =
+        J.method("rewriteUnrecognized")
+            .annotation(Annotation.OVERRIDE)
+            .public_()
+            .returns(recordRef)
+            .param(TypeRefs.UNRECOGNIZED_ENUMS_REWRITER, "rewriter");
+    if (!hasEnums && changes.isEmpty()) {
+      return method.body(J.ret("this")).build();
+    }
+    method.body(J.local(recordRef.sub("Builder"), "b$", "toBuilder()"));
+    changes.forEach(method::body);
+    if (hasEnums) {
+      // Last: setting an enum field drops what was kept for it.
+      method.body(J.expr("b$.unknownFields(@E0.build())", unknown));
+    }
+    return method.body(J.ret("b$.build()")).build();
+  }
+
+  /** The new value of a component, or null when no rewriter changes it. */
+  private static @Nullable RawExpr rewritten(Field f) {
+    String name = f.javaName();
+    if (f.shape() instanceof FieldShape.Enum) {
+      if (f.isRepeated()) {
+        return J.raw("rewriter.known(@S0, @N1)", f.jsonName(), name);
+      }
+      return RecordSourceMapping.isNullableComponent(f)
+          ? J.raw("rewriter.optional(@S0, @N1)", f.jsonName(), name)
+          : null;
+    }
+    if (f.shape() instanceof FieldShape.Message) {
+      if (f.isRepeated()) {
+        return J.raw("rewriter.messages(@N0)", name);
+      }
+      boolean nullable = RecordSourceMapping.isNullableComponent(f);
+      if (f.flattened() != null) {
+        return J.raw(nullable ? "rewriter.optionalView(@N0)" : "rewriter.view(@N0)", name);
+      }
+      return J.raw(nullable ? "rewriter.optionalMessage(@N0)" : "rewriter.message(@N0)", name);
+    }
+    return isMessageMap(f) ? J.raw("rewriter.messageValues(@N0)", name) : null;
+  }
+
+  private static RawExpr unknownValue(RawExpr unknown, Field f) {
+    return isEnumMap(f)
+        ? J.raw(
+            "@E0.map(@S1, @S2, @L3, @E4)",
+            unknown,
+            f.jsonName(),
+            f.javaName(),
+            f.number(),
+            mapKey(f))
+        : J.raw("@E0.field(@S1, @S2, @L3)", unknown, f.jsonName(), f.javaName(), f.number());
   }
 
   /** The names of the record's components and accessors. */
@@ -176,16 +280,18 @@ final class Unrecognized {
       return method
           .javadoc(
               J.doc(
-                  "The numbers of @N0 that @N1 has no constant for, by key. The map"
-                      + " has the default for these keys.",
+                  "The values of @N0 that @N1 has no constant for, by key. The map has the default"
+                      + " for these keys.",
                   f.javaName(),
                   shortName(f.mapValueType())))
-          .returns(TypeRefs.MAP.withGenerics(f.mapKeyType(), TypeRef.INTEGER))
+          .returns(TypeRefs.MAP.withGenerics(f.mapKeyType(), TypeRefs.UNRECOGNIZED_ENUM))
           .body(
               J.ret(
-                  "@T0.entries(unknownFields, @L1, @E2)",
+                  "@T0.values(unknownFields, @L1, @S2, @T3.class, @E4)",
                   TypeRefs.UNRECOGNIZED_ENUMS,
                   f.number(),
+                  f.javaName(),
+                  f.mapValueType(),
                   mapKey(f)))
           .build();
     }
@@ -193,22 +299,34 @@ final class Unrecognized {
       return method
           .javadoc(
               J.doc(
-                  "The numbers of @N0 that @N1 has no constant for. The list leaves" + " them out.",
+                  "The values of @N0 that @N1 has no constant for. The list leaves them out.",
                   f.javaName(),
                   shortName(f.elementType())))
-          .returns(TypeRefs.LIST.withGenerics(TypeRef.INTEGER))
-          .body(J.ret("@T0.numbers(unknownFields, @L1)", TypeRefs.UNRECOGNIZED_ENUMS, f.number()))
+          .returns(TypeRefs.LIST.withGenerics(TypeRefs.UNRECOGNIZED_ENUM))
+          .body(
+              J.ret(
+                  "@T0.values(unknownFields, @L1, @S2, @T3.class)",
+                  TypeRefs.UNRECOGNIZED_ENUMS,
+                  f.number(),
+                  f.javaName(),
+                  f.elementType()))
           .build();
     }
     return method
         .javadoc(
             J.doc(
-                "The number of @N0 when @N1 has no constant for it, else null.",
+                "The value of @N0 when @N1 has no constant for it, else null.",
                 f.javaName(),
                 shortName(f.type())))
         .annotation(Annotation.NULLABLE)
-        .returns(TypeRef.INTEGER)
-        .body(J.ret("@T0.number(unknownFields, @L1)", TypeRefs.UNRECOGNIZED_ENUMS, f.number()))
+        .returns(TypeRefs.UNRECOGNIZED_ENUM)
+        .body(
+            J.ret(
+                "@T0.value(unknownFields, @L1, @S2, @T3.class)",
+                TypeRefs.UNRECOGNIZED_ENUMS,
+                f.number(),
+                f.javaName(),
+                f.type()))
         .build();
   }
 

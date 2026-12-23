@@ -14,6 +14,7 @@ import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.deser.jdk.EnumDeserializer;
 import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.introspect.AnnotatedClass;
 import tools.jackson.databind.type.LogicalType;
 import tools.jackson.databind.util.EnumResolver;
@@ -31,16 +32,20 @@ public final class JsonEnum {
   public static final class Deserializer extends StdDeserializer<Object> {
 
     private final @Nullable ValueDeserializer<Object> byName;
+    private final @Nullable BeanProperty property;
 
     /** For Jackson, which then asks for the deserializer of the enum at hand. */
     public Deserializer() {
       super(Enum.class);
       this.byName = null;
+      this.property = null;
     }
 
-    private Deserializer(Class<?> type, ValueDeserializer<Object> byName) {
+    private Deserializer(
+        Class<?> type, ValueDeserializer<Object> byName, @Nullable BeanProperty property) {
       super(type);
       this.byName = byName;
+      this.property = property;
     }
 
     @Override
@@ -56,13 +61,21 @@ public final class JsonEnum {
               null,
               EnumResolver.constructUsingToString(config, type));
       return new Deserializer(
-          type.getRawType(), (ValueDeserializer<Object>) standard.createContextual(ctxt, property));
+          type.getRawType(),
+          (ValueDeserializer<Object>) standard.createContextual(ctxt, property),
+          property);
     }
 
     @Override
     public @Nullable Object deserialize(JsonParser p, DeserializationContext ctxt) {
       Integer number = number(p, ctxt);
       if (number == null) {
+        if (p.hasToken(JsonToken.VALUE_STRING)
+            && ctxt.getAttribute(KeepUnknownEnums.READING) != null
+            && !isKnown(p, ctxt)
+            && keep(p, ctxt, p.getString())) {
+          return absent();
+        }
         return byName().deserialize(p, ctxt);
       }
       Class<?> type = handledType();
@@ -71,9 +84,41 @@ public final class JsonEnum {
           return constant;
         }
       }
+      if (keep(p, ctxt, number)) {
+        return absent();
+      }
       return ctxt.isEnabled(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
           ? null
           : ctxt.handleWeirdNumberValue(type, number, "no constant has this number");
+    }
+
+    /** Whether Jackson's own deserializer has a constant for the name at hand. */
+    private boolean isKnown(JsonParser p, DeserializationContext ctxt) {
+      if (p.getString().isBlank()) {
+        return true; // Not a name: the mapper's settings say what it is.
+      }
+      try {
+        return byName().deserialize(p, ctxt) != null;
+      } catch (InvalidFormatException e) {
+        return false;
+      }
+    }
+
+    @SuppressWarnings("unchecked") // The type is the enum this deserializer is for.
+    private boolean keep(JsonParser p, DeserializationContext ctxt, Object value) {
+      return KeepUnknownEnums.keep(
+          p, ctxt, property, (Class<? extends Enum<?>>) handledType(), value);
+    }
+
+    /** What a field holds in place of a value that is not known: its zero constant. */
+    private Object absent() {
+      Object[] constants = handledType().getEnumConstants();
+      for (Object constant : constants) {
+        if (((ProtobufEnum) constant).getNumber() == 0) {
+          return constant;
+        }
+      }
+      return constants[0];
     }
 
     /** The number at hand, also a quoted one; null for a name and when the mapper has a say. */

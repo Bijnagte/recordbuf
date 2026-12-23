@@ -517,7 +517,7 @@ final class FieldCoders {
     public List<Element> get() {
       return List.of(
           J.expr(
-              "result = @T0.copyList(r.unknownFields().fields(), @E1, @E2)",
+              "result = @T0.copyList(r.unknownFields().requireNumbers().fields(), @E1, @E2)",
               AvroTypes.WRAPPER_VALUES,
               ctx.slotSchema("unknownFields"),
               J.lambda(

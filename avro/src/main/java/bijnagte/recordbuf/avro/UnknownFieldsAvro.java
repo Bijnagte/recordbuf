@@ -37,7 +37,7 @@ public final class UnknownFieldsAvro {
    */
   public static <E extends IndexedRecord> List<E> toAvro(UnknownFields unknown, Supplier<E> entry) {
     List<E> entries = new ArrayList<>();
-    for (UnknownField field : unknown.fields()) {
+    for (UnknownField field : unknown.requireNumbers().fields()) {
       E record = entry.get();
       record.put(NUMBER, field.fieldNumber());
       record.put(WIRE_TYPE, field.wireType().name());

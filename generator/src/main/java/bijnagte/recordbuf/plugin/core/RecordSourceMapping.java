@@ -388,6 +388,7 @@ public final class RecordSourceMapping {
                 .build());
     Unrecognized.accessors(m).forEach(result::method);
     result.method(Unrecognized.collect(m, recordRef));
+    result.method(Unrecognized.rewrite(m, recordRef));
     if (withCodec) {
       result
           .method(

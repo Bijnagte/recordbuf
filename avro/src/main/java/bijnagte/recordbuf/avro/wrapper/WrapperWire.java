@@ -86,7 +86,7 @@ public final class WrapperWire {
    * @throws IOException when the encoder fails
    */
   public static void writeUnknownFields(Encoder out, UnknownFields unknown) throws IOException {
-    List<UnknownField> fields = unknown.fields();
+    List<UnknownField> fields = unknown.requireNumbers().fields();
     out.writeArrayStart();
     out.setItemCount(fields.size());
     for (UnknownField field : fields) {

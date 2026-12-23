@@ -38,7 +38,8 @@ public final class JavaNames {
           "toString",
           "unknownFields",
           "unrecognizedEnums",
-          "wait");
+          "wait",
+          "withoutUnrecognizedNames");
 
   private JavaNames() {}
 

@@ -116,11 +116,12 @@ if (order.statusUnrecognized() != null) {
 
 | Field | `status()` when the number is unknown | `statusUnrecognized()` |
 |---|---|---|
-| singular, `optional`, oneof member | zero constant; null for the other two | the number, or null when it was understood |
-| `repeated` | leaves it out | the unknown numbers |
-| map value | the key with the zero constant | the unknown numbers by key |
+| singular, `optional`, oneof member | zero constant; null for the other two | the value, or null when it was understood |
+| `repeated` | leaves it out | the unknown values |
+| map value | the key with the zero constant | the unknown values by key |
 
-The accessor ends in an underscore when a field has its name.
+A value is an `UnrecognizedEnum`: its path, what was received, and the enum. The accessor ends in an
+underscore when a field has its name.
 
 `order.unrecognizedEnums()` lists them all, those of nested messages included, each with its path, such as
 `items[2].status = 99`.
@@ -146,6 +147,29 @@ JSON needs neither: a name or number the enum does not have already fails the re
 `JsonViolations.from` gives the same violation.
 
 Deploy the owner before anyone sends a new constant, or it rejects the value.
+
+### Passing them on in JSON
+
+JSON has the constant's name, and a name the schema does not know fails the read. That is what the owner
+wants, but a service in the middle can choose to pass such values on. The choice is made on its own
+`JsonMapper`, so it works with records from a jar someone else published:
+
+```java
+JsonMapper mapper =
+    JsonMapper.builder()
+        .addModule(
+            RecordbufJsonModule.keepUnknownEnums(e -> log.warn("Unknown enum value {}", e)))
+        .build();
+```
+
+The handler is called with each unknown value and its path, so that you notice when a sender is ahead of
+you. What it throws fails the read. The record then behaves as it does for a number from protobuf: the
+field has its default, `statusUnrecognized()` has the value, and the same mapper writes it back. In a list,
+unknown values are written last. A mapper without the module writes the default.
+
+**A name cannot go into protobuf or Avro**, because the schema does not say what its number is. Writing such
+a record there throws an `IllegalStateException` that names the field. Set the field, or drop the names and
+send the defaults: `order.withoutUnrecognizedNames().toByteArray()`.
 
 
 Setting the field replaces the number: after `order.toBuilder().status(SHIPPED).build()` every reader sees

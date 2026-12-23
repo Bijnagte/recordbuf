@@ -10,7 +10,8 @@ import java.util.stream.Collectors;
  *
  * @param path where the value is, from the record that was asked: {@code items[2].status}. A
  *     repeated enum field leaves such values out, so its path has no index
- * @param value the value as it was received: its number
+ * @param value the value as it was received: its number as an {@code Integer}, or its name in JSON
+ *     as a {@code String}
  * @param type the enum the schema has for the field
  */
 public record UnrecognizedEnum(RecordPath path, Object value, Class<? extends Enum<?>> type) {
