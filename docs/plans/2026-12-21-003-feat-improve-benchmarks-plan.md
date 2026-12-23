@@ -15,7 +15,7 @@ execution: code
 
 - **Objective:** Replace the single-size, single-shape benchmark picture with realistic workloads at small and large message sizes, measured on the protobuf and Avro surfaces, and publish the results on the docs site.
 - **Authority hierarchy:** `STRATEGY.md` codec-performance metric (hard bars) and the existing `benchmarks/results/avro-wrappers.md` bar conventions override this plan where they conflict; `AGENTS.md` benchmark rules (wrapper classes in Error Prone scope, `jmh` not part of `check`) still apply.
-- **Stop conditions:** compared paths that cannot be made to write identical bytes; a site page that publishes numbers without the machine, JDK, and JMH configuration that produced them; a run performed while the oMLX server is up.
+- **Stop conditions:** compared paths that cannot be made to write identical bytes; a site page that publishes numbers without the machine, JDK, and JMH configuration that produced them; a run performed on a busy machine.
 - **Execution profile:** Additive. New protos, JMH classes, and result files land alongside the existing benchmarks; the site page is new.
 - **Tail ownership:** `ce-plan` enriches this artifact with implementation units; `ce-work` executes them. The benchmark run is driven by script (see R14) and the results are read back from `benchmarks/results/`.
 
@@ -37,7 +37,7 @@ Today the suite measures one 3-field message, one vendored conformance message p
 - **Three families, two sizes each.** Each family is exercised at a small and a large volume. Rationale: size variation is where codec cost actually changes, and two points per family show the trend without multiplying protos and JMH classes.
 - **Protobuf and Avro only.** JSON stays out of this round. Rationale: the existing benchmark modules already split protobuf (`:recordbuf-benchmarks`) and Avro (`:recordbuf-benchmarks-avro-native`) cleanly; adding JSON would widen the surface before the two existing ones are covered well.
 - **Keep the existing benchmarks.** `SmallMessageBenchmark`, `ConformanceBenchmark`, `ViolationBenchmark`, and the Avro small/conformance classes remain as the baseline. Rationale: the pre-fix/post-fix history in `benchmarks/results/` is only interpretable against them.
-- **Script-driven benchmark runs, oMLX stopped first.** The run stops the oMLX server, runs the JMH tasks, and reads the results back. Rationale: a loaded model competes for the same memory and CPU the measurement needs; automating the stop removes the manual step that gets forgotten.
+- **Script-driven benchmark runs.** The run executes the JMH tasks and reads the results back, on a machine with nothing else running.
 - **Site page is both headline and methods.** The page leads with the comparison and carries the methodology and full tables underneath. Rationale: adopters need the verdict first; skeptics need the numbers behind it.
 
 ### Requirements
@@ -69,7 +69,7 @@ Today the suite measures one 3-field message, one vendored conformance message p
 
 **Run procedure**
 
-- R14. Benchmark runs are driven by a script that stops the oMLX server, runs the JMH tasks, writes the results, and restarts the server. The oMLX step is a local run procedure only and is not documented on the public site.
+- R14. Benchmark runs are driven by a script that runs the JMH tasks and writes the results.
 
 ```mermaid
 flowchart TB
@@ -102,26 +102,25 @@ flowchart TB
   - **Covers R7.**
 - AE4. Given the Performance page, when a reader opens it, then the first content is the recordbuf-vs-protobuf-java comparison across sizes, and the methodology and full tables follow below it.
   - **Covers R11, R12.**
-- AE5. Given a scripted benchmark run, when it starts, then the oMLX server is stopped before any JMH task runs, and the recorded results carry the machine, JDK, and configuration.
+- AE5. Given a scripted benchmark run, when it finishes, then the recorded results carry the machine, JDK, and configuration.
   - **Covers R9, R14.**
 
 ### Success Criteria
 
 - Every workload family has a published verdict (pass or fail) against its bar in `benchmarks/results/`, with no workload missing a size or a surface.
 - The Performance page renders on the site build and its numbers match the recorded result files they link to.
-- A scripted run completes end to end with the oMLX server stopped, and the results it produces are readable without re-running.
+- A scripted run completes end to end, and the results it produces are readable without re-running.
 
 ### Scope Boundaries
 
 - JSON benchmarks are deferred; the protobuf and Avro surfaces are the scope of this round.
-- Public documentation of the oMLX-stop step is out of scope; it is a local run procedure only.
 - CI gating and automated benchmark runs are out of scope; benchmarks stay a local, manual measurement.
 - Codec performance work itself is out of scope; this round measures and publishes, and records verdicts. A failing bar is reported, not fixed here.
 - GraphQL and gRPC benchmarks are out of scope.
 
 ### Dependencies / Assumptions
 
-- `omlx stop` and `omlx start` control the local server, and the JMH tasks run under the same Gradle wrapper invocation as today.
+- The JMH tasks run under the same Gradle wrapper invocation as today.
 - The `site/` build (MkDocs/Zensical, `site/mkdocs.yml`) accepts a new page and nav entry without a theme change.
 - `STRATEGY.md` bars remain the authority for protobuf verdicts; Avro bar formulas are taken from `benchmarks/results/avro-wrappers.md` as written.
 
@@ -148,7 +147,7 @@ flowchart TB
 - KTD2. **Workload builders are shared source.** One builder class under `benchmarks/src/jmh/java`, compiled by both modules the way `AvroDatumCodec` is, so wrapper, converter and native measure the same values.
 - KTD3. **Deterministic map order.** The generated converters collect maps with `Collectors.toMap` (a `HashMap`), while records keep insertion order. The builders insert entries in the order a `HashMap` iterates them, so all paths can write the same bytes and runs are reproducible.
 - KTD4. **Large datums are asserted by length and SHA-256**, one constant per family and size, shared by both modules. A multi-kilobyte hex literal is unreadable.
-- KTD5. **One script owns run and report.** A Python script at `benchmarks/run_benchmarks.py` stops oMLX, verifies the port is closed, runs both `jmh` tasks with `--no-parallel`, restarts oMLX (also on failure), and renders JMH JSON into the result file and into a marked region of the site page. It is run from a terminal or a cloud-model session, never by a local-model agent.
+- KTD5. **One script owns run and report.** A Python script at `benchmarks/run_benchmarks.py` runs both `jmh` tasks with `--no-parallel` and renders JMH JSON into the result file and into a marked region of the site page.
 - KTD6. **Uniform bars.** Protobuf: recordbuf at least `protoEncode`/`protoDecode`, above the interop path, and at most 1.2 times the reference's B/op. Avro encode: at least converter + 0.8 x (native - converter) and above converter. Avro decode: at least 1.25 x converter. A miss is reported as measured.
 - KTD7. **Tables are not snippets.** `SnippetDriftTest` requires every file under `site/docs/snippets/` to be in its inventory, so the script rewrites the marked region of the page itself.
 
@@ -194,7 +193,7 @@ flowchart TB
 - **Requirements:** R9, R10, R14; AE5
 - **Dependencies:** U2, U3
 - **Files:** `benchmarks/run_benchmarks.py`, `benchmarks/test_run_benchmarks.py`, `benchmarks/build.gradle`, `benchmarks-avro-native/build.gradle.kts` (JSON result format)
-- **Approach:** Keep oMLX control, running and rendering separate so rendering can run from saved JSON.
+- **Approach:** Keep running and rendering separate so rendering can run from saved JSON.
 - **Test scenarios:** From canned JSON, a passing and a failing case for each bar in KTD6; a missing method is an error, not an empty cell; the page region is replaced and text outside it is untouched; missing markers fail.
 - **Verification:** The unit tests pass, and a real run leaves the server restarted.
 
@@ -204,7 +203,7 @@ flowchart TB
 - **Requirements:** R11, R12, R13; AE4
 - **Dependencies:** U4
 - **Files:** `site/docs/reference/performance.md`, `site/mkdocs.yml`, `README.md`
-- **Approach:** Comparison first, then method, then tables. Link result files by GitHub URL. No mention of oMLX.
+- **Approach:** Comparison first, then method, then tables. Link result files by GitHub URL.
 - **Test scenarios:** Test expectation: none -- docs; the strict site build is the check.
 - **Verification:** `zensical build --strict` passes and the numbers match the result file.
 

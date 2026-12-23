@@ -1,0 +1,41 @@
+# Version updates once a month, grouped so each ecosystem is one pull request. Major versions come one by one.
+#
+# Not updated by this: versions no dependency uses, such as `oldest-*` and `api-baseline` in gradle/libs.versions.toml,
+# which are promises and not pins.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directories:
+      - /
+      - /gradle-plugin
+      - /samples/petstore
+      - /samples/petstore-dgs
+      - /samples/petstore-micronaut
+    schedule:
+      interval: monthly
+    groups:
+      gradle:
+        update-types: [minor, patch]
+
+  - package-ecosystem: maven
+    directories:
+      - /maven-plugin
+      - /samples/petstore-quarkus
+    schedule:
+      interval: monthly
+    groups:
+      maven:
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directory: /site
+    schedule:
+      interval: monthly

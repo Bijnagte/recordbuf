@@ -67,6 +67,10 @@ jackson-annotations = "2.21"
 # annotations 2.22, so the BOM pins 2.22 (the highest, which Gradle already resolves when avro is present)
 # rather than the 2.21 above: a 2.21 pin would downgrade the annotations under databind 2.22.
 jackson-annotations-aligned = "2.22"
+# Jackson 2 and Guava come only through Avro and grpc-java. These raise them past published advisories (jackson-core
+# and jackson-databind before 2.22.3, guava before 33.7.2). Drop each when the library brings a fixed version itself.
+jackson2          = "2.22.4"
+guava             = "33.7.2"
 json-schema-validator = "3.0.9"   # com.networknt -- test-only: validates the generated JSON Schemas (needs the Jackson 3 line, like the fixtures)
 slf4j             = "2.0.20"   # org.slf4j -- latest GA (2.1.x is still alpha); generator and fixtures-test logging only
 jmh               = "0.7.4"    # me.champeau.jmh -- JMH benchmark plugin
@@ -113,6 +117,8 @@ avro-compiler       = { group = "org.apache.avro", name = "avro-compiler", versi
 jackson-databind    = { group = "tools.jackson.core", name = "jackson-databind", version.ref = "jackson" }
 jackson-core        = { group = "tools.jackson.core", name = "jackson-core", version.ref = "jackson" }
 jackson-bom         = { group = "tools.jackson", name = "jackson-bom", version.ref = "jackson" }
+jackson2-core       = { group = "com.fasterxml.jackson.core", name = "jackson-core", version.ref = "jackson2" }
+jackson2-databind   = { group = "com.fasterxml.jackson.core", name = "jackson-databind", version.ref = "jackson2" }
 jackson-annotations = { group = "com.fasterxml.jackson.core", name = "jackson-annotations", version.ref = "jackson-annotations" }
 jackson-annotations-aligned = { group = "com.fasterxml.jackson.core", name = "jackson-annotations", version.ref = "jackson-annotations-aligned" }
 # (the Formatter SPI's GJF-backed impl, U2). Pinned to the same 2.0.0 the Spotless gate uses,

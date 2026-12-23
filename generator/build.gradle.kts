@@ -64,6 +64,12 @@ dependencies {
     // a deliberate one-way coupling. The generated .rec code stays dependency-free; avro core
     // remains the only runtime dependency of the consumed types.
     implementation(libs.avro.compiler)
+
+    constraints {
+        implementation(libs.jackson2.core) { because("advisories in the version Avro brings") }
+        implementation(libs.jackson2.databind) { because("advisories in the version Avro brings") }
+        implementation("com.google.guava:guava:${libs.versions.guava.get()}-jre") { because("advisory in the version google-java-format brings") }
+    }
     // Jackson: the .avsc schema is built as a Jackson JSON tree and serialized via its pretty
     // printer in AvroSchemaGenerator; tests parse the emitted .avsc back with the same ObjectMapper
     // and assert structurally rather than by brittle string matching. It is already on the plugin's

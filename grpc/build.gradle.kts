@@ -31,6 +31,10 @@ dependencies {
     // base types, bind through ServerCalls/ClientCalls and build its MethodDescriptors.
     api(libs.grpc.api)
     api(libs.grpc.stub)
+    constraints {
+        // The -android jar, as grpc-java has it; a -jre one an app has still wins.
+        api("com.google.guava:guava:${libs.versions.guava.get()}-android") { because("advisory in the version grpc-java brings") }
+    }
     // The reflection descriptor-supplier interfaces (ProtoFileDescriptorSupplier and friends) that
     // ProtoReflectionService looks for on a service's schema descriptor.
     implementation(libs.grpc.protobuf)

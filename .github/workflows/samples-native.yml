@@ -72,26 +72,26 @@ jobs:
       matrix:
         sample: [petstore-micronaut, petstore-quarkus]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # setup-graalvm exports GRAALVM_HOME to the later steps; it has no step output for it.
       # GraalVM CE for JDK 25 ships as "innovation" releases (tags graal-25.N.*) after 25.0.2, and
       # java-version alone only resolves the older jdk-25.* tags, so it picks 25.0.2. Quarkus needs a
       # newer one, so pin the innovation release the native suites are verified with locally.
-      - uses: graalvm/setup-graalvm@v1
+      - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           version: "25.6"
           java-version: "25"
           distribution: graalvm-community
 
       # Temurin 25 matches the project's Gradle toolchain; it overrides the JAVA_HOME set above.
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "25"
 
       # gradle/gradle-build-action is archived; setup-gradle provides the same caching.
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - uses: ./.github/actions/maven-wrapper
         if: matrix.sample == 'petstore-quarkus'
@@ -125,7 +125,7 @@ jobs:
 
       - name: Upload native scenario log and test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.sample }}
           path: |

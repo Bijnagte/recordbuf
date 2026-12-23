@@ -3,23 +3,18 @@
 
 Usage, from anywhere in the repo:
 
-    python3 benchmarks/run_benchmarks.py             # stop oMLX, run everything, report
+    python3 benchmarks/run_benchmarks.py             # run everything, report
     python3 benchmarks/run_benchmarks.py --render-only   # report from the last run's JSON
 
-A local oMLX server is stopped for the run and started again afterwards. Do not run this from an
-agent that uses a local model: it would stop its own server.
+Run it with nothing else busy on the machine.
 """
 
 import argparse
 import datetime
 import json
-import os
 import platform
 import re
-import shutil
-import socket
 import subprocess
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -343,34 +338,13 @@ def report():
     print(f"wrote {RESULTS.relative_to(ROOT)} and {PAGE.relative_to(ROOT)}")
 
 
-def port_open(port):
-    with socket.socket() as sock:
-        sock.settimeout(1)
-        return sock.connect_ex(("127.0.0.1", port)) == 0
-
-
 def run_benchmarks():
-    port = int(os.environ.get("OMLX_PORT", "8000"))
-    omlx = shutil.which("omlx") or str(Path.home() / ".omlx/bin/omlx")
-    was_up = port_open(port)
-    if was_up:
-        subprocess.run([omlx, "stop"], check=True)
-    try:
-        for _ in range(30):
-            if not port_open(port):
-                break
-            time.sleep(1)
-        else:
-            raise SystemExit(f"something still listens on port {port}; stop it and retry")
-        command = ["./gradlew", "--no-parallel", f"-PjmhForks={FORKS}"]
-        for module in MODULES:
-            command += [f":recordbuf-{module}:jmh", "--rerun"]
-        commit = output("git", "rev-parse", "--short", "HEAD")
-        subprocess.run(command, cwd=ROOT, check=True)
-        MEASURED.write_text(commit + "\n")
-    finally:
-        if was_up:
-            subprocess.run([omlx, "start"], check=False)
+    command = ["./gradlew", "--no-parallel", f"-PjmhForks={FORKS}"]
+    for module in MODULES:
+        command += [f":recordbuf-{module}:jmh", "--rerun"]
+    commit = output("git", "rev-parse", "--short", "HEAD")
+    subprocess.run(command, cwd=ROOT, check=True)
+    MEASURED.write_text(commit + "\n")
 
 
 def main():
