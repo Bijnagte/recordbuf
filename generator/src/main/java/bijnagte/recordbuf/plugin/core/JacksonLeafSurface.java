@@ -310,7 +310,7 @@ final class JacksonLeafSurface {
         J.method(member.javaName())
             .public_()
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "The JSON value of the @S0 oneof case, or null when another case is set.",
                     member.name()))
             .annotation(jsonProperty(member.jsonName()))
@@ -363,7 +363,7 @@ final class JacksonLeafSurface {
         J.method(method)
             .public_()
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "The JSON discriminator of the @S0 oneof: the set member's JSON name, or"
                         + " null when unset.",
                     oneof.name()))

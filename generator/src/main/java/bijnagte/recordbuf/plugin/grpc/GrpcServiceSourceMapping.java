@@ -261,7 +261,7 @@ public final class GrpcServiceSourceMapping {
     grpc.nested(
         implBase(service, implBase), stub(service, stub), blockingStub(service, blockingStub));
 
-    return GeneratedFiles.javaSource(javaPackage, grpc.build(), formatter);
+    return GeneratedFiles.javaSource(protoFileName, javaPackage, grpc.build(), formatter);
   }
 
   private static void requireSupported(

@@ -39,6 +39,21 @@ public record RecordSpec(
     nested = List.copyOf(nested);
   }
 
+  @Override
+  public RecordSpec annotated(Annotation annotation) {
+    return new RecordSpec(
+        mods,
+        javadoc,
+        Annotation.prepend(annotation, annotations),
+        name,
+        implementsFqns,
+        components,
+        staticBlocks,
+        constructors,
+        methods,
+        nested);
+  }
+
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
   static Builder named(TypeRef name) {
     return new Builder(name);

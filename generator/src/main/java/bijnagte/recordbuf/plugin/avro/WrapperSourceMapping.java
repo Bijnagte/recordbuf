@@ -1,18 +1,16 @@
 package bijnagte.recordbuf.plugin.avro;
 
-import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.J;
-import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Modifiers;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.CodecTraits;
-import bijnagte.recordbuf.plugin.core.GeneratedDocs;
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -97,12 +95,12 @@ final class WrapperSourceMapping {
       Formatter formatter) {
     WrapperSourceMapping mapping =
         new WrapperSourceMapping(message, wrapper, registry, schema, types);
-    JavaFile file =
-        J.javaFile(
-            wrapper.pkg(),
-            mapping.classSpec(),
-            Set.copyOf(AvroClassParts.conversionTypes(schema).values()));
-    return AvroSources.withHeader(protoFile, SourceRenderer.render(file, formatter));
+    return GeneratedFiles.javaSource(
+        protoFile,
+        wrapper.pkg(),
+        mapping.classSpec(),
+        Set.copyOf(AvroClassParts.conversionTypes(schema).values()),
+        formatter);
   }
 
   private boolean wide() {
@@ -130,7 +128,7 @@ final class WrapperSourceMapping {
             .annotation(AvroClassParts.nullMarked())
             .annotation(AvroClassParts.suppressRefactorSwitch())
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "Avro wrapper of the @T0 record: a specific record whose coders read and write"
                         + " the record directly. Wrap with @S1 and unwrap with @S2.",
                     record,
@@ -155,9 +153,7 @@ final class WrapperSourceMapping {
         .constructor(
             J.constructor()
                 .public_()
-                .javadoc(
-                    GeneratedDocs.generated(
-                        "An empty wrapper, which Avro instantiates by name and then fills."))
+                .javadoc(J.doc("An empty wrapper, which Avro instantiates by name and then fills."))
                 .body()
                 .build());
     AvroClassParts.accessors().forEach(out::method);
@@ -184,14 +180,14 @@ final class WrapperSourceMapping {
           .public_()
           .static_()
           .returns(encoder)
-          .javadoc(GeneratedDocs.generated("The encoder of single-object encoding for this class."))
+          .javadoc(J.doc("The encoder of single-object encoding for this class."))
           .body(J.ret("ENCODER"))
           .build(),
       J.method("getDecoder")
           .public_()
           .static_()
           .returns(decoder)
-          .javadoc(GeneratedDocs.generated("The decoder of single-object encoding for this class."))
+          .javadoc(J.doc("The decoder of single-object encoding for this class."))
           .body(J.ret("DECODER"))
           .build(),
       J.method("createDecoder")
@@ -200,7 +196,7 @@ final class WrapperSourceMapping {
           .returns(decoder)
           .param(AvroTypes.SCHEMA_STORE, "resolver")
           .javadoc(
-              GeneratedDocs.generated(
+              J.doc(
                   "A single-object decoder for this class that finds writer schemas in the"
                       + " resolver."))
           .body(J.ret("new @T0<>(MODEL$, SCHEMA$, resolver)", AvroTypes.BINARY_MESSAGE_DECODER))
@@ -209,7 +205,7 @@ final class WrapperSourceMapping {
           .public_()
           .returns(TypeRefs.BYTE_BUFFER)
           .thrown(AvroTypes.IO_EXCEPTION)
-          .javadoc(GeneratedDocs.generated("This wrapper in single-object encoding."))
+          .javadoc(J.doc("This wrapper in single-object encoding."))
           .body(J.ret("ENCODER.encode(this)"))
           .build(),
       J.method("fromByteBuffer")
@@ -218,7 +214,7 @@ final class WrapperSourceMapping {
           .returns(wrapper)
           .param(TypeRefs.BYTE_BUFFER, "buffer")
           .thrown(AvroTypes.IO_EXCEPTION)
-          .javadoc(GeneratedDocs.generated("A wrapper decoded from single-object encoding."))
+          .javadoc(J.doc("A wrapper decoded from single-object encoding."))
           .body(J.ret("DECODER.decode(buffer)"))
           .build()
     };
@@ -233,7 +229,7 @@ final class WrapperSourceMapping {
           .static_()
           .returns(wrapper)
           .param(record, "record")
-          .javadoc(GeneratedDocs.generated("A wrapper of @S0.", "record"))
+          .javadoc(J.doc("A wrapper of @S0.", "record"))
           .body(
               J.local(wrapper, "wrapper", "new @T0()", wrapper),
               J.expr("wrapper.hold(record)"),
@@ -245,7 +241,7 @@ final class WrapperSourceMapping {
           .returns(record)
           .param(TypeRef.OBJECT, "datum")
           .javadoc(
-              GeneratedDocs.generated(
+              J.doc(
                   "The record a datum of this schema stands for: the record, its wrapper, or"
                       + " another indexed record."))
           .body(
@@ -320,7 +316,7 @@ final class WrapperSourceMapping {
             .param(AvroTypes.ENCODER, "out")
             .thrown(AvroTypes.IO_EXCEPTION)
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "Writes @S0 to @S1 as this record's Avro encoding, without a wrapper. A message"
                         + " that holds this one writes it with this method.",
                     "r",
@@ -358,7 +354,7 @@ final class WrapperSourceMapping {
             .param(AvroTypes.RESOLVING_DECODER, "in")
             .thrown(AvroTypes.IO_EXCEPTION)
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "Reads this record's Avro encoding from @S0, without a wrapper. A message that"
                         + " holds this one reads it with this method.",
                     "in"))

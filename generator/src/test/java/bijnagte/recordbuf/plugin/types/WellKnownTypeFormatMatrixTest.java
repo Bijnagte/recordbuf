@@ -181,6 +181,7 @@ class WellKnownTypeFormatMatrixTest {
       switch (format) {
         case CODEC ->
             GeneratedFiles.javaSource(
+                PROBE_FILE,
                 PACKAGE,
                 RecordSourceMapping.toSourceWithCodec(holder, "test.proto", true),
                 Formatter.IDENTITY);

@@ -214,7 +214,11 @@ final class GenerationRun {
     for (var e : pf.enums()) {
       files.add(
           generateEnum(
-              javaPkg, GeneratedFiles.javaPath(javaPkg, JavaNames.cap(e.name())), e, pf.jackson()));
+              javaPkg,
+              GeneratedFiles.javaPath(javaPkg, JavaNames.cap(e.name())),
+              e,
+              fileName,
+              pf.jackson()));
     }
     for (var m : pf.messages()) {
       files.add(
@@ -230,7 +234,7 @@ final class GenerationRun {
       // A top-level view's interface is a top-level type of its own; a nested one is nested in
       // the enclosing record.
       if (m.viewInterface() != null) {
-        files.add(generateViewInterface(javaPkg, m));
+        files.add(generateViewInterface(javaPkg, m, fileName));
       }
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
@@ -245,9 +249,9 @@ final class GenerationRun {
    * renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateEnum(
-      String javaPkg, String outName, Enum e, boolean jackson) {
+      String javaPkg, String outName, Enum e, String sourceName, boolean jackson) {
     EnumSpec ast = EnumSourceMapping.toSource(e, javaPkg, jackson);
-    String source = GeneratedFiles.javaSource(javaPkg, ast, formatter);
+    String source = GeneratedFiles.javaSource(sourceName, javaPkg, ast, formatter);
     return GeneratedFiles.file(outName, source);
   }
 
@@ -272,14 +276,15 @@ final class GenerationRun {
     // qualified.
     Set<TypeRef> externalRefs =
         protoMode == PluginParameters.ProtoMode.DIRECT ? Set.of() : Set.of(m.type());
-    String source = GeneratedFiles.javaSource(javaPkg, ast, externalRefs, formatter);
+    String source = GeneratedFiles.javaSource(sourceName, javaPkg, ast, externalRefs, formatter);
     return GeneratedFiles.file(outName, source);
   }
 
   /** Renders the view interface of the top-level view {@code m} as its own file. */
-  private CodeGeneratorResponse.File generateViewInterface(String javaPkg, Message m) {
+  private CodeGeneratorResponse.File generateViewInterface(
+      String javaPkg, Message m, String sourceName) {
     InterfaceSpec ast = ViewSourceMapping.viewInterface(m);
-    String source = GeneratedFiles.javaSource(javaPkg, ast, formatter);
+    String source = GeneratedFiles.javaSource(sourceName, javaPkg, ast, formatter);
     return GeneratedFiles.file(GeneratedFiles.javaPath(javaPkg, ast.name().shortName()), source);
   }
 

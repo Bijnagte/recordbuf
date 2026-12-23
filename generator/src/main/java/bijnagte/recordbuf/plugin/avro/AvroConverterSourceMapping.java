@@ -1,13 +1,11 @@
 package bijnagte.recordbuf.plugin.avro;
 
-import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Constructor;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.If;
 import bijnagte.recordbuf.codegen.source.J;
-import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.Lambda;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
@@ -132,19 +130,7 @@ public final class AvroConverterSourceMapping {
             .method(toRecord, fromRecord)
             .build();
 
-    JavaFile javaFile = J.javaFile(recordPkg, converterClass, externalRefs);
-    String rendered = SourceRenderer.render(javaFile, formatter);
-
-    String comment =
-        """
-        /*
-         * %s
-         * Converter for %s record \u2194 Avro specific record.
-         *
-         */
-        """
-            .formatted(GeneratedFiles.MARKER, protoFile);
-    return comment + rendered;
+    return GeneratedFiles.javaSource(protoFile, recordPkg, converterClass, externalRefs, formatter);
   }
 
   /** The runtime helper that maps an unknown field to and from its Avro entry record. */

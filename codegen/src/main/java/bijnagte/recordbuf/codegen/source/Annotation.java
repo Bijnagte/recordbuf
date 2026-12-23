@@ -2,6 +2,7 @@ package bijnagte.recordbuf.codegen.source;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * An annotation: {@code @Type} or {@code @Type(args)}. The type is imported through the file's type
@@ -20,6 +21,11 @@ public record Annotation(TypeRef type, List<Arg> args) {
   /** An annotation of {@code type} with the given arguments. */
   static Annotation of(TypeRef type, Arg... args) {
     return new Annotation(type, args == null ? List.of() : List.of(args));
+  }
+
+  /** {@code first} followed by {@code rest}, for {@link Type#annotated}. */
+  static List<Annotation> prepend(Annotation first, List<Annotation> rest) {
+    return Stream.concat(Stream.of(first), rest.stream()).toList();
   }
 
   /** {@code @Nullable} (JSpecify present, no args). */

@@ -83,8 +83,7 @@ public final class RecordSourceMapping {
             .public_()
             .javadoc(
                 GeneratedDocs.type(
-                    m.comment(),
-                    J.doc("Auto-generated record for the @S0 proto message.", m.name())));
+                    m.comment(), J.doc("Record for the @S0 proto message.", m.name())));
     if (m.deprecated()) {
       result.deprecated();
     }
@@ -423,7 +422,7 @@ public final class RecordSourceMapping {
    * Prone's NotJavadoc).
    */
   private static Javadoc recordDescription(Message m, boolean jackson) {
-    Javadoc description = J.doc("Auto-generated record for the @S0 proto message.", m.name());
+    Javadoc description = J.doc("Record for the @S0 proto message.", m.name());
     if (!jackson) {
       return description;
     }
@@ -441,7 +440,7 @@ public final class RecordSourceMapping {
   private static Javadoc compactConstructorDoc(
       boolean hasStrict, boolean hasCollections, boolean jackson) {
     Javadoc doc =
-        GeneratedDocs.generated(
+        J.doc(
                 "Checks and normalizes the components on every construction path (a direct @N0,"
                     + " the builder, the JSON creator and decode):",
                 "new")
@@ -647,9 +646,7 @@ public final class RecordSourceMapping {
     // instanceof Unwrapable<?>).
     InterfaceSpec.Builder iface =
         J.interfaceType(ifaceRef)
-            .javadoc(
-                GeneratedDocs.generated(
-                    "Auto-generated sealed interface for the @S0 oneof.", ifaceName))
+            .javadoc(J.doc("Sealed interface for the @S0 oneof.", ifaceName))
             .public_()
             .sealed_()
             .annotations(javaAnnotations(oneof.javaAnnotations()));
@@ -675,9 +672,7 @@ public final class RecordSourceMapping {
       TypeRef valType = TypeRefs.boxed(member.type());
       RecordSpec wr =
           J.record(valRef)
-              .javadoc(
-                  GeneratedDocs.generated(
-                      "Auto-generated record for the @S0 oneof value.", valName))
+              .javadoc(J.doc("Record for the @S0 oneof value.", valName))
               .public_()
               .implement(TypeRef.of(ifaceName)) // in-package member: renders short
               .implement(TypeRefs.unwrapableOf(valType))
@@ -1041,7 +1036,7 @@ public final class RecordSourceMapping {
   /** The JSON creator's Javadoc, ending with {@code carrierNote}. */
   private static Javadoc jsonCreatorDoc(boolean composite, boolean hasOneofs, String carrierNote) {
     if (composite) {
-      return GeneratedDocs.generated(
+      return J.doc(
           "The JSON creator: reads the flat properties of each flattened view, builds every"
               + " not_null view and each nullable view with any of them present (a nullable view"
               + " with none is null), turns a JSON null into the proto3 default, reports a null"
@@ -1051,13 +1046,13 @@ public final class RecordSourceMapping {
               + carrierNote);
     }
     if (hasOneofs) {
-      return GeneratedDocs.generated(
+      return J.doc(
           "The JSON creator: turns a JSON null into the proto3 default, reports a null on a"
               + " not_null field, binds each oneof from its flat member property and"
               + " discriminator, then delegates to the canonical constructor."
               + carrierNote);
     }
-    return GeneratedDocs.generated(
+    return J.doc(
         "The JSON creator: turns a JSON null into the proto3 default, reports a null on a not_null"
             + " field, then delegates to the canonical constructor."
             + carrierNote);
@@ -1076,8 +1071,7 @@ public final class RecordSourceMapping {
     // The nested static Builder class — header first, members accumulated below.
     ClassSpec.Builder builderClz =
         J.classType(recordRef.sub("Builder"))
-            .javadoc(
-                GeneratedDocs.generated("Fluent, value-only builder for the @S0 record.", m.name()))
+            .javadoc(J.doc("Fluent, value-only builder for the @S0 record.", m.name()))
             .public_()
             .static_()
             .final_();
@@ -1249,7 +1243,7 @@ public final class RecordSourceMapping {
     ctorArgs.add(J.raw("unknownFields"));
     builderClz.method(
         J.method("build")
-            .javadoc(GeneratedDocs.generated("Builds a @S0 record.", m.name()))
+            .javadoc(J.doc("Builds a @S0 record.", m.name()))
             // Null repeated/map storage reaches the constructor on purpose: its compact form
             // normalizes it to an immutable empty collection.
             .annotation(J.suppressWarnings("NullAway"))
@@ -1264,7 +1258,7 @@ public final class RecordSourceMapping {
     var builderFactory =
         J.method("builder")
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "Static factory for a fresh @S0 @T1. Build it fluently, then call @S2.",
                     m.name(),
                     builderType,
@@ -1379,8 +1373,7 @@ public final class RecordSourceMapping {
     var entryRef = recordRef.sub(entryName);
     var entry =
         J.record(entryRef)
-            .javadoc(
-                GeneratedDocs.generated("Auto-generated record for the @S0 map entry.", entryName))
+            .javadoc(J.doc("Record for the @S0 map entry.", entryName))
             .public_()
             .component(J.component(keyTypeRef, "key").build())
             .component(J.component(valueTypeRef, "value").build());

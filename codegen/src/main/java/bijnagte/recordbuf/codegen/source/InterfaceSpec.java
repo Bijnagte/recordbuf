@@ -32,6 +32,19 @@ public record InterfaceSpec(
     nested = List.copyOf(nested);
   }
 
+  @Override
+  public InterfaceSpec annotated(Annotation annotation) {
+    return new InterfaceSpec(
+        mods,
+        javadoc,
+        Annotation.prepend(annotation, annotations),
+        name,
+        extendsFqns,
+        permitsFqns,
+        methods,
+        nested);
+  }
+
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
   static Builder named(TypeRef name) {
     return new Builder(name);

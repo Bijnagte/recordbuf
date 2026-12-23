@@ -74,7 +74,7 @@ public final class CodecSourceMapping {
         .public_()
         .static_()
         .final_()
-        .javadoc(GeneratedDocs.generated("Wire codec for the @S0 record.", recName))
+        .javadoc(J.doc("Wire codec for the @S0 record.", recName))
         .staticBlock(
             J.staticBlock(J.expr("@T0.require(@L1)", TypeRefs.RUNTIME_API, RUNTIME_API_LEVEL)))
         .constructor(J.constructor().private_().build())
