@@ -28,10 +28,49 @@ class UnknownFieldsTest {
   @Test
   void ofPreservesOrderAndContents() {
     UnknownField first = new UnknownField(7, WireType.VARINT, new byte[] {1});
-    UnknownField second = new UnknownField(9, WireType.I64, new byte[] {2, 3});
+    UnknownField second = new UnknownField(9, WireType.I64, new byte[8]);
     UnknownFields fields = UnknownFields.of(List.of(first, second));
     assertNotSame(UnknownFields.empty(), fields);
     assertEquals(List.of(first, second), fields.fields());
+  }
+
+  /** A value that is not a value of its type would corrupt the message it is written to. */
+  @Test
+  void aFieldThatIsNotOneValueOfItsTypeIsRejected() {
+    List<UnknownField> malformed =
+        List.of(
+            new UnknownField(1, WireType.I64, new byte[] {2, 3}),
+            new UnknownField(1, WireType.VARINT, new byte[0]),
+            new UnknownField(1, WireType.VARINT, new byte[] {1, 2}),
+            new UnknownField(1, WireType.LENGTH_DELIMITED, new byte[] {5, 1}),
+            new UnknownField(1, WireType.START_GROUP, new byte[] {8, 1}),
+            new UnknownField(1, WireType.END_GROUP, new byte[0]),
+            new UnknownField(0, WireType.VARINT, new byte[] {1}));
+    for (UnknownField field : malformed) {
+      assertThrows(
+          IllegalArgumentException.class, () -> UnknownFields.of(List.of(field)), field.toString());
+    }
+  }
+
+  @Test
+  void everyWireTypeIsListedAndWrittenBack() throws IOException {
+    byte[] large = new byte[302];
+    large[0] = (byte) 0xAC; // the length 300
+    large[1] = 2;
+    List<UnknownField> fields =
+        List.of(
+            new UnknownField(1, WireType.VARINT, new byte[] {(byte) 0x80, 1}),
+            new UnknownField(3, WireType.START_GROUP, new byte[] {0x08, 7, 0x23, 0x24, 0x1c}),
+            new UnknownField(20_000, WireType.LENGTH_DELIMITED, large),
+            new UnknownField(4, WireType.I64, new byte[] {1, 2, 3, 4, 5, 6, 7, 8}),
+            new UnknownField(536_870_911, WireType.FIXED32, new byte[] {1, 2, 3, 4}),
+            new UnknownField(1, WireType.VARINT, new byte[] {5}));
+    UnknownFields carrier = UnknownFields.of(fields);
+
+    assertEquals(fields, carrier.fields());
+    assertEquals(carrier, capture(bytes(carrier)));
+    assertEquals(fields.subList(1, 5), carrier.withoutVarints(1).fields());
+    assertEquals(fields.subList(0, 1), UnknownFields.of(fields.subList(0, 1)).fields());
   }
 
   @Test

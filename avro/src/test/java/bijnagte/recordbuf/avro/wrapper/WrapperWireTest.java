@@ -134,8 +134,7 @@ class WrapperWireTest {
             new UnknownField(1, WireType.VARINT, new byte[] {(byte) 0x96, 0x01}),
             new UnknownField(2, WireType.I64, new byte[] {1, 2, 3, 4, 5, 6, 7, 8}),
             new UnknownField(3, WireType.LENGTH_DELIMITED, new byte[] {3, 'a', 'b', 'c'}),
-            new UnknownField(4, WireType.START_GROUP, new byte[] {}),
-            new UnknownField(5, WireType.END_GROUP, new byte[] {}),
+            new UnknownField(4, WireType.START_GROUP, new byte[] {0x08, 7, 0x24}),
             new UnknownField(6, WireType.FIXED32, new byte[] {9, 8, 7, 6}),
             new UnknownField(3, WireType.LENGTH_DELIMITED, new byte[] {1, 'z'})));
   }
@@ -179,14 +178,14 @@ class WrapperWireTest {
                 + "{\"name\":\"wireType\",\"type\":\"string\"},"
                 + "{\"name\":\"number\",\"type\":\"int\"}]}}");
     GenericData.Record written = new GenericData.Record(writer.getElementType());
-    written.put("value", ByteBuffer.wrap(new byte[] {7, 7}));
+    written.put("value", ByteBuffer.wrap(new byte[] {7, 7, 7, 7}));
     written.put("wireType", "FIXED32");
     written.put("number", 12);
     GenericData.Array<GenericData.Record> datum = new GenericData.Array<>(1, writer);
     datum.add(written);
     byte[] bytes = WireHarness.genericBinary(writer, PLAIN, datum);
     assertEquals(
-        UnknownFields.of(List.of(new UnknownField(12, WireType.FIXED32, new byte[] {7, 7}))),
+        UnknownFields.of(List.of(new UnknownField(12, WireType.FIXED32, new byte[] {7, 7, 7, 7}))),
         readBinary(writer, UNKNOWN, bytes, WrapperWire::readUnknownFields));
   }
 
