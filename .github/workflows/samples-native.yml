@@ -93,6 +93,9 @@ jobs:
       # gradle/gradle-build-action is archived; setup-gradle provides the same caching.
       - uses: gradle/actions/setup-gradle@v6
 
+      - uses: ./.github/actions/maven-wrapper
+        if: matrix.sample == 'petstore-quarkus'
+
       - name: Show the GraalVM and Gradle JDKs
         run: |
           "$GRAALVM_HOME/bin/native-image" --version
