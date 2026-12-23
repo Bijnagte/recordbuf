@@ -1,0 +1,22 @@
+{
+  "retries" : 3,
+  "low" : 0,
+  "high" : -1,
+  "bits" : 1,
+  "ratio" : 0.0,
+  "notANumber" : 2.0,
+  "endless" : 1.0,
+  "below" : 2.0,
+  "tiny" : 3.0,
+  "on" : false,
+  "text" : "",
+  "raw" : "AQ==",
+  "closed" : "CLOSED_ZERO",
+  "open" : "OPEN_ZERO",
+  "fromOne" : "FROM_ONE",
+  "id" : "00000000-0000-0000-0000-000000000001",
+  "undeclared" : 4,
+  "retriesOrDefault" : "r",
+  "choice" : "picked",
+  "picked" : "CLOSED_TWO"
+}

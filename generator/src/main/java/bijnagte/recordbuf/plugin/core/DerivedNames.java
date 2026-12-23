@@ -1,0 +1,43 @@
+package bijnagte.recordbuf.plugin.core;
+
+import bijnagte.recordbuf.plugin.model.Field;
+import bijnagte.recordbuf.plugin.model.FlattenedView;
+import bijnagte.recordbuf.plugin.model.JavaNames;
+import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.Oneof;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * The names of the accessors a record has beside a field's own, such as {@code statusOrDefault}.
+ */
+final class DerivedNames {
+
+  private DerivedNames() {}
+
+  /** The names of the record's components and accessors. */
+  static Set<String> members(Message m) {
+    Set<String> names = new HashSet<>();
+    for (Field f : m.fields()) {
+      names.add(f.javaName());
+      FlattenedView view = f.flattened();
+      if (view != null) {
+        names.addAll(members(view.view()));
+      }
+    }
+    for (Oneof o : m.oneofs()) {
+      names.add(o.componentName());
+      o.members().forEach(member -> names.add(member.javaName()));
+    }
+    return names;
+  }
+
+  /**
+   * The field's name with {@code suffix}, and an underscore when a member of the record has that
+   * name.
+   */
+  static String of(Field f, String suffix, Set<String> taken) {
+    String name = JavaNames.component(f.name()) + suffix;
+    return taken.contains(name) ? name + "_" : name;
+  }
+}

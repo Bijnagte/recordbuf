@@ -1,0 +1,22 @@
+{
+  "retries" : null,
+  "low" : null,
+  "high" : null,
+  "bits" : null,
+  "ratio" : null,
+  "not_a_number" : null,
+  "endless" : null,
+  "below" : null,
+  "tiny" : null,
+  "on" : null,
+  "text" : null,
+  "raw" : null,
+  "closed" : null,
+  "open" : null,
+  "from_one" : null,
+  "id" : null,
+  "undeclared" : null,
+  "retries_or_default" : null,
+  "choice" : null,
+  "unknownFields" : [ ]
+}

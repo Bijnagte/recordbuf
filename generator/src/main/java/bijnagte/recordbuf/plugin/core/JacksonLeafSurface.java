@@ -233,6 +233,20 @@ final class JacksonLeafSurface {
   }
 
   /**
+   * {@code @JsonProperty} of a field, with the default its schema declares. Jackson only records
+   * that default for other tools. Micronaut Serialization would apply it, so it is left out there.
+   */
+  static Annotation jsonProperty(Field f, boolean micronautSerde) {
+    Object value = micronautSerde ? null : DeclaredDefaults.json(f);
+    return value == null
+        ? jsonProperty(f.jsonName())
+        : J.annotation(
+            TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
+            J.arg("value", f.jsonName()),
+            J.arg("defaultValue", value.toString()));
+  }
+
+  /**
    * The Jackson annotations a JSON creator parameter of {@code f} carries when no record component
    * of the creator's record has them, as a flattened view's leaf or a oneof member: its JSON name,
    * its aliases and its (de)serializer pair. The {@code JsonSetter} null handling of a primitive is
@@ -240,7 +254,7 @@ final class JacksonLeafSurface {
    */
   static List<Annotation> leafAnnotations(Field f, boolean micronautSerde) {
     List<Annotation> out = new ArrayList<>();
-    out.add(jsonProperty(f.jsonName()));
+    out.add(jsonProperty(f, micronautSerde));
     out.addAll(jsonAliases(f));
     out.addAll(temporalAnnotations(f, !micronautSerde));
     out.addAll(runtimeValueAnnotations(f, !micronautSerde));
@@ -313,7 +327,7 @@ final class JacksonLeafSurface {
                 J.doc(
                     "The JSON value of the @S0 oneof case, or null when another case is set.",
                     member.name()))
-            .annotation(jsonProperty(member.jsonName()))
+            .annotation(jsonProperty(member, micronautSerde))
             .annotation(Annotation.NULLABLE)
             .returns(type);
     for (Annotation a : temporalAnnotations(member, !micronautSerde)) {

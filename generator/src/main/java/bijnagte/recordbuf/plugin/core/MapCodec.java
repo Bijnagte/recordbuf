@@ -83,15 +83,17 @@ final class MapCodec implements FieldCodec {
       return J.caseArm(
           String.valueOf(num),
           J.var("_entry", "@T0.read(in, @E1)", TypeRefs.ENUM_ENTRY, Unrecognized.mapKey(f)),
-          J.expr(
-              "@N0.put(_entry.key(), @T1.value(unknown, @L2, @E3, _entry, @T4::forNumberOrNull,"
-                  + " @E5))",
-              local,
-              TypeRefs.UNRECOGNIZED_ENUMS,
-              num,
-              Unrecognized.mapKey(f),
-              f.mapValueType(),
-              Unrecognized.absent(f)));
+          f.facts().closedEnum()
+              ? Unrecognized.putClosed(f, local)
+              : J.expr(
+                  "@N0.put(_entry.key(), @T1.value(unknown, @L2, @E3, _entry, @T4::forNumberOrNull,"
+                      + " @E5))",
+                  local,
+                  TypeRefs.UNRECOGNIZED_ENUMS,
+                  num,
+                  Unrecognized.mapKey(f),
+                  f.mapValueType(),
+                  Unrecognized.absent(f)));
     }
     return J.caseArm(
         String.valueOf(num),

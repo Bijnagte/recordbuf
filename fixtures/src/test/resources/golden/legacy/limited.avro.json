@@ -1,0 +1,23 @@
+{
+  "key" : {
+    "string" : "k"
+  },
+  "data" : {
+    "bijnagte.recordbuf.fixture.legacy.LimitDataAvro" : {
+      "limit" : {
+        "int" : 10
+      },
+      "level" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "more" : {
+    "bijnagte.recordbuf.fixture.legacy.MoreDataAvro" : {
+      "label" : {
+        "string" : "l"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

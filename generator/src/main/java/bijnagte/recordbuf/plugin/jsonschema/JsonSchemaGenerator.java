@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.jsonschema;
 
+import bijnagte.recordbuf.plugin.core.DeclaredDefaults;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
@@ -288,7 +289,11 @@ public final class JsonSchemaGenerator {
     }
     ObjectNode leaf = elementSchema(shape, c);
     if (presence && !JsonSchemaConstraints.requiresValue(c)) {
-      return nullable(leaf);
+      leaf = nullable(leaf);
+    }
+    Object value = DeclaredDefaults.json(f);
+    if (value != null) {
+      leaf.set("default", mapper.valueToTree(value));
     }
     return leaf;
   }

@@ -29,6 +29,19 @@ public final class Bytes {
   }
 
   /**
+   * The bytes of a literal, which generated code has for a declared default.
+   *
+   * @param values the bytes, each as the {@code int} of the same value
+   */
+  public static Bytes ofValues(int... values) {
+    byte[] bytes = new byte[values.length];
+    for (int i = 0; i < values.length; i++) {
+      bytes[i] = (byte) values[i];
+    }
+    return of(bytes);
+  }
+
+  /**
    * Wrap a byte array as a {@link Bytes}, owning a fresh copy so the result never aliases the
    * caller's array. A {@code null} or empty input yields the shared {@link #EMPTY} singleton.
    *

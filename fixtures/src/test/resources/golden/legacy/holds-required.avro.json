@@ -1,0 +1,17 @@
+{
+  "one" : {
+    "bijnagte.recordbuf.fixture.legacy.InnerAvro" : {
+      "name" : {
+        "string" : ""
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "many" : [ {
+    "name" : {
+      "string" : ""
+    },
+    "unknownFields" : [ ]
+  } ],
+  "unknownFields" : [ ]
+}

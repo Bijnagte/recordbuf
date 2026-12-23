@@ -1,0 +1,26 @@
+{
+  "id" : {
+    "string" : ""
+  },
+  "count" : {
+    "int" : 0
+  },
+  "kind" : {
+    "string" : "CLOSED_ZERO"
+  },
+  "inner" : {
+    "bijnagte.recordbuf.fixture.legacy.InnerAvro" : {
+      "name" : {
+        "string" : ""
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "data" : {
+    "bytes" : ""
+  },
+  "flag" : {
+    "boolean" : false
+  },
+  "unknownFields" : [ ]
+}

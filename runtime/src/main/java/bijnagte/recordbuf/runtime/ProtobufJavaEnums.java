@@ -60,6 +60,38 @@ public final class ProtobufJavaEnums {
     return rest.size() == carrier.fields().size() ? carrier : UnknownFields.of(rest);
   }
 
+  /**
+   * Sets a singular field with a closed enum, or adds to a repeated one. protobuf-java has setters
+   * by number for open enums only.
+   *
+   * @param builder the protobuf-java builder being filled
+   * @param field the field number
+   * @param number the number of a constant of the enum
+   */
+  public static void put(Message.Builder builder, int field, int number) {
+    FieldDescriptor descriptor = builder.getDescriptorForType().findFieldByNumber(field);
+    EnumValueDescriptor value = descriptor.getEnumType().findValueByNumber(number);
+    if (descriptor.isRepeated()) {
+      builder.addRepeatedField(descriptor, value);
+    } else {
+      builder.setField(descriptor, value);
+    }
+  }
+
+  /** As {@link #put(Message.Builder, int, int)}, for an entry of a map with a closed enum. */
+  public static void put(Message.Builder builder, int field, Object key, int number) {
+    FieldDescriptor descriptor = builder.getDescriptorForType().findFieldByNumber(field);
+    Descriptor entry = descriptor.getMessageType();
+    FieldDescriptor value = entry.findFieldByNumber(2);
+    builder.addRepeatedField(
+        descriptor,
+        builder
+            .newBuilderForField(descriptor)
+            .setField(entry.findFieldByNumber(1), key)
+            .setField(value, value.getEnumType().findValueByNumber(number))
+            .build());
+  }
+
   private static @Nullable FieldDescriptor find(FieldDescriptor[] fields, int number) {
     for (FieldDescriptor field : fields) {
       if (field.getNumber() == number) {
@@ -76,7 +108,7 @@ public final class ProtobufJavaEnums {
           List<FieldDescriptor> found = new ArrayList<>();
           for (FieldDescriptor field : d.getFields()) {
             if (field.getJavaType() == FieldDescriptor.JavaType.ENUM
-                && !field.getEnumType().isClosed()) {
+                && !field.legacyEnumFieldTreatedAsClosed()) {
               found.add(field);
             }
           }
