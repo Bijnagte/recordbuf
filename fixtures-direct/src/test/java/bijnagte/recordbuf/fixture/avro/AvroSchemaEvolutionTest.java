@@ -28,6 +28,7 @@ import org.apache.avro.io.DecoderFactory;
 import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificData;
 import org.apache.avro.specific.SpecificDatumReader;
+import org.apache.avro.specific.SpecificRecord;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -145,6 +146,8 @@ class AvroSchemaEvolutionTest {
    */
   @Test
   void dataFromBeforeAnyFieldExistedReadsAsTheEmptyMessage() throws Exception {
+    // The wrappers, and the records Avro generated beside them, such as map entries.
+    AvroTrust.trust(avroClasses().stream().map(Class::getName).toArray(String[]::new));
     int read = 0;
     for (Class<?> wrapper : wrappers()) {
       Schema current = (Schema) wrapper.getMethod("getClassSchema").invoke(null);
@@ -160,7 +163,6 @@ class AvroSchemaEvolutionTest {
       if (!compatible) {
         continue;
       }
-      AvroTrust.trust(wrapper.getName(), wrapper.getPackageName() + ".RecordbufUnknownField");
       Class<?> record =
           Arrays.stream(wrapper.getMethods())
               .filter(m -> m.getName().equals("of"))
@@ -181,21 +183,28 @@ class AvroSchemaEvolutionTest {
     assertTrue(read > 40, "only " + read + " messages were read");
   }
 
-  /** The generated wrappers of the fixtures' main protos. */
   private static List<Class<?>> wrappers() throws Exception {
+    return avroClasses().stream().filter(RecordWrapper.class::isAssignableFrom).toList();
+  }
+
+  /** The generated Avro classes of the fixtures' main protos. */
+  private static List<Class<?>> avroClasses() throws Exception {
     Path root =
         Path.of(EnumsAvro.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-    List<Class<?>> wrappers = new ArrayList<>();
+    List<Class<?>> classes = new ArrayList<>();
     try (Stream<Path> files = Files.walk(root)) {
-      for (Path file : files.filter(f -> f.toString().endsWith("Avro.class")).sorted().toList()) {
+      for (Path file : files.filter(f -> f.toString().endsWith(".class")).sorted().toList()) {
         String name = root.relativize(file).toString().replace('\\', '/').replace('/', '.');
+        if (name.contains("$") || name.endsWith("package-info.class")) {
+          continue;
+        }
         Class<?> type = Class.forName(name.substring(0, name.length() - ".class".length()));
-        if (RecordWrapper.class.isAssignableFrom(type)) {
-          wrappers.add(type);
+        if (SpecificRecord.class.isAssignableFrom(type)) {
+          classes.add(type);
         }
       }
     }
-    return wrappers;
+    return classes;
   }
 
   /**
