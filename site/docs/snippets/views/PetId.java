@@ -13,9 +13,11 @@ import bijnagte.recordbuf.json.FormatDeserializer;
 import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.runtime.DecodeScope;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
+import bijnagte.recordbuf.runtime.RecognizesEnums;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.format.FormatRegistry;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
@@ -46,7 +48,7 @@ public record PetId(
         UUID id,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements PetIdView, ProtobufMessage {
+    implements PetIdView, ProtobufMessage, RecognizesEnums<PetId> {
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
    * builder, the JSON creator and decode): a null non-nullable or not_null component is a
@@ -77,6 +79,9 @@ public record PetId(
   public Builder toBuilder() {
     return new PetId.Builder(this);
   }
+
+  @Override
+  public void collectUnrecognized(Collector found) {}
 
   public static PetId fromBytes(byte[] in) throws IOException {
     return PetIdCodec.decode(in);

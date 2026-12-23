@@ -33,6 +33,10 @@ public final class RecordViolation<T> implements ConstraintViolation<T> {
   public static final String TYPE_MISMATCH_TEMPLATE =
       "{bijnagte.recordbuf.validation.TypeMismatch.message}";
 
+  /** The template recordbuf uses for an enum value the schema has no constant for. */
+  public static final String UNRECOGNIZED_ENUM_TEMPLATE =
+      "{bijnagte.recordbuf.validation.UnrecognizedEnum.message}";
+
   private final Class<T> rootBeanClass;
   private final RecordPath propertyPath;
   private final String message;

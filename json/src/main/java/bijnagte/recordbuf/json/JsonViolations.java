@@ -1,5 +1,7 @@
 package bijnagte.recordbuf.json;
 
+import bijnagte.recordbuf.runtime.ProtobufEnum;
+import bijnagte.recordbuf.runtime.UnrecognizedEnum;
 import bijnagte.recordbuf.runtime.validation.RecordPath;
 import bijnagte.recordbuf.runtime.validation.RecordViolation;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
@@ -64,6 +66,16 @@ public final class JsonViolations {
     if (refs.isEmpty() || !(e instanceof DatabindException)) {
       return null;
     }
+    if (e instanceof InvalidFormatException f && isUnrecognizedEnum(f)) {
+      return ViolationCollector.add(
+              null,
+              rootClass(refs),
+              prefix(refs).apply(RecordPath.root()),
+              UnrecognizedEnum.message(f.getValue(), f.getTargetType()),
+              RecordViolation.UNRECOGNIZED_ENUM_TEMPLATE,
+              f.getValue())
+          .toException();
+    }
     boolean mismatch = e instanceof MismatchedInputException;
     Throwable cause = e.getCause();
     String detail =
@@ -81,6 +93,24 @@ public final class JsonViolations {
                 : RecordViolation.INVALID_VALUE_TEMPLATE,
             value)
         .toException();
+  }
+
+  /** Whether the value is a name or number that no constant of the enum has. */
+  private static boolean isUnrecognizedEnum(InvalidFormatException e) {
+    Class<?> type = e.getTargetType();
+    if (type == null || !type.isEnum()) {
+      return false;
+    }
+    Object value = e.getValue();
+    for (Object constant : type.getEnumConstants()) {
+      if (((Enum<?>) constant).name().equals(value)
+          || (constant instanceof ProtobufEnum known
+              && value instanceof Integer number
+              && known.getNumber() == number)) {
+        return false; // Known, but a setting of the mapper rejects it.
+      }
+    }
+    return value instanceof String || value instanceof Integer;
   }
 
   private static @Nullable RecordViolationException violationCause(Throwable e) {

@@ -145,6 +145,15 @@
       ]
     },
     {
+      "type": "bijnagte.recordbuf.json.JsonEnum$Deserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "bijnagte.recordbuf.json.JsonFieldMask$Deserializer",
       "methods": [
         {

@@ -1,0 +1,113 @@
+{
+  "main" : {
+    "level" : "LEVEL_LOW",
+    "maybe" : "LEVEL_UNSET",
+    "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+    "byName" : {
+      "n" : "LEVEL_LOW"
+    },
+    "byId" : {
+      "-5" : "LEVEL_HIGH"
+    },
+    "byFlag" : {
+      "true" : "LEVEL_LOW"
+    },
+    "byCode" : {
+      "7" : "LEVEL_HIGH"
+    },
+    "byUuid" : {
+      "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+    },
+    "levelUnrecognized" : "a field",
+    "choice" : "picked",
+    "picked" : "LEVEL_HIGH"
+  },
+  "parts" : [ {
+    "level" : "LEVEL_LOW",
+    "maybe" : "LEVEL_UNSET",
+    "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+    "byName" : {
+      "n" : "LEVEL_LOW"
+    },
+    "byId" : {
+      "-5" : "LEVEL_HIGH"
+    },
+    "byFlag" : {
+      "true" : "LEVEL_LOW"
+    },
+    "byCode" : {
+      "7" : "LEVEL_HIGH"
+    },
+    "byUuid" : {
+      "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+    },
+    "levelUnrecognized" : "a field",
+    "choice" : "picked",
+    "picked" : "LEVEL_HIGH"
+  }, {
+    "level" : "LEVEL_UNSET",
+    "all" : [ ],
+    "byName" : { },
+    "byId" : { },
+    "byFlag" : { },
+    "byCode" : { },
+    "byUuid" : { },
+    "levelUnrecognized" : ""
+  } ],
+  "named" : {
+    "k" : {
+      "level" : "LEVEL_LOW",
+      "maybe" : "LEVEL_UNSET",
+      "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+      "byName" : {
+        "n" : "LEVEL_LOW"
+      },
+      "byId" : {
+        "-5" : "LEVEL_HIGH"
+      },
+      "byFlag" : {
+        "true" : "LEVEL_LOW"
+      },
+      "byCode" : {
+        "7" : "LEVEL_HIGH"
+      },
+      "byUuid" : {
+        "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+      },
+      "levelUnrecognized" : "a field",
+      "choice" : "picked",
+      "picked" : "LEVEL_HIGH"
+    }
+  },
+  "gapped" : "GAPPED_TEN",
+  "gaps" : [ "GAPPED_FIVE", "GAPPED_ZERO" ],
+  "gapByName" : {
+    "g" : "GAPPED_FIVE"
+  },
+  "unrecognizedEnums" : "u",
+  "requireRecognizedEnums" : "r",
+  "extra" : "other",
+  "other" : {
+    "level" : "LEVEL_LOW",
+    "maybe" : "LEVEL_UNSET",
+    "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+    "byName" : {
+      "n" : "LEVEL_LOW"
+    },
+    "byId" : {
+      "-5" : "LEVEL_HIGH"
+    },
+    "byFlag" : {
+      "true" : "LEVEL_LOW"
+    },
+    "byCode" : {
+      "7" : "LEVEL_HIGH"
+    },
+    "byUuid" : {
+      "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+    },
+    "levelUnrecognized" : "a field",
+    "choice" : "picked",
+    "picked" : "LEVEL_HIGH"
+  }
+}

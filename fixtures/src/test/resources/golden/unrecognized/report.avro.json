@@ -1,0 +1,168 @@
+{
+  "main" : {
+    "bijnagte.recordbuf.fixture.unrecognized.LevelsAvro" : {
+      "level" : "LEVEL_LOW",
+      "maybe" : {
+        "string" : "LEVEL_UNSET"
+      },
+      "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+      "by_name" : {
+        "n" : "LEVEL_LOW"
+      },
+      "by_id" : [ {
+        "key" : -5,
+        "value" : "LEVEL_HIGH"
+      } ],
+      "by_flag" : [ {
+        "key" : true,
+        "value" : "LEVEL_LOW"
+      } ],
+      "by_code" : [ {
+        "key" : 7,
+        "value" : "LEVEL_HIGH"
+      } ],
+      "by_uuid" : {
+        "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+      },
+      "level_unrecognized" : "a field",
+      "choice" : {
+        "bijnagte.recordbuf.fixture.unrecognized.RecordbufOneofValue" : {
+          "tag" : 4,
+          "value" : {
+            "int" : 2
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "parts" : [ {
+    "level" : "LEVEL_LOW",
+    "maybe" : {
+      "string" : "LEVEL_UNSET"
+    },
+    "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+    "by_name" : {
+      "n" : "LEVEL_LOW"
+    },
+    "by_id" : [ {
+      "key" : -5,
+      "value" : "LEVEL_HIGH"
+    } ],
+    "by_flag" : [ {
+      "key" : true,
+      "value" : "LEVEL_LOW"
+    } ],
+    "by_code" : [ {
+      "key" : 7,
+      "value" : "LEVEL_HIGH"
+    } ],
+    "by_uuid" : {
+      "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+    },
+    "level_unrecognized" : "a field",
+    "choice" : {
+      "bijnagte.recordbuf.fixture.unrecognized.RecordbufOneofValue" : {
+        "tag" : 4,
+        "value" : {
+          "int" : 2
+        }
+      }
+    },
+    "unknownFields" : [ ]
+  }, {
+    "level" : "LEVEL_UNSET",
+    "maybe" : null,
+    "all" : [ ],
+    "by_name" : { },
+    "by_id" : [ ],
+    "by_flag" : [ ],
+    "by_code" : [ ],
+    "by_uuid" : { },
+    "level_unrecognized" : "",
+    "choice" : null,
+    "unknownFields" : [ ]
+  } ],
+  "named" : {
+    "k" : {
+      "level" : "LEVEL_LOW",
+      "maybe" : {
+        "string" : "LEVEL_UNSET"
+      },
+      "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+      "by_name" : {
+        "n" : "LEVEL_LOW"
+      },
+      "by_id" : [ {
+        "key" : -5,
+        "value" : "LEVEL_HIGH"
+      } ],
+      "by_flag" : [ {
+        "key" : true,
+        "value" : "LEVEL_LOW"
+      } ],
+      "by_code" : [ {
+        "key" : 7,
+        "value" : "LEVEL_HIGH"
+      } ],
+      "by_uuid" : {
+        "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+      },
+      "level_unrecognized" : "a field",
+      "choice" : {
+        "bijnagte.recordbuf.fixture.unrecognized.RecordbufOneofValue" : {
+          "tag" : 4,
+          "value" : {
+            "int" : 2
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "gapped" : "GAPPED_TEN",
+  "gaps" : [ "GAPPED_FIVE", "GAPPED_ZERO" ],
+  "gap_by_name" : {
+    "g" : "GAPPED_FIVE"
+  },
+  "unrecognized_enums" : "u",
+  "require_recognized_enums" : "r",
+  "extra" : {
+    "bijnagte.recordbuf.fixture.unrecognized.LevelsAvro" : {
+      "level" : "LEVEL_LOW",
+      "maybe" : {
+        "string" : "LEVEL_UNSET"
+      },
+      "all" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+      "by_name" : {
+        "n" : "LEVEL_LOW"
+      },
+      "by_id" : [ {
+        "key" : -5,
+        "value" : "LEVEL_HIGH"
+      } ],
+      "by_flag" : [ {
+        "key" : true,
+        "value" : "LEVEL_LOW"
+      } ],
+      "by_code" : [ {
+        "key" : 7,
+        "value" : "LEVEL_HIGH"
+      } ],
+      "by_uuid" : {
+        "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca" : "LEVEL_LOW"
+      },
+      "level_unrecognized" : "a field",
+      "choice" : {
+        "bijnagte.recordbuf.fixture.unrecognized.RecordbufOneofValue" : {
+          "tag" : 4,
+          "value" : {
+            "int" : 2
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

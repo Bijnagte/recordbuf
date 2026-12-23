@@ -243,7 +243,8 @@ final class GenerationRun {
               GeneratedFiles.javaPath(javaPkg, JavaNames.cap(e.name())),
               e,
               fileName,
-              pf.jackson()));
+              pf.jackson(),
+              bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
     }
     for (var m : pf.messages()) {
       files.add(
@@ -274,8 +275,13 @@ final class GenerationRun {
    * renders it under the generated-by header.
    */
   private CodeGeneratorResponse.File generateEnum(
-      String javaPkg, String outName, Enum e, String sourceName, boolean jackson) {
-    EnumSpec ast = EnumSourceMapping.toSource(e, javaPkg, jackson);
+      String javaPkg,
+      String outName,
+      Enum e,
+      String sourceName,
+      boolean jackson,
+      boolean micronautSerde) {
+    EnumSpec ast = EnumSourceMapping.toSource(e, javaPkg, jackson, micronautSerde);
     String source = GeneratedFiles.javaSource(sourceName, javaPkg, ast, formatter);
     return GeneratedFiles.file(outName, source);
   }

@@ -17,9 +17,11 @@ import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.DecodeScope;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
+import bijnagte.recordbuf.runtime.RecognizesEnums;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -49,7 +51,7 @@ public record UpdatePetRequest(
     @JsonIgnore @NotNull @Valid PetData data,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements PetIdView, PetDataView, ProtobufMessage { // (1)
+    implements PetIdView, PetDataView, ProtobufMessage, RecognizesEnums<UpdatePetRequest> { // (1)
 // --8<-- [end:record]
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
@@ -83,6 +85,12 @@ public record UpdatePetRequest(
 
   public Builder toBuilder() {
     return new UpdatePetRequest.Builder(this);
+  }
+
+  @Override
+  public void collectUnrecognized(Collector found) {
+    found.message("petId", petId);
+    found.message("data", data);
   }
 
   public static UpdatePetRequest fromBytes(byte[] in) throws IOException {

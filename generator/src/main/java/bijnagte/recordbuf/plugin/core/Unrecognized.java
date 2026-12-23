@@ -86,6 +86,68 @@ final class Unrecognized {
     return out;
   }
 
+  /**
+   * The record's {@code collectUnrecognized}: it reports each enum field through its accessor, and
+   * hands each message field on, whose record reports its own.
+   */
+  static Method collect(Message m, TypeRef.Named recordRef) {
+    Set<String> taken = memberNames(m);
+    Method.Builder method =
+        J.method("collectUnrecognized")
+            .annotation(Annotation.OVERRIDE)
+            .public_()
+            .param(TypeRefs.UNRECOGNIZED_ENUMS_COLLECTOR, "found");
+    for (Field f : m.fields()) {
+      if (f.shape() instanceof FieldShape.Enum || isEnumMap(f)) {
+        method.body(report(f, taken));
+      } else if (f.shape() instanceof FieldShape.Message) {
+        method.body(
+            J.expr(
+                f.isRepeated() ? "found.messages(@S0, @N1)" : "found.message(@S0, @N1)",
+                f.javaName(),
+                f.javaName()));
+      } else if (f.shape() instanceof FieldShape.Map map
+          && map.value() instanceof FieldShape.Message) {
+        method.body(J.expr("found.messageValues(@S0, @N1)", f.javaName(), f.javaName()));
+      }
+    }
+    for (Oneof o : m.oneofs()) {
+      for (Field f : o.members()) {
+        if (f.shape() instanceof FieldShape.Enum) {
+          method.body(report(f, taken));
+        } else if (f.shape() instanceof FieldShape.Message) {
+          method.body(
+              J.ifThen(
+                      "@N0 instanceof @T1 m$",
+                      o.componentName(),
+                      JacksonLeafSurface.caseRef(recordRef, o, f))
+                  .body(
+                      J.expr(
+                          o.isIdentity(f)
+                              ? "found.message(@S0, m$)"
+                              : "found.message(@S0, m$.value())",
+                          f.javaName()))
+                  .build());
+        }
+      }
+    }
+    return method.build();
+  }
+
+  private static Element report(Field f, Set<String> taken) {
+    if (isEnumMap(f)) {
+      return J.expr(
+          "found.entries(@S0, @T1.class, @N2())", f.javaName(), f.mapValueType(), name(f, taken));
+    }
+    return J.expr(
+        f.isRepeated()
+            ? "found.numbers(@S0, @T1.class, @N2())"
+            : "found.number(@S0, @T1.class, @N2())",
+        f.javaName(),
+        f.isRepeated() ? f.elementType() : f.type(),
+        name(f, taken));
+  }
+
   /** The names of the record's components and accessors. */
   private static Set<String> memberNames(Message m) {
     Set<String> names = new HashSet<>();

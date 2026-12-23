@@ -123,12 +123,12 @@ class ImplementsClauseEmissionTest {
 
     // U3 updated for feat-fqn-to-imports: the cross-package interface resolves to its short
     // name with one import, not a fully-qualified inline reference.
-    assertTrue(src.contains("public enum Color implements Named"), src);
+    assertTrue(src.contains("public enum Color implements ProtobufEnum, Named"), src);
     assertTrue(src.contains("import com.example.Named;"), src);
   }
 
   @Test
-  void enumWithoutOptionEmitsNoImplements() {
+  void enumWithoutOptionImplementsOnlyProtobufEnum() {
     FileDescriptorProto fd =
         enumFile(
             "color.proto",
@@ -136,6 +136,6 @@ class ImplementsClauseEmissionTest {
             EnumDescriptorProto.newBuilder().setName("Plain").build());
     String src = generatedSource(fd, "color.proto");
 
-    assertFalse(src.contains("implements"), "marker interface path must be untouched: \n" + src);
+    assertTrue(src.contains("public enum Plain implements ProtobufEnum {"), src);
   }
 }

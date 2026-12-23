@@ -31,3 +31,32 @@ message Levels {
   // Takes the name of an accessor, which then ends in an underscore.
   string level_unrecognized = 11;
 }
+
+// The numbers have gaps, so a constant's number is not its position.
+enum Gapped {
+  GAPPED_ZERO = 0;
+  GAPPED_FIVE = 5;
+  GAPPED_TEN = 10;
+}
+
+// Every place a message with an unrecognized value can be.
+message Report {
+  Levels main = 1;
+  repeated Levels parts = 2;
+  map<string, Levels> named = 3;
+  oneof extra {
+    Levels other = 4;
+    string note = 5;
+  }
+  Gapped gapped = 6;
+  repeated Gapped gaps = 7;
+  map<string, Gapped> gap_by_name = 8;
+  // The names of the record's own checks.
+  string unrecognized_enums = 9;
+  string require_recognized_enums = 10;
+}
+
+service Reports {
+  rpc Send(Report) returns (Report);
+  rpc SendAll(stream Report) returns (Report);
+}

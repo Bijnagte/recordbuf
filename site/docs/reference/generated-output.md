@@ -95,8 +95,9 @@ that names the file and the type:
 A field or oneof keeps its proto name even when Java does not allow it as a record component. The
 component, its accessor and its builder setter get a trailing underscore: `string default = 1;` is
 `default_()`, and `hash_code` is `hashCode_()`. This applies to Java's reserved words, and to
-`builder`, `clone`, `finalize`, `getClass`, `hashCode`, `jsonExtras`, `notify`, `notifyAll`, `toBuilder`,
-`toByteArray`, `toString`, `unknownFields` and `wait`. Only the Java name changes: the wire, JSON,
+`builder`, `clone`, `finalize`, `getClass`, `hashCode`, `jsonExtras`, `notify`, `notifyAll`,
+`requireRecognizedEnums`, `toBuilder`, `toByteArray`, `toString`, `unknownFields`, `unrecognizedEnums` and
+`wait`. Only the Java name changes: the wire, JSON,
 GraphQL and Avro names stay the proto's. A violation path uses the Java name.
 
 Three names still need your help, because another library uses them:
