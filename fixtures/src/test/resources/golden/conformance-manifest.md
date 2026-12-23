@@ -59,13 +59,13 @@ A `gap` row can name only ledger ids, not a test, so a group that is not mirrore
 | RunJsonTestsForUnknownEnumStringValues (RejectUnknownEnumStringValue*) | json | not-applicable | Google-owned (R15) |
 | RunJsonTestsForStoresDefaultPrimitive | json | not-applicable | Proto2 only: `RunJsonTests` calls it for proto2 message types, not for proto3 |
 | RunJsonTestsForReservedFields | json | not-applicable | Defined in the suite but not called by `RunJsonTests` at v36.2 |
-| TestAllTypesProto2 (binary groups) | binary | not-applicable | Proto2: recordbuf mirrors proto3 only (R13) |
-| TestAllTypesProto2 (JSON groups) | json | not-applicable | Proto2: recordbuf mirrors proto3 only (R13) |
+| TestAllTypesProto2 (binary groups) | binary | covered | bijnagte.recordbuf.fixture.conformance.Proto2ConformanceTest#validData, bijnagte.recordbuf.fixture.conformance.Proto2ConformanceTest#malformedData |
+| TestAllTypesProto2 (JSON groups) | json | not-applicable | The JSON forms are those of TestAllTypesProto3; `Proto2Cases` has the proto2 constructs |
 | TestAllTypesProto3Editions (binary groups) | binary | not-applicable | Generates the same code as TestAllTypesProto3, whose groups are mirrored above: `EditionsEquivalenceTest` converts that message the way upstream did and compares |
-| TestAllTypesProto2Editions (binary groups) | binary | not-applicable | The message is a proto2 one, and `syntax = "proto2"` is not supported yet |
+| TestAllTypesProto2Editions (binary groups) | binary | not-applicable | TestAllTypesProto2 with its settings spelled out; protobuf-java resolves both to the same facts (`FieldFacts`), and `legacy_settings.proto` and `delimited.proto` cover the settings |
 | TestAllTypesProto3Editions (JSON groups) | json | not-applicable | Generates the same code as TestAllTypesProto3, whose groups are mirrored above: `EditionsEquivalenceTest` converts that message the way upstream did and compares |
-| TestAllTypesProto2Editions (JSON groups) | json | not-applicable | The message is a proto2 one, and `syntax = "proto2"` is not supported yet |
-| RunMessageSetTests | binary | not-applicable | MessageSet is a proto2 construct |
+| TestAllTypesProto2Editions (JSON groups) | json | not-applicable | TestAllTypesProto2 with its settings spelled out; protobuf-java resolves both to the same facts (`FieldFacts`), and `legacy_settings.proto` and `delimited.proto` cover the settings |
+| RunMessageSetTests | binary | not-applicable | Extensions have no Java API; a MessageSet is passed on as unknown fields |
 | RunDelimitedFieldTests (TestAllTypesEdition2023) | binary | not-applicable | Upstream's edition 2023 message is not vendored. `delimited.proto` covers the encoding, with protobuf-java as the reference (`DelimitedCodecTest`) |
 | RunUnstableTests (TestAllTypesEditionUnstable) | binary | not-applicable | Editions unstable features: not proto3 |
 | RunUtf8ValidationTests (TestAllTypesEdition2023) | binary | not-applicable | Deliberate difference: recordbuf rejects invalid UTF-8 whatever `utf8_validation` says, because a Java String cannot hold it |

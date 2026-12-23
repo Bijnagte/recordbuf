@@ -24,6 +24,8 @@ import org.jspecify.annotations.Nullable;
  * @param groupName the name of the field's type when protobuf-java names the accessors after it
  *     instead of the field, else null: for a group declared like a proto2 one, whose field has the
  *     name of its type in lower case
+ * @param uncheckedUtf8 whether protobuf-java accepts a string of the field that is not valid UTF-8.
+ *     A record never does
  * @param declaredDefault the default the schema declares, or null when it declares none: an {@code
  *     Integer}, {@code Long}, {@code Float}, {@code Double}, {@code Boolean}, {@code String},
  *     {@code ByteString} or {@link EnumConstant}
@@ -35,6 +37,7 @@ public record FieldFacts(
     boolean closedEnum,
     boolean delimited,
     @Nullable String groupName,
+    boolean uncheckedUtf8,
     @Nullable Object declaredDefault) {
 
   /** The enum constant a declared default names, by its Java name. */
@@ -45,7 +48,7 @@ public record FieldFacts(
 
   /** The facts a proto3 field can have. */
   public FieldFacts(boolean presence, boolean unpacked) {
-    this(presence, unpacked, false, false, false, null, null);
+    this(presence, unpacked, false, false, false, null, false, null);
   }
 
   static FieldFacts of(FieldDescriptor field) {
@@ -59,6 +62,7 @@ public record FieldFacts(
             && value.legacyEnumFieldTreatedAsClosed(),
         field.getType() == FieldDescriptor.Type.GROUP,
         groupName(field),
+        field.getType() == FieldDescriptor.Type.STRING && !field.needsUtf8Check(),
         field.hasDefaultValue() ? declaredDefault(field.getDefaultValue()) : null);
   }
 

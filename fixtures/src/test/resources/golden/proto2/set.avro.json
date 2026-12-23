@@ -1,0 +1,67 @@
+{
+  "id" : {
+    "string" : "i"
+  },
+  "count" : {
+    "int" : 0
+  },
+  "color" : {
+    "string" : "RED"
+  },
+  "unpacked" : [ 1, 2 ],
+  "packed" : [ 3, 4 ],
+  "resultdata" : {
+    "bijnagte.recordbuf.fixture.proto2.ResultDataAvro" : {
+      "text" : {
+        "string" : "t"
+      },
+      "part" : [ {
+        "size" : {
+          "int" : 1
+        },
+        "unknownFields" : [ ]
+      }, {
+        "size" : null,
+        "unknownFields" : [ ]
+      } ],
+      "unknownFields" : [ ]
+    }
+  },
+  "row" : [ {
+    "cell" : {
+      "int" : 0
+    },
+    "unknownFields" : [ ]
+  } ],
+  "level" : {
+    "string" : "LEVEL_UNSET"
+  },
+  "levels" : [ "LEVEL_HIGH", "LEVEL_UNSET" ],
+  "by_name" : {
+    "k" : "LEVEL_LOW"
+  },
+  "nested" : {
+    "bijnagte.recordbuf.fixture.unrecognized.LevelsAvro" : {
+      "level" : "LEVEL_LOW",
+      "maybe" : null,
+      "all" : [ ],
+      "by_name" : { },
+      "by_id" : [ ],
+      "by_flag" : [ ],
+      "by_code" : [ ],
+      "by_uuid" : { },
+      "level_unrecognized" : "",
+      "choice" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "choice" : {
+    "bijnagte.recordbuf.fixture.proto2.PickedAvro" : {
+      "x" : {
+        "int" : 9
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

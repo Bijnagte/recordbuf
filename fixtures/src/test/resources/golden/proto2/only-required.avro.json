@@ -1,0 +1,17 @@
+{
+  "id" : {
+    "string" : ""
+  },
+  "count" : null,
+  "color" : null,
+  "unpacked" : [ ],
+  "packed" : [ ],
+  "resultdata" : null,
+  "row" : [ ],
+  "level" : null,
+  "levels" : [ ],
+  "by_name" : { },
+  "nested" : null,
+  "choice" : null,
+  "unknownFields" : [ ]
+}

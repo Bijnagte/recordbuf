@@ -1,0 +1,28 @@
+{
+  "id": "i",
+  "count": 0,
+  "color": "RED",
+  "unpacked": [1, 2],
+  "packed": [3, 4],
+  "resultdata": {
+    "text": "t",
+    "part": [{
+      "size": 1
+    }, {
+    }]
+  },
+  "row": [{
+    "cell": 0
+  }],
+  "picked": {
+    "x": 9
+  },
+  "level": "LEVEL_UNSET",
+  "levels": ["LEVEL_HIGH", "LEVEL_UNSET"],
+  "byName": {
+    "k": "LEVEL_LOW"
+  },
+  "nested": {
+    "level": "LEVEL_LOW"
+  }
+}

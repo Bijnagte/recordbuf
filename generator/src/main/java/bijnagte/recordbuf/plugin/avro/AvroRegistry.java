@@ -6,7 +6,6 @@ import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
@@ -630,9 +629,7 @@ public final class AvroRegistry {
       if (fileName != null) {
         FileDescriptorProto fdp = table.byName(fileName);
         if (fdp != null) {
-          ProtoFile decl =
-              loadedFiles.computeIfAbsent(
-                  fileName, k -> new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
+          ProtoFile decl = loadedFiles.computeIfAbsent(fileName, k -> table.model(fdp));
           Message imported = index(decl, messageIndexes).get(fqn);
           if (imported != null) {
             enqueue(decl, fqn, imported, entries, queue);

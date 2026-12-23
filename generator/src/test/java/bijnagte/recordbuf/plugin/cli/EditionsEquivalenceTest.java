@@ -45,7 +45,9 @@ class EditionsEquivalenceTest {
     CodeGeneratorRequest.Builder editions = proto3.toBuilder().clearProtoFile();
     int converted = 0;
     for (FileDescriptorProto file : proto3.getProtoFileList()) {
-      boolean convert = proto3.getFileToGenerateList().contains(file.getName());
+      boolean convert =
+          file.getSyntax().equals("proto3")
+              && proto3.getFileToGenerateList().contains(file.getName());
       editions.addProtoFile(convert ? toEdition2023(file) : file);
       converted += convert ? 1 : 0;
     }

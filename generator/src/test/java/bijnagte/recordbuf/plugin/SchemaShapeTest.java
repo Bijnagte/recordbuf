@@ -24,9 +24,9 @@ import org.junit.jupiter.api.Test;
 class SchemaShapeTest {
 
   @Test
-  void proto3AndTheTestedEditionsAreAccepted() {
+  void proto2AndTheTestedEditionsAreAccepted() {
     // protoc leaves the syntax of a proto2 file empty.
-    assertFails(FileDescriptorProto.newBuilder(), "editions 2023, 2024 and 2026", "uses proto2");
+    generate(FileDescriptorProto.newBuilder().addMessageType(message("M")));
     for (Edition edition :
         List.of(Edition.EDITION_2023, Edition.EDITION_2024, Edition.EDITION_2026)) {
       generate(edition(edition).addMessageType(message("M")));
@@ -77,7 +77,7 @@ class SchemaShapeTest {
   }
 
   @Test
-  void aProto2FileThatIsOnlyImportedDoesNotMatter() {
+  void aProto3FileCanImportAProto2One() {
     CodeGeneratorRequest request =
         CodeGeneratorRequest.newBuilder()
             .addFileToGenerate("p.proto")

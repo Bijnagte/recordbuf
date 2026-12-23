@@ -3,9 +3,8 @@ icon: material/file-cog-outline
 ---
 #:material-file-cog-outline: Syntax and editions
 
-recordbuf generates code for `syntax = "proto3"` and for editions 2023, 2024 and 2026. Files of different
-syntaxes can import each other, and each record follows the settings of its own file. A `proto2` file can be
-imported, but not generated yet.
+recordbuf generates code for `syntax = "proto2"`, `syntax = "proto3"` and editions 2023, 2024 and 2026.
+Files of different syntaxes can import each other, and each record follows the settings of its own file.
 
 ## Editions track presence by default
 
@@ -15,7 +14,7 @@ component is then nullable, as a proto3 `optional` field is:
 | In the `.proto` | Component | Not sent | Sent as 0 |
 |---|---|---|---|
 | proto3 `int32 count = 1;` | `int count` | `0` | `0` |
-| proto3 `optional int32 count = 1;` | `@Nullable Integer count` | `null` | `0` |
+| proto3 or proto2 `optional int32 count = 1;` | `@Nullable Integer count` | `null` | `0` |
 | edition `int32 count = 1;` | `@Nullable Integer count` | `null` | `0` |
 
 **One line gives an editions file proto3-style records:**
@@ -29,6 +28,15 @@ option features.field_presence = IMPLICIT;
 A single field can turn it back on with `[features.field_presence = EXPLICIT]`. A proto3 file converted this
 way generates the same records as before.
 
+## proto2
+
+A proto2 file is an editions file with other defaults, and everything on this page applies to it:
+
+- Every singular field tracks presence. `required` fields and `[default = …]` work as described below.
+- Enums are [closed](#closed-enums), also those from a proto3 file.
+- Repeated numbers are written unpacked unless the field says `[packed = true]`.
+- `optional group Result = 1 { … }` declares a message `Result` and a field `result`.
+
 ## Settings
 
 | Feature | Supported values |
@@ -37,12 +45,12 @@ way generates the same records as before.
 | `repeated_field_encoding` | `PACKED`, `EXPANDED`; both forms are read, whatever the schema says |
 | `enum_type` | `OPEN`, [`CLOSED`](#closed-enums) |
 | `message_encoding` | `LENGTH_PREFIXED`, `DELIMITED`; the record looks the same for both |
-| `utf8_validation` | `VERIFY`; with `NONE`, recordbuf still rejects invalid UTF-8, because a Java `String` cannot hold it |
+| `utf8_validation` | `VERIFY`; with `NONE`, recordbuf still rejects invalid UTF-8, because a Java `String` cannot hold it. proto2 strings are the same, and `Interop.from` rejects them too |
 | `json_format`, `enforce_naming_style`, `default_symbol_visibility` | any; `protoc` enforces them, and they do not change the records |
 | `(pb.java).nest_in_file_class` | any; it decides where `Interop` finds the protobuf-java class |
 
-A message can declare extensions. They have no Java API: their data stays in `unknownFields()` and is
-written back.
+A message can declare extensions, `MessageSet` included. They have no Java API: their data stays in
+`unknownFields()` and is written back.
 
 ## Declared defaults
 
@@ -82,6 +90,6 @@ has the key with the zero constant, and reports the number.
 
 ## protobuf-java
 
-Records of editions files run on every protobuf-java version recordbuf supports. `Interop`
-(`proto_mode=both` or `native`) and the descriptors that gRPC reflection serves need the version that knows
-the edition, because they use protobuf-java's own classes for the file.
+Records of all syntaxes run on every protobuf-java version recordbuf supports, and `Interop`
+(`proto_mode=both` or `native`) of proto2 and proto3 files does too. For editions files, `Interop` and the
+descriptors that gRPC reflection serves need a protobuf-java that knows the edition.

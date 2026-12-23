@@ -13,6 +13,7 @@ import bijnagte.recordbuf.fixture.jackson.JacksonKnobsCases;
 import bijnagte.recordbuf.fixture.jackson.JacksonRoundTripCases;
 import bijnagte.recordbuf.fixture.javatype.FormatCases;
 import bijnagte.recordbuf.fixture.odd.OddNamesCases;
+import bijnagte.recordbuf.fixture.proto2.Proto2Cases;
 import bijnagte.recordbuf.fixture.reserved.ReservedNamesCases;
 import bijnagte.recordbuf.fixture.unrecognized.UnrecognizedCases;
 import bijnagte.recordbuf.fixture.view.ViewCases;
@@ -51,7 +52,8 @@ public final class GoldenCaseRegistry {
         new IdentityCases(),
         new ReservedNamesCases(),
         new OddNamesCases(),
-        new UnrecognizedCases()));
+        new UnrecognizedCases(),
+                new Proto2Cases()));
     // The cases of the editions files, which are not compiled when their protos are left out.
     ServiceLoader.load(GoldenCaseSource.class).forEach(sources::add);
     return List.copyOf(sources);
