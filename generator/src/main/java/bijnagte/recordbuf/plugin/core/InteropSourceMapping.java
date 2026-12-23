@@ -100,7 +100,7 @@ public final class InteropSourceMapping {
           J.local(TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS, "null")
               .annotation(Annotation.NULLABLE));
       for (Field f : required) {
-        String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+        String cap = accessorStem(f);
         // An open enum can hold a number no constant has, which is no value of a not_null field.
         RawExpr missing =
             isEnum(f) && !isClosed(f)
@@ -132,7 +132,7 @@ public final class InteropSourceMapping {
       if (isEnum(f) && !f.isRepeated() && !isClosed(f) && !isRequired(f)) {
         // The enum read as absent, or as its default, although the reference holds another number:
         // no constant has it.
-        String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+        String cap = accessorStem(f);
         RawExpr unknown =
             f.isNullable()
                 ? J.raw("_@N0 == null && x.has@N1()", f.javaName(), cap)
@@ -147,7 +147,7 @@ public final class InteropSourceMapping {
       method.body(emitOneofFrom(o));
       for (Field f : o.members()) {
         if (isEnum(f) && !isClosed(f)) {
-          String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+          String cap = accessorStem(f);
           method.body(
               J.ifThen("@N0 == null && x.has@N1()", "_" + o.name(), cap)
                   .body(J.expr("unknown$.addVarint(@L0, x.get@N1Value())", f.number(), cap))
@@ -191,7 +191,7 @@ public final class InteropSourceMapping {
   }
 
   private static List<Element> fromLocal(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     String local = "_" + f.javaName();
     List<Element> out = new ArrayList<>();
     if (nativeWkt(f) != null) {
@@ -377,7 +377,7 @@ public final class InteropSourceMapping {
    * (a well-known type is a message, so it has presence); a repeated field converts every element.
    */
   private static List<Element> nativeWktFrom(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
@@ -405,7 +405,7 @@ public final class InteropSourceMapping {
    * null} when absent; a repeated field converts every element.
    */
   private static List<Element> dynamicWktFrom(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
     }
@@ -432,7 +432,7 @@ public final class InteropSourceMapping {
    * carrier.
    */
   private static RawExpr singularEnumFrom(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     if (isRequired(f)) {
       return isClosed(f)
           ? J.raw("@T0.forNumber(x.get@N1().getNumber())", f.elementType(), cap)
@@ -471,7 +471,7 @@ public final class InteropSourceMapping {
                 .body(
                     J.expr(
                         "_b.put@N0Value(@E1, _e.getValue())",
-                        JavaNames.protobufJavaFieldAccessor(f.name()),
+                        accessorStem(f),
                         mapKeyTo((FieldShape.Map) f.shape())))
                 .build());
       }
@@ -525,6 +525,12 @@ public final class InteropSourceMapping {
     return false;
   }
 
+  /** What follows {@code get} or {@code set} in protobuf-java's accessors of {@code f}. */
+  private static String accessorStem(Field f) {
+    String group = f.facts().groupName();
+    return JavaNames.protobufJavaFieldAccessor(group == null ? f.name() : group);
+  }
+
   private static boolean isClosed(Field f) {
     return f.facts().closedEnum();
   }
@@ -540,7 +546,7 @@ public final class InteropSourceMapping {
   }
 
   private static Element toStmt(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     RawExpr src = J.raw("r.@N0()", f.javaName());
     if (nativeWkt(f) != null) {
       return nativeWktTo(f);
@@ -600,7 +606,7 @@ public final class InteropSourceMapping {
    * <Name>Value} for an enum, which protobuf-java sets by its number.
    */
   private static String setterStem(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     return isEnum(f) ? cap + "Value" : cap;
   }
 
@@ -649,7 +655,7 @@ public final class InteropSourceMapping {
    * value included, as the binary encoder writes it. A repeated field converts every element.
    */
   private static Element nativeWktTo(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     RawExpr src = J.raw("r.@N0()", f.javaName());
     if (f.isRepeated()) {
       return J.forEachVar("_e", "@E0", src)
@@ -671,7 +677,7 @@ public final class InteropSourceMapping {
    * the record's binary encoder uses; a repeated field converts every element.
    */
   private static Element dynamicWktTo(Field f) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     RawExpr src = J.raw("r.@N0()", f.javaName());
     if (f.isRepeated()) {
       return J.forEachVar("_e", "@E0", src)
@@ -727,7 +733,7 @@ public final class InteropSourceMapping {
         J.switchExpr(
             "x.get@N0Case()", Objects.requireNonNull(JavaNames.protobufJavaAccessor(o.name())));
     for (Field f : o.members()) {
-      String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+      String cap = accessorStem(f);
       RawExpr read =
           isEnum(f) && !isClosed(f) ? J.raw("x.get@N0Value()", cap) : J.raw("x.get@N0()", cap);
       RawExpr converted = valueFrom(f, read);
@@ -866,7 +872,7 @@ public final class InteropSourceMapping {
    * constant.
    */
   private static RawExpr mapEntriesFrom(Field f, FieldShape.Map map) {
-    String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    String cap = accessorStem(f);
     return map.value() instanceof FieldShape.Enum
         ? J.raw("x.get@N0ValueMap()", cap)
         : J.raw("x.get@N0Map()", cap);

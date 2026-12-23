@@ -550,14 +550,17 @@ public final class CodecSourceMapping {
     int wt = FieldCodecs.of(f).wireType(f);
     // A repeated field that is not length-delimited (a numeric scalar or an enum) may arrive
     // packed.
-    boolean packable = f.isRepeated() && wt != 2;
+    boolean packable = f.isRepeated() && wt != 2 && wt != GroupCodec.WIRE_TYPE;
     RawExpr mismatch =
         packable
             ? J.raw("@T0.tagWireType(tag) != @L1 && @T0.tagWireType(tag) != 2", TypeRefs.WIRE, wt)
             : J.raw("@T0.tagWireType(tag) != @L1", TypeRefs.WIRE, wt);
+    List<Element> body = new ArrayList<>(c.body());
+    if (f.facts().delimited()) {
+      body.add(0, GroupCodec.readGroup());
+    }
     return J.caseArm(
-        c.patterns(),
-        J.ifThen(mismatch).body(J.expr("unknown.add(in, tag)")).else_(c.body()).build());
+        c.patterns(), J.ifThen(mismatch).body(J.expr("unknown.add(in, tag)")).else_(body).build());
   }
 
   /** The initializer of a field's decode local in a narrow message. */

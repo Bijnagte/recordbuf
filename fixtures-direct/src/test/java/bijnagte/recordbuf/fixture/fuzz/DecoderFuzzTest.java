@@ -49,6 +49,12 @@ class DecoderFuzzTest {
    */
   private static final String LONG_VARINT = "malformed varint.";
 
+  /** The messages whose values are compared too: closed enums and the group encoding. */
+  private static final Set<String> COMPARED =
+      Set.of(
+          "bijnagte.recordbuf.fixture.legacy.ClosedEnums",
+          "bijnagte.recordbuf.fixture.delimited.Node");
+
   /** The generated decoder of one message and protobuf-java's default instance of it. */
   private record Codec(String name, Method decode, Method encode, Message reference) {}
 
@@ -111,11 +117,11 @@ class DecoderFuzzTest {
       if (rejection(codec.reference(), encoded) != null) {
         return "encodes an invalid message";
       }
-      return codec.name().equals("ClosedEnums")
+      return COMPARED.contains(codec.reference().getDescriptorForType().getFullName())
               && rejection == null
               && !withoutMaps(codec.reference(), message)
                   .equals(withoutMaps(codec.reference(), encoded))
-          ? "changes the value of a message with closed enums"
+          ? "changes the value of the message"
           : null;
     } catch (InvocationTargetException e) {
       return "threw on encode " + withoutNumbers(e.getCause());

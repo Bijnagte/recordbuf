@@ -79,8 +79,8 @@ generated codec checks the runtime when it is first used, and fails with a messa
 Some schemas have no working Java form, or none recordbuf supports yet. Generation then stops with an error
 that names the file and the type:
 
-- **A proto2 file**, or an editions file with a [setting that is not supported yet](proto-syntax.md#settings).
-  Importing a proto2 file, for its options for example, is fine.
+- **A proto2 file**, or a file of an [edition recordbuf does not know](proto-syntax.md). Importing a proto2
+  file, for its options for example, is fine.
 - **A message with too many fields.** A Java method takes 255 parameters, of which a `long` or `double`
   counts twice, so a record has room for about 250 fields, or half that if they are all `int64`. Every
   member of a oneof counts. Move some fields to a message of their own.

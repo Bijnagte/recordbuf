@@ -448,6 +448,9 @@ val curatedErrorProneChecks =
     )
 
 tasks.named<JavaCompile>("compileJava") {
+    // protobuf-java's own classes for a field in the group encoding call its deprecated group API. The records of
+    // the same protos keep the check in :recordbuf-fixtures-editions-oldest, which compiles them alone.
+    options.compilerArgs.replaceAll { if (it == "-Xlint:deprecation,unchecked") "-Xlint:unchecked" else it }
     options.errorprone {
         error("UnnecessarilyFullyQualified")
         error("NullAway")

@@ -48,7 +48,7 @@ final class WktCodec implements FieldCodec {
 
   @Override
   public Case decodeCase(Field f) {
-    return emitDecodeCase(f, wkt(f), "in");
+    return emitDecodeCase(f, wkt(f), f.facts().delimited() ? GroupCodec.SOURCE : "in");
   }
 
   @Override
@@ -67,25 +67,37 @@ final class WktCodec implements FieldCodec {
    */
   @Override
   public Element writeValue(Field f, RawExpr value) {
+    return J.expr("@E0", nestedWrite(f, "out", value));
+  }
+
+  /** The call that writes {@code value} as a length-delimited field to the stream {@code out}. */
+  static RawExpr nestedWrite(Field f, String out, RawExpr value) {
     WellKnownType entry = wkt(f);
     if (entry.nodeType() != null) {
-      return J.expr(
-          "@T0.writeNested(out, @L1, @S2, @E3, sizes)",
+      return J.raw(
+          "@T0.writeNested(@N1, @L2, @S3, @E4, sizes)",
           TypeRefs.DYNAMIC_WKT,
+          out,
           f.number(),
           entry.fqn(),
           value);
     }
     String writeMethod = entry.writeMethod();
     if (writeMethod != null) {
-      return J.expr("@T0.@N1(out, @L2, @E3)", TypeRefs.WKT, writeMethod, f.number(), value);
+      return J.raw("@T0.@N1(@N2, @L3, @E4)", TypeRefs.WKT, writeMethod, out, f.number(), value);
     }
-    return J.expr(
-        "@T0.writeWrap(out, @L1, @T0.Wrap.@N2, @E3)",
+    return J.raw(
+        "@T0.writeWrap(@N1, @L2, @T0.Wrap.@N3, @E4)",
         TypeRefs.WKT,
+        out,
         f.number(),
         wrapKind(entry),
         value);
+  }
+
+  /** The size of {@code value} without a tag or length. */
+  static RawExpr nestedSize(Field f, RawExpr value) {
+    return valueSize(wkt(f), value);
   }
 
   /** Its size is tag + length + the encoded bytes of the same expression the write arm uses. */
@@ -99,7 +111,7 @@ final class WktCodec implements FieldCodec {
   public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
     return J.caseArm(
         String.valueOf(f.number()),
-        assign.apply(valueDecoded(wkt(f), J.raw("in.readByteArray()"))));
+        assign.apply(valueDecoded(wkt(f), J.raw("@E0.readByteArray()", GroupCodec.source(f)))));
   }
 
   private static WellKnownType wkt(Field f) {

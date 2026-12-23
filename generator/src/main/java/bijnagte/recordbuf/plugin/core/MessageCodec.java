@@ -52,7 +52,17 @@ final class MessageCodec implements FieldCodec {
 
   @Override
   public Element writeValue(Field f, RawExpr value) {
-    return J.expr("@T0.writeNested(out, @L1, @E2, sizes)", codecRef(f), f.number(), value);
+    return J.expr("@E0", nestedWrite(f, "out", value));
+  }
+
+  /** The call that writes {@code value} as a length-delimited field to the stream {@code out}. */
+  static RawExpr nestedWrite(Field f, String out, RawExpr value) {
+    return J.raw("@T0.writeNested(@N1, @L2, @E3, sizes)", codecRef(f), out, f.number(), value);
+  }
+
+  /** The size of {@code value} without a tag or length. */
+  static RawExpr nestedSize(Field f, RawExpr value) {
+    return J.raw("@T0.nestedSize(@E1, sizes)", codecRef(f), value);
   }
 
   @Override
@@ -72,7 +82,7 @@ final class MessageCodec implements FieldCodec {
         String.valueOf(f.number()),
         J.var(local, "@E0", held),
         J.ifThen("@N0 == null", local)
-            .body(assign.apply(J.raw("@T0.decodeNested(in)", codecRef(f))))
+            .body(assign.apply(J.raw("@T0.decodeNested(@E1)", codecRef(f), GroupCodec.source(f))))
             .else_(List.of(mergeLater(f, local)))
             .build());
   }
@@ -80,12 +90,13 @@ final class MessageCodec implements FieldCodec {
   /** A message that occurs again is collected, to be merged after the last field. */
   private static Element mergeLater(Field f, String held) {
     return J.expr(
-        "@N0 = @T1.add(@N0, @L2, @N3, @T4::encode, in)",
+        "@N0 = @T1.add(@N0, @L2, @N3, @T4::encode, @E5)",
         CodecTraits.MERGES,
         TypeRefs.PENDING_MERGES,
         f.number(),
         held,
-        codecRef(f));
+        codecRef(f),
+        GroupCodec.source(f));
   }
 
   /** Singular MESSAGE encode: skip null, else encodeTo(out, tag, Codec, v). */
@@ -134,7 +145,11 @@ final class MessageCodec implements FieldCodec {
         String.valueOf(f.number()),
         J.ifThen("@N0 == null", CodecTraits.local(f.javaName()))
             .body(
-                J.expr("@N0 = @T1.decodeNested(in)", CodecTraits.local(f.javaName()), codecRef(f)))
+                J.expr(
+                    "@N0 = @T1.decodeNested(@E2)",
+                    CodecTraits.local(f.javaName()),
+                    codecRef(f),
+                    GroupCodec.source(f)))
             .else_(List.of(mergeLater(f, CodecTraits.local(f.javaName()))))
             .build());
   }
@@ -143,7 +158,11 @@ final class MessageCodec implements FieldCodec {
   private static Case emitRepeatedMessageDecodeCase(Field f) {
     return J.caseArm(
         String.valueOf(f.number()),
-        J.expr("@N0.add(@T1.decodeNested(in))", CodecTraits.local(f.javaName()), codecRef(f)));
+        J.expr(
+            "@N0.add(@T1.decodeNested(@E2))",
+            CodecTraits.local(f.javaName()),
+            codecRef(f),
+            GroupCodec.source(f)));
   }
 
   /**
