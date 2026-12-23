@@ -41,6 +41,22 @@ public record EnumSpec(
     nested = List.copyOf(nested);
   }
 
+  @Override
+  public EnumSpec annotated(Annotation annotation) {
+    return new EnumSpec(
+        mods,
+        javadoc,
+        Annotation.prepend(annotation, annotations),
+        name,
+        implementsFqns,
+        enumConstants,
+        fields,
+        staticBlocks,
+        constructors,
+        methods,
+        nested);
+  }
+
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
   static Builder named(TypeRef name) {
     return new Builder(name);

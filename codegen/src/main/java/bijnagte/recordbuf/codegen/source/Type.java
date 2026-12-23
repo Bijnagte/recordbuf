@@ -33,6 +33,16 @@ public sealed interface Type permits RecordSpec, ClassSpec, EnumSpec, InterfaceS
    */
   List<Annotation> annotations();
 
+  /**
+   * This type with {@code annotation} ahead of the annotations it has.
+   *
+   * <pre>{@code top.annotated(J.annotation(generatedType, J.arg("value", "my-generator")))}</pre>
+   *
+   * @param annotation the annotation to add
+   * @return a copy of this type
+   */
+  Type annotated(Annotation annotation);
+
   /** The nested types (each a nested {@link Type}); every variant may nest. */
   List<Type> nested();
 }

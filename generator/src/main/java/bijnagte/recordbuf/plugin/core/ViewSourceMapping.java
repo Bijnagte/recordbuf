@@ -51,7 +51,7 @@ public final class ViewSourceMapping {
         J.interfaceType(ifaceRef)
             .public_()
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "The view interface of the @S0 proto message, implemented by its record and by"
                         + " every message that flattens it as a not_null field.",
                     view.name()));

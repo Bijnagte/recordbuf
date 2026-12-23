@@ -46,8 +46,7 @@ public final class EnumSourceMapping {
         J.enumType(selfRef)
             .public_()
             .javadoc(
-                GeneratedDocs.type(
-                    proto.comment(), J.doc("Auto-generated enum for the @S0 proto enum.", name)));
+                GeneratedDocs.type(proto.comment(), J.doc("Enum for the @S0 proto enum.", name)));
     if (proto.deprecated()) {
       result.deprecated();
     }

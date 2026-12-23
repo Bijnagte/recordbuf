@@ -85,9 +85,7 @@ final class MapEntryCodecSourceMapping {
     body.addAll(keyedEntryResult(f, map, entryRef));
 
     return J.classType(entryRef.sub(codecName))
-        .javadoc(
-            GeneratedDocs.generated(
-                "Auto-generated codec for the @S0 map entry.", entryRef.shortName()))
+        .javadoc(J.doc("Codec for the @S0 map entry.", entryRef.shortName()))
         .public_()
         .static_()
         .final_()

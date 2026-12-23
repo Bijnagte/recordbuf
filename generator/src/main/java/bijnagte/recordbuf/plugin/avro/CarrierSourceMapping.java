@@ -1,18 +1,16 @@
 package bijnagte.recordbuf.plugin.avro;
 
-import bijnagte.recordbuf.codegen.SourceRenderer;
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.J;
-import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.TypeRef;
-import bijnagte.recordbuf.plugin.core.GeneratedDocs;
+import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.List;
 import java.util.Set;
@@ -55,7 +53,7 @@ final class CarrierSourceMapping {
             .annotation(AvroClassParts.nullMarked())
             .annotation(AvroClassParts.suppressRefactorSwitch())
             .javadoc(
-                GeneratedDocs.generated(
+                J.doc(
                     "Avro carrier of the @S0 record: its fields, for the indexed access of Avro"
                         + " paths that do not use a wrapper's custom coders.",
                     schema.getFullName()))
@@ -74,9 +72,7 @@ final class CarrierSourceMapping {
       out.field(slot.build());
     }
     var allArgs =
-        J.constructor()
-            .public_()
-            .javadoc(GeneratedDocs.generated("A carrier holding all the record's fields."));
+        J.constructor().public_().javadoc(J.doc("A carrier holding all the record's fields."));
     for (Schema.Field field : fields) {
       allArgs.param(parameter(field));
     }
@@ -86,7 +82,7 @@ final class CarrierSourceMapping {
     out.constructor(
         J.constructor()
             .public_()
-            .javadoc(GeneratedDocs.generated("An empty carrier, which Avro instantiates by name."))
+            .javadoc(J.doc("An empty carrier, which Avro instantiates by name."))
             .body()
             .build());
     if (!fields.isEmpty()) {
@@ -126,12 +122,12 @@ final class CarrierSourceMapping {
             .param(TypeRef.OBJECT, "value")
             .body(fields.isEmpty() ? outOfRange : put.defaultBody(outOfRange).build())
             .build());
-    JavaFile file =
-        J.javaFile(
-            carrier.pkg(),
-            out.build(),
-            Set.copyOf(AvroClassParts.conversionTypes(schema).values()));
-    return AvroSources.withHeader(protoFile, SourceRenderer.render(file, formatter));
+    return GeneratedFiles.javaSource(
+        protoFile,
+        carrier.pkg(),
+        out.build(),
+        Set.copyOf(AvroClassParts.conversionTypes(schema).values()),
+        formatter);
   }
 
   private static Param parameter(Schema.Field field) {

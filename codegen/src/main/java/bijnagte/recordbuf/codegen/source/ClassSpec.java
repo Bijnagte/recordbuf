@@ -41,6 +41,22 @@ public record ClassSpec(
     nested = List.copyOf(nested);
   }
 
+  @Override
+  public ClassSpec annotated(Annotation annotation) {
+    return new ClassSpec(
+        mods,
+        javadoc,
+        Annotation.prepend(annotation, annotations),
+        name,
+        extendsFqns,
+        implementsFqns,
+        fields,
+        staticBlocks,
+        constructors,
+        methods,
+        nested);
+  }
+
   /** A fresh builder from the declared type's canonical {@link TypeRef}. */
   static Builder named(TypeRef name) {
     return new Builder(name);

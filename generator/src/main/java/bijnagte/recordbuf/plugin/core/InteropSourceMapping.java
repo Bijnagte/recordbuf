@@ -66,7 +66,7 @@ public final class InteropSourceMapping {
     TypeRef.Named refType = new TypeRef.Named(refPkg, enclosing, recType.shortName(), List.of());
 
     Javadoc javadoc =
-        GeneratedDocs.generated(
+        J.doc(
             "Structural X <-> R converter between @S0 (record) and @S1 (protobuf-java), generated"
                 + " from @S2. Field-by-field conversion only.",
             recType.shortName(),
