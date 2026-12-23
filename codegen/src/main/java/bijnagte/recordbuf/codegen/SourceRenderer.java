@@ -234,6 +234,7 @@ public final class SourceRenderer {
                   collectRendered(c.initializer().referencedTypes());
                 }
               });
+          r.staticBlocks().forEach(b -> b.body().forEach(this::collectBody));
           r.constructors().forEach(this::collectConstructor);
           r.methods().forEach(this::collectMethod);
         }
@@ -250,6 +251,7 @@ public final class SourceRenderer {
                   collectRendered(f.initializer().referencedTypes());
                 }
               });
+          c.staticBlocks().forEach(b -> b.body().forEach(this::collectBody));
           c.constructors().forEach(this::collectConstructor);
           c.methods().forEach(this::collectMethod);
         }
@@ -271,6 +273,7 @@ public final class SourceRenderer {
                 x.annotations().forEach(this::collectAnnotation);
                 x.ctorArgs().forEach(this::collectExpr);
               });
+          e.staticBlocks().forEach(b -> b.body().forEach(this::collectBody));
           e.constructors().forEach(this::collectConstructor);
           e.methods().forEach(this::collectMethod);
         }

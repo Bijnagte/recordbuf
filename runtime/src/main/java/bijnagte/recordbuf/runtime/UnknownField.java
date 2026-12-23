@@ -8,8 +8,8 @@ import java.util.Objects;
  * One unknown field captured from the wire during a decode under a schema that predates it: the
  * field number, its protobuf {@link WireType}, and the <em>exact post-tag value bytes</em> — a
  * varint field contributes its varint bytes, a fixed field its 8 raw bytes, a length-delimited
- * field its length prefix plus its content — so the field re-emits identical bytes on encode and is
- * inspectable without the newer schema.
+ * field its length prefix plus its content, a group everything through its end tag — so the field
+ * re-emits identical bytes on encode and is inspectable without the newer schema.
  *
  * <p>Capture is pure and type-agnostic: it reads the raw value bytes from the decode stream and
  * stores them. Inspection is <em>wire-honest</em> — the helpers below read the value by its on-wire

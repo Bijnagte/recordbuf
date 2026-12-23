@@ -303,6 +303,21 @@ class JTest {
     assertTrue(src.contains("public abstract int size();"), src);
   }
 
+  @Test
+  void a_type_used_only_in_a_static_block_is_imported() {
+    TypeRef used = TypeRef.of("java.util.concurrent.ThreadLocalRandom");
+    StaticBlock block = J.staticBlock(J.expr("@T0.current()", used));
+
+    for (Type type :
+        List.of(
+            J.classType(HOLDER).staticBlock(block).build(),
+            J.record(HOLDER).staticBlock(block).build(),
+            J.enumType(HOLDER).staticBlock(block).build())) {
+      String src = render(type);
+      assertTrue(src.contains("import java.util.concurrent.ThreadLocalRandom;"), src);
+    }
+  }
+
   private static void assertCompiles(String src) {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     DiagnosticCollector<JavaFileObject> diags = new DiagnosticCollector<>();

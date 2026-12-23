@@ -190,6 +190,10 @@ tasks.test {
     outputs.upToDateWhen { false }
     // GapLedgerTest scans the vendored protos for GAP(<id>) markers.
     systemProperty("recordbuf.fixtures.protoDir", file("../fixtures/src/main/proto").absolutePath)
+    // DecoderFuzzTest: ./gradlew :recordbuf-fixtures-direct:test --tests '*DecoderFuzzTest' -Precordbuf.fuzz.iterations=200000
+    listOf("recordbuf.fuzz.iterations", "recordbuf.fuzz.seed").forEach { name ->
+        providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
+    }
     // DocCommentsDoclintTest reads the generated sources from the main source set's output.
     systemProperty(
         "recordbuf.fixtures.generatedMainJavaDir",

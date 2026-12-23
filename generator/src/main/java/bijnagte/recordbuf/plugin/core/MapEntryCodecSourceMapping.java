@@ -70,8 +70,11 @@ final class MapEntryCodecSourceMapping {
                         J.ifThen("tag == 0").body(J.breakLoop()).build(),
                         J.switchOn("@T0.tagFieldNumber(tag)", TypeRefs.WIRE)
                             .caseArms(
-                                emitFieldDecodeCase(1, "key", keyWire),
-                                entryValueDecodeCase(f, map, valueType))
+                                wireGuarded(
+                                    ScalarCodec.wireType(keyWire),
+                                    emitFieldDecodeCase(1, "key", keyWire)),
+                                wireGuarded(
+                                    valueWireType(map), entryValueDecodeCase(f, map, valueType)))
                             .defaultBody(J.expr("unknown.add(in, tag)"))
                             .build(),
                         J.blank())
@@ -316,6 +319,25 @@ final class MapEntryCodecSourceMapping {
       case FieldShape.Scalar value ->
           emitFieldLocalInit("value", value.proto().wire(), TypeRefs.CODEC_DEFAULTS);
     };
+  }
+
+  private static int valueWireType(FieldShape.Map map) {
+    return switch (map.value()) {
+      case FieldShape.Message _ -> 2;
+      case FieldShape.Wkt wkt -> throw unsupportedWktValue(wkt);
+      case FieldShape.Enum _ -> 0;
+      case FieldShape.Scalar value -> ScalarCodec.wireType(value.proto().wire());
+    };
+  }
+
+  /** The arm behind a wire-type check, as {@link CodecSourceMapping} guards a message's fields. */
+  private static Case wireGuarded(int wireType, Case c) {
+    return J.caseArm(
+        c.patterns(),
+        J.ifThen("@T0.tagWireType(tag) != @L1", TypeRefs.WIRE, wireType)
+            .body(J.expr("unknown.add(in, tag)"))
+            .else_(c.body())
+            .build());
   }
 
   /** The entry decoder's switch arm for the value (field 2). */

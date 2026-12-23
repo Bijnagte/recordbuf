@@ -50,6 +50,7 @@ dependencies {
     // Direct mechanical-contract tests for the framing helpers (AE1 oracle lives in
     // the fixtures interop suite; these pin the helpers themselves in isolation).
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.jspecify)
     testImplementation(libs.hibernate.validator)
     testRuntimeOnly(libs.expressly)
     testRuntimeOnly(libs.junit.platform.launcher)

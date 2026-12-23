@@ -59,7 +59,12 @@ final class ScalarCodec implements FieldCodec {
 
   @Override
   public int wireType(Field f) {
-    return switch (wireScalar(f)) {
+    return wireType(wireScalar(f));
+  }
+
+  /** The wire type a scalar is written with. */
+  static int wireType(WireScalar wire) {
+    return switch (wire) {
       case STRING, BYTES -> 2;
       case DOUBLE, FIXED64 -> 1;
       case FLOAT, FIXED32 -> 5;

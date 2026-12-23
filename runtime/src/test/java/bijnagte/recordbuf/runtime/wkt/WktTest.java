@@ -3,9 +3,11 @@ package bijnagte.recordbuf.runtime.wkt;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import bijnagte.recordbuf.runtime.Bytes;
 import bijnagte.recordbuf.runtime.FieldMask;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -95,7 +97,7 @@ class WktTest {
   }
 
   @Test
-  void scalarWrapperPresentButDefaultDecodesToZero() {
+  void scalarWrapperPresentButDefaultDecodesToZero() throws IOException {
     // A present-but-empty wrapper frame decodes to the proto3 default, not null.
     assertEquals(0, Wkt.parse(Wkt.Wrap.INT32, new byte[0]));
     assertEquals(false, Wkt.parse(Wkt.Wrap.BOOL, new byte[0]));
@@ -106,5 +108,36 @@ class WktTest {
   @Test
   void distinctValuesAreDistinct() throws Exception {
     assertNotEquals(Wkt.wrap(Wkt.Wrap.INT32, 1), Wkt.wrap(Wkt.Wrap.INT32, 2));
+  }
+
+  /** Malformed or out-of-range content is an {@link IOException}, whatever the type. */
+  @Test
+  void malformedContentIsAnIOException() {
+    byte[] cutOff = {0x08};
+    assertThrows(IOException.class, () -> Wkt.parseTimestamp(cutOff));
+    assertThrows(IOException.class, () -> Wkt.parseDuration(cutOff));
+    assertThrows(IOException.class, () -> Wkt.parseEmpty(cutOff));
+    assertThrows(IOException.class, () -> Wkt.parseFieldMask(new byte[] {0x0a, 0x05}));
+    assertThrows(IOException.class, () -> Wkt.parse(Wkt.Wrap.INT64, cutOff));
+    // The value is read, and so is what follows it.
+    assertThrows(IOException.class, () -> Wkt.parse(Wkt.Wrap.INT64, new byte[] {0x08, 1, 0x08}));
+
+    byte[] farFuture = {8, -1, -1, -1, -1, -1, -1, -1, -1, 0x7f};
+    assertThrows(IOException.class, () -> Wkt.parseTimestamp(farFuture));
+    byte[] overflow = {8, -1, -1, -1, -1, -1, -1, -1, -1, 0x7f, 16, -1, -1, -1, -1, 7};
+    assertThrows(IOException.class, () -> Wkt.parseDuration(overflow));
+  }
+
+  @Test
+  void aFieldOfAnotherWireTypeIsSkippedNotMisread() throws IOException {
+    byte[] textInField1 = {0x0a, 0x01, 0x08};
+    assertEquals(Instant.EPOCH, Wkt.parseTimestamp(textInField1));
+    assertEquals(0L, Wkt.parse(Wkt.Wrap.INT64, textInField1));
+  }
+
+  /** The last value wins, as for any singular field. */
+  @Test
+  void aRepeatedWrapperValueKeepsTheLast() throws IOException {
+    assertEquals(2, Wkt.parse(Wkt.Wrap.INT32, new byte[] {0x08, 1, 0x08, 2}));
   }
 }

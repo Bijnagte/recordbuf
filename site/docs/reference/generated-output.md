@@ -64,6 +64,13 @@ A oneof's sealed interface is nested in the record, so generation fails when its
 of the record or an enclosing record, of a nested message or enum, or `Builder` (`message Choice`
 with `oneof choice`). Rename the oneof.
 
+## Generator and runtime versions
+
+Use a runtime at least as new as the generator. A newer runtime runs code that an older generator wrote, so
+a library with generated records keeps working when an app upgrades recordbuf. The other way round, a
+generated codec checks the runtime when it is first used, and fails with a message that says to upgrade
+`recordbuf-runtime`.
+
 ## Names a component cannot have
 
 A field or oneof keeps its proto name even when Java does not allow it as a record component. The
