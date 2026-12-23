@@ -24,7 +24,7 @@ google-java-format = "2.0.0"   # latest (pulled from the catalog by build.gradle
                                 # enum; its default cleanups (redundant semicolons,
                                 # empty annotation parens, single-lambda parens) are ON
                                 # -- the `.cleanup(false)` opt-out is NOT set here.
-protobuf          = "4.36.2"
+protobuf          = "4.37.1"
 japicmp           = "1.0.0"
 # The release whose public API the libraries must still offer (see apiCheck in build.gradle.kts). Raise it after a release.
 api-baseline      = "0.6.0"
