@@ -69,7 +69,7 @@ class JavaAnnotationOptionTest {
     }
     FileTable table = new FileTable();
     table.addAll(List.of(fd.build()));
-    return new ModelLoader(table, PKG).load(fd.build());
+    return Protos.load(table, PKG, fd.build());
   }
 
   private static ProtoFile load(DescriptorProto... messages) {

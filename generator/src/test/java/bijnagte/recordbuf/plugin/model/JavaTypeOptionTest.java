@@ -75,7 +75,7 @@ class JavaTypeOptionTest {
   }
 
   private static ProtoFile load(FileDescriptorProto file) {
-    return new ModelLoader(new FileTable(""), "pkg").load(file);
+    return Protos.load(new FileTable(""), "pkg", file);
   }
 
   private static void assertJavaTypeError(IllegalStateException e) {

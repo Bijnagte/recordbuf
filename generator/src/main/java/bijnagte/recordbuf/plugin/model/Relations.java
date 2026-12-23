@@ -59,7 +59,7 @@ final class Relations {
     if (option.edge().isEmpty()) {
       throw new IllegalStateException(where + " has an empty edge; it must name the edge field");
     }
-    if (field.hasOneofIndex() && !field.getProto3Optional()) {
+    if (FieldFacts.isOneofMember(field)) {
       throw new IllegalStateException(
           where + " is on a oneof member; relationships on oneof members are not supported");
     }
@@ -380,7 +380,7 @@ final class Relations {
 
   /** A member of a real oneof; a proto3 {@code optional} field only has a synthetic one. */
   private static boolean isOneofMember(FieldDescriptorProto f) {
-    return f.hasOneofIndex() && !f.getProto3Optional();
+    return FieldFacts.isOneofMember(f);
   }
 
   private static boolean isSingularScalar(FieldDescriptorProto f) {

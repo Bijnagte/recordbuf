@@ -207,7 +207,7 @@ final class ScalarCodec implements FieldCodec {
           .body(J.expr("out.@N0(@L1, @E2)", encodeCall(wire), num, element))
           .build();
     }
-    if (f.unpacked()) {
+    if (f.facts().unpacked()) {
       return J.forEachVar("_x", "@E0", getter)
           .body(J.expr("out.@N0(@L1, _x)", encodeCall(wire), num))
           .build();
@@ -290,7 +290,7 @@ final class ScalarCodec implements FieldCodec {
           .body(J.expr("size += @T0.computeStringSize(@L1, _x)", TypeRefs.CODED_OUTPUT_STREAM, num))
           .build();
     }
-    if (f.unpacked()) {
+    if (f.facts().unpacked()) {
       return J.forEachVar("_x", "@E0", getter)
           .body(
               J.expr("size += @T0.@N1(@L2, _x)", TypeRefs.CODED_OUTPUT_STREAM, sizeCall(wire), num))

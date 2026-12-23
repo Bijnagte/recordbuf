@@ -64,7 +64,7 @@ class ModelDeprecationCommentTest {
             .setSyntax("proto3")
             .addMessageType(msg)
             .setSourceCodeInfo(sci);
-    return new ModelLoader(new FileTable(), JAVA_PACKAGE).load(fd.build());
+    return Protos.load(new FileTable(), JAVA_PACKAGE, fd.build());
   }
 
   /** Load a message file with no source-code info (no comments). */
@@ -80,7 +80,7 @@ class ModelDeprecationCommentTest {
             .setSyntax("proto3")
             .addEnumType(e)
             .build();
-    return new ModelLoader(new FileTable(), JAVA_PACKAGE).load(fd);
+    return Protos.load(new FileTable(), JAVA_PACKAGE, fd);
   }
 
   // --- behavior ----

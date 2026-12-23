@@ -32,7 +32,7 @@ class OneofLoaderTest {
             .build();
     FileTable table = new FileTable();
     table.addAll(List.of(fd));
-    ProtoFile pf = new ModelLoader(table, pkg).load(fd);
+    ProtoFile pf = Protos.load(table, pkg, fd);
     return findBy(pf, name);
   }
 
@@ -97,7 +97,7 @@ class OneofLoaderTest {
 
     // x is a top-level field with its existing proto3-optional handling:
     assertTrue(
-        msg.fields().stream().anyMatch(f -> f.name().equals("x") && f.proto3Optional()),
+        msg.fields().stream().anyMatch(f -> f.name().equals("x") && f.facts().presence()),
         () -> "the proto3 optional x must stay a top-level nullable field: " + msg.fields());
   }
 
@@ -131,7 +131,8 @@ class OneofLoaderTest {
         .addOneofDecl(OneofDescriptorProto.newBuilder().setName("payload").build())
         .addField(field("a", 1, Type.TYPE_STRING).setOneofIndex(0))
         .addField(field("b", 2, Type.TYPE_INT32).setOneofIndex(0))
-        .addField(field("c", 3, Type.TYPE_MESSAGE).setTypeName("Meta").setOneofIndex(0))
+        .addField(
+            field("c", 3, Type.TYPE_MESSAGE).setTypeName(".com.example.Meta").setOneofIndex(0))
         .addField(field("n", 4, Type.TYPE_INT32));
   }
 }

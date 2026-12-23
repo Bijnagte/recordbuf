@@ -17,8 +17,8 @@ import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaGenerator;
 import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaVersion;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.Protos;
 import com.google.protobuf.AnyProto;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
@@ -176,7 +176,7 @@ class WellKnownTypeFormatMatrixTest {
       FileDescriptorProto descriptor = probe(wkt, shape, true);
       FileTable table = table();
       table.addAll(List.of(descriptor));
-      ProtoFile file = new ModelLoader(table, PACKAGE).load(descriptor);
+      ProtoFile file = Protos.load(table, PACKAGE, descriptor);
       Message holder = file.messages().get(0);
       switch (format) {
         case CODEC ->
@@ -230,7 +230,7 @@ class WellKnownTypeFormatMatrixTest {
               .build();
       FileTable table = table();
       table.addAll(List.of(descriptor));
-      ProtoFile file = new ModelLoader(table, PACKAGE).load(descriptor);
+      ProtoFile file = Protos.load(table, PACKAGE, descriptor);
       GrpcServiceSourceMapping.generate(
           file.services().get(0),
           PACKAGE,
@@ -248,7 +248,7 @@ class WellKnownTypeFormatMatrixTest {
       FileDescriptorProto descriptor = probe(wkt, Shape.SINGULAR, false);
       FileTable table = table();
       table.addAll(List.of(descriptor));
-      new ModelLoader(table, PACKAGE).load(descriptor);
+      Protos.load(table, PACKAGE, descriptor);
     });
   }
 

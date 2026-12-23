@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -106,12 +107,16 @@ class GraphQlInputsTest {
    */
   private static GraphQlInputs index(
       List<FileDescriptorProto> generated, FileDescriptorProto... dependencies) {
+    List<FileDescriptorProto> request =
+        Protos.complete(Stream.concat(generated.stream(), Stream.of(dependencies)).toList());
     FileTable table = new FileTable("");
-    table.addAll(generated);
-    table.addAll(List.of(dependencies));
+    table.addAll(request);
     Map<String, ProtoFile> models = new LinkedHashMap<>();
     for (FileDescriptorProto fdp : generated) {
-      models.put(fdp.getName(), new ModelLoader(table, table.javaPackage(fdp)).load(fdp));
+      // Loading declares a missing type; the index must not see that.
+      FileTable loading = new FileTable("");
+      loading.addAll(request);
+      models.put(fdp.getName(), Protos.load(loading, table.javaPackage(fdp), fdp));
     }
     return GraphQlInputs.of(
         table, models, pf -> Boolean.TRUE.equals(pf.featureOption(Feature.GRAPHQL)));

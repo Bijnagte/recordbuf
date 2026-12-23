@@ -75,7 +75,7 @@ class ServiceModelTest {
   private static ProtoFile load(String suffix, FileDescriptorProto file) {
     FileTable table = new FileTable(suffix);
     table.addAll(List.of(MESSAGES, file));
-    return new ModelLoader(table, table.javaPackage(file)).load(file);
+    return Protos.load(table, table.javaPackage(file), file);
   }
 
   @Test

@@ -31,7 +31,7 @@ class EnumAliasLoaderTest {
             .setSyntax("proto3")
             .addEnumType(e)
             .build();
-    return new ModelLoader(new FileTable(), "com.example").load(fd).enums().get(0);
+    return Protos.load(new FileTable(), "com.example", fd).enums().get(0);
   }
 
   private static EnumValueDescriptorProto value(String name, int number) {

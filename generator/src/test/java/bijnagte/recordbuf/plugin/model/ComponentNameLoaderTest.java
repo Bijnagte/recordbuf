@@ -30,7 +30,7 @@ class ComponentNameLoaderTest {
             .build();
     FileTable table = new FileTable();
     table.addAll(List.of(fd));
-    ProtoFile pf = new ModelLoader(table, "com.example").load(fd);
+    ProtoFile pf = Protos.load(table, "com.example", fd);
     return pf.messages().get(0);
   }
 
