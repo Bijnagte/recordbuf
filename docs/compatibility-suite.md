@@ -14,6 +14,12 @@ projects run them against differently generated code:
 | `:recordbuf-fixtures-native` | `proto_mode=native`, `avro_mode=native`: no codec, protobuf-java and Avro's own classes | the shared cases through `Interop`, the conformance mirror, and the CLI and build plugin parity tests |
 | `:recordbuf-fixtures-both` | `proto_mode=both`: the codec, Avro wrappers and `Interop` | the shared cases in every format, proto3 JSON included |
 
+Protos of editions files are in `fixtures/src/main/proto-editions` and their tests in
+`fixtures/src/test/java-editions`. `compatTest` leaves both out when it selects a protoc that cannot read them.
+`:recordbuf-fixtures-editions-oldest` runs the records of those files on the oldest supported protobuf-java.
+`EditionsEquivalenceTest`, in the generator, converts every proto3 fixture to edition 2023 and checks that the
+generated code is the same.
+
 ## Formats
 
 | Golden | Format | Seeded from | Applies when |

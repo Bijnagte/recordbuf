@@ -26,6 +26,9 @@ plugins {
     id("io.github.bijnagte.recordbuf")
 }
 
+// The protos of editions files and their tests, left out when -Pcompat selects a protoc that cannot read them.
+val withEditions = !extra.has("withoutEditions")
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
@@ -57,6 +60,7 @@ sourceSets {
     test {
         java {
             srcDir("../fixtures/src/test/java")
+            if (withEditions) srcDir("../fixtures/src/test/java-editions")
             // Codec-only tests: they drive the generated record codec (fromBytes, toByteArray,
             // *Codec.decode/encode and decode limits) that proto_mode=native does not generate.
             // They run in :recordbuf-fixtures-direct and :recordbuf-fixtures-both, where the
@@ -85,6 +89,7 @@ sourceSets {
         }
         resources {
             srcDir("../fixtures/src/test/resources")
+            if (withEditions) srcDir("../fixtures/src/test/resources-editions")
         }
     }
 }
@@ -108,6 +113,7 @@ recordbuf {
     sourceSets {
         named("main") {
             srcDir("../fixtures/src/main/proto")
+            if (withEditions) srcDir("../fixtures/src/main/proto-editions")
             packageSuffix = ".rec"
             // Proto native: records, protobuf-java reference classes and the Interop adapter,
             // with no recordbuf codec; the interop and gRPC tests compile against it.
@@ -256,6 +262,8 @@ val extractGrpcReference =
 // in between. Compiled with main; nothing else reads this tree.
 val grpcReferenceOut = layout.buildDirectory.dir("generated/sources/grpc-reference")
 val mainProtos = fileTree("../fixtures/src/main/proto") { include("*.proto") }
+val editionsProtos =
+    fileTree("../fixtures/src/main/proto-editions") { if (withEditions) include("*.proto") else exclude("**") }
 tasks.register<Exec>("generateGrpcReferenceStubs") {
     description = "Generates the protoc-gen-grpc-java reference stubs for the main protos."
     dependsOn(extractGrpcReference, extractWkt)
@@ -293,7 +301,7 @@ val referenceDescriptorOut = layout.buildDirectory.dir("reference-descriptors")
 tasks.register<Exec>("generateReferenceDescriptorSet") {
     description = "Generates reference/fixtures.dsc from the main and test protos."
     dependsOn(extractWkt)
-    inputs.files(mainProtos)
+    inputs.files(mainProtos + editionsProtos)
     inputs.files(fileTree("../fixtures/src/test/proto") { include("*.proto") })
     inputs.dir(optionsProtoDir)
     inputs.files(fileTree(wktIncludeDir.get().asFile) { include("google/protobuf/*.proto") })
@@ -307,13 +315,15 @@ tasks.register<Exec>("generateReferenceDescriptorSet") {
             "-I",
             "../fixtures/src/main/proto",
             "-I",
+            "../fixtures/src/main/proto-editions",
+            "-I",
             "../fixtures/src/test/proto",
             "-I",
             optionsProtoDir.asFile.absolutePath,
             "-I",
             wktIncludeDir.get().asFile.absolutePath,
         ) +
-            (mainProtos.files.sorted() + fileTree("../fixtures/src/test/proto") { include("*.proto") }.files.sorted()).map { relativePath(it) },
+            ((mainProtos + editionsProtos).files.sorted() + fileTree("../fixtures/src/test/proto") { include("*.proto") }.files.sorted()).map { relativePath(it) },
     )
 }
 sourceSets.getByName("test").resources.srcDir(referenceDescriptorOut)

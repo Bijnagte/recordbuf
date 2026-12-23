@@ -1,0 +1,45 @@
+// Edition 2023 with its defaults: a singular field tracks whether it was set.
+edition = "2023";
+
+package bijnagte.recordbuf.fixture.editions;
+
+import "recordbuf_options.proto";
+
+option java_package = "bijnagte.recordbuf.fixture.editions";
+option java_multiple_files = true;
+
+enum Tone {
+  TONE_UNSET = 0;
+  TONE_WARM = 1;
+}
+
+message Tracked {
+  int32 count = 1;
+  string name = 2;
+  bytes data = 3;
+  double ratio = 4;
+  Tone tone = 5;
+  Tracked child = 6;
+  repeated int32 packed = 7;
+  repeated int32 expanded = 8 [features.repeated_field_encoding = EXPANDED];
+  repeated Tone tones = 9;
+  map<string, Tone> by_name = 10;
+  oneof choice {
+    int32 number = 11;
+    Tone picked = 12;
+  }
+  // The proto3 behavior, for one field.
+  int32 plain = 13 [features.field_presence = IMPLICIT];
+  string id = 14 [(.recordbuf.java_type) = "java.util.UUID"];
+}
+
+message TrackedData {
+  option (.recordbuf.view) = {};
+  int32 size = 1;
+  Tone tone = 2;
+}
+
+message Viewed {
+  string key = 1;
+  TrackedData data = 2 [(.recordbuf.flatten) = {}];
+}

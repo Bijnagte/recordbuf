@@ -1,0 +1,26 @@
+{
+  "count" : 1,
+  "tracked" : {
+    "count" : 0,
+    "name" : "",
+    "data" : "",
+    "ratio" : 0.0,
+    "tone" : "TONE_UNSET",
+    "child" : {
+      "packed" : [ ],
+      "expanded" : [ ],
+      "tones" : [ ],
+      "byName" : { },
+      "plain" : 0
+    },
+    "packed" : [ ],
+    "expanded" : [ ],
+    "tones" : [ ],
+    "byName" : { },
+    "plain" : 0,
+    "choice" : "number",
+    "number" : 0
+  },
+  "tone" : "TONE_WARM",
+  "nested" : { }
+}

@@ -1,0 +1,11 @@
+edition = "2026";
+
+package bijnagte.recordbuf.fixture.editions26;
+
+option java_package = "bijnagte.recordbuf.fixture.editions26";
+
+message Latest {
+  int32 count = 1;
+  repeated int64 numbers = 2;
+  map<int32, string> names = 3;
+}

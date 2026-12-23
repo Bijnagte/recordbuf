@@ -1,0 +1,17 @@
+// A proto3 file with types of editions files, and without java_multiple_files: protobuf-java nests
+// its messages in the class Proto3UsesEditions.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.usesit;
+
+import "editions_2023.proto";
+import "editions_2024.proto";
+
+option java_package = "bijnagte.recordbuf.fixture.usesit";
+
+message UsesEditions {
+  int32 count = 1;
+  bijnagte.recordbuf.fixture.editions.Tracked tracked = 2;
+  bijnagte.recordbuf.fixture.editions.Tone tone = 3;
+  bijnagte.recordbuf.fixture.editions24.InFileClass nested = 4;
+}

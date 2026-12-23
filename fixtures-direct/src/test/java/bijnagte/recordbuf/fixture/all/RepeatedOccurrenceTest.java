@@ -9,6 +9,7 @@ import bijnagte.recordbuf.fixture.golden.GoldenCaseSource;
 import bijnagte.recordbuf.fixture.golden.format.ReferenceMessages;
 import bijnagte.recordbuf.fixture.golden.format.ReferenceTypes;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
+import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.DynamicMessage;
 import java.io.ByteArrayOutputStream;
@@ -50,7 +51,9 @@ class RepeatedOccurrenceTest {
                   + "."
                   + record.getClass().getSimpleName();
           String name =
-              ReferenceTypes.referenceFor(record.getClass()).map(Class::getName).orElse(sameName);
+              ReferenceTypes.referenceFor(record.getClass())
+                  .map(RepeatedOccurrenceTest::protoName)
+                  .orElse(sameName);
           tests.add(
               DynamicTest.dynamicTest(
                   golden.family() + "/" + golden.name(), () -> check(record, name)));
@@ -59,6 +62,14 @@ class RepeatedOccurrenceTest {
     }
     assertTrue(tests.size() > 50, "cases found: " + tests.size());
     return tests.stream();
+  }
+
+  private static String protoName(Class<?> reference) {
+    try {
+      return ((Descriptor) reference.getMethod("getDescriptor").invoke(null)).getFullName();
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private static void check(ProtobufMessage record, String name) throws Exception {

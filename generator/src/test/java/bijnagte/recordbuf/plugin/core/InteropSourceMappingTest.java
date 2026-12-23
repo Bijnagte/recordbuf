@@ -158,7 +158,7 @@ class InteropSourceMappingTest {
   void fromReportsAnAbsentNotNullMessageFieldUpFront() {
     String source = generatedSource("Required", "avro=off,proto_mode=both").replaceAll("\\s+", " ");
 
-    assertTrue(source.contains("public static Required from(HolderOuterClass.Required x)"), source);
+    assertTrue(source.contains("public static Required from(Holder.Required x)"), source);
     assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Required from("));
     assertTrue(
         source.contains(
@@ -172,7 +172,7 @@ class InteropSourceMappingTest {
   void fromStaysUnannotatedForANullableMessageField() {
     String source = generatedSource("Optional", "avro=off,proto_mode=both").replaceAll("\\s+", " ");
 
-    assertTrue(source.contains("public static Optional from(HolderOuterClass.Optional x)"), source);
+    assertTrue(source.contains("public static Optional from(Holder.Optional x)"), source);
     assertFalse(source.contains("@SuppressWarnings(\"NullAway\") public static Optional from("));
     assertTrue(
         source.contains("var _part = x.hasPart() ? Part.Interop.from(x.getPart()) : null;"),
@@ -182,7 +182,7 @@ class InteropSourceMappingTest {
   @Test
   void nativeInteropNestsTheReferenceUnderTheDerivedOuterClass() {
     String source = generatedSource(outerClassFile(null), "Part", "avro=off,proto_mode=native");
-    assertTrue(source.contains("HolderOuterClass.Part"), source);
+    assertTrue(source.contains("Holder.Part"), source);
   }
 
   @Test
@@ -231,7 +231,7 @@ class InteropSourceMappingTest {
     String source =
         generatedSource(outerClassFile(null), "Part", "avro=off,proto_mode=native,package_suffix=");
     assertTrue(source.contains("package holder;"), source);
-    assertTrue(source.contains("HolderOuterClass.Part"), source);
+    assertTrue(source.contains("Holder.Part"), source);
   }
 
   private static FileDescriptorProto outerClassFile(@Nullable String outerClassname) {

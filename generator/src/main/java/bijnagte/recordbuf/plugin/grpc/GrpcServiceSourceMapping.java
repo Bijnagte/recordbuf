@@ -523,7 +523,7 @@ public final class GrpcServiceSourceMapping {
     String pkg = fdp.getPackage();
     List<String> names =
         List.of(type.protoFqn().substring(pkg.isEmpty() ? 0 : pkg.length() + 1).split("\\."));
-    String host = table.protobufJavaHost(fdp);
+    String host = table.protobufJavaHost(fdp, names.getFirst());
     List<String> enclosing =
         Stream.concat(Stream.ofNullable(host), names.stream().limit(names.size() - 1)).toList();
     return new TypeRef.Named(

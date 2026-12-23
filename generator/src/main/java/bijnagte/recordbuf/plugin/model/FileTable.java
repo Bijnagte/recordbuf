@@ -127,42 +127,19 @@ public final class FileTable {
   }
 
   /**
-   * The outer class protoc nests a file's top-level messages and enums in when {@code
-   * java_multiple_files} is false (the default), or {@code null} when each type is a top-level
-   * class. The name is {@code java_outer_classname} when set, else protoc's derivation from the
-   * file name: the stem with non-alphanumerics removed, first letter capitalized, plus {@code
-   * OuterClass}. The protobuf-java reference of a top-level message in such a file is {@code
-   * <package>.<host>.<Message>}, not {@code <package>.<Message>}.
+   * The class protoc nests the protobuf-java class of a top-level message in, or {@code null} when
+   * that is a class of its own.
+   *
+   * @param file the file that declares the message
+   * @param message the message's proto name
    */
-  public @Nullable String protobufJavaHost(FileDescriptorProto f) {
-    if (f.getOptions().getJavaMultipleFiles()) {
-      return null;
-    }
-    if (f.getOptions().hasJavaOuterClassname()
-        && !f.getOptions().getJavaOuterClassname().isBlank()) {
-      return f.getOptions().getJavaOuterClassname();
-    }
-    String stem = f.getName();
-    int slash = stem.lastIndexOf('/');
-    if (slash >= 0) {
-      stem = stem.substring(slash + 1);
-    }
-    int dot = stem.indexOf('.');
-    if (dot >= 0) {
-      stem = stem.substring(0, dot);
-    }
-    StringBuilder host = new StringBuilder();
-    for (int i = 0; i < stem.length(); i++) {
-      char c = stem.charAt(i);
-      if (Character.isLetterOrDigit(c)) {
-        host.append(c);
-      }
-    }
-    if (host.isEmpty()) {
-      return "OuterClass";
-    }
-    host.setCharAt(0, Character.toUpperCase(host.charAt(0)));
-    return host + "OuterClass";
+  public @Nullable String protobufJavaHost(FileDescriptorProto file, String message) {
+    FileDescriptorProto resolved = ProtoOptions.resolve(file);
+    return resolved.getMessageTypeList().stream()
+        .filter(m -> m.getName().equals(message))
+        .findFirst()
+        .map(m -> ProtobufJavaNames.fileClassOf(resolved, m))
+        .orElse(null);
   }
 
   // --- internals ---

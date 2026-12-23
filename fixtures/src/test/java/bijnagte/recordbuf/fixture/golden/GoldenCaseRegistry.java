@@ -17,7 +17,9 @@ import bijnagte.recordbuf.fixture.reserved.ReservedNamesCases;
 import bijnagte.recordbuf.fixture.unrecognized.UnrecognizedCases;
 import bijnagte.recordbuf.fixture.view.ViewCases;
 import bijnagte.recordbuf.fixture.viewcross.ViewCrossCases;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.ServiceLoader;
 
 /**
  * The explicit list of {@link GoldenCaseSource}s the {@code seedGoldens} task walks. A new family
@@ -29,7 +31,9 @@ public final class GoldenCaseRegistry {
 
   /** Returns every registered case source, in the order the seeder walks them. */
   public static List<GoldenCaseSource> sources() {
-    return List.of(
+    List<GoldenCaseSource> sources =
+        new ArrayList<>(
+            List.of(
         new ScalarCases(),
         new CollectionCases(),
         new CombinedCases(),
@@ -47,6 +51,9 @@ public final class GoldenCaseRegistry {
         new IdentityCases(),
         new ReservedNamesCases(),
         new OddNamesCases(),
-        new UnrecognizedCases());
+        new UnrecognizedCases()));
+    // The cases of the editions files, which are not compiled when their protos are left out.
+    ServiceLoader.load(GoldenCaseSource.class).forEach(sources::add);
+    return List.copyOf(sources);
   }
 }

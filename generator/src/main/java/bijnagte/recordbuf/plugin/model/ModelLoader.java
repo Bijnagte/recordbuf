@@ -278,6 +278,7 @@ public final class ModelLoader {
         continue;
       }
       FieldDescriptorProto raw = m.getField(i);
+      FieldFacts.requireSupported(linked.getFields().get(i));
       FieldFacts facts = FieldFacts.of(linked.getFields().get(i));
       Field f = loadField(m, raw, facts, protoScope, child(basePath, 2, i));
       if (FieldFacts.isOneofMember(raw)) {

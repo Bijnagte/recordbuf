@@ -8,6 +8,7 @@ import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
+import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WireScalar;
 import java.util.ArrayList;
@@ -41,7 +42,9 @@ final class ScalarCodec implements FieldCodec {
     if (f.isNullable()) {
       // Optional scalar starts at null and is set on its tag.
       TypeRef localType =
-          CodecTraits.isFormatField(f) ? f.type() : TypeRef.boxedFor(scalar.proto().protoName());
+          CodecTraits.isFormatField(f) || scalar.proto() == ProtoScalar.BYTES
+              ? f.type()
+              : TypeRef.boxedFor(scalar.proto().protoName());
       return J.local(localType, CodecTraits.local(f.javaName()), "null");
     }
     return J.local(
@@ -159,14 +162,7 @@ final class ScalarCodec implements FieldCodec {
     String call = encodeCall(wire);
     if (f.isNullable()) {
       // Optional scalar or string: @Nullable wrapper, skipped when null.
-      return J.ifThen("@E0 != null", getter)
-          .body(
-              J.expr(
-                  "out.@N0(@L1, @E2)",
-                  call,
-                  num,
-                  CodecTraits.isFormatField(f) ? FormatConversions.formatWrite(f, getter) : getter))
-          .build();
+      return J.ifThen("@E0 != null", getter).body(INSTANCE.writeValue(f, getter)).build();
     }
     Element encoded =
         switch (wire) {
@@ -228,20 +224,7 @@ final class ScalarCodec implements FieldCodec {
     WireScalar wire = wireScalar(f);
     String call = sizeCall(wire);
     if (f.isNullable()) {
-      if (CodecTraits.isFormatField(f)) {
-        return J.ifThen("@E0 != null", getter)
-            .body(
-                J.expr(
-                    "size += @T2.lenDelimSize(@L0, @E1)",
-                    num,
-                    FormatConversions.formatWireBytes(f, getter),
-                    TypeRefs.WIRE))
-            .build();
-      }
-      return J.ifThen("@E0 != null", getter)
-          .body(
-              J.expr("size += @T0.@N1(@L2, @E3)", TypeRefs.CODED_OUTPUT_STREAM, call, num, getter))
-          .build();
+      return J.ifThen("@E0 != null", getter).body(INSTANCE.sizeValue(f, getter)).build();
     }
     return switch (wire) {
       case STRING ->

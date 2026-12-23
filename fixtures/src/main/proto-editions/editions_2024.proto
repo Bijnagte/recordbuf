@@ -1,0 +1,44 @@
+// Edition 2024: each protobuf-java message has a source file of its own unless it asks otherwise, and
+// the file's class is Editions2024Proto. The file uses types of an edition 2023 and a proto3 file.
+edition = "2024";
+
+package bijnagte.recordbuf.fixture.editions24;
+
+import "editions_2023.proto";
+import "unrecognized_enums.proto";
+import option "google/protobuf/java_features.proto";
+
+option features.field_presence = IMPLICIT;
+option java_package = "bijnagte.recordbuf.fixture.editions24";
+
+message Plain {
+  int32 count = 1;
+  int32 tracked = 2 [features.field_presence = EXPLICIT];
+  bijnagte.recordbuf.fixture.editions.Tracked other = 3;
+  bijnagte.recordbuf.fixture.editions.Tone tone = 4;
+  bijnagte.recordbuf.fixture.unrecognized.Levels levels = 5;
+  bijnagte.recordbuf.fixture.unrecognized.Level level = 6;
+  InFileClass nested = 7;
+  // recordbuf rejects invalid UTF-8 whatever this says.
+  string unchecked = 8 [features.utf8_validation = NONE];
+}
+
+message InFileClass {
+  option features.(pb.java).nest_in_file_class = YES;
+
+  message Inner {
+    string text = 1;
+  }
+
+  Inner inner = 1;
+}
+
+message Extended {
+  int32 known = 1;
+
+  extensions 100 to 199;
+}
+
+service Plains {
+  rpc Send(Plain) returns (InFileClass);
+}

@@ -1,0 +1,41 @@
+{
+  "count": 1,
+  "tracked": 0,
+  "other": {
+    "count": 5,
+    "name": "n",
+    "data": "AQI=",
+    "ratio": 1.5,
+    "tone": "TONE_WARM",
+    "child": {
+      "count": 0,
+      "name": "",
+      "data": "",
+      "ratio": 0.0,
+      "tone": "TONE_UNSET",
+      "child": {
+      },
+      "number": 0
+    },
+    "packed": [1, 2, 3],
+    "expanded": [4, 5],
+    "tones": ["TONE_WARM", "TONE_UNSET"],
+    "byName": {
+      "k": "TONE_WARM"
+    },
+    "picked": "TONE_WARM",
+    "plain": 7,
+    "id": "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca"
+  },
+  "tone": "TONE_WARM",
+  "levels": {
+    "level": "LEVEL_LOW"
+  },
+  "level": "LEVEL_HIGH",
+  "nested": {
+    "inner": {
+      "text": "t"
+    }
+  },
+  "unchecked": "u"
+}

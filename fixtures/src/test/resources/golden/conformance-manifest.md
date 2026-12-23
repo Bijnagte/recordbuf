@@ -61,10 +61,12 @@ A `gap` row can name only ledger ids, not a test, so a group that is not mirrore
 | RunJsonTestsForReservedFields | json | not-applicable | Defined in the suite but not called by `RunJsonTests` at v36.2 |
 | TestAllTypesProto2 (binary groups) | binary | not-applicable | Proto2: recordbuf mirrors proto3 only (R13) |
 | TestAllTypesProto2 (JSON groups) | json | not-applicable | Proto2: recordbuf mirrors proto3 only (R13) |
-| TestAllTypesProto3Editions and TestAllTypesProto2Editions (binary groups) | binary | not-applicable | Editions: recordbuf mirrors proto3 only (R13) |
-| TestAllTypesProto3Editions and TestAllTypesProto2Editions (JSON groups) | json | not-applicable | Editions: recordbuf mirrors proto3 only (R13) |
+| TestAllTypesProto3Editions (binary groups) | binary | not-applicable | Generates the same code as TestAllTypesProto3, whose groups are mirrored above: `EditionsEquivalenceTest` converts that message the way upstream did and compares |
+| TestAllTypesProto2Editions (binary groups) | binary | not-applicable | Uses settings recordbuf does not support yet: required fields, defaults, closed enums and groups |
+| TestAllTypesProto3Editions (JSON groups) | json | not-applicable | Generates the same code as TestAllTypesProto3, whose groups are mirrored above: `EditionsEquivalenceTest` converts that message the way upstream did and compares |
+| TestAllTypesProto2Editions (JSON groups) | json | not-applicable | Uses settings recordbuf does not support yet: required fields, defaults, closed enums and groups |
 | RunMessageSetTests | binary | not-applicable | MessageSet is a proto2 construct |
-| RunDelimitedFieldTests (TestAllTypesEdition2023) | binary | not-applicable | Editions delimited-field encoding: not proto3 |
+| RunDelimitedFieldTests (TestAllTypesEdition2023) | binary | not-applicable | The group encoding is not supported yet |
 | RunUnstableTests (TestAllTypesEditionUnstable) | binary | not-applicable | Editions unstable features: not proto3 |
-| RunUtf8ValidationTests (TestAllTypesEdition2023) | binary | not-applicable | Editions UTF-8 validation feature: not proto3 |
+| RunUtf8ValidationTests (TestAllTypesEdition2023) | binary | not-applicable | Deliberate difference: recordbuf rejects invalid UTF-8 whatever `utf8_validation` says, because a Java String cannot hold it |
 | Text-format conformance (text_format_conformance_suite.cc) | text-format | not-applicable | Text format is not a recordbuf format |

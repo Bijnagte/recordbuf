@@ -151,7 +151,7 @@ class GrpcBridgeTest {
     assertNotNull(chat, files.keySet().toString());
     assertTrue(chat.contains("Line.Interop::to"), chat);
     assertTrue(chat.contains("Line.Interop::from"), chat);
-    assertTrue(chat.contains("bytes -> MessagesOuterClass.Line.parseFrom(bytes)"), chat);
+    assertTrue(chat.contains("bytes -> Messages.Line.parseFrom(bytes)"), chat);
     assertFalse(chat.contains("::fromBytes"), chat);
     assertFalse(chat.contains("fromBytes"), chat);
     // The well-known-type arms are reused unchanged in native.
