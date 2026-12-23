@@ -1,0 +1,143 @@
+package bijnagte.recordbuf.runtime;
+
+import com.google.protobuf.CodedInputStream;
+import com.google.protobuf.CodedOutputStream;
+import java.io.IOException;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * How the key of a map entry is read and written, with one constant per key type a schema can have.
+ * Generated code passes it where the runtime handles the entries of a map with enum values.
+ *
+ * @param <K> the Java type of the key
+ */
+public final class MapKey<K> {
+
+  public static final MapKey<Integer> INT32 =
+      new MapKey<>(
+          WireType.VARINT,
+          () -> 0,
+          CodedInputStream::readInt32,
+          (out, key) -> out.writeInt32(1, key));
+  public static final MapKey<Integer> UINT32 =
+      new MapKey<>(
+          WireType.VARINT,
+          () -> 0,
+          CodedInputStream::readUInt32,
+          (out, key) -> out.writeUInt32(1, key));
+  public static final MapKey<Integer> SINT32 =
+      new MapKey<>(
+          WireType.VARINT,
+          () -> 0,
+          CodedInputStream::readSInt32,
+          (out, key) -> out.writeSInt32(1, key));
+  public static final MapKey<Integer> FIXED32 =
+      new MapKey<>(
+          WireType.FIXED32,
+          () -> 0,
+          CodedInputStream::readFixed32,
+          (out, key) -> out.writeFixed32(1, key));
+  public static final MapKey<Integer> SFIXED32 =
+      new MapKey<>(
+          WireType.FIXED32,
+          () -> 0,
+          CodedInputStream::readSFixed32,
+          (out, key) -> out.writeSFixed32(1, key));
+  public static final MapKey<Long> INT64 =
+      new MapKey<>(
+          WireType.VARINT,
+          () -> 0L,
+          CodedInputStream::readInt64,
+          (out, key) -> out.writeInt64(1, key));
+  public static final MapKey<Long> UINT64 =
+      new MapKey<>(
+          WireType.VARINT,
+          () -> 0L,
+          CodedInputStream::readUInt64,
+          (out, key) -> out.writeUInt64(1, key));
+  public static final MapKey<Long> SINT64 =
+      new MapKey<>(
+          WireType.VARINT,
+          () -> 0L,
+          CodedInputStream::readSInt64,
+          (out, key) -> out.writeSInt64(1, key));
+  public static final MapKey<Long> FIXED64 =
+      new MapKey<>(
+          WireType.I64,
+          () -> 0L,
+          CodedInputStream::readFixed64,
+          (out, key) -> out.writeFixed64(1, key));
+  public static final MapKey<Long> SFIXED64 =
+      new MapKey<>(
+          WireType.I64,
+          () -> 0L,
+          CodedInputStream::readSFixed64,
+          (out, key) -> out.writeSFixed64(1, key));
+  public static final MapKey<Boolean> BOOL =
+      new MapKey<>(
+          WireType.VARINT,
+          () -> false,
+          CodedInputStream::readBool,
+          (out, key) -> out.writeBool(1, key));
+  public static final MapKey<String> STRING =
+      new MapKey<>(
+          WireType.LENGTH_DELIMITED,
+          () -> "",
+          CodedInputStream::readStringRequireUtf8,
+          (out, key) -> out.writeString(1, key));
+
+  private interface Reader<K> {
+    K read(CodedInputStream in) throws IOException;
+  }
+
+  private interface Writer<K> {
+    void write(CodedOutputStream out, K key) throws IOException;
+  }
+
+  private final WireType wireType;
+  private final Supplier<K> absent;
+  private final Reader<K> reader;
+  private final Writer<K> writer;
+
+  private MapKey(WireType wireType, Supplier<K> absent, Reader<K> reader, Writer<K> writer) {
+    this.wireType = wireType;
+    this.absent = absent;
+    this.reader = reader;
+    this.writer = writer;
+  }
+
+  /**
+   * This key held as another Java type, for a map with a {@code key_java_type}.
+   *
+   * @param parse from the type this key is read as
+   * @param format the inverse of {@code parse}
+   */
+  public <T> MapKey<T> as(Function<K, T> parse, Function<T, K> format) {
+    return new MapKey<>(
+        wireType,
+        () -> parse.apply(absent.get()),
+        in -> parse.apply(reader.read(in)),
+        (out, key) -> writer.write(out, format.apply(key)));
+  }
+
+  /** The tag of a key in its entry. */
+  int tag() {
+    return wireType.tagFor(1);
+  }
+
+  /** The key of an entry that has none on the wire. */
+  K absent() {
+    return absent.get();
+  }
+
+  /** The key next on {@code in}, after its tag. */
+  K read(CodedInputStream in) throws IOException {
+    return reader.read(in);
+  }
+
+  /** Writes the key and its tag. */
+  void write(CodedOutputStream out, K key) throws IOException {
+    writer.write(out, key);
+  }
+}

@@ -18,7 +18,7 @@ recordbuf replaces the protobuf-java **message classes** with Java records, and 
 | Mutable `Builder` per message, immutable message | Immutable `record` with a nested `Builder` and `toBuilder()` |
 | `getName()` accessors | Record components: `name()` |
 | `hasName()` presence checks | A `@Nullable` component for `optional` and message-typed fields |
-| `getKind()` is the zero constant when unset, `UNRECOGNIZED` for a number the enum lacks | `kind()` is the zero constant in both cases; the unknown number is kept in `unknownFields()` |
+| `getKind()` is the zero constant when unset, `UNRECOGNIZED` for a number the enum lacks | `kind()` is the zero constant in both cases; `kindUnrecognized()` has the unknown number |
 | `Timestamp`, `Duration` message classes | `java.time.Instant`, `java.time.Duration` |
 | `ByteString` | `bijnagte.recordbuf.runtime.Bytes` |
 | `oneof` as a case enum and getters | A sealed interface, so a `switch` is exhaustive |

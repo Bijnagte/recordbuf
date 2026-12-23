@@ -19,6 +19,7 @@ import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -92,6 +93,12 @@ public record PetData(
 
   public Builder toBuilder() {
     return new PetData.Builder(this);
+  }
+
+  /** The number of {@code status} when {@code PetStatus} has no constant for it, else null. */
+  @Nullable
+  public Integer statusUnrecognized() {
+    return UnrecognizedEnums.number(unknownFields, 5);
   }
 
   public static PetData fromBytes(byte[] in) throws IOException {

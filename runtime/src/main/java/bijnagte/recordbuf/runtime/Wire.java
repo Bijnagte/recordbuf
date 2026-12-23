@@ -71,11 +71,8 @@ public final class Wire {
       IntFunction<@Nullable E> lookup,
       E zero) {
     E constant = lookup.apply(number);
-    if (constant == null) {
-      unknown.addVarint(field, number);
-      return zero;
-    }
-    return constant;
+    unknown.enumNumber(field, number, constant != null);
+    return constant == null ? zero : constant;
   }
 
   /**
@@ -97,11 +94,8 @@ public final class Wire {
       IntFunction<@Nullable E> lookup,
       @Nullable E absent) {
     E constant = lookup.apply(number);
-    if (constant == null) {
-      unknown.addVarint(field, number);
-      return absent;
-    }
-    return constant;
+    unknown.enumNumber(field, number, constant != null);
+    return constant == null ? absent : constant;
   }
 
   /**

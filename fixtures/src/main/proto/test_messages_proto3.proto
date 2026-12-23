@@ -34,8 +34,6 @@
 //      time, each with a `// GAP(<id>): <reason>` line above it and a matching row in
 //      fixtures/src/test/resources/golden/gap-ledger.md. Commenting a field out leaves its field
 //      number free, so a payload that carries it still round-trips as an unknown field.
-//      A gap that does not stop generation (`enum-unknown-number-map-value`) keeps
-//      its fields active and carries only the marker comment above one representative field.
 // -----------------------------------------------------------------------------
 
 syntax = "proto3";
@@ -200,7 +198,6 @@ message TestAllTypesProto3 {
   map<string, bytes> map_string_bytes = 70;
   map<string, NestedMessage> map_string_nested_message = 71;
   map<string, ForeignMessage> map_string_foreign_message = 72;
-  // GAP(enum-unknown-number-map-value): a map value holding a number no constant has reads as the first constant, so the number is lost; the field generates fine and stays active.
   map<string, NestedEnum> map_string_nested_enum = 73;
   map<string, ForeignEnum> map_string_foreign_enum = 74;
 

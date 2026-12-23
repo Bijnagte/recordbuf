@@ -1,0 +1,12 @@
+{
+  "level" : "LEVEL_LOW",
+  "all" : [ ],
+  "byName" : {
+    "b" : "LEVEL_UNSET"
+  },
+  "byId" : { },
+  "byFlag" : { },
+  "byCode" : { },
+  "byUuid" : { },
+  "levelUnrecognized" : ""
+}

@@ -24,7 +24,7 @@ final class MapCodec implements FieldCodec {
   @Override
   public Element writeSlot(Field f) {
     String entryName = RecordSourceMapping.mapEntryName(f);
-    return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
+    return J.forEachVar("_e", "@E0.entrySet()", written(f))
         .body(
             J.expr(
                 holdsMessages(f)
@@ -35,11 +35,21 @@ final class MapCodec implements FieldCodec {
         .build();
   }
 
+  /**
+   * The map to write. A key whose enum number is unknown has it in the unknown fields, which are
+   * written too, so the map leaves that key out.
+   */
+  private static RawExpr written(Field f) {
+    return Unrecognized.isEnumMap(f)
+        ? Unrecognized.recognized(f, J.raw("v"))
+        : J.raw("v.@N0()", f.javaName());
+  }
+
   /** Size computation for a MAP field: mirrors {@link #writeSlot}. */
   @Override
   public Element sizeSlot(Field f) {
     String entryName = RecordSourceMapping.mapEntryName(f);
-    return J.forEachVar("_e", "v.@N0().entrySet()", f.javaName())
+    return J.forEachVar("_e", "@E0.entrySet()", written(f))
         .body(
             J.expr(
                 holdsMessages(f)
@@ -69,6 +79,20 @@ final class MapCodec implements FieldCodec {
     String entryName = RecordSourceMapping.mapEntryName(f);
     String local = CodecTraits.local(f.javaName());
     int num = f.number();
+    if (Unrecognized.isEnumMap(f)) {
+      return J.caseArm(
+          String.valueOf(num),
+          J.var("_entry", "@T0.read(in, @E1)", TypeRefs.ENUM_ENTRY, Unrecognized.mapKey(f)),
+          J.expr(
+              "@N0.put(_entry.key(), @T1.value(unknown, @L2, @E3, _entry, @T4::forNumberOrNull,"
+                  + " @E5))",
+              local,
+              TypeRefs.UNRECOGNIZED_ENUMS,
+              num,
+              Unrecognized.mapKey(f),
+              f.mapValueType(),
+              Unrecognized.absent(f)));
+    }
     return J.caseArm(
         String.valueOf(num),
         J.var("_entry", "@N0.@N0Codec.decodeFrom(in)", entryName),
