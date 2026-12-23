@@ -213,6 +213,38 @@ public final class Wire {
     unknown.writeTo(out);
   }
 
+  /** Writes one length-delimited field, its tag included. */
+  @FunctionalInterface
+  public interface FieldWriter {
+    void write(CodedOutputStream out) throws IOException;
+  }
+
+  /**
+   * Writes a message field in the group encoding: a start tag, the message and an end tag.
+   *
+   * @param field the field number
+   * @param value writes the field as a length-delimited one
+   */
+  public static void writeGroup(CodedOutputStream out, int field, FieldWriter value)
+      throws IOException {
+    Groups.write(out, field, value);
+  }
+
+  /** The size of a field in the group encoding, both tags included. */
+  public static int groupSize(int field, int bodySize) {
+    return 2 * CodedOutputStream.computeTagSize(field) + bodySize;
+  }
+
+  /**
+   * The group that is next on {@code in}, as a stream that a length-delimited value can be read
+   * from.
+   *
+   * @param tag the start tag, which was read already
+   */
+  public static CodedInputStream readGroup(CodedInputStream in, int tag) throws IOException {
+    return Groups.asDelimited(in, tag);
+  }
+
   /**
    * Compute the wire size of a length-delimited field: tag + length-prefix + nested body. Shared by
    * generated codecs' {@code getSerializedSize} so the helper isn't re-emitted per codec.

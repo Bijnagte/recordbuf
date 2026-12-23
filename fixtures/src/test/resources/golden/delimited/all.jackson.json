@@ -1,0 +1,184 @@
+{
+  "one" : {
+    "name" : "tree",
+    "left" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "right" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "numbers" : [ ]
+  },
+  "many" : [ {
+    "name" : "leaf",
+    "numbers" : [ 1, 300 ]
+  }, {
+    "numbers" : [ ]
+  }, {
+    "name" : "tree",
+    "left" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "right" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "numbers" : [ ]
+  } ],
+  "prefixed" : {
+    "name" : "tree",
+    "left" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "right" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "numbers" : [ ]
+  },
+  "manyPrefixed" : [ {
+    "name" : "tree",
+    "left" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "right" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "numbers" : [ ]
+  }, {
+    "name" : "leaf",
+    "numbers" : [ 1, 300 ]
+  } ],
+  "innerdata" : {
+    "x" : 5
+  },
+  "byName" : {
+    "k" : {
+      "name" : "tree",
+      "left" : {
+        "left" : {
+          "name" : "leaf",
+          "numbers" : [ 1, 300 ]
+        },
+        "right" : {
+          "name" : "leaf",
+          "numbers" : [ 1, 300 ]
+        },
+        "numbers" : [ ]
+      },
+      "right" : {
+        "left" : {
+          "name" : "leaf",
+          "numbers" : [ 1, 300 ]
+        },
+        "right" : {
+          "name" : "leaf",
+          "numbers" : [ 1, 300 ]
+        },
+        "numbers" : [ ]
+      },
+      "numbers" : [ ]
+    }
+  },
+  "at" : "2026-01-02T03:04:05Z",
+  "durations" : [ "PT1S", "PT0S" ],
+  "wrapped" : 0,
+  "mask" : [ "a", "b.c" ],
+  "dynamic" : {
+    "k" : [ 1.5, "s" ]
+  },
+  "values" : [ "v", { } ],
+  "far" : {
+    "name" : "leaf",
+    "numbers" : [ 1, 300 ]
+  },
+  "choice" : "picked",
+  "picked" : {
+    "name" : "tree",
+    "left" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "right" : {
+      "left" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "right" : {
+        "name" : "leaf",
+        "numbers" : [ 1, 300 ]
+      },
+      "numbers" : [ ]
+    },
+    "numbers" : [ ]
+  }
+}

@@ -1,0 +1,482 @@
+{
+  "one" : {
+    "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+      "name" : {
+        "string" : "tree"
+      },
+      "left" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "right" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "numbers" : [ ],
+      "unknownFields" : [ ]
+    }
+  },
+  "many" : [ {
+    "name" : {
+      "string" : "leaf"
+    },
+    "left" : null,
+    "right" : null,
+    "numbers" : [ 1, 300 ],
+    "unknownFields" : [ ]
+  }, {
+    "name" : null,
+    "left" : null,
+    "right" : null,
+    "numbers" : [ ],
+    "unknownFields" : [ ]
+  }, {
+    "name" : {
+      "string" : "tree"
+    },
+    "left" : {
+      "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+        "name" : null,
+        "left" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "right" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "numbers" : [ ],
+        "unknownFields" : [ ]
+      }
+    },
+    "right" : {
+      "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+        "name" : null,
+        "left" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "right" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "numbers" : [ ],
+        "unknownFields" : [ ]
+      }
+    },
+    "numbers" : [ ],
+    "unknownFields" : [ ]
+  } ],
+  "prefixed" : {
+    "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+      "name" : {
+        "string" : "tree"
+      },
+      "left" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "right" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "numbers" : [ ],
+      "unknownFields" : [ ]
+    }
+  },
+  "many_prefixed" : [ {
+    "name" : {
+      "string" : "tree"
+    },
+    "left" : {
+      "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+        "name" : null,
+        "left" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "right" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "numbers" : [ ],
+        "unknownFields" : [ ]
+      }
+    },
+    "right" : {
+      "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+        "name" : null,
+        "left" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "right" : {
+          "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+            "name" : {
+              "string" : "leaf"
+            },
+            "left" : null,
+            "right" : null,
+            "numbers" : [ 1, 300 ],
+            "unknownFields" : [ ]
+          }
+        },
+        "numbers" : [ ],
+        "unknownFields" : [ ]
+      }
+    },
+    "numbers" : [ ],
+    "unknownFields" : [ ]
+  }, {
+    "name" : {
+      "string" : "leaf"
+    },
+    "left" : null,
+    "right" : null,
+    "numbers" : [ 1, 300 ],
+    "unknownFields" : [ ]
+  } ],
+  "innerdata" : {
+    "bijnagte.recordbuf.fixture.delimited.InnerDataAvro" : {
+      "x" : {
+        "int" : 5
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "by_name" : {
+    "k" : {
+      "name" : {
+        "string" : "tree"
+      },
+      "left" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "right" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "numbers" : [ ],
+      "unknownFields" : [ ]
+    }
+  },
+  "at" : {
+    "long" : 1767323045000000
+  },
+  "durations" : [ {
+    "bijnagte.recordbuf.avro.wkt.Duration" : {
+      "seconds" : 1,
+      "nanos" : 0
+    }
+  }, {
+    "bijnagte.recordbuf.avro.wkt.Duration" : {
+      "seconds" : 0,
+      "nanos" : 0
+    }
+  } ],
+  "wrapped" : {
+    "long" : 0
+  },
+  "mask" : {
+    "string" : "a,b.c"
+  },
+  "dynamic" : {
+    "bijnagte.recordbuf.fixture.delimited.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Struct",
+      "payload" : "{\"k\":[1.5,\"s\"]}"
+    }
+  },
+  "values" : [ {
+    "bijnagte.recordbuf.fixture.delimited.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "\"v\""
+    }
+  }, {
+    "bijnagte.recordbuf.fixture.delimited.RecordbufDynamicWkt" : {
+      "format" : "json",
+      "contentType" : "google.protobuf.Value",
+      "payload" : "{}"
+    }
+  } ],
+  "far" : {
+    "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+      "name" : {
+        "string" : "leaf"
+      },
+      "left" : null,
+      "right" : null,
+      "numbers" : [ 1, 300 ],
+      "unknownFields" : [ ]
+    }
+  },
+  "choice" : {
+    "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+      "name" : {
+        "string" : "tree"
+      },
+      "left" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "right" : {
+        "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+          "name" : null,
+          "left" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "right" : {
+            "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+              "name" : {
+                "string" : "leaf"
+              },
+              "left" : null,
+              "right" : null,
+              "numbers" : [ 1, 300 ],
+              "unknownFields" : [ ]
+            }
+          },
+          "numbers" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "numbers" : [ ],
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

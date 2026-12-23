@@ -10,6 +10,9 @@ final class FieldCodecs {
 
   /** The strategy that encodes, sizes and decodes {@code f}, by its shape. */
   static FieldCodec of(Field f) {
+    if (f.facts().delimited()) {
+      return GroupCodec.INSTANCE;
+    }
     return switch (f.shape()) {
       case FieldShape.Scalar _ -> ScalarCodec.INSTANCE;
       case FieldShape.Enum _ -> EnumCodec.INSTANCE;

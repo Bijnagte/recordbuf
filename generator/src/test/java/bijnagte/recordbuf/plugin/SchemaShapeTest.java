@@ -10,7 +10,6 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.Edition;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumValueDescriptorProto;
-import com.google.protobuf.DescriptorProtos.FeatureSet;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
@@ -19,7 +18,6 @@ import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /** Schemas Java or recordbuf cannot represent fail generation with an error that says why. */
@@ -72,39 +70,6 @@ class SchemaShapeTest {
             != 0);
     assertEquals(Edition.EDITION_PROTO2_VALUE, response.getMinimumEdition());
     assertEquals(Edition.EDITION_2026_VALUE, response.getMaximumEdition());
-  }
-
-  @Test
-  void aSettingThatIsNotSupportedYetFailsWithTheFieldsName() {
-    assertFieldFails(
-        field -> {
-          field.setType(FieldDescriptorProto.Type.TYPE_MESSAGE).setTypeName(".p.M");
-          features(field).setMessageEncoding(FeatureSet.MessageEncoding.DELIMITED);
-        },
-        "uses the group encoding");
-  }
-
-  private static FeatureSet.Builder features(FieldDescriptorProto.Builder field) {
-    return field.getOptionsBuilder().getFeaturesBuilder();
-  }
-
-  private static void assertFieldFails(
-      Consumer<FieldDescriptorProto.Builder> setting, String error) {
-    FieldDescriptorProto.Builder field =
-        FieldDescriptorProto.newBuilder()
-            .setName("f")
-            .setNumber(1)
-            .setType(FieldDescriptorProto.Type.TYPE_INT32)
-            .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL);
-    setting.accept(field);
-    EnumDescriptorProto.Builder closed = big(1).setName("Closed");
-    closed.getOptionsBuilder().getFeaturesBuilder().setEnumType(FeatureSet.EnumType.CLOSED);
-    assertFails(
-        edition(Edition.EDITION_2023)
-            .addMessageType(message("M").addField(field))
-            .addEnumType(closed),
-        "field p.M.f " + error,
-        "does not support yet");
   }
 
   private static FileDescriptorProto.Builder edition(Edition edition) {

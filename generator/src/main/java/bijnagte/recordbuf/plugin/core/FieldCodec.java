@@ -17,7 +17,8 @@ import java.util.function.Function;
  * value of the shape, which is what a oneof member holds (always present, never a collection). The
  * oneof writer decides how a member is wrapped; the strategy only knows the value.
  */
-sealed interface FieldCodec permits ScalarCodec, EnumCodec, MessageCodec, WktCodec, MapCodec {
+sealed interface FieldCodec
+    permits ScalarCodec, EnumCodec, GroupCodec, MessageCodec, WktCodec, MapCodec {
 
   /** The statement that writes the field in {@code writeBody}. */
   Element writeSlot(Field f);

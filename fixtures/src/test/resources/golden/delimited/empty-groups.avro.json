@@ -1,0 +1,33 @@
+{
+  "one" : {
+    "bijnagte.recordbuf.fixture.delimited.NodeAvro" : {
+      "name" : null,
+      "left" : null,
+      "right" : null,
+      "numbers" : [ ],
+      "unknownFields" : [ ]
+    }
+  },
+  "many" : [ {
+    "name" : null,
+    "left" : null,
+    "right" : null,
+    "numbers" : [ ],
+    "unknownFields" : [ ]
+  } ],
+  "prefixed" : null,
+  "many_prefixed" : [ ],
+  "innerdata" : null,
+  "by_name" : { },
+  "at" : {
+    "long" : 0
+  },
+  "durations" : [ ],
+  "wrapped" : null,
+  "mask" : null,
+  "dynamic" : null,
+  "values" : [ ],
+  "far" : null,
+  "choice" : null,
+  "unknownFields" : [ ]
+}

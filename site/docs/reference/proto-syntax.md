@@ -36,12 +36,10 @@ way generates the same records as before.
 | `field_presence` | `EXPLICIT`, `IMPLICIT`, [`LEGACY_REQUIRED`](#required-fields) |
 | `repeated_field_encoding` | `PACKED`, `EXPANDED`; both forms are read, whatever the schema says |
 | `enum_type` | `OPEN`, [`CLOSED`](#closed-enums) |
-| `message_encoding` | `LENGTH_PREFIXED` |
+| `message_encoding` | `LENGTH_PREFIXED`, `DELIMITED`; the record looks the same for both |
 | `utf8_validation` | `VERIFY`; with `NONE`, recordbuf still rejects invalid UTF-8, because a Java `String` cannot hold it |
 | `json_format`, `enforce_naming_style`, `default_symbol_visibility` | any; `protoc` enforces them, and they do not change the records |
 | `(pb.java).nest_in_file_class` | any; it decides where `Interop` finds the protobuf-java class |
-
-A field that uses the `DELIMITED` encoding fails generation for now, with an error that names it.
 
 A message can declare extensions. They have no Java API: their data stays in `unknownFields()` and is
 written back.
@@ -60,6 +58,9 @@ Writing the record does not send the default. A oneof member and the fields of a
 accessor too. It ends in an underscore when a field has its name. The default is also in
 `@JsonProperty(defaultValue = "3")`, which Jackson itself does not apply, and in the
 [JSON Schema](json-schema.md).
+
+The Avro schema does not have it: there the field's `default` is `null`. An Avro reader fills a default in
+when old data lacks the field, and the record could then no longer tell that the value was never sent.
 
 ## Required fields
 

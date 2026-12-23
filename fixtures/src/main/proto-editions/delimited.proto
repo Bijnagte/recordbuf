@@ -1,0 +1,49 @@
+// The group encoding: every message field of the file is between a start and an end tag, well-known
+// types included, unless it says otherwise. Maps never are.
+edition = "2023";
+
+package bijnagte.recordbuf.fixture.delimited;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option features.message_encoding = DELIMITED;
+option java_package = "bijnagte.recordbuf.fixture.delimited";
+option java_multiple_files = true;
+
+message Node {
+  string name = 1;
+  Node left = 2;
+  Node right = 3 [features.message_encoding = LENGTH_PREFIXED];
+  repeated int32 numbers = 4;
+}
+
+message Groups {
+  // Named like a proto2 group: protobuf-java names its accessors after the type.
+  message InnerData {
+    int32 x = 1;
+  }
+
+  Node one = 1;
+  repeated Node many = 2;
+  Node prefixed = 3 [features.message_encoding = LENGTH_PREFIXED];
+  repeated Node many_prefixed = 4 [features.message_encoding = LENGTH_PREFIXED];
+  InnerData innerdata = 5;
+  map<string, Node> by_name = 6;
+  oneof choice {
+    Node picked = 7;
+    google.protobuf.Timestamp picked_at = 8;
+    string text = 9;
+  }
+  google.protobuf.Timestamp at = 10;
+  repeated google.protobuf.Duration durations = 11;
+  google.protobuf.Int64Value wrapped = 12;
+  google.protobuf.FieldMask mask = 13;
+  google.protobuf.Struct dynamic = 14;
+  repeated google.protobuf.Value values = 15;
+  // A tag of more than one byte.
+  Node far = 2000;
+}

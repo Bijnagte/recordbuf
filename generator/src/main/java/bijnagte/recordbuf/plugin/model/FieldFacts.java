@@ -2,8 +2,10 @@ package bijnagte.recordbuf.plugin.model;
 
 import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
+import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,6 +19,11 @@ import org.jspecify.annotations.Nullable;
  * @param required whether a message without the field is invalid
  * @param closedEnum whether a number the enum lacks is no value of the field at all: it does not
  *     replace the value the field has. For a map this is about its values
+ * @param delimited whether a message field is in the group encoding: between a start and an end
+ *     tag, without a length
+ * @param groupName the name of the field's type when protobuf-java names the accessors after it
+ *     instead of the field, else null: for a group declared like a proto2 one, whose field has the
+ *     name of its type in lower case
  * @param declaredDefault the default the schema declares, or null when it declares none: an {@code
  *     Integer}, {@code Long}, {@code Float}, {@code Double}, {@code Boolean}, {@code String},
  *     {@code ByteString} or {@link EnumConstant}
@@ -26,6 +33,8 @@ public record FieldFacts(
     boolean unpacked,
     boolean required,
     boolean closedEnum,
+    boolean delimited,
+    @Nullable String groupName,
     @Nullable Object declaredDefault) {
 
   /** The enum constant a declared default names, by its Java name. */
@@ -36,7 +45,7 @@ public record FieldFacts(
 
   /** The facts a proto3 field can have. */
   public FieldFacts(boolean presence, boolean unpacked) {
-    this(presence, unpacked, false, false, null);
+    this(presence, unpacked, false, false, false, null, null);
   }
 
   static FieldFacts of(FieldDescriptor field) {
@@ -48,7 +57,20 @@ public record FieldFacts(
         field.isRequired(),
         value.getJavaType() == FieldDescriptor.JavaType.ENUM
             && value.legacyEnumFieldTreatedAsClosed(),
+        field.getType() == FieldDescriptor.Type.GROUP,
+        groupName(field),
         field.hasDefaultValue() ? declaredDefault(field.getDefaultValue()) : null);
+  }
+
+  private static @Nullable String groupName(FieldDescriptor field) {
+    if (field.getType() != FieldDescriptor.Type.GROUP) {
+      return null;
+    }
+    Descriptor type = field.getMessageType();
+    boolean declaredWithTheField =
+        type.getContainingType() == field.getContainingType()
+            && type.getName().toLowerCase(Locale.ROOT).equals(field.getName());
+    return declaredWithTheField ? type.getName() : null;
   }
 
   private static Object declaredDefault(Object value) {
@@ -58,21 +80,6 @@ public record FieldFacts(
       case Integer _, Long _, Float _, Double _, Boolean _, String _, ByteString _ -> value;
       default -> throw new IllegalStateException("not a default value: " + value.getClass());
     };
-  }
-
-  /**
-   * Fails for a field with a setting that recordbuf does not model yet. Its records would lose or
-   * change data without a word.
-   */
-  static void requireSupported(FieldDescriptor field) {
-    if (field.getType() == FieldDescriptor.Type.GROUP) {
-      throw new IllegalArgumentException(
-          field.getFile().getName()
-              + ": field "
-              + field.getFullName()
-              + " uses the group encoding (message_encoding = DELIMITED), which recordbuf does not"
-              + " support yet");
-    }
   }
 
   /**

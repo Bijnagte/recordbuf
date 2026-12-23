@@ -25,6 +25,33 @@ final class Groups {
     return bytes.toByteArray();
   }
 
+  /**
+   * A stream with the contents of the group that is next on {@code in}, after its start tag {@code
+   * tag}, in the form of a length-delimited value: a length and that many bytes. What reads a
+   * nested message or a well-known type from its length on can then read a group too.
+   */
+  static CodedInputStream asDelimited(CodedInputStream in, int tag) throws IOException {
+    byte[] group = capture(in, tag);
+    int length = group.length - CodedOutputStream.computeUInt32SizeNoTag(tag);
+    byte[] prefix = new byte[CodedOutputStream.computeUInt32SizeNoTag(length)];
+    CodedOutputStream.newInstance(prefix).writeUInt32NoTag(length);
+    return CodedInputStream.newInstance(Wire.concat(prefix, group), 0, prefix.length + length);
+  }
+
+  /** Writes what {@code value} writes as one length-delimited field as a group instead. */
+  static void write(CodedOutputStream out, int field, Wire.FieldWriter value) throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    CodedOutputStream buffer = CodedOutputStream.newInstance(bytes);
+    value.write(buffer);
+    buffer.flush();
+    CodedInputStream in = CodedInputStream.newInstance(bytes.toByteArray());
+    Wire.readTag(in);
+    int length = in.readRawVarint32();
+    out.writeTag(field, WireType.START_GROUP.code());
+    out.writeRawBytes(in.readRawBytes(length));
+    out.writeTag(field, WireType.END_GROUP.code());
+  }
+
   /** Reads past the group whose start tag is {@code tag}. */
   static void skip(CodedInputStream in, int tag) throws IOException {
     copy(in, null, Wire.tagFieldNumber(tag), DecodeScope.remainingDepth());
