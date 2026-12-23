@@ -135,7 +135,7 @@ class ViewEmissionTest {
   void aViewRecordImplementsItsInterfaceAndReturnsItself() {
     String flat = oneLine(source("shop/PetId.java"));
 
-    assertTrue(flat.contains(") implements PetIdView, ProtobufMessage {"), flat);
+    assertTrue(flat.contains(") implements PetIdView, ProtobufMessage, EnumChecks<"), flat);
     assertTrue(flat.contains("@Override public PetId toPetId() { return this; }"), flat);
   }
 
@@ -143,7 +143,7 @@ class ViewEmissionTest {
   void aNestedViewRecordImplementsItsNestedInterface() {
     String flat = oneLine(source("shop/Outer.java"));
 
-    assertTrue(flat.contains(") implements Outer.InnerView, ProtobufMessage {"), flat);
+    assertTrue(flat.contains(") implements Outer.InnerView, ProtobufMessage, EnumChecks<"), flat);
     assertTrue(flat.contains("@Override public Inner toInner() { return this; }"), flat);
   }
 
@@ -151,7 +151,7 @@ class ViewEmissionTest {
   void aViewThatFlattensAViewImplementsOnlyItsOwnInterface() {
     String flat = oneLine(source("shop/OrderLineId.java"));
 
-    assertTrue(flat.contains(") implements OrderLineIdView, ProtobufMessage {"), flat);
+    assertTrue(flat.contains(") implements OrderLineIdView, ProtobufMessage, EnumChecks<"), flat);
     assertTrue(
         flat.contains(
             "@Override @JsonProperty(\"order\") public String order() { return orderId.order(); }"),

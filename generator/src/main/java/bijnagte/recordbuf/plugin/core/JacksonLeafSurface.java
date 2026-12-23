@@ -284,7 +284,7 @@ final class JacksonLeafSurface {
    * The type a member's case is tested and built as: the member's own type for an identity case,
    * else its wrapper record.
    */
-  private static TypeRef caseRef(TypeRef.Named recordRef, Oneof oneof, Field member) {
+  static TypeRef caseRef(TypeRef.Named recordRef, Oneof oneof, Field member) {
     return oneof.isIdentity(member) ? member.type() : oneofValueRef(recordRef, oneof, member);
   }
 

@@ -38,8 +38,10 @@ public final class EnumSourceMapping {
    *     self-reference {@code Name} inside {@code Map<Integer, Name>}
    * @param jackson when {@code true} (the file has the Jackson surface) a constant with aliases
    *     carries {@code @JsonAlias} naming them; otherwise the enum stays free of Jackson
+   * @param serde whether the Jackson surface has the Micronaut Serialization shape, which cannot
+   *     use Jackson deserializers
    */
-  public static EnumSpec toSource(Enum proto, String declaringPkg, boolean jackson) {
+  public static EnumSpec toSource(Enum proto, String declaringPkg, boolean jackson, boolean serde) {
     String name = JavaNames.cap(proto.name());
     var selfRef = TypeRef.named(declaringPkg, name);
 
@@ -50,6 +52,15 @@ public final class EnumSourceMapping {
                 GeneratedDocs.type(proto.comment(), J.doc("Enum for the @S0 proto enum.", name)));
     if (proto.deprecated()) {
       result.deprecated();
+    }
+    result.implement(TypeRefs.PROTOBUF_ENUM);
+    if (jackson && !serde) {
+      result.annotation(
+          J.annotation(
+              TypeRef.of("tools.jackson.databind.annotation.JsonDeserialize"),
+              J.arg(
+                  "using",
+                  J.classLit(TypeRef.of("bijnagte.recordbuf.json.JsonEnum.Deserializer")))));
     }
     // Re-parsed from the FQN, as before: a nested interface then resolves by its qualified name.
     proto.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
@@ -82,6 +93,7 @@ public final class EnumSourceMapping {
                 .build())
         .method(
             J.method("getNumber")
+                .annotation(Annotation.OVERRIDE)
                 .public_()
                 .returns(TypeRef.Primitive.INT)
                 .body(J.ret("number"))

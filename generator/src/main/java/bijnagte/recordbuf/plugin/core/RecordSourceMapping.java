@@ -108,7 +108,7 @@ public final class RecordSourceMapping {
     }
     // Nested enums, each with its full core and BY_NUMBER reverse-lookup cluster.
     for (Enum e : m.nestedEnums()) {
-      result.nested(EnumSourceMapping.toSource(e, pkg, jackson));
+      result.nested(EnumSourceMapping.toSource(e, pkg, jackson, false));
     }
     // Oneof groups: each contributes one @Nullable record component and one nested sealed
     // interface (the per-member value records live inside it).
@@ -202,6 +202,7 @@ public final class RecordSourceMapping {
     if (withCodec) {
       result.implement(TypeRefs.PROTOBUF_MESSAGE);
     }
+    result.implement(TypeRefs.ENUM_CHECKS.withGenerics(recordRef));
     if (jackson) {
       requireFreeExtrasProperty(m, sourceName);
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
@@ -232,7 +233,7 @@ public final class RecordSourceMapping {
       result.component(c);
     }
     for (Enum e : m.nestedEnums()) {
-      result.nested(EnumSourceMapping.toSource(e, recordRef.pkg(), jackson));
+      result.nested(EnumSourceMapping.toSource(e, recordRef.pkg(), jackson, micronautSerde));
     }
     // Nested messages: each is emitted as an inner record, by recursion.
     List<String> nestedRefs = Stream.concat(refEnclosing.stream(), Stream.of(m.name())).toList();
@@ -386,6 +387,7 @@ public final class RecordSourceMapping {
                 .body(J.ret("new @N0.Builder(this)", m.type().shortName()))
                 .build());
     Unrecognized.accessors(m).forEach(result::method);
+    result.method(Unrecognized.collect(m, recordRef));
     if (withCodec) {
       result
           .method(

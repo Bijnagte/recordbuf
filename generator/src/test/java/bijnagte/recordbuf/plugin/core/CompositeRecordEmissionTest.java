@@ -51,7 +51,8 @@ class CompositeRecordEmissionTest {
   void aCompositeImplementsTheInterfacesOfItsRequiredViewsOnly() {
     String flat = petSource(generateShop(shop()));
 
-    assertTrue(flat.contains(") implements PetIdView, PetDataView, ProtobufMessage {"), flat);
+    assertTrue(
+        flat.contains(") implements PetIdView, PetDataView, ProtobufMessage, EnumChecks<"), flat);
     assertFalse(flat.contains("PetMetadataView"), flat);
   }
 
@@ -115,7 +116,7 @@ class CompositeRecordEmissionTest {
   void aViewOfAViewDelegatesThroughTheInnerViewsOwnAccessors() {
     String flat = record(generateShop(shop()), "OrderLine");
 
-    assertTrue(flat.contains(") implements OrderLineIdView, ProtobufMessage {"), flat);
+    assertTrue(flat.contains(") implements OrderLineIdView, ProtobufMessage, EnumChecks<"), flat);
     assertTrue(
         flat.contains(
             "@Override @JsonProperty(\"order\") public String order() { return orderLineId.order(); }"),
@@ -136,7 +137,7 @@ class CompositeRecordEmissionTest {
   void aNullableViewInsideARequiredViewKeepsItsLeavesNullable() {
     String flat = record(generateShop(shop()), "Listing");
 
-    assertTrue(flat.contains(") implements PetSummaryView, ProtobufMessage {"), flat);
+    assertTrue(flat.contains(") implements PetSummaryView, ProtobufMessage, EnumChecks<"), flat);
     assertTrue(
         flat.contains(
             "@Override @JsonProperty(\"version\") @Nullable public Long version() { return summary.version(); }"),
@@ -165,7 +166,7 @@ class CompositeRecordEmissionTest {
     String flat = record(generateShop(shop()), "Outer");
 
     assertTrue(flat.contains("record Sibling("), flat);
-    assertTrue(flat.contains(") implements Outer.InnerView, ProtobufMessage {"), flat);
+    assertTrue(flat.contains(") implements Outer.InnerView, ProtobufMessage, EnumChecks<"), flat);
     assertTrue(
         flat.contains(
             "@Override @JsonProperty(\"label\") public String label() { return inner.label(); }"),
@@ -273,7 +274,8 @@ class CompositeRecordEmissionTest {
     String flat = petSource(generateShop(shop(pet().setOptions(options))));
 
     assertTrue(
-        flat.contains(") implements Marker, PetIdView, PetDataView, ProtobufMessage {"), flat);
+        flat.contains(") implements Marker, PetIdView, PetDataView, ProtobufMessage, EnumChecks<"),
+        flat);
   }
 
   @Test

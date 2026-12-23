@@ -178,6 +178,9 @@ records can read, so it is slightly wider than what they write: a timestamp also
 
 ## The failure shape
 
+An enum is written as its constant's name. A read also accepts its number, as proto3 JSON does, and rejects
+a name or number the enum does not have.
+
 Jackson stops at the first error. `JsonViolations` (in `recordbuf-json`) turns a field-level failure
 into the same `ConstraintViolationException` that wire decode and the constructor throw, with the
 JSON property path:

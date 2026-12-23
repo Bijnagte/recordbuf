@@ -122,6 +122,32 @@ if (order.statusUnrecognized() != null) {
 
 The accessor ends in an underscore when a field has its name.
 
+`order.unrecognizedEnums()` lists them all, those of nested messages included, each with its path, such as
+`items[2].status = 99`.
+
+### Rejecting them in the service that owns the schema
+
+Passing a value on is right for a service in the middle. The service that owns the schema has no newer
+version to wait for, so an unknown value is invalid input there. It says so where it reads a message:
+
+```java
+Order order = Order.fromBytes(bytes).requireRecognizedEnums();
+```
+
+This throws the `RecordViolationException` that a missing `not_null` field throws, with one violation per
+value: `items[2].status: unknown value 99, expected one of …`. For gRPC, one interceptor from
+`recordbuf-grpc` checks every request and answers `INVALID_ARGUMENT` before your service sees it:
+
+```java
+ServerBuilder.forPort(port).intercept(new RequireRecognizedEnums()).addService(orders);
+```
+
+JSON needs neither: a name or number the enum does not have already fails the read, and
+`JsonViolations.from` gives the same violation.
+
+Deploy the owner before anyone sends a new constant, or it rejects the value.
+
+
 Setting the field replaces the number: after `order.toBuilder().status(SHIPPED).build()` every reader sees
 `SHIPPED`. The same goes for setting a oneof that had an unknown enum member, and for giving a map key
 another value or removing it. Two cases keep the number:

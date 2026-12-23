@@ -1,6 +1,9 @@
 package bijnagte.recordbuf.runtime;
 
+import bijnagte.recordbuf.runtime.validation.RecordPath;
+import bijnagte.recordbuf.runtime.validation.RecordViolation;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
+import bijnagte.recordbuf.runtime.validation.ViolationCollector;
 import com.google.protobuf.CodedInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -9,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -126,6 +130,85 @@ public final class UnrecognizedEnums {
       return EnumEntry.readBody(CodedInputStream.newInstance(wire, content, end - content), key);
     } catch (IOException | RecordViolationException e) {
       return null;
+    }
+  }
+
+  /** Throws the unrecognized values of a record as violations; see {@link EnumChecks}. */
+  static void require(EnumChecks<?> record) {
+    ViolationCollector violations = null;
+    for (UnrecognizedEnum e : record.unrecognizedEnums()) {
+      violations =
+          ViolationCollector.add(
+              violations,
+              record.getClass(),
+              e.path(),
+              e.message(),
+              RecordViolation.UNRECOGNIZED_ENUM_TEMPLATE,
+              e.value());
+    }
+    ViolationCollector.throwIfAny(violations);
+  }
+
+  /**
+   * Gathers the unrecognized values of a record. Generated code calls it once per enum field and
+   * per field that can hold a message with one.
+   */
+  public static final class Collector {
+
+    private final List<UnrecognizedEnum> found = new ArrayList<>();
+
+    Collector() {}
+
+    List<UnrecognizedEnum> values() {
+      return Collections.unmodifiableList(found);
+    }
+
+    /** A singular field or oneof member; {@code number} is null when it was understood. */
+    public void number(String field, Class<? extends Enum<?>> type, @Nullable Integer number) {
+      if (number != null) {
+        found.add(new UnrecognizedEnum(RecordPath.property(field), number, type));
+      }
+    }
+
+    /** A repeated field, with the numbers its list leaves out. */
+    public void numbers(String field, Class<? extends Enum<?>> type, List<Integer> numbers) {
+      for (Integer number : numbers) {
+        number(field, type, number);
+      }
+    }
+
+    /** A map with enum values, with the unrecognized number of each key that has one. */
+    public void entries(String field, Class<? extends Enum<?>> type, Map<?, Integer> entries) {
+      entries.forEach((key, number) ->
+          found.add(new UnrecognizedEnum(RecordPath.root().underKey(field, key), number, type)));
+    }
+
+    /** A message field, or a oneof member that is a message; null when it is not set. */
+    public void message(String field, @Nullable Object message) {
+      nested(message, inner -> inner.under(field));
+    }
+
+    /** A repeated message field. */
+    public void messages(String field, List<?> messages) {
+      int i = 0;
+      for (Object message : messages) {
+        int index = i++;
+        nested(message, inner -> inner.underIndex(field, index));
+      }
+    }
+
+    /** A map with message values. */
+    public void messageValues(String field, Map<?, ?> messages) {
+      messages.forEach((key, message) -> nested(message, inner -> inner.underKey(field, key)));
+    }
+
+    /** A record of an earlier generator has no such check, and is passed over. */
+    private void nested(@Nullable Object message, UnaryOperator<RecordPath> prefix) {
+      if (message instanceof EnumChecks<?> record) {
+        for (UnrecognizedEnum e : record.unrecognizedEnums()) {
+          found.add(e.at(prefix.apply(e.path())));
+        }
+      }
     }
   }
 }

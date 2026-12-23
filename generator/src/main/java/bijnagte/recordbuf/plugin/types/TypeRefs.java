@@ -25,6 +25,11 @@ public final class TypeRefs {
   public static final TypeRef SIZE_CACHE = TypeRef.of("bijnagte.recordbuf.runtime.SizeCache");
   public static final TypeRef UNRECOGNIZED_ENUMS =
       TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums");
+  public static final TypeRef UNRECOGNIZED_ENUMS_COLLECTOR =
+      TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector");
+  public static final TypeRef.Named ENUM_CHECKS =
+      TypeRef.named("bijnagte.recordbuf.runtime", "EnumChecks");
+  public static final TypeRef PROTOBUF_ENUM = TypeRef.of("bijnagte.recordbuf.runtime.ProtobufEnum");
   public static final TypeRef ENUM_ENTRY = TypeRef.of("bijnagte.recordbuf.runtime.EnumEntry");
   public static final TypeRef MAP_KEY = TypeRef.of("bijnagte.recordbuf.runtime.MapKey");
   public static final TypeRef RUNTIME_API = TypeRef.of("bijnagte.recordbuf.runtime.RuntimeApi");

@@ -14,12 +14,14 @@ import java.util.Objects;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.CodecDefaults;
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.UnrecognizedEnums;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -52,7 +54,7 @@ public record PetData(
     @JsonIgnore @JsonProperty("kind$") @Nullable Kind kind,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements PetDataView, ProtobufMessage {
+    implements PetDataView, ProtobufMessage, EnumChecks<PetData> {
 // --8<-- [end:record]
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
@@ -99,6 +101,20 @@ public record PetData(
   @Nullable
   public Integer statusUnrecognized() {
     return UnrecognizedEnums.number(unknownFields, 5);
+  }
+
+  @Override
+  public void collectUnrecognized(Collector found) {
+    found.number("status", PetStatus.class, statusUnrecognized());
+    if (kind instanceof Dog m$) {
+      found.message("dog", m$);
+    }
+    if (kind instanceof Cat m$) {
+      found.message("cat", m$);
+    }
+    if (kind instanceof Bird m$) {
+      found.message("bird", m$);
+    }
   }
 
   public static PetData fromBytes(byte[] in) throws IOException {

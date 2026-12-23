@@ -17,11 +17,13 @@ import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -57,7 +59,7 @@ public record Pet(
     @JsonIgnore @NotNull PetMetadata metadata,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements Priced, PetIdView, PetDataView, PetMetadataView, ProtobufMessage {
+    implements Priced, PetIdView, PetDataView, PetMetadataView, ProtobufMessage, EnumChecks<Pet> {
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
    * builder, the JSON creator and decode): a null non-nullable or not_null component is a
@@ -89,6 +91,13 @@ public record Pet(
 
   public Builder toBuilder() {
     return new Pet.Builder(this);
+  }
+
+  @Override
+  public void collectUnrecognized(Collector found) {
+    found.message("petId", petId);
+    found.message("data", data);
+    found.message("metadata", metadata);
   }
 
   public static Pet fromBytes(byte[] in) throws IOException {
