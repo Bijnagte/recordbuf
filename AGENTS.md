@@ -333,6 +333,10 @@ details. Rules:
   the native suite an Avro version is also the version of the `avro-compiler` the generator runs). CI runs `oldest` on every change
   (`build.yml`) and the newest releases weekly (`compat.yml`). Do not raise an `oldest-*` version in the catalog
   without asking: it drops support. Library and generated code must not use an API newer than those versions.
+- Public API of runtime, json, avro, graphql and grpc against the last release: `./gradlew apiCheck` (japicmp; part of
+  `check`). A removed or changed member breaks libraries whose records an earlier release generated, so keep the old
+  member. An intended break needs a line with its reason in `config/api/accepted-breaks.txt`; ask first. After a
+  release, set `api-baseline` in the catalog to it and remove the lines the check then rejects.
 - Missing golden seeding (writes missing only, never overwrites):
   `./gradlew :recordbuf-fixtures-native:seedGoldens`
 - Coverage report: `./gradlew :recordbuf-fixtures-direct:jacocoTestReport` / `:recordbuf-fixtures-native:jacocoTestReport` (also `:recordbuf-generator:` and `:recordbuf-codegen:`)
@@ -396,6 +400,7 @@ details. Rules:
   runs `./gradlew build`, stages with `publishAllPublicationsToStagingRepository`, then uploads with
   `:recordbuf-generator:jreleaserDeploy`. All modules go up as ONE deployment, which waits in the Central Portal until
   someone clicks Publish (`stage = UPLOAD`). Central never overwrites a version, so a bad release needs a new version.
+  Afterwards raise `api-baseline` in `gradle/libs.versions.toml` to the release, so `apiCheck` compares with it.
 - **No third-party publishing plugin besides JReleaser.** The root `build.gradle.kts` applies Gradle's built-in
   `maven-publish` to the `publishedModules` set (POM, sources and javadoc jars, a `staging` repository at
   `build/staging-deploy`). JReleaser (`deploy.maven.mavenCentral.sonatype` + `signing`, in `generator/build.gradle.kts`)

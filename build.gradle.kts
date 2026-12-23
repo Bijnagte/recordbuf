@@ -398,6 +398,100 @@ tasks.register("compatTest") {
     project(path) { tasks.withType<Test>().configureEach { mustRunAfter(compatVersions) } }
 }
 
+// The public API of the libraries against the last release (`api-baseline` in the catalog). A library with generated
+// records was compiled against the runtime of its day, so a member that goes away breaks it when an app upgrades.
+// Part of `check`; `./gradlew apiCheck` runs it alone. An intended break goes in config/api/accepted-breaks.txt.
+val apiBaseline = libs.versions.api.baseline.get()
+val japicmp =
+    configurations.create("japicmp") {
+        isCanBeConsumed = false
+        isTransitive = false
+    }
+val apiReports = layout.buildDirectory.dir("reports/api")
+
+repositories { mavenCentral() }
+
+// The jar with its libraries inside: this project applies no Java plugin that could choose between their variants.
+dependencies { japicmp(libs.japicmp) { artifact { classifier = "jar-with-dependencies" } } }
+
+val apiCheck =
+    tasks.register("apiCheck") {
+        group = "verification"
+        description = "Fails when a library is not binary compatible with the last release ($apiBaseline)."
+        val accepted = file("config/api/accepted-breaks.txt")
+        val reports = apiReports
+        inputs.file(accepted)
+        doLast {
+            // japicmp's last line lists them: "...: <member>:<KIND>,<member>:<KIND>"; a member may have commas itself.
+            val found =
+                reports.get().asFile.listFiles { f -> f.name.endsWith(".txt") }.orEmpty().sorted().flatMap { report ->
+                    val text = report.readText()
+                    if ("Comparing" !in text) throw GradleException("japicmp did not run; see $report")
+                    val list = text.lineSequence().firstOrNull { it.startsWith("E: ") }?.substringAfter("incompatibility: ") ?: ""
+                    Regex("""(.+?:[A-Z_]+)(?:,|$)""").findAll(list).map { it.groupValues[1] }.toList()
+                }.toSet()
+            val allowed = accepted.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+            val problems = mutableListOf<String>()
+            if ((found - allowed).isNotEmpty()) {
+                problems +=
+                    "These changes break code compiled against $apiBaseline. Keep the old member, or add the line to $accepted " +
+                        "with the reason:\n" + (found - allowed).joinToString("\n") { "  $it" }
+            }
+            if ((allowed - found).isNotEmpty()) {
+                problems += "Remove these lines from $accepted; they no longer apply:\n" + (allowed - found).joinToString("\n") { "  $it" }
+            }
+            if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n") + "\nDetails: ${reports.get().asFile}")
+        }
+    }
+tasks.named("check") { dependsOn(apiCheck) }
+
+listOf("runtime", "json", "avro", "graphql", "grpc").forEach { module ->
+    // Resolved here in the root: in the module itself, Gradle would take the project for its own released coordinates.
+    val released =
+        configurations.create("${module}ApiBaseline") {
+            isCanBeConsumed = false
+            isTransitive = false
+        }
+    dependencies.add(released.name, "io.github.bijnagte.recordbuf:recordbuf-$module:$apiBaseline")
+    val current =
+        configurations.create("${module}ApiCurrent") {
+            isCanBeConsumed = false
+            isTransitive = false
+            attributes {
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+            }
+        }
+    dependencies.add(current.name, dependencies.project(mapOf("path" to ":recordbuf-$module")))
+    val report = apiReports.map { it.file("$module.txt") }
+    val compare =
+        tasks.register<JavaExec>("compare${module.replaceFirstChar { it.uppercase() }}Api") {
+            description = "Compares the public API of recordbuf-$module with $apiBaseline."
+            classpath = japicmp
+            mainClass = "japicmp.JApiCmp"
+            inputs.files(released, current)
+            outputs.file(report)
+            // The exit code says only that there is an incompatibility; apiCheck decides which ones count.
+            isIgnoreExitValue = true
+            argumentProviders.add(
+                CommandLineArgumentProvider {
+                    listOf(
+                        "-o", released.singleFile.path,
+                        "-n", current.singleFile.path,
+                        "--ignore-missing-classes", "--only-incompatible", "--error-on-binary-incompatibility",
+                    )
+                },
+            )
+            doFirst {
+                val out = report.get().asFile.outputStream()
+                standardOutput = out
+                errorOutput = out
+            }
+            doLast { standardOutput.close() }
+        }
+    apiCheck { dependsOn(compare) }
+}
+
 // The Maven plugin (maven-plugin/) is a standalone Maven build: its plugin descriptor is generated by Maven, so it is
 // built through its own wrapper, like the samples. It runs the generator from the local Maven repository (its plugin
 // dependency), so the published modules are installed there first, at this build's version.

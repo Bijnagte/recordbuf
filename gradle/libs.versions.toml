@@ -25,6 +25,9 @@ google-java-format = "2.0.0"   # latest (pulled from the catalog by build.gradle
                                 # empty annotation parens, single-lambda parens) are ON
                                 # -- the `.cleanup(false)` opt-out is NOT set here.
 protobuf          = "4.36.2"
+japicmp           = "1.0.0"
+# The release whose public API the libraries must still offer (see apiCheck in build.gradle.kts). Raise it after a release.
+api-baseline      = "0.6.0"
 # The oldest versions the libraries support: `-Pcompat=oldest` runs the suite on them (see compatTest in build.gradle.kts).
 oldest-protobuf   = "3.25.8"
 oldest-avro       = "1.11.4"
@@ -145,6 +148,8 @@ grpc-bom          = { group = "io.grpc", name = "grpc-bom", version.ref = "grpc"
 json-schema-validator = { group = "com.networknt", name = "json-schema-validator", version.ref = "json-schema-validator" }
 junit-jupiter       = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
+# Compares the public API of two jars (apiCheck in build.gradle.kts). Run as a tool, on no classpath of ours.
+japicmp = { module = "com.github.siom79.japicmp:japicmp", version.ref = "japicmp" }
 
 [bundles]
 test = ["junit-jupiter", "junit-platform-launcher"]
