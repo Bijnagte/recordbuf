@@ -1,0 +1,65 @@
+{
+  "retries" : {
+    "int" : 3
+  },
+  "low" : {
+    "long" : 0
+  },
+  "high" : {
+    "long" : -1
+  },
+  "bits" : {
+    "int" : 1
+  },
+  "ratio" : {
+    "float" : 0.0
+  },
+  "not_a_number" : {
+    "float" : 2.0
+  },
+  "endless" : {
+    "double" : 1.0
+  },
+  "below" : {
+    "double" : 2.0
+  },
+  "tiny" : {
+    "double" : 3.0
+  },
+  "on" : {
+    "boolean" : false
+  },
+  "text" : {
+    "string" : ""
+  },
+  "raw" : {
+    "bytes" : "\u0001"
+  },
+  "closed" : {
+    "string" : "CLOSED_ZERO"
+  },
+  "open" : {
+    "string" : "OPEN_ZERO"
+  },
+  "from_one" : {
+    "string" : "FROM_ONE"
+  },
+  "id" : {
+    "string" : "00000000-0000-0000-0000-000000000001"
+  },
+  "undeclared" : {
+    "int" : 4
+  },
+  "retries_or_default" : {
+    "string" : "r"
+  },
+  "choice" : {
+    "bijnagte.recordbuf.fixture.legacy.RecordbufOneofValue" : {
+      "tag" : 18,
+      "value" : {
+        "int" : 2
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

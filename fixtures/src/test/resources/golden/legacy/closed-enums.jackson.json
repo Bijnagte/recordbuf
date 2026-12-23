@@ -1,0 +1,12 @@
+{
+  "one" : "CLOSED_ZERO",
+  "many" : [ "CLOSED_TWO", "CLOSED_ZERO" ],
+  "byName" : {
+    "k" : "CLOSED_ZERO"
+  },
+  "fromOne" : "FROM_THREE",
+  "fromOnes" : [ "FROM_ONE", "FROM_THREE" ],
+  "open" : "OPEN_FIVE",
+  "choice" : "picked",
+  "picked" : "CLOSED_ONE"
+}

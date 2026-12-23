@@ -77,18 +77,11 @@ class SchemaShapeTest {
   @Test
   void aSettingThatIsNotSupportedYetFailsWithTheFieldsName() {
     assertFieldFails(
-        field -> features(field).setFieldPresence(FeatureSet.FieldPresence.LEGACY_REQUIRED),
-        "is required");
-    assertFieldFails(field -> field.setDefaultValue("3"), "declares a default value");
-    assertFieldFails(
         field -> {
           field.setType(FieldDescriptorProto.Type.TYPE_MESSAGE).setTypeName(".p.M");
           features(field).setMessageEncoding(FeatureSet.MessageEncoding.DELIMITED);
         },
         "uses the group encoding");
-    assertFieldFails(
-        field -> field.setType(FieldDescriptorProto.Type.TYPE_ENUM).setTypeName(".p.Closed"),
-        "has a closed enum");
   }
 
   private static FeatureSet.Builder features(FieldDescriptorProto.Builder field) {

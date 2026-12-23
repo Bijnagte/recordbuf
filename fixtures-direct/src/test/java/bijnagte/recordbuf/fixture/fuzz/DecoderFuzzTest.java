@@ -10,6 +10,7 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
+import com.google.protobuf.UnknownFieldSet;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -107,7 +108,15 @@ class DecoderFuzzTest {
     }
     try {
       byte[] encoded = (byte[]) codec.encode().invoke(decoded);
-      return rejection(codec.reference(), encoded) == null ? null : "encodes an invalid message";
+      if (rejection(codec.reference(), encoded) != null) {
+        return "encodes an invalid message";
+      }
+      return codec.name().equals("ClosedEnums")
+              && rejection == null
+              && !withoutMaps(codec.reference(), message)
+                  .equals(withoutMaps(codec.reference(), encoded))
+          ? "changes the value of a message with closed enums"
+          : null;
     } catch (InvocationTargetException e) {
       return "threw on encode " + withoutNumbers(e.getCause());
     }
@@ -166,6 +175,26 @@ class DecoderFuzzTest {
       return null;
     } catch (InvalidProtocolBufferException e) {
       return String.valueOf(e.getMessage());
+    }
+  }
+
+  /**
+   * What protobuf-java reads, without the maps: of a key that has a known value and a number the
+   * enum lacks, recordbuf writes only the value, and protobuf-java keeps the number too.
+   */
+  private static Message withoutMaps(Message reference, byte[] message) {
+    try {
+      Message.Builder builder = reference.newBuilderForType().mergeFrom(message);
+      UnknownFieldSet.Builder unknown = builder.getUnknownFields().toBuilder();
+      for (FieldDescriptor field : reference.getDescriptorForType().getFields()) {
+        if (field.isMapField()) {
+          builder.clearField(field);
+          unknown.clearField(field.getNumber());
+        }
+      }
+      return builder.setUnknownFields(unknown.build()).build();
+    } catch (InvalidProtocolBufferException e) {
+      throw new IllegalStateException(e);
     }
   }
 

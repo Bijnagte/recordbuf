@@ -71,13 +71,15 @@ final class EnumCodec implements FieldCodec {
   @Override
   public Case decodeValueCase(Field f, RawExpr held, Function<RawExpr, Element> assign) {
     // A number no constant has stays in the unknown-field carrier, so it re-emits on encode. It
-    // replaces the member read before it, as any member does.
+    // replaces the member read before it, as any member does, unless the enum is closed.
+    Element keep = J.expr("unknown.addVarint(@L0, _n)", f.number());
     return J.caseArm(
         String.valueOf(f.number()),
         J.local(TypeRef.Primitive.INT, "_n", "in.readEnum()"),
         J.var("_e", "@T0.forNumberOrNull(_n)", f.type()),
         J.ifThen("_e == null")
-            .body(J.expr("unknown.addVarint(@L0, _n)", f.number()), assign.apply(J.raw("null")))
+            .body(
+                f.facts().closedEnum() ? List.of(keep) : List.of(keep, assign.apply(J.raw("null"))))
             .else_(assign.apply(J.raw("_e")))
             .build());
   }
@@ -143,6 +145,16 @@ final class EnumCodec implements FieldCodec {
   private static Case emitEnumDecodeCase(Field f) {
     int num = f.number();
     String local = CodecTraits.local(f.javaName());
+    if (f.facts().closedEnum()) {
+      return J.caseArm(
+          String.valueOf(num),
+          J.expr(
+              "@N0 = @T1.closedEnum(unknown, @L2, in.readEnum(), @T3::forNumberOrNull, @N0)",
+              local,
+              TypeRefs.WIRE,
+              num,
+              f.elementType()));
+    }
     // A number no constant has stays in the unknown-field carrier, so it re-emits on encode.
     return J.caseArm(
         String.valueOf(num),

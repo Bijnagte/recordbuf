@@ -386,6 +386,7 @@ public final class RecordSourceMapping {
                 .returns(recordRef.sub("Builder"))
                 .body(J.ret("new @N0.Builder(this)", m.type().shortName()))
                 .build());
+    DeclaredDefaults.accessors(m, recordRef).forEach(result::method);
     Unrecognized.accessors(m).forEach(result::method);
     result.method(Unrecognized.collect(m, recordRef));
     result.method(Unrecognized.rewrite(m, recordRef));
@@ -488,10 +489,7 @@ public final class RecordSourceMapping {
     if (!jackson) {
       return;
     }
-    comp.annotation(
-        J.annotation(
-            TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
-            J.arg(null, f.jsonName())));
+    comp.annotation(JacksonLeafSurface.jsonProperty(f, micronautSerde));
     comp.annotations(JacksonLeafSurface.jsonAliases(f));
     if (f.type() instanceof TypeRef.Primitive && !micronautSerde) {
       // A missing or null primitive is its proto3 default (0 / false): Jackson 3 otherwise fails
@@ -1217,10 +1215,11 @@ public final class RecordSourceMapping {
               .returns(builderType)
               .param(J.param(recordRef.sub(oneof.ifaceName()), compName, Annotation.NULLABLE))
               .body(J.expr("this.@N0 = @N0", compName));
-      if (hasEnumMember(oneof)) {
+      if (!enumMembers(oneof).isEmpty()) {
         setter.body(
             J.expr(
-                "this.unknownFields = this.unknownFields.withoutVarints(@E0)", enumNumbers(oneof)));
+                "this.unknownFields = this.unknownFields.withoutVarints(@E0)",
+                numbers(enumMembers(oneof))));
       }
       builderClz.method(setter.body(J.ret("this")).build());
     }
@@ -1415,6 +1414,9 @@ public final class RecordSourceMapping {
     List<Element> out = new ArrayList<>();
     for (Field f : m.fields()) {
       if (isSingularEnum(f)) {
+        if (f.facts().closedEnum()) {
+          continue; // The number is no value of the field, so it does not compete with one.
+        }
         out.add(
             J.ifThen(f.isNullable() ? "@N0 != null" : "@N0.getNumber() != 0", f.javaName())
                 .body(J.expr("unknownFields = unknownFields.withoutVarints(@L0)", f.number()))
@@ -1424,10 +1426,11 @@ public final class RecordSourceMapping {
       }
     }
     for (Oneof o : m.oneofs()) {
-      if (hasEnumMember(o)) {
+      List<Field> open = enumMembers(o).stream().filter(f -> !f.facts().closedEnum()).toList();
+      if (!open.isEmpty()) {
         out.add(
             J.ifThen("@N0 != null", o.componentName())
-                .body(J.expr("unknownFields = unknownFields.withoutVarints(@E0)", enumNumbers(o)))
+                .body(J.expr("unknownFields = unknownFields.withoutVarints(@E0)", numbers(open)))
                 .build());
       }
     }
@@ -1438,20 +1441,15 @@ public final class RecordSourceMapping {
     return f.shape() instanceof FieldShape.Enum && !f.isRepeated();
   }
 
-  private static boolean hasEnumMember(Oneof o) {
-    return o.members().stream().anyMatch(RecordSourceMapping::isSingularEnum);
+  private static List<Field> enumMembers(Oneof o) {
+    return o.members().stream().filter(RecordSourceMapping::isSingularEnum).toList();
   }
 
-  /** The field numbers of a oneof's enum members, as an argument list. */
-  private static RawExpr enumNumbers(Oneof o) {
-    List<RawExpr> numbers =
-        o.members().stream()
-            .filter(RecordSourceMapping::isSingularEnum)
-            .map(f -> J.raw("@L0", f.number()))
-            .toList();
-    RawExpr all = numbers.getFirst();
-    for (RawExpr number : numbers.subList(1, numbers.size())) {
-      all = J.raw("@E0, @E1", all, number);
+  /** The numbers of {@code fields}, as an argument list. */
+  private static RawExpr numbers(List<Field> fields) {
+    RawExpr all = J.raw("@L0", fields.getFirst().number());
+    for (Field f : fields.subList(1, fields.size())) {
+      all = J.raw("@E0, @L1", all, f.number());
     }
     return all;
   }

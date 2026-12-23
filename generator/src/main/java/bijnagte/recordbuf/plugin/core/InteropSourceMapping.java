@@ -93,7 +93,7 @@ public final class InteropSourceMapping {
     var method = J.method("from").public_().static_().returns(rec).param(ref, "x");
     List<Field> required = m.fields().stream().filter(InteropSourceMapping::isRequired).toList();
     if (!required.isEmpty()) {
-      // A reference without a not_null message is reported here, with the violations the record's
+      // A reference without a not_null value is reported here, with the violations the record's
       // constructor would report, before any local is built. The locals of those fields then never
       // hold null, so the method needs no NullAway suppression.
       method.body(
@@ -101,8 +101,16 @@ public final class InteropSourceMapping {
               .annotation(Annotation.NULLABLE));
       for (Field f : required) {
         String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+        // An open enum can hold a number no constant has, which is no value of a not_null field.
+        RawExpr missing =
+            isEnum(f) && !isClosed(f)
+                ? J.raw(
+                    "!x.has@N0() || @T1.forNumberOrNull(x.get@N0Value()) == null",
+                    cap,
+                    f.elementType())
+                : J.raw("!x.has@N0()", cap);
         method.body(
-            J.ifThen("!x.has@N0()", cap)
+            J.ifThen("@E0", missing)
                 .body(
                     J.expr(
                         "@N0 = @T1.notNull(@N0, @T2.class, @S3)",
@@ -121,7 +129,7 @@ public final class InteropSourceMapping {
     }
     for (Field f : m.fields()) {
       method.body(fromLocal(f));
-      if (isEnum(f) && !f.isRepeated()) {
+      if (isEnum(f) && !f.isRepeated() && !isClosed(f) && !isRequired(f)) {
         // The enum read as absent, or as its default, although the reference holds another number:
         // no constant has it.
         String cap = JavaNames.protobufJavaFieldAccessor(f.name());
@@ -138,7 +146,7 @@ public final class InteropSourceMapping {
     for (Oneof o : m.oneofs()) {
       method.body(emitOneofFrom(o));
       for (Field f : o.members()) {
-        if (isEnum(f)) {
+        if (isEnum(f) && !isClosed(f)) {
           String cap = JavaNames.protobufJavaFieldAccessor(f.name());
           method.body(
               J.ifThen("@N0 == null && x.has@N1()", "_" + o.name(), cap)
@@ -175,13 +183,11 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * Whether {@code f} is a singular message or well-known-type field that carries {@code not_null}:
-   * {@code from} reports its absence up front and reads it unguarded.
+   * Whether {@code f} is a singular field that can be unset in protobuf-java and carries {@code
+   * not_null}: {@code from} reports its absence up front and reads it unguarded.
    */
   private static boolean isRequired(Field f) {
-    return !f.isRepeated()
-        && (f.shape() instanceof FieldShape.Message || f.shape() instanceof FieldShape.Wkt)
-        && CodecTraits.isRequired(f);
+    return !f.isRepeated() && f.isNullable() && CodecTraits.isRequired(f);
   }
 
   private static List<Element> fromLocal(Field f) {
@@ -198,6 +204,26 @@ public final class InteropSourceMapping {
       if (!convertsEntries(map)) {
         // Scalar map: copy the protobuf-java map directly (compatible key/value types)
         out.add(J.var(local, "new @T0<>(x.get@N1Map())", TypeRefs.HASH_MAP, cap));
+      } else if (Unrecognized.isEnumMap(f) && isClosed(f)) {
+        out.add(J.local(f.type(), local, "new @T0<>()", TypeRefs.HASH_MAP));
+        out.add(
+            J.forEachVar("e$", "x.get@N0Map().entrySet()", cap)
+                .body(
+                    J.expr(
+                        "@N0.put(@E1, @T2.forNumber(e$.getValue().getNumber()))",
+                        local,
+                        mapKeyFrom(map),
+                        f.mapValueType()))
+                .build());
+        out.add(
+            J.expr(
+                "@T0.putAbsent(@N1, @T2.fromProto(x.getUnknownFields()), @L3, @E4, @E5)",
+                TypeRefs.UNRECOGNIZED_ENUMS,
+                local,
+                TypeRefs.UNKNOWN_FIELDS,
+                f.number(),
+                Unrecognized.mapKey(f),
+                Unrecognized.absent(f)));
       } else {
         // A message or enum value, or a bytes key or value, converts entry by entry. The local is
         // typed from the model: `var` would infer HashMap<Object, Object> from the diamond.
@@ -241,6 +267,9 @@ public final class InteropSourceMapping {
       }
       return out;
     }
+    if (isEnum(f) && f.isRepeated() && isClosed(f)) {
+      return repeatedFrom(f, J.raw("x.get@N0List()", cap));
+    }
     if (isEnum(f) && f.isRepeated()) {
       // A number no constant has stays out of the list: it rides the carrier instead.
       return List.of(
@@ -269,7 +298,7 @@ public final class InteropSourceMapping {
       return out;
     }
     // Singular scalar / bytes
-    if (f.isNullable()) {
+    if (f.isNullable() && !isRequired(f)) {
       if (formatJavaType(f) != null || isBytes(f)) {
         // A present value converts: a format field's string through the registry, bytes to Bytes.
         out.add(
@@ -320,7 +349,9 @@ public final class InteropSourceMapping {
       // wire.
       return formatParse(formatJavaType, src);
     }
-    return convertFrom(elementShape(f), f.elementType(), src);
+    // protobuf-java hands out a closed enum as its own constant, and an open one by number.
+    return convertFrom(
+        elementShape(f), f.elementType(), isClosed(f) ? J.raw("@E0.getNumber()", src) : src);
   }
 
   /**
@@ -402,6 +433,15 @@ public final class InteropSourceMapping {
    */
   private static RawExpr singularEnumFrom(Field f) {
     String cap = JavaNames.protobufJavaFieldAccessor(f.name());
+    if (isRequired(f)) {
+      return isClosed(f)
+          ? J.raw("@T0.forNumber(x.get@N1().getNumber())", f.elementType(), cap)
+          : J.raw("@T0.forNumber(x.get@N1Value())", f.elementType(), cap);
+    }
+    if (isClosed(f)) {
+      return J.raw(
+          "x.has@N0() ? @T1.forNumber(x.get@N0().getNumber()) : null", cap, f.elementType());
+    }
     return f.isNullable()
         ? J.raw("x.has@N0() ? @T1.forNumberOrNull(x.get@N0Value()) : null", cap, f.elementType())
         : J.raw("@T0.forNumber(x.get@N1Value())", f.elementType(), cap);
@@ -419,7 +459,7 @@ public final class InteropSourceMapping {
             .body(J.var("_b", "@T0.newBuilder()", ref));
     for (Field f : m.fields()) {
       method.body(toStmt(f));
-      if (Unrecognized.isEnumMap(f)) {
+      if (Unrecognized.isEnumMap(f) && !isClosed(f)) {
         // After the map itself, whose value for these keys only stands in for the number.
         method.body(
             J.forEachVar(
@@ -447,7 +487,7 @@ public final class InteropSourceMapping {
       carrier = J.raw("_unknown");
     }
     for (Field f : m.fields()) {
-      if (Unrecognized.isEnumMap(f)) {
+      if (Unrecognized.isEnumMap(f) && !isClosed(f)) {
         carrier =
             J.raw("@T0.withoutEntries(@E1, @L2)", TypeRefs.UNRECOGNIZED_ENUMS, carrier, f.number());
       }
@@ -485,6 +525,16 @@ public final class InteropSourceMapping {
     return false;
   }
 
+  private static boolean isClosed(Field f) {
+    return f.facts().closedEnum();
+  }
+
+  /** Sets or adds a constant of a closed enum, for which protobuf-java has no setter by number. */
+  private static Element putClosed(Field f, RawExpr constant) {
+    return J.expr(
+        "@T0.put(_b, @L1, @E2.getNumber())", TypeRefs.PROTOBUF_JAVA_ENUMS, f.number(), constant);
+  }
+
   private static boolean hasEnumMap(Message m) {
     return m.fields().stream().anyMatch(Unrecognized::isEnumMap);
   }
@@ -498,6 +548,18 @@ public final class InteropSourceMapping {
     if (dynamicWkt(f) != null) {
       return dynamicWktTo(f);
     }
+    if (Unrecognized.isEnumMap(f) && isClosed(f)) {
+      // The entries with an unknown number stay in the unknown fields, where protobuf-java has
+      // them.
+      return J.forEachVar("_e", "@E0.entrySet()", Unrecognized.recognized(f, J.raw("r")))
+          .body(
+              J.expr(
+                  "@T0.put(_b, @L1, @E2, _e.getValue().getNumber())",
+                  TypeRefs.PROTOBUF_JAVA_ENUMS,
+                  f.number(),
+                  mapKeyTo((FieldShape.Map) f.shape())))
+          .build();
+    }
     if (f.shape() instanceof FieldShape.Map map) {
       // An enum value is put by its number, as the protobuf-java map setter takes an int.
       String put = cap + (map.value() instanceof FieldShape.Enum ? "Value" : "");
@@ -508,7 +570,10 @@ public final class InteropSourceMapping {
     if (f.isRepeated()) {
       if (f.isMessage() || isEnum(f) || isBytes(f) || formatJavaType(f) != null) {
         return J.forEachVar("_e", "@E0", src)
-            .body(J.expr("_b.add@N0(@E1)", setterStem(f), valueTo(f, J.raw("_e"))))
+            .body(
+                isEnum(f) && isClosed(f)
+                    ? putClosed(f, J.raw("_e"))
+                    : J.expr("_b.add@N0(@E1)", setterStem(f), valueTo(f, J.raw("_e"))))
             .build();
       }
       return J.expr("_b.addAll@N0(@E1)", cap, src);
@@ -522,7 +587,9 @@ public final class InteropSourceMapping {
       return J.ifThen("@E0 != null", src)
           .body(
               J.var(local, "@E0", src),
-              J.expr("_b.set@N0(@E1)", setterStem(f), valueTo(f, J.raw("@N0", local))))
+              isEnum(f) && isClosed(f)
+                  ? putClosed(f, J.raw("@N0", local))
+                  : J.expr("_b.set@N0(@E1)", setterStem(f), valueTo(f, J.raw("@N0", local))))
           .build();
     }
     return toSetStatement(f, src);
@@ -661,7 +728,8 @@ public final class InteropSourceMapping {
             "x.get@N0Case()", Objects.requireNonNull(JavaNames.protobufJavaAccessor(o.name())));
     for (Field f : o.members()) {
       String cap = JavaNames.protobufJavaFieldAccessor(f.name());
-      RawExpr read = isEnum(f) ? J.raw("x.get@N0Value()", cap) : J.raw("x.get@N0()", cap);
+      RawExpr read =
+          isEnum(f) && !isClosed(f) ? J.raw("x.get@N0Value()", cap) : J.raw("x.get@N0()", cap);
       RawExpr converted = valueFrom(f, read);
       if (nativeWkt(f) != null || dynamicWkt(f) != null) {
         // The case arm proves the member is set; the wrapper conversions return @Nullable, so
@@ -672,7 +740,7 @@ public final class InteropSourceMapping {
           o.isIdentity(f)
               ? converted
               : J.raw("new @N0.@N1(@E2)", o.ifaceName(), Oneof.valueRecordName(f), converted);
-      if (isEnum(f)) {
+      if (isEnum(f) && !isClosed(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =
             J.raw("@T0.forNumberOrNull(@E1) == null ? null : @E2", f.elementType(), read, member);
@@ -703,10 +771,12 @@ public final class InteropSourceMapping {
               : iface + "." + Oneof.valueRecordName(f) + " v";
       sw.caseArm(
           pattern,
-          J.expr(
-              "_b.set@N0(@E1)",
-              setterStem(f),
-              valueTo(f, identity ? J.raw("v") : J.raw("v.value()"))));
+          isEnum(f) && isClosed(f)
+              ? putClosed(f, identity ? J.raw("v") : J.raw("v.value()"))
+              : J.expr(
+                  "_b.set@N0(@E1)",
+                  setterStem(f),
+                  valueTo(f, identity ? J.raw("v") : J.raw("v.value()"))));
     }
     return List.of(sw.build());
   }

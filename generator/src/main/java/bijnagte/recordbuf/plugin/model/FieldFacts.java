@@ -1,7 +1,10 @@
 package bijnagte.recordbuf.plugin.model;
 
+import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
+import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What the syntax of a file and its feature settings mean for one field. protobuf-java resolves
@@ -11,16 +14,50 @@ import com.google.protobuf.Descriptors.FieldDescriptor;
  *     repeated or map field, and for a oneof member, whose presence is the oneof's
  * @param unpacked whether a repeated field that could be packed is written with one tag per
  *     element. The decoder reads both forms whatever this says
+ * @param required whether a message without the field is invalid
+ * @param closedEnum whether a number the enum lacks is no value of the field at all: it does not
+ *     replace the value the field has. For a map this is about its values
+ * @param declaredDefault the default the schema declares, or null when it declares none: an {@code
+ *     Integer}, {@code Long}, {@code Float}, {@code Double}, {@code Boolean}, {@code String},
+ *     {@code ByteString} or {@link EnumConstant}
  */
-public record FieldFacts(boolean presence, boolean unpacked) {
+public record FieldFacts(
+    boolean presence,
+    boolean unpacked,
+    boolean required,
+    boolean closedEnum,
+    @Nullable Object declaredDefault) {
+
+  /** The enum constant a declared default names, by its Java name. */
+  public record EnumConstant(int number, String name) {}
 
   /** The facts of a proto3 field without {@code optional} or {@code [packed = false]}. */
   static final FieldFacts PLAIN = new FieldFacts(false, false);
 
+  /** The facts a proto3 field can have. */
+  public FieldFacts(boolean presence, boolean unpacked) {
+    this(presence, unpacked, false, false, null);
+  }
+
   static FieldFacts of(FieldDescriptor field) {
+    FieldDescriptor value =
+        field.isMapField() ? field.getMessageType().findFieldByNumber(2) : field;
     return new FieldFacts(
         field.hasPresence() && field.getRealContainingOneof() == null,
-        field.isPackable() && !field.isPacked());
+        field.isPackable() && !field.isPacked(),
+        field.isRequired(),
+        value.getJavaType() == FieldDescriptor.JavaType.ENUM
+            && value.legacyEnumFieldTreatedAsClosed(),
+        field.hasDefaultValue() ? declaredDefault(field.getDefaultValue()) : null);
+  }
+
+  private static Object declaredDefault(Object value) {
+    return switch (value) {
+      case EnumValueDescriptor constant ->
+          new EnumConstant(constant.getNumber(), JavaNames.snakeUpper(constant.getName()));
+      case Integer _, Long _, Float _, Double _, Boolean _, String _, ByteString _ -> value;
+      default -> throw new IllegalStateException("not a default value: " + value.getClass());
+    };
   }
 
   /**
@@ -28,27 +65,13 @@ public record FieldFacts(boolean presence, boolean unpacked) {
    * change data without a word.
    */
   static void requireSupported(FieldDescriptor field) {
-    FieldDescriptor value =
-        field.isMapField() ? field.getMessageType().findFieldByNumber(2) : field;
-    String setting = null;
-    if (field.isRequired()) {
-      setting = "is required (field_presence = LEGACY_REQUIRED)";
-    } else if (field.hasDefaultValue()) {
-      setting = "declares a default value";
-    } else if (field.getType() == FieldDescriptor.Type.GROUP) {
-      setting = "uses the group encoding (message_encoding = DELIMITED)";
-    } else if (value.getJavaType() == FieldDescriptor.JavaType.ENUM
-        && value.legacyEnumFieldTreatedAsClosed()) {
-      setting = "has a closed enum (enum_type = CLOSED)";
-    }
-    if (setting != null) {
+    if (field.getType() == FieldDescriptor.Type.GROUP) {
       throw new IllegalArgumentException(
           field.getFile().getName()
               + ": field "
               + field.getFullName()
-              + " "
-              + setting
-              + ", which recordbuf does not support yet");
+              + " uses the group encoding (message_encoding = DELIMITED), which recordbuf does not"
+              + " support yet");
     }
   }
 

@@ -1,0 +1,105 @@
+// The settings an edition has for what proto2 did: required fields, declared defaults and closed
+// enums, one of them without a zero constant.
+edition = "2023";
+
+package bijnagte.recordbuf.fixture.legacy;
+
+import "recordbuf_options.proto";
+
+option java_package = "bijnagte.recordbuf.fixture.legacy";
+option java_multiple_files = true;
+
+enum Closed {
+  option features.enum_type = CLOSED;
+
+  CLOSED_ZERO = 0;
+  CLOSED_ONE = 1;
+  CLOSED_TWO = 2;
+}
+
+enum FromOne {
+  option features.enum_type = CLOSED;
+
+  FROM_ONE = 1;
+  FROM_THREE = 3;
+}
+
+enum Open {
+  OPEN_ZERO = 0;
+  OPEN_FIVE = 5;
+}
+
+message Required {
+  string id = 1 [features.field_presence = LEGACY_REQUIRED];
+  int32 count = 2 [features.field_presence = LEGACY_REQUIRED];
+  Closed kind = 3 [features.field_presence = LEGACY_REQUIRED];
+  Inner inner = 4 [features.field_presence = LEGACY_REQUIRED];
+  bytes data = 5 [features.field_presence = LEGACY_REQUIRED];
+  bool flag = 6 [features.field_presence = LEGACY_REQUIRED];
+
+  message Inner {
+    string name = 1 [features.field_presence = LEGACY_REQUIRED];
+  }
+}
+
+message HoldsRequired {
+  Required.Inner one = 1;
+  repeated Required.Inner many = 2;
+}
+
+message Defaults {
+  int32 retries = 1 [default = 3];
+  int64 low = 2 [default = -9223372036854775808];
+  uint64 high = 3 [default = 18446744073709551615];
+  uint32 bits = 4 [default = 4294967295];
+  float ratio = 5 [default = 1.5e10];
+  float not_a_number = 6 [default = nan];
+  double endless = 7 [default = inf];
+  double below = 8 [default = -inf];
+  double tiny = 9 [default = -0.25];
+  bool on = 10 [default = true];
+  string text = 11 [default = "a \"quoted\"\nline \\ é"];
+  bytes raw = 12 [default = "\000\377a"];
+  Closed closed = 13 [default = CLOSED_TWO];
+  Open open = 14 [default = OPEN_FIVE];
+  FromOne from_one = 15 [default = FROM_THREE];
+  string id = 16 [default = "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca", (.recordbuf.java_type) = "java.util.UUID"];
+  oneof choice {
+    int32 number = 17 [default = 7];
+    Closed picked = 18 [default = CLOSED_ONE];
+  }
+  int32 undeclared = 19;
+  // Takes the name of the accessor for the default of retries.
+  string retries_or_default = 20;
+}
+
+message ClosedEnums {
+  Closed one = 1;
+  repeated Closed many = 2;
+  map<string, Closed> by_name = 3;
+  oneof choice {
+    Closed picked = 4;
+    string text = 5;
+  }
+  FromOne from_one = 6;
+  repeated FromOne from_ones = 7;
+  Open open = 9;
+}
+
+message LimitData {
+  option (.recordbuf.view) = {};
+  int32 limit = 1 [default = 10];
+  Closed level = 2 [default = CLOSED_ONE];
+}
+
+message MoreData {
+  option (.recordbuf.view) = {};
+  string label = 1 [default = "none"];
+}
+
+// The accessors of a flattened view's defaults are on the message too.
+message Limited {
+  string key = 1;
+  LimitData data = 2 [(.recordbuf.flatten) = {}];
+  MoreData more = 3 [(.recordbuf.flatten) = {nullable: true}];
+}

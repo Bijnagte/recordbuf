@@ -1,0 +1,25 @@
+{
+  "one" : {
+    "string" : "CLOSED_ZERO"
+  },
+  "many" : [ "CLOSED_TWO", "CLOSED_ZERO" ],
+  "by_name" : {
+    "k" : "CLOSED_ZERO"
+  },
+  "from_one" : {
+    "string" : "FROM_THREE"
+  },
+  "from_ones" : [ "FROM_ONE", "FROM_THREE" ],
+  "open" : {
+    "string" : "OPEN_FIVE"
+  },
+  "choice" : {
+    "bijnagte.recordbuf.fixture.legacy.RecordbufOneofValue" : {
+      "tag" : 4,
+      "value" : {
+        "int" : 1
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

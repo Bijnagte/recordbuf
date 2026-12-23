@@ -90,6 +90,7 @@ sourceSets {
             // The shared test sources, compiled here against the direct output.
             srcDir("../fixtures/src/test/java")
             if (withEditions) srcDir("../fixtures/src/test/java-editions")
+            if (withEditions) srcDir("src/test/java-editions")
         }
         resources {
             // The goldens, read where they are committed.

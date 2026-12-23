@@ -131,6 +131,32 @@ public final class UnrecognizedEnums {
   }
 
   /**
+   * Puts a decoded entry in a map with a closed enum. A number without a constant is kept in {@code
+   * unknown} with the default as the key's value, but does not replace a value the key has.
+   */
+  public static <K, E> void putClosed(
+      Map<K, E> map,
+      UnknownFields.Builder unknown,
+      int field,
+      MapKey<K> key,
+      EnumEntry<K> entry,
+      IntFunction<@Nullable E> lookup,
+      E absent) {
+    if (lookup.apply(entry.number()) != null || !map.containsKey(entry.key())) {
+      map.put(entry.key(), value(unknown, field, key, entry, lookup, absent));
+    }
+  }
+
+  /**
+   * Puts back the keys that protobuf-java leaves out of a map with a closed enum because their
+   * number has no constant. It keeps their entries in the unknown fields.
+   */
+  public static <K, E> void putAbsent(
+      Map<K, E> map, UnknownFields unknown, int field, MapKey<K> key, E absent) {
+    entries(unknown, field, key).keySet().forEach(k -> map.putIfAbsent(k, absent));
+  }
+
+  /**
    * {@code unknown} without the entries that no longer hold for {@code map}: their key was removed,
    * or has a value other than {@code absent}, which stands for an unknown number.
    */
@@ -226,6 +252,35 @@ public final class UnrecognizedEnums {
           byProperty.put(json, value);
         }
       }
+    }
+
+    /**
+     * A singular field with a closed enum, which can have a value beside a number that is none.
+     *
+     * @param current the value of the field, or null when it has none
+     */
+    public void value(String json, @Nullable Object current, @Nullable UnrecognizedEnum value) {
+      if (value != null && byProperty != null && !replaces(current, value)) {
+        return;
+      }
+      value(json, value);
+    }
+
+    /** As {@link #value(String, Object, UnrecognizedEnum)}, for a oneof member. */
+    public void member(
+        String json,
+        String discriminator,
+        @Nullable Object current,
+        @Nullable UnrecognizedEnum value) {
+      if (value != null && byProperty != null && !replaces(current, value)) {
+        return;
+      }
+      member(json, discriminator, value);
+    }
+
+    /** Whether the JSON has {@code value}; a name was read from JSON, where it was the value. */
+    private static boolean replaces(@Nullable Object current, UnrecognizedEnum value) {
+      return current == null || value.value() instanceof String;
     }
 
     /** A oneof member, with the JSON property that names the member that is set. */

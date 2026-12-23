@@ -214,6 +214,26 @@ public final class ProtoOptions {
   }
 
   /**
+   * As {@link #fieldConstraints(FieldDescriptorProto)}, where a field the schema requires is {@code
+   * not_null} too.
+   */
+  static @Nullable Constraints fieldConstraints(FieldDescriptorProto f, boolean required) {
+    Constraints constraints = fieldConstraints(f);
+    if (!required || (constraints != null && constraints.notNull())) {
+      return constraints;
+    }
+    if (flattenNullable(f.getOptions())) {
+      throw new IllegalStateException(
+          "recordbuf.flatten sets nullable on field \""
+              + f.getName()
+              + "\", which the schema requires; drop one of them");
+    }
+    return constraints == null
+        ? Constraints.builder().notNull(true).build()
+        : ConstraintsBuilder.builder(constraints).notNull(true).build();
+  }
+
+  /**
    * The field's constraints as the model sees them: the {@code constraints} option, plus {@code
    * not_null} on a flattened singular message field that does not set {@code flatten = {nullable:
    * true}}, because a flattened view is required by default. {@code null} when none apply. Other

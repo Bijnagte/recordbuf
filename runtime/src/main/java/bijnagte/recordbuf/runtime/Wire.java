@@ -99,6 +99,32 @@ public final class Wire {
   }
 
   /**
+   * The enum a decoded number names, for a singular field with a closed enum. A number without a
+   * constant is no value of such a field: it is kept in {@code unknown} and leaves the field as it
+   * is.
+   *
+   * @param unknown the decode loop's unknown-field accumulator
+   * @param field the field number
+   * @param number the decoded enum number
+   * @param lookup the enum's exact lookup, {@code null} for an unknown number
+   * @param current the value of the field so far
+   * @return the constant, or {@code current} when the number is unknown
+   */
+  public static <E> @Nullable E closedEnum(
+      UnknownFields.Builder unknown,
+      int field,
+      int number,
+      IntFunction<@Nullable E> lookup,
+      @Nullable E current) {
+    E constant = lookup.apply(number);
+    if (constant == null) {
+      unknown.addVarint(field, number);
+      return current;
+    }
+    return constant;
+  }
+
+  /**
    * Adds the enum a decoded number names to a repeated field's list; an unknown number is kept in
    * {@code unknown} instead.
    *

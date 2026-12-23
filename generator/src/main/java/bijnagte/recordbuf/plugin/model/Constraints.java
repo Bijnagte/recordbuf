@@ -7,9 +7,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * The Jakarta Bean Validation constraints a field carries, read from the {@code
  * (recordbuf.constraints)} field option, with {@code notNull} also implied by a {@code
- * (recordbuf.flatten)} without {@code nullable} (see {@code ProtoOptions#fieldConstraints}). Each
- * component mirrors one {@code jakarta.validation.constraints} annotation; {@code null} or {@code
- * false} means the constraint is not set.
+ * (recordbuf.flatten)} without {@code nullable} and by a field the schema requires (see {@code
+ * ProtoOptions#fieldConstraints}). Each component mirrors one {@code
+ * jakarta.validation.constraints} annotation; {@code null} or {@code false} means the constraint is
+ * not set.
  *
  * @param notNull {@code @NotNull}
  * @param notBlank {@code @NotBlank}

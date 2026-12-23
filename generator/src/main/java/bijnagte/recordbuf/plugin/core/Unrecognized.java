@@ -8,13 +8,10 @@ import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
-import bijnagte.recordbuf.plugin.model.FlattenedView;
-import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -54,6 +51,18 @@ final class Unrecognized {
     return J.raw("@T0.forNumber(0)", f.mapValueType());
   }
 
+  /** Puts a decoded entry of a map with a closed enum in the map. */
+  static Element putClosed(Field f, String map) {
+    return J.expr(
+        "@T0.putClosed(@N1, unknown, @L2, @E3, _entry, @T4::forNumberOrNull, @E5)",
+        TypeRefs.UNRECOGNIZED_ENUMS,
+        map,
+        f.number(),
+        mapKey(f),
+        f.mapValueType(),
+        absent(f));
+  }
+
   /** The entries of a map with enum values that are written from the map itself. */
   static RawExpr recognized(Field f, RawExpr record) {
     return J.raw(
@@ -78,7 +87,7 @@ final class Unrecognized {
 
   /** One accessor per enum field, oneof member and map with enum values. */
   static List<Method> accessors(Message m) {
-    Set<String> taken = memberNames(m);
+    Set<String> taken = DerivedNames.members(m);
     List<Method> out = new ArrayList<>();
     Stream.concat(
             m.fields().stream(), m.oneofs().stream().map(Oneof::members).flatMap(List::stream))
@@ -92,7 +101,7 @@ final class Unrecognized {
    * hands each message field on, whose record reports its own.
    */
   static Method collect(Message m, TypeRef.Named recordRef) {
-    Set<String> taken = memberNames(m);
+    Set<String> taken = DerivedNames.members(m);
     Method.Builder method =
         J.method("collectUnrecognized")
             .annotation(Annotation.OVERRIDE)
@@ -104,10 +113,12 @@ final class Unrecognized {
             J.expr("found.values(@S0, @N1(), @E2)", f.jsonName(), name(f, taken), mapKey(f)));
       } else if (f.shape() instanceof FieldShape.Enum) {
         method.body(
-            J.expr(
-                f.isRepeated() ? "found.values(@S0, @N1())" : "found.value(@S0, @N1())",
-                f.jsonName(),
-                name(f, taken)));
+            f.facts().closedEnum() && !f.isRepeated()
+                ? J.expr("found.value(@S0, @N1, @N2())", f.jsonName(), f.javaName(), name(f, taken))
+                : J.expr(
+                    f.isRepeated() ? "found.values(@S0, @N1())" : "found.value(@S0, @N1())",
+                    f.jsonName(),
+                    name(f, taken)));
       } else if (f.shape() instanceof FieldShape.Message) {
         String collect =
             f.flattened() != null
@@ -122,8 +133,18 @@ final class Unrecognized {
       for (Field f : o.members()) {
         if (f.shape() instanceof FieldShape.Enum) {
           method.body(
-              J.expr(
-                  "found.member(@S0, @S1, @N2())", f.jsonName(), o.jsonProperty(), name(f, taken)));
+              f.facts().closedEnum()
+                  ? J.expr(
+                      "found.member(@S0, @S1, @N2, @N3())",
+                      f.jsonName(),
+                      o.jsonProperty(),
+                      o.componentName(),
+                      name(f, taken))
+                  : J.expr(
+                      "found.member(@S0, @S1, @N2())",
+                      f.jsonName(),
+                      o.jsonProperty(),
+                      name(f, taken)));
         } else if (f.shape() instanceof FieldShape.Message) {
           method.body(
               J.ifThen(
@@ -252,26 +273,8 @@ final class Unrecognized {
         : J.raw("@E0.field(@S1, @S2, @L3)", unknown, f.jsonName(), f.javaName(), f.number());
   }
 
-  /** The names of the record's components and accessors. */
-  private static Set<String> memberNames(Message m) {
-    Set<String> names = new HashSet<>();
-    for (Field f : m.fields()) {
-      names.add(f.javaName());
-      FlattenedView view = f.flattened();
-      if (view != null) {
-        names.addAll(memberNames(view.view()));
-      }
-    }
-    for (Oneof o : m.oneofs()) {
-      names.add(o.componentName());
-      o.members().forEach(member -> names.add(member.javaName()));
-    }
-    return names;
-  }
-
   private static String name(Field f, Set<String> taken) {
-    String name = JavaNames.component(f.name()) + SUFFIX;
-    return taken.contains(name) ? name + "_" : name;
+    return DerivedNames.of(f, SUFFIX, taken);
   }
 
   private static Method accessor(Field f, String name) {

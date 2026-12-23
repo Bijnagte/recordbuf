@@ -576,6 +576,7 @@ public final class ModelLoader {
         .javaName(synthetic.javaName())
         .number(synthetic.number())
         .label(FieldLabel.OPTIONAL)
+        .facts(synthetic.facts())
         .shape(
             new FieldShape.Map(
                 new FieldShape.Scalar(ProtoScalar.of(keyProtoType), keyJavaType),
@@ -814,7 +815,7 @@ public final class ModelLoader {
         .deprecated(f.getOptions().getDeprecated())
         .jacksonFormat(jacksonFormat)
         .jsonName(jsonName)
-        .constraints(ProtoOptions.fieldConstraints(f))
+        .constraints(ProtoOptions.fieldConstraints(f, facts.required()))
         .ref(ref)
         .javaAnnotations(
             javaAnnotations(
