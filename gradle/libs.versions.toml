@@ -75,7 +75,7 @@ json-schema-validator = "3.0.9"   # com.networknt -- test-only: validates the ge
 slf4j             = "2.0.20"   # org.slf4j -- latest GA (2.1.x is still alpha); generator and fixtures-test logging only
 jmh               = "0.7.4"    # me.champeau.jmh -- JMH benchmark plugin
 ulid-creator      = "5.2.4"    # com.github.f4b6a3 -- the format-field fixture's custom-format ULID value type (:recordbuf-fixtures only)
-graphql-java      = "26.1"     # com.graphql-java -- the GraphQL bridge's engine (:recordbuf-graphql api); the version Spring Boot 4.2 manages
+graphql-java      = "26.2"     # com.graphql-java -- the GraphQL bridge's engine (:recordbuf-graphql api); the version Spring Boot 4.2 manages
 federation-jvm    = "7.1.1"    # com.apollographql.federation -- Apollo Federation v2 support for graphql-java (:recordbuf-graphql compileOnly + tests)
 grpc              = "1.84.1"   # io.grpc -- grpc-java, the generated gRPC stubs' runtime (:recordbuf-grpc api); the version Spring gRPC manages
 

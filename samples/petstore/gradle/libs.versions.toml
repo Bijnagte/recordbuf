@@ -1,5 +1,5 @@
 [versions]
-spring-boot = "4.2.0"
+spring-boot = "4.2.1"
 protobuf = "4.37.1"
 recordbuf = "0.0.1-SNAPSHOT"
 # Not managed by Spring Boot; serves the federation _entities and _service fields.

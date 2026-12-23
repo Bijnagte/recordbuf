@@ -1,5 +1,5 @@
 [versions]
-spring-boot = "4.2.0"
+spring-boot = "4.2.1"
 # Netflix DGS 12.2 is built on Spring Boot 4.2, the version above. Its platform BOM also imports
 # the Spring Boot BOM, so the two stay aligned.
 dgs = "12.2.0"
