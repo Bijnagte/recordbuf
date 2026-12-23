@@ -47,7 +47,7 @@ avro                = "1.12.2"
 # `protobuf-...` would be grouped under the `protobuf` version prefix and break
 # the `libs.versions.protobuf` accessor.
 junit-jupiter     = "6.1.3"
-junit-platform    = "1.11.3"   # junit-platform-* modules are versioned 1.x, paired with jupiter 5.11.x
+junit-platform    = "6.1.3"   # junit-platform-* modules are versioned 1.x, paired with jupiter 5.11.x
 # Jackson (tools.jackson) -- the 3.x line (2026-11-21 migration): the generator's .avsc schema is
 # BUILT as a Jackson JSON tree (serialized via writerWithDefaultPrettyPrinter(), parsed back in
 # tests), and the :recordbuf-json runtime (2026-11-20 Jackson plan) EXPOSES the node types:
