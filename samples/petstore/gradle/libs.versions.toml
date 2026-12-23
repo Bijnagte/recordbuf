@@ -7,7 +7,7 @@ federation-jvm = "7.1.1"
 # Not managed by Spring Boot; serves the OpenAPI document and Swagger UI. 3.x is the Spring Boot 4 line.
 springdoc = "3.3.0"
 json-schema-validator = "3.0.9"
-spotless = "8.11.0"
+spotless = "8.12.0"
 google-java-format = "2.0.0"
 
 [libraries]
