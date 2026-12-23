@@ -384,6 +384,7 @@ public final class RecordSourceMapping {
                 .returns(recordRef.sub("Builder"))
                 .body(J.ret("new @N0.Builder(this)", m.type().shortName()))
                 .build());
+    Unrecognized.accessors(m).forEach(result::method);
     if (withCodec) {
       result
           .method(
@@ -1386,6 +1387,8 @@ public final class RecordSourceMapping {
             J.ifThen(f.isNullable() ? "@N0 != null" : "@N0.getNumber() != 0", f.javaName())
                 .body(J.expr("unknownFields = unknownFields.withoutVarints(@L0)", f.number()))
                 .build());
+      } else if (Unrecognized.isEnumMap(f)) {
+        out.add(Unrecognized.superseded(f));
       }
     }
     for (Oneof o : m.oneofs()) {

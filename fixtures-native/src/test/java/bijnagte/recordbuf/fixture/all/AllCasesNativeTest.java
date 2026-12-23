@@ -14,6 +14,9 @@ import bijnagte.recordbuf.fixture.all.rec.Shade;
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Level;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Levels;
+import bijnagte.recordbuf.fixture.unrecognized.rec.LevelsAvroConverter;
 import bijnagte.recordbuf.runtime.UnknownField;
 import bijnagte.recordbuf.runtime.WireType;
 import com.google.protobuf.ByteString;
@@ -21,6 +24,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.util.JsonFormat;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -227,6 +231,32 @@ class AllCasesNativeTest {
     assertEquals(reference, Presence.Interop.to(record));
     assertEquals(record, PresenceAvroConverter.toRecord(PresenceAvroConverter.fromRecord(record)));
     assertEquals(4, record.unknownFields().withoutVarints(10, 14).fields().size());
+  }
+
+  /** The numbers a map's enum has no constant for go through {@code Interop} and Avro. */
+  @Test
+  void unrecognizedNumbersOfAMap_surviveInteropAndAvro() throws Exception {
+    var reference =
+        bijnagte.recordbuf.fixture.unrecognized.Levels.newBuilder()
+            .putByName("a", bijnagte.recordbuf.fixture.unrecognized.Level.LEVEL_LOW)
+            .putByNameValue("b", 99)
+            .putByIdValue(5L, 98)
+            .putByUuidValue("2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca", 97)
+            .setLevelValue(96)
+            .build();
+
+    Levels record = Levels.Interop.from(reference);
+
+    assertEquals(Map.of("a", Level.LEVEL_LOW, "b", Level.LEVEL_UNSET), record.byName());
+    assertEquals(Map.of("b", 99), record.byNameUnrecognized());
+    assertEquals(96, record.levelUnrecognized_());
+    assertEquals(reference, Levels.Interop.to(record));
+    Levels avro = LevelsAvroConverter.toRecord(LevelsAvroConverter.fromRecord(record));
+    assertEquals(record, avro);
+    assertEquals(
+        Map.of("a", 1),
+        Levels.Interop.to(record.toBuilder().byName(Map.of("a", Level.LEVEL_LOW)).build())
+            .getByNameValueMap());
   }
 
   /** An unset optional enum converts to a null record component, not to the zero constant. */

@@ -1,0 +1,21 @@
+{
+  "level" : "LEVEL_LOW",
+  "maybe" : null,
+  "all" : [ ],
+  "by_name" : {
+    "b" : "LEVEL_UNSET"
+  },
+  "by_id" : [ ],
+  "by_flag" : [ ],
+  "by_code" : [ ],
+  "by_uuid" : { },
+  "level_unrecognized" : "",
+  "choice" : null,
+  "unknownFields" : [ {
+    "number" : 6,
+    "wireType" : "LENGTH_DELIMITED",
+    "value" : {
+      "bytes" : "\u0005\n\u0001b\u0010b"
+    }
+  } ]
+}

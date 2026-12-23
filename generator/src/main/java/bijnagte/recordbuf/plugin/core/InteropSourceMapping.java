@@ -115,7 +115,8 @@ public final class InteropSourceMapping {
       method.body(
           J.expr("@T0.throwIfAny(@N1)", TypeRefs.VIOLATION_COLLECTOR, CodecTraits.VIOLATIONS));
     }
-    if (hasEnumField(m)) {
+    boolean tracksUnknown = hasEnumField(m) || hasEnumMap(m);
+    if (tracksUnknown) {
       method.body(J.var("unknown$", "@T0.builder()", TypeRefs.UNKNOWN_FIELDS));
     }
     for (Field f : m.fields()) {
@@ -161,8 +162,8 @@ public final class InteropSourceMapping {
       ctorArgs.add(
           J.raw("null")); // bare null: the record's nullable jsonExtras component target-types it
     }
-    if (hasEnumField(m)) {
-      // An enum number no constant has rides the carrier as a varint.
+    if (tracksUnknown) {
+      // An enum number no constant has rides the carrier.
       ctorArgs.add(
           J.raw(
               "@T0.fromProto(x.getUnknownFields()).plus(unknown$.build())",
@@ -203,7 +204,26 @@ public final class InteropSourceMapping {
         out.add(J.local(f.type(), local, "new @T0<>()", TypeRefs.HASH_MAP));
         out.add(
             J.forEachVar("e$", "@E0.entrySet()", mapEntriesFrom(f, map))
-                .body(J.expr("@N0.put(@E1, @E2)", local, mapKeyFrom(map), mapValueFrom(f, map)))
+                .body(
+                    Unrecognized.isEnumMap(f)
+                        ? List.of(
+                            J.var(
+                                "v$",
+                                "new @T0<>(@E1, e$.getValue())",
+                                TypeRefs.ENUM_ENTRY,
+                                mapKeyFrom(map)),
+                            J.expr(
+                                "@N0.put(v$.key(), @T1.value(unknown$, @L2, @E3, v$,"
+                                    + " @T4::forNumberOrNull, @E5))",
+                                local,
+                                TypeRefs.UNRECOGNIZED_ENUMS,
+                                f.number(),
+                                Unrecognized.mapKey(f),
+                                f.mapValueType(),
+                                Unrecognized.absent(f)))
+                        : List.of(
+                            J.expr(
+                                "@N0.put(@E1, @E2)", local, mapKeyFrom(map), mapValueFrom(f, map))))
                 .build());
       }
       return out;
@@ -400,6 +420,22 @@ public final class InteropSourceMapping {
             .body(J.var("_b", "@T0.newBuilder()", ref));
     for (Field f : m.fields()) {
       method.body(toStmt(f));
+      if (Unrecognized.isEnumMap(f)) {
+        // After the map itself, whose value for these keys only stands in for the number.
+        method.body(
+            J.forEachVar(
+                    "_e",
+                    "@T0.entries(r.unknownFields(), @L1, @E2).entrySet()",
+                    TypeRefs.UNRECOGNIZED_ENUMS,
+                    f.number(),
+                    Unrecognized.mapKey(f))
+                .body(
+                    J.expr(
+                        "_b.put@N0Value(@E1, _e.getValue())",
+                        JavaNames.protobufJavaFieldAccessor(f.name()),
+                        mapKeyTo((FieldShape.Map) f.shape())))
+                .build());
+      }
     }
     for (Oneof o : m.oneofs()) {
       method.body(emitOneofTo(o));
@@ -410,6 +446,16 @@ public final class InteropSourceMapping {
       method.body(
           J.var("_unknown", "@T0.restore(_b, r.unknownFields())", TypeRefs.PROTOBUF_JAVA_ENUMS));
       carrier = J.raw("_unknown");
+    }
+    for (Field f : m.fields()) {
+      if (Unrecognized.isEnumMap(f)) {
+        carrier =
+            J.raw("@T0.withoutEntries(@E1, @L2)", TypeRefs.UNRECOGNIZED_ENUMS, carrier, f.number());
+      }
+    }
+    if (hasEnumMap(m)) {
+      method.body(J.var("_rest", "@E0", carrier));
+      carrier = J.raw("_rest");
     }
     return method
         .body(
@@ -438,6 +484,10 @@ public final class InteropSourceMapping {
       }
     }
     return false;
+  }
+
+  private static boolean hasEnumMap(Message m) {
+    return m.fields().stream().anyMatch(Unrecognized::isEnumMap);
   }
 
   private static Element toStmt(Field f) {

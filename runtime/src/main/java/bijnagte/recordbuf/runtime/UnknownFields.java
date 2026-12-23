@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -125,16 +127,42 @@ public final class UnknownFields {
    * @return this carrier when it holds none of them, else a carrier with the rest
    */
   public UnknownFields withoutVarints(int... fieldNumbers) {
-    if (isEmpty()) {
-      return this;
+    return without((number, type, wire, start, end) ->
+        type == WireType.VARINT && contains(fieldNumbers, number));
+  }
+
+  /** Looks at one field: its value is {@code wire} from {@code start} to {@code end}. */
+  @FunctionalInterface
+  interface FieldTest {
+    boolean test(int number, WireType type, byte[] wire, int start, int end);
+  }
+
+  /** As {@link FieldTest}, with nothing to say about the field. */
+  @FunctionalInterface
+  interface FieldVisitor {
+    void visit(int number, WireType type, byte[] wire, int start, int end);
+  }
+
+  /** Visits the fields in wire order. */
+  void forEach(FieldVisitor visitor) {
+    int at = 0;
+    while (at < wire.length) {
+      int tag = (int) varintAt(wire, at);
+      int end = fieldEnd(wire, at);
+      visitor.visit(tag >>> 3, WireType.fromTag(tag), wire, varintEnd(wire, at), end);
+      at = end;
     }
+  }
+
+  /** This carrier when no field passes {@code drop}, else a carrier with the others. */
+  UnknownFields without(FieldTest drop) {
     WireBuffer kept = null;
     int keptTo = 0; // everything before it is in kept, or was dropped
     int at = 0;
     while (at < wire.length) {
       int tag = (int) varintAt(wire, at);
       int end = fieldEnd(wire, at);
-      if (WireType.fromTag(tag) == WireType.VARINT && contains(fieldNumbers, tag >>> 3)) {
+      if (drop.test(tag >>> 3, WireType.fromTag(tag), wire, varintEnd(wire, at), end)) {
         if (kept == null) {
           kept = new WireBuffer();
         }
@@ -183,14 +211,8 @@ public final class UnknownFields {
    */
   public List<UnknownField> fields() {
     List<UnknownField> fields = new ArrayList<>();
-    int at = 0;
-    while (at < wire.length) {
-      int tag = (int) varintAt(wire, at);
-      int end = fieldEnd(wire, at);
-      byte[] value = Arrays.copyOfRange(wire, varintEnd(wire, at), end);
-      fields.add(new UnknownField(tag >>> 3, WireType.fromTag(tag), value));
-      at = end;
-    }
+    forEach((number, type, wire, start, end) ->
+        fields.add(new UnknownField(number, type, Arrays.copyOfRange(wire, start, end))));
     return Collections.unmodifiableList(fields);
   }
 
@@ -245,7 +267,7 @@ public final class UnknownFields {
   // The scanners below read this class's own blocks, which hold whole, valid fields.
 
   /** The index after the varint at {@code at}. */
-  private static int varintEnd(byte[] wire, int at) {
+  static int varintEnd(byte[] wire, int at) {
     int end = at;
     while (wire[end] < 0) {
       end++;
@@ -253,7 +275,7 @@ public final class UnknownFields {
     return end + 1;
   }
 
-  private static long varintAt(byte[] wire, int at) {
+  static long varintAt(byte[] wire, int at) {
     long value = 0;
     int i = at;
     for (int shift = 0; ; shift += 7) {
@@ -339,7 +361,54 @@ public final class UnknownFields {
      */
     @Nullable private WireBuffer captured;
 
+    /**
+     * The numbers of singular enum fields that no constant has, by field, until a later occurrence
+     * replaces them. They are written after the last field, so replacing one needs no search
+     * through what was captured.
+     */
+    @Nullable private Map<Integer, Integer> enumNumbers;
+
+    /** The same for the entries of map fields, by field and key. */
+    @Nullable private Map<Integer, Map<Object, byte[]>> enumEntries;
+
     private Builder() {}
+
+    /**
+     * Notes the number of a singular enum field, replacing the one of an earlier occurrence.
+     *
+     * @param known whether a constant has the number, so that there is nothing to keep
+     */
+    void enumNumber(int field, int number, boolean known) {
+      if (!known) {
+        if (enumNumbers == null) {
+          enumNumbers = new LinkedHashMap<>();
+        }
+        enumNumbers.put(field, number);
+      } else if (enumNumbers != null) {
+        enumNumbers.remove(field);
+      }
+    }
+
+    /** As {@link #enumNumber}, for an entry of a map field, replacing the one of the same key. */
+    <K> void enumEntry(int field, MapKey<K> key, EnumEntry<K> entry, boolean known) {
+      if (!known) {
+        if (enumEntries == null) {
+          enumEntries = new LinkedHashMap<>();
+        }
+        try {
+          enumEntries
+              .computeIfAbsent(field, f -> new LinkedHashMap<>())
+              .put(entry.key(), entry.toByteArray(key));
+        } catch (IOException e) {
+          throw new IllegalStateException("a map entry could not be written to memory", e);
+        }
+      } else if (enumEntries != null) {
+        Map<Object, byte[]> entries = enumEntries.get(field);
+        if (entries != null) {
+          entries.remove(entry.key());
+        }
+      }
+    }
 
     private WireBuffer captured() {
       if (captured == null) {
@@ -440,6 +509,21 @@ public final class UnknownFields {
      * allocating a fresh empty carrier.
      */
     public UnknownFields build() {
+      if (enumNumbers != null) {
+        enumNumbers.forEach(this::addVarint);
+        enumNumbers = null;
+      }
+      if (enumEntries != null) {
+        enumEntries.forEach((field, entries) ->
+            entries
+                .values()
+                .forEach(entry -> {
+                  captured().appendTag(WireType.LENGTH_DELIMITED.tagFor(field));
+                  captured().appendVarint(entry.length);
+                  captured().append(entry);
+                }));
+        enumEntries = null;
+      }
       return captured == null ? EMPTY : ofWire(captured.toArray());
     }
   }

@@ -1,0 +1,33 @@
+// Enum numbers the schema has no constant for, in every place an enum can be: they are kept, written
+// back and reported by the ...Unrecognized() accessors.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.unrecognized;
+
+import "recordbuf_options.proto";
+
+option java_package = "bijnagte.recordbuf.fixture.unrecognized";
+option java_multiple_files = true;
+
+enum Level {
+  LEVEL_UNSET = 0;
+  LEVEL_LOW = 1;
+  LEVEL_HIGH = 2;
+}
+
+message Levels {
+  Level level = 1;
+  optional Level maybe = 2;
+  repeated Level all = 3;
+  oneof choice {
+    Level picked = 4;
+    string text = 5;
+  }
+  map<string, Level> by_name = 6;
+  map<int64, Level> by_id = 7;
+  map<bool, Level> by_flag = 8;
+  map<sfixed32, Level> by_code = 9;
+  map<string, Level> by_uuid = 10 [(.recordbuf.key_java_type) = "java.util.UUID"];
+  // Takes the name of an accessor, which then ends in an underscore.
+  string level_unrecognized = 11;
+}

@@ -103,14 +103,34 @@ against the official conformance suite. The
 
 A newer schema may add an enum constant. An older reader sees the field as its zero constant (null when
 it is `optional`, no member for a oneof), and keeps the number in the unknown fields, so writing the
-record back passes the new value on.
+record back passes the new value on. A map keeps the key, with the zero constant as its value.
+
+Every enum field has an accessor for the numbers it did not understand, so code can tell a real zero
+constant from a value it is too old for:
+
+```java
+if (order.statusUnrecognized() != null) {
+  // The sender has a newer schema; status() is the zero constant here.
+}
+```
+
+| Field | `status()` when the number is unknown | `statusUnrecognized()` |
+|---|---|---|
+| singular, `optional`, oneof member | zero constant; null for the other two | the number, or null when it was understood |
+| `repeated` | leaves it out | the unknown numbers |
+| map value | the key with the zero constant | the unknown numbers by key |
+
+The accessor ends in an underscore when a field has its name.
 
 Setting the field replaces the number: after `order.toBuilder().status(SHIPPED).build()` every reader sees
-`SHIPPED`. The same goes for setting a oneof that had an unknown enum member.
+`SHIPPED`. The same goes for setting a oneof that had an unknown enum member, and for giving a map key
+another value or removing it. Two cases keep the number:
 
-In a `repeated` enum the unknown numbers are kept too, but a Java list has no place for them, so they are
-written after the known ones: `[NEW, RED]` is passed on as `[RED, NEW]`. Setting the list does not remove
-them. If the order matters, or readers edit the list, put the enum in a message.
+- A map key set to the zero constant, because that looks the same as not touching it. To send
+  the zero constant, build the record once without the key, then set it.
+- A `repeated` enum: a Java list has no place for unknown numbers, so they are written after the known
+  ones (`[NEW, RED]` is passed on as `[RED, NEW]`), also when the list is set. If the order matters, or
+  readers edit the list, put the enum in a message.
 
 ## The failure shape
 
