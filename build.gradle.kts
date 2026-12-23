@@ -330,6 +330,7 @@ val compatEntries: List<CompatEntry> =
 
 val compatLibraries = listOf("runtime", "json", "avro", "graphql", "grpc").map { ":recordbuf-$it" }
 val compatSuite = ":recordbuf-fixtures-direct"
+val protobufVersion: String = libs.versions.protobuf.get()
 val compatSuites = listOf(compatSuite, ":recordbuf-fixtures-native")
 
 if (compatEntries.isNotEmpty()) {
@@ -359,6 +360,11 @@ if (compatEntries.isNotEmpty()) {
             useCompatVersions("recordbufGenerator", only = "org.apache.avro")
             if (compatProtoc != null) {
                 extra["compatProtoc"] = compatProtoc
+            // An older protoc cannot read the newer editions; :recordbuf-fixtures-editions-oldest covers their records.
+            fun parts(version: String) = version.split(".", "-").map { it.toIntOrNull() ?: 0 }
+            val (given, ours) = parts(compatProtoc) to parts(protobufVersion)
+            val order = given.zip(ours).map { (a, b) -> a.compareTo(b) }.firstOrNull { it != 0 } ?: 0
+            if (order < 0) extra["withoutEditions"] = true
             }
             // Compares this output with the packaged generator's, which has its own Avro.
             tasks.withType<Test>().configureEach { exclude("**/GradlePluginParityTest.class") }

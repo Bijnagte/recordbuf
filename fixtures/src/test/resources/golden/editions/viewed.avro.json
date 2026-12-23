@@ -1,0 +1,15 @@
+{
+  "key" : {
+    "string" : "k"
+  },
+  "data" : {
+    "bijnagte.recordbuf.fixture.editions.TrackedDataAvro" : {
+      "size" : {
+        "int" : 0
+      },
+      "tone" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

@@ -1,0 +1,88 @@
+{
+  "count" : {
+    "int" : 5
+  },
+  "name" : {
+    "string" : "n"
+  },
+  "data" : {
+    "bytes" : "\u0001\u0002"
+  },
+  "ratio" : {
+    "double" : 1.5
+  },
+  "tone" : {
+    "string" : "TONE_WARM"
+  },
+  "child" : {
+    "bijnagte.recordbuf.fixture.editions.TrackedAvro" : {
+      "count" : {
+        "int" : 0
+      },
+      "name" : {
+        "string" : ""
+      },
+      "data" : {
+        "bytes" : ""
+      },
+      "ratio" : {
+        "double" : 0.0
+      },
+      "tone" : {
+        "string" : "TONE_UNSET"
+      },
+      "child" : {
+        "bijnagte.recordbuf.fixture.editions.TrackedAvro" : {
+          "count" : null,
+          "name" : null,
+          "data" : null,
+          "ratio" : null,
+          "tone" : null,
+          "child" : null,
+          "packed" : [ ],
+          "expanded" : [ ],
+          "tones" : [ ],
+          "by_name" : { },
+          "plain" : 0,
+          "id" : null,
+          "choice" : null,
+          "unknownFields" : [ ]
+        }
+      },
+      "packed" : [ ],
+      "expanded" : [ ],
+      "tones" : [ ],
+      "by_name" : { },
+      "plain" : 0,
+      "id" : null,
+      "choice" : {
+        "bijnagte.recordbuf.fixture.editions.RecordbufOneofValue" : {
+          "tag" : 11,
+          "value" : {
+            "int" : 0
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "packed" : [ 1, 2, 3 ],
+  "expanded" : [ 4, 5 ],
+  "tones" : [ "TONE_WARM", "TONE_UNSET" ],
+  "by_name" : {
+    "k" : "TONE_WARM"
+  },
+  "plain" : 7,
+  "id" : {
+    "string" : "2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca"
+  },
+  "choice" : {
+    "bijnagte.recordbuf.fixture.editions.RecordbufOneofValue" : {
+      "tag" : 12,
+      "value" : {
+        "int" : 1
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

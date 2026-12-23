@@ -41,3 +41,9 @@ message RecordViolationException {
   string reason = 1;
   map<string, RecordViolationException> causes = 2;
 }
+
+// Bytes with and without presence.
+message OptionalBytes {
+  optional bytes data = 1;
+  bytes plain = 2;
+}

@@ -88,6 +88,12 @@ class DecoderFuzzTest {
       if (!(cause instanceof IOException)) {
         return allowed(cause) ? null : "threw " + withoutNumbers(cause);
       }
+      if (rejection == null
+          && String.valueOf(cause.getMessage()).contains("UTF-8")
+          && hasUncheckedString(codec.reference().getDescriptorForType(), new HashSet<>())) {
+        return null; // A String cannot hold such bytes, so recordbuf rejects what the schema
+        // allows.
+      }
       return rejection == null && !allowed(cause)
           ? "rejects what protobuf-java accepts: " + withoutNumbers(cause)
           : null;
@@ -137,6 +143,16 @@ class DecoderFuzzTest {
       }
     }
     return false;
+  }
+
+  /** Whether the message has, at any depth, a string field with UTF-8 validation turned off. */
+  private static boolean hasUncheckedString(Descriptor message, Set<Descriptor> seen) {
+    return seen.add(message)
+        && message.getFields().stream()
+            .anyMatch(field ->
+                (field.getType() == FieldDescriptor.Type.STRING && !field.needsUtf8Check())
+                    || (field.getJavaType() == FieldDescriptor.JavaType.MESSAGE
+                        && hasUncheckedString(field.getMessageType(), seen)));
   }
 
   private static String withoutNumbers(Throwable cause) {

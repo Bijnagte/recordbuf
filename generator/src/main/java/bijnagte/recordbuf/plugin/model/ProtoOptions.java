@@ -10,6 +10,7 @@ import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.DescriptorProtos.OneofOptions;
 import com.google.protobuf.ExtensionRegistry;
 import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.JavaFeaturesProto;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,6 +36,7 @@ public final class ProtoOptions {
   private static ExtensionRegistry newRegistry() {
     ExtensionRegistry registry = ExtensionRegistry.newInstance();
     RecordbufOptions.registerAllExtensions(registry);
+    JavaFeaturesProto.registerAllExtensions(registry);
     return registry;
   }
 

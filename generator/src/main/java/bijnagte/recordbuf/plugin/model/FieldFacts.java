@@ -24,6 +24,35 @@ public record FieldFacts(boolean presence, boolean unpacked) {
   }
 
   /**
+   * Fails for a field with a setting that recordbuf does not model yet. Its records would lose or
+   * change data without a word.
+   */
+  static void requireSupported(FieldDescriptor field) {
+    FieldDescriptor value =
+        field.isMapField() ? field.getMessageType().findFieldByNumber(2) : field;
+    String setting = null;
+    if (field.isRequired()) {
+      setting = "is required (field_presence = LEGACY_REQUIRED)";
+    } else if (field.hasDefaultValue()) {
+      setting = "declares a default value";
+    } else if (field.getType() == FieldDescriptor.Type.GROUP) {
+      setting = "uses the group encoding (message_encoding = DELIMITED)";
+    } else if (value.getJavaType() == FieldDescriptor.JavaType.ENUM
+        && value.legacyEnumFieldTreatedAsClosed()) {
+      setting = "has a closed enum (enum_type = CLOSED)";
+    }
+    if (setting != null) {
+      throw new IllegalArgumentException(
+          field.getFile().getName()
+              + ": field "
+              + field.getFullName()
+              + " "
+              + setting
+              + ", which recordbuf does not support yet");
+    }
+  }
+
+  /**
    * Whether a field is a member of a oneof the schema declares. protoc puts a proto3 {@code
    * optional} field in a oneof of its own, which does not count.
    */

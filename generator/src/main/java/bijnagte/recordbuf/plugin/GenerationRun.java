@@ -29,6 +29,7 @@ import bijnagte.recordbuf.plugin.model.JavaTypeNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.SupportedSyntax;
 import bijnagte.recordbuf.plugin.model.ViewNaming;
 import bijnagte.recordbuf.plugin.model.Views;
 import bijnagte.recordbuf.plugin.nativeimage.NativeImageEmitter;
@@ -114,7 +115,7 @@ final class GenerationRun {
     Map<String, ProtoFile> plainModels = new LinkedHashMap<>();
     for (String fileName : filesToGenerate) {
       FileDescriptorProto fdp = requireFile(fileName);
-      requireProto3(fdp);
+      SupportedSyntax.require(fdp);
       ProtoFile plain = new ModelLoader(table, table.javaPackage(fdp)).load(fdp);
       if (protoMode != PluginParameters.ProtoMode.DIRECT) {
         // In native/both every message gets an Interop converter. A singular java_type (format)
@@ -147,28 +148,6 @@ final class GenerationRun {
                 new AvroBridge(), new GraphQlBridge(), new JsonSchemaBridge(), new GrpcBridge()));
   }
 
-  /**
-   * Fails for a proto2 or editions file. Their defaults, field presence, closed enums and groups
-   * are not modelled, so generated code would lose or change data without a word. A file that is
-   * only imported does not matter. protoc rejects editions itself when it runs this as a plugin,
-   * but not when the CLI and the build plugins ask it for descriptors.
-   */
-  private static void requireProto3(FileDescriptorProto file) {
-    String syntax = file.getSyntax();
-    if (syntax.equals("proto3")) {
-      return;
-    }
-    // protoc leaves the syntax of a proto2 file empty.
-    String actual =
-        syntax.equals("editions")
-            ? "edition " + file.getEdition().name().replace("EDITION_", "")
-            : "proto2";
-    throw new IllegalArgumentException(
-        file.getName()
-            + ": recordbuf supports only syntax = \"proto3\", and this file uses "
-            + actual);
-  }
-
   /** The run-wide {@code proto_mode}; see {@link PluginParameters#protoMode()}. */
   PluginParameters.ProtoMode protoMode() {
     return protoMode;
@@ -191,7 +170,11 @@ final class GenerationRun {
     }
 
     CodeGeneratorResponse.Builder resp = CodeGeneratorResponse.newBuilder();
-    resp.setSupportedFeatures(CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL_VALUE);
+    resp.setSupportedFeatures(
+        CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL_VALUE
+            | CodeGeneratorResponse.Feature.FEATURE_SUPPORTS_EDITIONS_VALUE);
+    resp.setMinimumEdition(SupportedSyntax.MINIMUM.getNumber());
+    resp.setMaximumEdition(SupportedSyntax.MAXIMUM.getNumber());
     // A file's bridged messages can share a package and compile to the same class names (each
     // message's own specific class and the shared unknown-field entry record), so the same output
     // file can be emitted more than once. protoc rejects duplicate file names; the duplicates are
@@ -256,7 +239,7 @@ final class GenerationRun {
               pf.jackson(),
               bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf),
               table.javaPackageWithoutSuffix(fdp),
-              table.protobufJavaHost(fdp)));
+              table.protobufJavaHost(fdp, m.name())));
       // A top-level view's interface is a top-level type of its own; a nested one is nested in
       // the enclosing record.
       if (m.viewInterface() != null) {

@@ -94,6 +94,7 @@ nav:
   - Modules: modules/index.md
   - Reference:
       - Generated output: reference/generated-output.md
+      - Syntax and editions: reference/proto-syntax.md
       - Plugin parameters: reference/plugin-parameters.md
       - Options: reference/options.md
       - Bindings: reference/bindings.md

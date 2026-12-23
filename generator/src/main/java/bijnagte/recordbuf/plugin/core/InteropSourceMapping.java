@@ -269,10 +269,9 @@ public final class InteropSourceMapping {
       return out;
     }
     // Singular scalar / bytes
-    if (f.isNullable() && !isBytes(f)) {
-      if (formatJavaType(f) != null) {
-        // A format field parses the present wire string into its named type through the registry;
-        // an absent one maps to null.
+    if (f.isNullable()) {
+      if (formatJavaType(f) != null || isBytes(f)) {
+        // A present value converts: a format field's string through the registry, bytes to Bytes.
         out.add(
             J.var(local, "x.has@N0() ? @E1 : null", cap, valueFrom(f, J.raw("x.get@N0()", cap))));
       } else {
@@ -643,7 +642,7 @@ public final class InteropSourceMapping {
    */
   private static Element toSetStatement(Field f, RawExpr src) {
     Element set = J.expr("_b.set@N0(@E1)", setterStem(f), valueTo(f, src));
-    if (f.isNullable() && !isBytes(f)) {
+    if (f.isNullable()) {
       return J.ifThen("@E0 != null", src).body(set).build();
     }
     return set;

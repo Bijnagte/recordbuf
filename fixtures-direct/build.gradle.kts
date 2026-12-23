@@ -15,6 +15,9 @@ plugins {
     jacoco
 }
 
+// The protos of editions files and their tests, left out when -Pcompat selects a protoc that cannot read them.
+val withEditions = !extra.has("withoutEditions")
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
@@ -36,6 +39,7 @@ recordbuf {
     sourceSets {
         named("main") {
             srcDir("../fixtures/src/main/proto")
+            if (withEditions) srcDir("../fixtures/src/main/proto-editions")
             packageSuffix = ".rec"
             // Proto both for main: records, codec, protobuf-java reference and Interop adapter.
             // The test source set stays direct: its protos bake *.rec into java_package.
@@ -85,12 +89,14 @@ sourceSets {
         java {
             // The shared test sources, compiled here against the direct output.
             srcDir("../fixtures/src/test/java")
+            if (withEditions) srcDir("../fixtures/src/test/java-editions")
         }
         resources {
             // The goldens, read where they are committed.
             // No include filter: the recordbuf plugin adds its generated resources (native-image
             // metadata, schemas) to this set, and they must reach the classpath too.
             srcDir("../fixtures/src/test/resources")
+            if (withEditions) srcDir("../fixtures/src/test/resources-editions")
         }
     }
 }
@@ -297,7 +303,9 @@ val extractDescriptorWkt =
         into(descriptorWktDir)
     }
 val descriptorOut = layout.buildDirectory.dir("reference-descriptors")
-val mainDescriptorProtos = fileTree("../fixtures/src/main/proto") { include("*.proto") }
+val mainDescriptorProtos =
+    fileTree("../fixtures/src/main/proto") { include("*.proto") } +
+        fileTree("../fixtures/src/main/proto-editions") { if (withEditions) include("*.proto") else exclude("**") }
 val testDescriptorProtos = fileTree("../fixtures/src/test/proto") { include("*.proto") }
 tasks.register<Exec>("generateReferenceDescriptorSet") {
     description = "Generates reference/fixtures.dsc from the main and test protos."
@@ -319,6 +327,8 @@ tasks.register<Exec>("generateReferenceDescriptorSet") {
             "--include_imports",
             "-I",
             "../fixtures/src/main/proto",
+            "-I",
+            "../fixtures/src/main/proto-editions",
             "-I",
             "../fixtures/src/test/proto",
             "-I",

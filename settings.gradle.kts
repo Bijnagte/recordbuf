@@ -22,6 +22,10 @@ project(":recordbuf-fixtures-native").projectDir = File(rootDir, "fixtures-nativ
 include(":recordbuf-fixtures-both")
 project(":recordbuf-fixtures-both").projectDir = File(rootDir, "fixtures-both")
 
+// The codec of editions files on the oldest supported protobuf-java. Never published.
+include(":recordbuf-fixtures-editions-oldest")
+project(":recordbuf-fixtures-editions-oldest").projectDir = File(rootDir, "fixtures-editions-oldest")
+
 include(":recordbuf-avro")
 project(":recordbuf-avro").projectDir = File(rootDir, "avro")
 
