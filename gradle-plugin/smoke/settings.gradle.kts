@@ -19,4 +19,10 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
     }
+    // The repository root's pins, so a version bump reaches this build too.
+    versionCatalogs {
+        create("libs") {
+            from(files("../../gradle/libs.versions.toml"))
+        }
+    }
 }
