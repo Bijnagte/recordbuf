@@ -8,11 +8,14 @@ import bijnagte.recordbuf.fixture.all.rec.Canonical;
 import bijnagte.recordbuf.fixture.all.rec.Combined;
 import bijnagte.recordbuf.fixture.all.rec.Enums;
 import bijnagte.recordbuf.fixture.all.rec.Presence;
+import bijnagte.recordbuf.fixture.all.rec.PresenceAvroConverter;
 import bijnagte.recordbuf.fixture.all.rec.Selection;
 import bijnagte.recordbuf.fixture.all.rec.Shade;
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
+import bijnagte.recordbuf.runtime.UnknownField;
+import bijnagte.recordbuf.runtime.WireType;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.util.JsonFormat;
@@ -153,6 +156,77 @@ class AllCasesNativeTest {
     assertEquals(
         reference,
         bijnagte.recordbuf.fixture.all.Enums.parseFrom(Enums.Interop.to(record).toByteArray()));
+  }
+
+  /**
+   * Unknown fields of every wire type, a group in a group among them, survive {@code Interop} and
+   * the Avro converter. They are in the order protobuf-java writes them.
+   */
+  @Test
+  void unknownFieldsOfEveryWireType_surviveInteropAndAvro() throws Exception {
+    byte[] message = {
+      (byte) 0x50,
+      (byte) 0x96,
+      1, // 10: a varint
+      0x5d,
+      1,
+      2,
+      3,
+      4, // 11: 4 bytes
+      0x61,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8, // 12: 8 bytes
+      0x6a,
+      2,
+      'h',
+      'i', // 13: 2 bytes with their length
+      0x73, // 14: a group
+      0x08,
+      7,
+      0x11,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      0x1a,
+      1,
+      'x',
+      0x25,
+      1,
+      2,
+      3,
+      4, //
+      0x2b,
+      0x08,
+      1,
+      0x2c, // a group in it
+      0x74
+    };
+    var reference = bijnagte.recordbuf.fixture.all.Presence.parseFrom(message);
+
+    Presence record = Presence.Interop.from(reference);
+
+    assertEquals(
+        List.of(
+            WireType.VARINT,
+            WireType.FIXED32,
+            WireType.I64,
+            WireType.LENGTH_DELIMITED,
+            WireType.START_GROUP),
+        record.unknownFields().fields().stream().map(UnknownField::wireType).toList());
+    assertEquals(reference, Presence.Interop.to(record));
+    assertEquals(record, PresenceAvroConverter.toRecord(PresenceAvroConverter.fromRecord(record)));
+    assertEquals(4, record.unknownFields().withoutVarints(10, 14).fields().size());
   }
 
   /** An unset optional enum converts to a null record component, not to the zero constant. */

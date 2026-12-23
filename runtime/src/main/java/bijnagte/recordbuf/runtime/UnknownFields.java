@@ -1,11 +1,12 @@
 package bijnagte.recordbuf.runtime;
 
-import com.google.protobuf.ByteString;
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.UnknownFieldSet;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -20,6 +21,10 @@ import org.jspecify.annotations.Nullable;
  * through an older schema survives a round-trip byte-for-byte. Nested records carry their own
  * independently: a nested message's unknown fields are captured and re-emitted by that nested
  * record's own codec, invisible to the outer codec.
+ *
+ * <p>The fields are held as their wire bytes, one block for all of them, so a message of many small
+ * unknown fields takes about the memory it took on the wire. {@link #fields()} makes the {@link
+ * UnknownField}s from it.
  */
 public final class UnknownFields {
 
@@ -28,12 +33,19 @@ public final class UnknownFields {
    * that saw nothing unknown; identity-equal so no per-record allocation is needed when there is
    * nothing to carry.
    */
-  public static final UnknownFields EMPTY = new UnknownFields(List.of());
+  public static final UnknownFields EMPTY = new UnknownFields(new byte[0]);
 
-  private final List<UnknownField> fields;
+  private static final int MAX_FIELD_NUMBER = (1 << 29) - 1;
 
-  private UnknownFields(List<UnknownField> fields) {
-    this.fields = List.copyOf(fields);
+  /** The fields as on the wire, a tag and a value each: whole fields only. Never written to. */
+  private final byte[] wire;
+
+  private UnknownFields(byte[] wire) {
+    this.wire = wire;
+  }
+
+  private static UnknownFields ofWire(byte[] wire) {
+    return wire.length == 0 ? EMPTY : new UnknownFields(wire);
   }
 
   /** The shared empty carrier ({@link #EMPTY}). */
@@ -53,16 +65,12 @@ public final class UnknownFields {
    *     null} entries
    * @return a carrier holding a defensive copy of {@code fields} (the shared {@link #empty()} for
    *     an empty input)
+   * @throws IllegalArgumentException if a field's value is not one value of its wire type
    */
   public static UnknownFields of(Iterable<UnknownField> fields) {
-    List<UnknownField> copy = new ArrayList<>();
-    for (UnknownField field : fields) {
-      copy.add(field);
-    }
-    if (copy.isEmpty()) {
-      return EMPTY;
-    }
-    return new UnknownFields(copy);
+    Builder builder = builder();
+    fields.forEach(builder::add);
+    return builder.build();
   }
 
   /**
@@ -78,35 +86,7 @@ public final class UnknownFields {
    */
   public static UnknownFields fromProto(@Nullable UnknownFieldSet proto) {
     // Not proto.isEmpty(): protobuf-java 3 does not have it.
-    if (proto == null || proto.asMap().isEmpty()) {
-      return EMPTY;
-    }
-    List<UnknownField> fields = new ArrayList<>();
-    for (var entry : proto.asMap().entrySet()) {
-      int fieldNumber = entry.getKey();
-      UnknownFieldSet.Field f = entry.getValue();
-      for (long v : f.getVarintList()) {
-        fields.add(new UnknownField(fieldNumber, WireType.VARINT, varintBytes(v)));
-      }
-      for (int v : f.getFixed32List()) {
-        fields.add(new UnknownField(fieldNumber, WireType.FIXED32, fixed32Bytes(v)));
-      }
-      for (long v : f.getFixed64List()) {
-        fields.add(new UnknownField(fieldNumber, WireType.I64, fixed64Bytes(v)));
-      }
-      for (ByteString v : f.getLengthDelimitedList()) {
-        byte[] content = v.toByteArray();
-        fields.add(
-            new UnknownField(fieldNumber, WireType.LENGTH_DELIMITED, prependVarintLength(content)));
-      }
-      for (UnknownFieldSet group : f.getGroupList()) {
-        byte[] end = varintBytes(WireType.END_GROUP.tagFor(fieldNumber) & 0xFFFFFFFFL);
-        fields.add(
-            new UnknownField(
-                fieldNumber, WireType.START_GROUP, Wire.concat(group.toByteArray(), end)));
-      }
-    }
-    return fields.isEmpty() ? EMPTY : new UnknownFields(fields);
+    return proto == null || proto.asMap().isEmpty() ? EMPTY : ofWire(proto.toByteArray());
   }
 
   /**
@@ -117,12 +97,7 @@ public final class UnknownFields {
    * @return the number of bytes this carrier would occupy on the wire
    */
   public int getSerializedSize() {
-    int size = 0;
-    for (UnknownField f : fields) {
-      size += CodedOutputStream.computeTagSize(f.fieldNumber());
-      size += f.value().length;
-    }
-    return size;
+    return wire.length;
   }
 
   /**
@@ -138,9 +113,7 @@ public final class UnknownFields {
     if (isEmpty()) {
       return other;
     }
-    List<UnknownField> all = new ArrayList<>(fields);
-    all.addAll(other.fields);
-    return new UnknownFields(all);
+    return new UnknownFields(Wire.concat(wire, other.wire));
   }
 
   /**
@@ -155,14 +128,35 @@ public final class UnknownFields {
     if (isEmpty()) {
       return this;
     }
-    List<UnknownField> kept = new ArrayList<>(fields);
-    for (int number : fieldNumbers) {
-      kept.removeIf(f -> f.fieldNumber() == number && f.wireType() == WireType.VARINT);
+    WireBuffer kept = null;
+    int keptTo = 0; // everything before it is in kept, or was dropped
+    int at = 0;
+    while (at < wire.length) {
+      int tag = (int) varintAt(wire, at);
+      int end = fieldEnd(wire, at);
+      if (WireType.fromTag(tag) == WireType.VARINT && contains(fieldNumbers, tag >>> 3)) {
+        if (kept == null) {
+          kept = new WireBuffer();
+        }
+        kept.append(wire, keptTo, at);
+        keptTo = end;
+      }
+      at = end;
     }
-    if (kept.size() == fields.size()) {
+    if (kept == null) {
       return this;
     }
-    return kept.isEmpty() ? EMPTY : new UnknownFields(kept);
+    kept.append(wire, keptTo, wire.length);
+    return ofWire(kept.toArray());
+  }
+
+  private static boolean contains(int[] numbers, int number) {
+    for (int n : numbers) {
+      if (n == number) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -171,7 +165,7 @@ public final class UnknownFields {
    * @return {@code true} when this carrier holds nothing to re-emit.
    */
   public boolean isEmpty() {
-    return fields.isEmpty();
+    return wire.length == 0;
   }
 
   /**
@@ -183,9 +177,21 @@ public final class UnknownFields {
     return new Builder();
   }
 
-  /** The captured fields in wire order, most-recently-seen last. */
+  /**
+   * The captured fields in wire order, most-recently-seen last. The list is made anew by each call,
+   * so keep it rather than call this in a loop.
+   */
   public List<UnknownField> fields() {
-    return fields;
+    List<UnknownField> fields = new ArrayList<>();
+    int at = 0;
+    while (at < wire.length) {
+      int tag = (int) varintAt(wire, at);
+      int end = fieldEnd(wire, at);
+      byte[] value = Arrays.copyOfRange(wire, varintEnd(wire, at), end);
+      fields.add(new UnknownField(tag >>> 3, WireType.fromTag(tag), value));
+      at = end;
+    }
+    return Collections.unmodifiableList(fields);
   }
 
   /**
@@ -201,17 +207,17 @@ public final class UnknownFields {
     if (!(o instanceof UnknownFields that)) {
       return false;
     }
-    return fields.equals(that.fields);
+    return Arrays.equals(wire, that.wire);
   }
 
   @Override
   public int hashCode() {
-    return fields.hashCode();
+    return Arrays.hashCode(wire);
   }
 
   @Override
   public String toString() {
-    return "UnknownFields" + fields;
+    return "UnknownFields" + fields();
   }
 
   /**
@@ -219,10 +225,7 @@ public final class UnknownFields {
    * its exact post-tag value.
    */
   public void writeTo(CodedOutputStream out) throws IOException {
-    for (UnknownField f : fields) {
-      out.writeTag(f.fieldNumber(), f.wireType().code());
-      out.writeRawBytes(f.value());
-    }
+    out.writeRawBytes(wire);
   }
 
   /**
@@ -232,57 +235,95 @@ public final class UnknownFields {
    * @return the equivalent protobuf-java unknown-field set (the default instance when empty)
    */
   public UnknownFieldSet toProto() {
-    if (fields.isEmpty()) {
-      return UnknownFieldSet.getDefaultInstance();
-    }
     try {
-      byte[] bytes = new byte[getSerializedSize()];
-      CodedOutputStream out = CodedOutputStream.newInstance(bytes);
-      writeTo(out);
-      out.checkNoSpaceLeft();
-      return UnknownFieldSet.parseFrom(bytes);
+      return isEmpty() ? UnknownFieldSet.getDefaultInstance() : UnknownFieldSet.parseFrom(wire);
     } catch (IOException e) {
       throw new IllegalStateException("unknown fields are not valid wire data", e);
     }
   }
 
-  private static byte[] varintBytes(long v) {
-    int[] buf = new int[10];
-    int n = 0;
-    long v0 = v;
-    while (true) {
-      if ((v0 & ~0x7FL) == 0) {
-        buf[n++] = (int) v0;
-        break;
+  // The scanners below read this class's own blocks, which hold whole, valid fields.
+
+  /** The index after the varint at {@code at}. */
+  private static int varintEnd(byte[] wire, int at) {
+    int end = at;
+    while (wire[end] < 0) {
+      end++;
+    }
+    return end + 1;
+  }
+
+  private static long varintAt(byte[] wire, int at) {
+    long value = 0;
+    int i = at;
+    for (int shift = 0; ; shift += 7) {
+      byte b = wire[i++];
+      value |= (long) (b & 0x7F) << shift;
+      if (b >= 0) {
+        return value;
       }
-      buf[n++] = (int) ((v0 & 0x7F) | 0x80);
-      v0 >>>= 7;
     }
-    byte[] out = new byte[n];
-    for (int i = 0; i < n; i++) {
-      out[i] = (byte) buf[i];
-    }
-    return out;
   }
 
-  private static byte[] fixed32Bytes(int v) {
-    return new byte[] {(byte) v, (byte) (v >>> 8), (byte) (v >>> 16), (byte) (v >>> 24)};
+  /** The index after the field whose tag is at {@code at}, a whole group for a start tag. */
+  private static int fieldEnd(byte[] wire, int at) {
+    int groups = 0;
+    int end = at;
+    do {
+      int tag = (int) varintAt(wire, end);
+      end = varintEnd(wire, end);
+      switch (WireType.fromTag(tag)) {
+        case VARINT -> end = varintEnd(wire, end);
+        case I64 -> end += 8;
+        case FIXED32 -> end += 4;
+        case LENGTH_DELIMITED -> end = varintEnd(wire, end) + (int) varintAt(wire, end);
+        case START_GROUP -> groups++;
+        case END_GROUP -> groups--;
+      }
+    } while (groups > 0);
+    return end;
   }
 
-  private static byte[] fixed64Bytes(long v) {
-    byte[] out = new byte[8];
-    for (int i = 0; i < 8; i++) {
-      out[i] = (byte) (v >>> (8 * i));
+  /** A growing byte array. */
+  private static final class WireBuffer {
+    private byte[] array = new byte[32];
+    private int size;
+
+    void append(byte[] from, int start, int end) {
+      int length = end - start;
+      if (length > array.length - size) {
+        array = Arrays.copyOf(array, Math.max(Math.addExact(size, length), grown(array.length)));
+      }
+      System.arraycopy(from, start, array, size, length);
+      size += length;
     }
-    return out;
-  }
 
-  private static byte[] prependVarintLength(byte[] content) {
-    byte[] len = varintBytes(content.length & 0xFFFFFFFFL);
-    byte[] out = new byte[len.length + content.length];
-    System.arraycopy(len, 0, out, 0, len.length);
-    System.arraycopy(content, 0, out, len.length, content.length);
-    return out;
+    void append(byte[] from) {
+      append(from, 0, from.length);
+    }
+
+    void appendVarint(long value) {
+      byte[] encoded = new byte[CodedOutputStream.computeUInt64SizeNoTag(value)];
+      long rest = value;
+      for (int i = 0; i < encoded.length - 1; i++) {
+        encoded[i] = (byte) (rest | 0x80);
+        rest >>>= 7;
+      }
+      encoded[encoded.length - 1] = (byte) rest;
+      append(encoded);
+    }
+
+    void appendTag(int tag) {
+      appendVarint(tag & 0xFFFFFFFFL);
+    }
+
+    private static int grown(int length) {
+      return length > Integer.MAX_VALUE / 2 ? Integer.MAX_VALUE - 8 : length * 2;
+    }
+
+    byte[] toArray() {
+      return Arrays.copyOf(array, size);
+    }
   }
 
   /**
@@ -294,13 +335,17 @@ public final class UnknownFields {
 
     /**
      * Captured so far; {@code null} until the first unknown field is seen, so the common all-known
-     * decode loop allocates no list. This accumulator is never stored as a record component (its
-     * {@link #build()} result is the stable value a record holds), so the escape is local and fine.
+     * decode loop allocates nothing.
      */
-    @Nullable private List<UnknownField> fields;
+    @Nullable private WireBuffer captured;
 
-    private Builder() {
-      this.fields = null;
+    private Builder() {}
+
+    private WireBuffer captured() {
+      if (captured == null) {
+        captured = new WireBuffer();
+      }
+      return captured;
     }
 
     /**
@@ -316,26 +361,30 @@ public final class UnknownFields {
      * @throws IOException if the stream ends before the value is fully read
      */
     public Builder add(CodedInputStream in, int tag) throws IOException {
-      WireType wireType = WireType.fromTag(tag);
-      byte[] value =
-          switch (wireType) {
-            case VARINT -> varint64Bytes(in.readRawVarint64());
-            case I64 -> in.readRawBytes(8);
-            case LENGTH_DELIMITED -> {
-              int len = in.readRawVarint32();
-              byte[] content = in.readRawBytes(len);
-              yield concat(varint32Bytes(len), content);
-            }
-            case START_GROUP -> Groups.capture(in, tag);
-            case END_GROUP -> throw Groups.unexpectedEnd();
-            case FIXED32 -> in.readRawBytes(4);
-          };
-      int fieldNumber = tag >>> 3;
-      if (fields == null) {
-        fields = new ArrayList<>(2);
+      switch (WireType.fromTag(tag)) {
+        case VARINT -> {
+          long value = in.readRawVarint64();
+          captured().appendTag(tag);
+          captured().appendVarint(value);
+        }
+        case I64 -> append(tag, in.readRawBytes(8));
+        case FIXED32 -> append(tag, in.readRawBytes(4));
+        case LENGTH_DELIMITED -> {
+          int length = in.readRawVarint32();
+          byte[] content = in.readRawBytes(length);
+          captured().appendTag(tag);
+          captured().appendVarint(length);
+          captured().append(content);
+        }
+        case START_GROUP -> append(tag, Groups.capture(in, tag));
+        case END_GROUP -> throw Groups.unexpectedEnd();
       }
-      fields.add(new UnknownField(fieldNumber, wireType, value));
       return this;
+    }
+
+    private void append(int tag, byte[] value) {
+      captured().appendTag(tag);
+      captured().append(value);
     }
 
     /**
@@ -343,13 +392,32 @@ public final class UnknownFields {
      *
      * @param field the field
      * @return this builder, for chaining
+     * @throws IllegalArgumentException if its number is not a field number, or its value is not one
+     *     value of its wire type
      */
     public Builder add(UnknownField field) {
-      if (fields == null) {
-        fields = new ArrayList<>(2);
+      int number = field.fieldNumber();
+      if (number < 1 || number > MAX_FIELD_NUMBER) {
+        throw new IllegalArgumentException("no field can have the number " + number);
       }
-      fields.add(field);
+      int tag = field.wireType().tagFor(number);
+      byte[] value = field.value();
+      if (!isOneValue(tag, value)) {
+        throw new IllegalArgumentException(
+            "unknown field " + number + " does not hold one " + field.wireType() + " value");
+      }
+      append(tag, value);
       return this;
+    }
+
+    private static boolean isOneValue(int tag, byte[] value) {
+      CodedInputStream in = CodedInputStream.newInstance(value);
+      try {
+        Wire.skip(in, tag);
+        return in.isAtEnd();
+      } catch (IOException e) {
+        return false;
+      }
     }
 
     /**
@@ -362,10 +430,8 @@ public final class UnknownFields {
      * @return this builder, for chaining
      */
     public Builder addVarint(int fieldNumber, long value) {
-      if (fields == null) {
-        fields = new ArrayList<>(2);
-      }
-      fields.add(new UnknownField(fieldNumber, WireType.VARINT, varint64Bytes(value)));
+      captured().appendTag(WireType.VARINT.tagFor(fieldNumber));
+      captured().appendVarint(value);
       return this;
     }
 
@@ -374,40 +440,7 @@ public final class UnknownFields {
      * allocating a fresh empty carrier.
      */
     public UnknownFields build() {
-      if (fields == null || fields.isEmpty()) {
-        return EMPTY;
-      }
-      return new UnknownFields(fields);
-    }
-
-    private static byte[] concat(byte[] prefix, byte[] content) {
-      byte[] out = new byte[prefix.length + content.length];
-      System.arraycopy(prefix, 0, out, 0, prefix.length);
-      System.arraycopy(content, 0, out, prefix.length, content.length);
-      return out;
-    }
-
-    private static byte[] varint32Bytes(int v) {
-      return varint64Bytes(v & 0xFFFFFFFFL);
-    }
-
-    private static byte[] varint64Bytes(long v) {
-      int[] buf = new int[10];
-      int n = 0;
-      long v0 = v;
-      while (true) {
-        if ((v0 & ~0x7FL) == 0) {
-          buf[n++] = (int) v0;
-          break;
-        }
-        buf[n++] = (int) ((v0 & 0x7F) | 0x80);
-        v0 >>>= 7;
-      }
-      byte[] out = new byte[n];
-      for (int i = 0; i < n; i++) {
-        out[i] = (byte) buf[i];
-      }
-      return out;
+      return captured == null ? EMPTY : ofWire(captured.toArray());
     }
   }
 }
