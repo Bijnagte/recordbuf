@@ -33,6 +33,7 @@ public final class PendingMerges {
    * value already decoded, {@code held}, is written ahead of it.
    *
    * @return {@code merges}, or a new instance when it was null
+   * @throws IOException if the occurrence is malformed
    */
   public static <T> PendingMerges add(
       @Nullable PendingMerges merges, int number, T held, Encoder<T> encoder, CodedInputStream in)
@@ -44,8 +45,21 @@ public final class PendingMerges {
       bytes.writeBytes(encoder.encode(held));
       result.fields.put(number, bytes);
     }
-    bytes.writeBytes(in.readByteArray());
+    byte[] occurrence = in.readByteArray();
+    requireWholeFields(occurrence);
+    bytes.writeBytes(occurrence);
     return result;
+  }
+
+  /**
+   * Checks that one occurrence ends where a field ends. Otherwise the pieces of two malformed ones
+   * could make a valid message together.
+   */
+  private static void requireWholeFields(byte[] occurrence) throws IOException {
+    CodedInputStream in = CodedInputStream.newInstance(occurrence);
+    for (int tag = Wire.readTag(in); tag != 0; tag = Wire.readTag(in)) {
+      Wire.skip(in, tag);
+    }
   }
 
   /** Whether field {@code number} occurred more than once. */

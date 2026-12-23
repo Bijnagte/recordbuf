@@ -2,10 +2,9 @@ package bijnagte.recordbuf.runtime;
 
 /**
  * The protobuf wire types a field's value occupies on the wire, in the 0-5 range carried by the low
- * three bits of a tag. {@code I64} and {@code FIXED32} are the 8-byte and 4-byte fixed types. The
- * legacy {@code START_GROUP}/{@code END_GROUP}, never produced by proto3, are carried here so a
- * captured value that is not itself a group can be typed honestly; group capture is out of scope
- * (see {@link UnknownField}).
+ * three bits of a tag. {@code I64} and {@code FIXED32} are the 8-byte and 4-byte fixed types.
+ * {@code START_GROUP} opens a proto2 group or an editions {@code DELIMITED} message, and {@code
+ * END_GROUP} closes it; a captured group has the type {@code START_GROUP}.
  *
  * <p>{@code wireType} is the on-wire code ({@code tag & 0x7}); {@code fieldNumber} is {@code tag
  * >>> 3}. This mirrors {@code com.google.protobuf.WireFormat}'s tag packing so a captured field
@@ -22,10 +21,10 @@ public enum WireType {
   /** Length-prefixed bytes: string, bytes, embedded messages, packed repeated. */
   LENGTH_DELIMITED(2),
 
-  /** Legacy embedded-message group opening tag (proto3 never emits this). */
+  /** Opening tag of a group (proto3 never emits this). */
   START_GROUP(3),
 
-  /** Legacy embedded-message group closing tag (proto3 never emits this). */
+  /** Closing tag of a group (proto3 never emits this). */
   END_GROUP(4),
 
   /** 4 fixed bytes: float, fixed32, sfixed32. */

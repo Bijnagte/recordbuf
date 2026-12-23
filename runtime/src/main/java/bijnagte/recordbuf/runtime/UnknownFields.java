@@ -70,7 +70,7 @@ public final class UnknownFields {
    *
    * <p>Iterates the protobuf-java field map and reconstructs the exact post-tag value bytes for
    * each captured entry. Wire order is not preserved (protobuf-java groups by field number), but
-   * every field's tag and value bytes are exact. Group fields are not captured.
+   * every field's tag and value bytes are exact.
    *
    * @param proto the protobuf-java unknown-field set; may be {@code null} or empty
    * @return a recordbuf carrier holding the same fields (the shared {@link #empty()} for a null or
@@ -98,6 +98,12 @@ public final class UnknownFields {
         byte[] content = v.toByteArray();
         fields.add(
             new UnknownField(fieldNumber, WireType.LENGTH_DELIMITED, prependVarintLength(content)));
+      }
+      for (UnknownFieldSet group : f.getGroupList()) {
+        byte[] end = varintBytes(WireType.END_GROUP.tagFor(fieldNumber) & 0xFFFFFFFFL);
+        fields.add(
+            new UnknownField(
+                fieldNumber, WireType.START_GROUP, Wire.concat(group.toByteArray(), end)));
       }
     }
     return fields.isEmpty() ? EMPTY : new UnknownFields(fields);
@@ -279,7 +285,8 @@ public final class UnknownFields {
      * Capture the unknown field whose tag {@code tag} was just read from {@code in} into this
      * accumulator. The value's raw bytes are read on demand from the stream and stored; a {@code
      * VARINT} field yields its varint bytes, an {@code I64} its 8 raw bytes, and a {@code
-     * LENGTH_DELIMITED} its length prefix plus content — for a byte-identical re-emit on encode.
+     * LENGTH_DELIMITED} its length prefix plus content, a group its fields and end tag — for a
+     * byte-identical re-emit on encode.
      *
      * @param in the decode stream, positioned just past the field's tag
      * @param tag the raw tag varint, whose low bits give the wire type
@@ -288,22 +295,19 @@ public final class UnknownFields {
      */
     public Builder add(CodedInputStream in, int tag) throws IOException {
       WireType wireType = WireType.fromTag(tag);
-      byte[] value;
-      switch (wireType) {
-        case VARINT -> value = varint64Bytes(in.readRawVarint64());
-        case I64 -> value = in.readRawBytes(8);
-        case LENGTH_DELIMITED -> {
-          int len = in.readRawVarint32();
-          byte[] content = in.readRawBytes(len);
-          value = concat(varint32Bytes(len), content);
-        }
-        case FIXED32 -> value = in.readRawBytes(4);
-        default ->
-            throw new IllegalStateException(
-                "cannot capture unknown wire type "
-                    + wireType
-                    + " (group fields are not supported; proto3 never emits one)");
-      }
+      byte[] value =
+          switch (wireType) {
+            case VARINT -> varint64Bytes(in.readRawVarint64());
+            case I64 -> in.readRawBytes(8);
+            case LENGTH_DELIMITED -> {
+              int len = in.readRawVarint32();
+              byte[] content = in.readRawBytes(len);
+              yield concat(varint32Bytes(len), content);
+            }
+            case START_GROUP -> Groups.capture(in, tag);
+            case END_GROUP -> throw Groups.unexpectedEnd();
+            case FIXED32 -> in.readRawBytes(4);
+          };
       int fieldNumber = tag >>> 3;
       if (fields == null) {
         fields = new ArrayList<>(2);

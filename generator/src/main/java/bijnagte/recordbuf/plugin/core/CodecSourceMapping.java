@@ -57,6 +57,13 @@ public final class CodecSourceMapping {
     return doToCodec(m, jackson);
   }
 
+  /**
+   * The runtime API level the generated code needs: {@code RuntimeApi.LEVEL} of the runtime
+   * released with this generator. Raise both in the change that makes generated code call a runtime
+   * member older runtimes lack.
+   */
+  private static final int RUNTIME_API_LEVEL = 1;
+
   private static ClassSpec doToCodec(Message m, boolean jackson) {
     // Type references in the codec body are TypeRef arguments of RawExpr, so the renderer's
     // collect walk registers and resolves them.
@@ -68,6 +75,8 @@ public final class CodecSourceMapping {
         .static_()
         .final_()
         .javadoc(GeneratedDocs.generated("Wire codec for the @S0 record.", recName))
+        .staticBlock(
+            J.staticBlock(J.expr("@T0.require(@L1)", TypeRefs.RUNTIME_API, RUNTIME_API_LEVEL)))
         .constructor(J.constructor().private_().build())
         .method(encode(m))
         .method(encodeTo(m))

@@ -5,10 +5,13 @@ import bijnagte.recordbuf.runtime.Decoder;
 import bijnagte.recordbuf.runtime.Empty;
 import bijnagte.recordbuf.runtime.FieldMask;
 import bijnagte.recordbuf.runtime.Wire;
+import bijnagte.recordbuf.runtime.WireType;
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
+import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,8 +25,9 @@ import java.util.List;
  *
  * <p>Each {@code wrap*}/{@code wrapScalar} produces the inner message content (the bytes that go
  * <em> inside</em> the length-delimited frame the codec writes); each {@code parse*} recovers the
- * native value from that inner content. The generated codec still drives the outer tag + outer
- * frame, so the WKT stays byte-identical to protobuf-java's encoding of the same reference.
+ * native value from that inner content, and throws an {@link IOException} when it is malformed or
+ * out of the native type's range. The generated codec still drives the outer tag + outer frame, so
+ * the WKT stays byte-identical to protobuf-java's encoding of the same reference.
  *
  * <p>Structured WKTs ({@code Timestamp}/{@code Duration}) normalize to {@link Instant} / {@link
  * java.time.Duration}; a {@code FieldMask} normalizes to {@link FieldMask}; an {@code Empty} is the
@@ -78,26 +82,13 @@ public final class Wkt {
    * Decode a {@code google.protobuf.Timestamp} value ({@link Instant}) from its inner-frame
    * content.
    */
-  public static Instant parseTimestamp(byte[] content) {
-    long seconds = 0;
-    int nanos = 0;
-    CodedInputStream in = Decoder.start(content).in();
+  public static Instant parseTimestamp(byte[] content) throws IOException {
+    long[] pair = readSecondsNanos(content);
     try {
-      while (!in.isAtEnd()) {
-        int tag = Wire.readTag(in);
-        if (tag == 0) {
-          break;
-        }
-        switch (Wire.tagFieldNumber(tag)) {
-          case 1 -> seconds = in.readInt64();
-          case 2 -> nanos = in.readInt32();
-          default -> Wire.skip(in, tag);
-        }
-      }
-    } catch (IOException ex) {
-      throw new IllegalStateException(ex);
+      return Instant.ofEpochSecond(pair[0], pair[1]);
+    } catch (DateTimeException | ArithmeticException e) {
+      throw outOfRange("google.protobuf.Timestamp", e);
     }
-    return Instant.ofEpochSecond(seconds, (long) nanos);
   }
 
   // ---- Duration ---------------------------------------------------------------
@@ -122,9 +113,20 @@ public final class Wkt {
    * Decode a {@code google.protobuf.Duration} value ({@link Duration}) from its inner-frame
    * content.
    */
-  public static Duration parseDuration(byte[] content) {
+  public static Duration parseDuration(byte[] content) throws IOException {
     long[] pair = readSecondsNanos(content);
-    return Duration.ofSeconds(pair[0], pair[1]);
+    try {
+      return Duration.ofSeconds(pair[0], pair[1]);
+    } catch (ArithmeticException e) {
+      throw outOfRange("google.protobuf.Duration", e);
+    }
+  }
+
+  private static InvalidProtocolBufferException outOfRange(String type, RuntimeException cause) {
+    InvalidProtocolBufferException e =
+        new InvalidProtocolBufferException("a " + type + " is out of the range of its Java type");
+    e.initCause(cause);
+    return e;
   }
 
   // ---- FieldMask --------------------------------------------------------------
@@ -145,22 +147,15 @@ public final class Wkt {
   /**
    * Decode a {@code google.protobuf.FieldMask} ({@link FieldMask}) from its inner-frame content.
    */
-  public static FieldMask parseFieldMask(byte[] content) {
+  public static FieldMask parseFieldMask(byte[] content) throws IOException {
     List<String> paths = new ArrayList<>();
     CodedInputStream in = Decoder.start(content).in();
-    try {
-      while (!in.isAtEnd()) {
-        int tag = Wire.readTag(in);
-        if (tag == 0) {
-          break;
-        }
-        switch (Wire.tagFieldNumber(tag)) {
-          case 1 -> paths.add(in.readStringRequireUtf8());
-          default -> Wire.skip(in, tag);
-        }
+    for (int tag = Wire.readTag(in); tag != 0; tag = Wire.readTag(in)) {
+      if (tag == WireType.LENGTH_DELIMITED.tagFor(1)) {
+        paths.add(in.readStringRequireUtf8());
+      } else {
+        Wire.skip(in, tag);
       }
-    } catch (IOException ex) {
-      throw new IllegalStateException(ex);
     }
     return FieldMask.of(paths);
   }
@@ -176,7 +171,11 @@ public final class Wkt {
   }
 
   /** Decode a {@code google.protobuf.Empty} ({@link Empty}) from its inner-frame content. */
-  public static Empty parseEmpty(byte[] content) {
+  public static Empty parseEmpty(byte[] content) throws IOException {
+    CodedInputStream in = Decoder.start(content).in();
+    for (int tag = Wire.readTag(in); tag != 0; tag = Wire.readTag(in)) {
+      Wire.skip(in, tag);
+    }
     return Empty.INSTANCE;
   }
 
@@ -275,31 +274,43 @@ public final class Wkt {
    * 0}/{@code false}/{@code ""}/empty {@code Bytes} — when the value field is absent, matching
    * protobuf-java's default for a present-but-empty wrapper).
    */
-  public static Object parse(Wrap wire, byte[] content) {
-    final CodedInputStream in = Decoder.start(content).in();
-    try {
-      while (!in.isAtEnd()) {
-        int tag = Wire.readTag(in);
-        if (tag == 0) {
-          break;
-        }
-        if (Wire.tagFieldNumber(tag) == 1) {
-          return switch (wire) {
-            case INT32, UINT32, SINT_32, FIXED32 -> in.readInt32();
-            case INT64, UINT64, SINT_64, FIXED64 -> in.readInt64();
-            case FLOAT -> in.readFloat();
-            case DOUBLE -> in.readDouble();
-            case BOOL -> in.readBool();
-            case STRING -> in.readStringRequireUtf8();
-            case BYTES -> Bytes.of(in.readByteArray());
-          };
-        }
+  public static Object parse(Wrap wire, byte[] content) throws IOException {
+    CodedInputStream in = Decoder.start(content).in();
+    int valueTag = wireType(wire).tagFor(1);
+    Object value = defaultValue(wire);
+    for (int tag = Wire.readTag(in); tag != 0; tag = Wire.readTag(in)) {
+      if (tag == valueTag) {
+        value = readValue(wire, in);
+      } else {
         Wire.skip(in, tag);
       }
-    } catch (IOException ex) {
-      throw new IllegalStateException(ex);
     }
-    return defaultValue(wire);
+    return value;
+  }
+
+  private static Object readValue(Wrap wire, CodedInputStream in) throws IOException {
+    return switch (wire) {
+      case INT32, UINT32 -> in.readInt32();
+      case SINT_32 -> in.readSInt32();
+      case FIXED32 -> in.readFixed32();
+      case INT64, UINT64 -> in.readInt64();
+      case SINT_64 -> in.readSInt64();
+      case FIXED64 -> in.readFixed64();
+      case FLOAT -> in.readFloat();
+      case DOUBLE -> in.readDouble();
+      case BOOL -> in.readBool();
+      case STRING -> in.readStringRequireUtf8();
+      case BYTES -> Bytes.of(in.readByteArray());
+    };
+  }
+
+  private static WireType wireType(Wrap wire) {
+    return switch (wire) {
+      case INT32, UINT32, SINT_32, INT64, UINT64, SINT_64, BOOL -> WireType.VARINT;
+      case FIXED32, FLOAT -> WireType.FIXED32;
+      case FIXED64, DOUBLE -> WireType.I64;
+      case STRING, BYTES -> WireType.LENGTH_DELIMITED;
+    };
   }
 
   private static Object defaultValue(Wrap wire) {
@@ -330,23 +341,18 @@ public final class Wkt {
     return e.toByteArray();
   }
 
-  private static long[] readSecondsNanos(byte[] content) {
+  /** Fields 1 and 2 of a Timestamp or Duration; anything else in it is skipped. */
+  private static long[] readSecondsNanos(byte[] content) throws IOException {
     long[] pair = new long[2];
     CodedInputStream in = Decoder.start(content).in();
-    try {
-      while (!in.isAtEnd()) {
-        int tag = Wire.readTag(in);
-        if (tag == 0) {
-          break;
-        }
-        switch (Wire.tagFieldNumber(tag)) {
-          case 1 -> pair[0] = in.readInt64();
-          case 2 -> pair[1] = in.readInt32();
-          default -> Wire.skip(in, tag);
-        }
+    for (int tag = Wire.readTag(in); tag != 0; tag = Wire.readTag(in)) {
+      if (tag == WireType.VARINT.tagFor(1)) {
+        pair[0] = in.readInt64();
+      } else if (tag == WireType.VARINT.tagFor(2)) {
+        pair[1] = in.readInt32();
+      } else {
+        Wire.skip(in, tag);
       }
-    } catch (IOException ex) {
-      throw new IllegalStateException(ex);
     }
     return pair;
   }

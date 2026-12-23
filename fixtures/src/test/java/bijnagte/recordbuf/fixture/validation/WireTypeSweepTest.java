@@ -48,8 +48,10 @@ class WireTypeSweepTest {
             decode.invoke(null, (Object) message);
           } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
+            // One fixture's format type has no registered format, which is a configuration error.
             if (!(cause instanceof IOException || cause instanceof RecordViolationException)
-                && !(cause instanceof IllegalStateException)) {
+                && !String.valueOf(cause.getMessage())
+                    .startsWith("no recordbuf format is registered")) {
               throw new AssertionError(
                   decode.getDeclaringClass().getName() + " field " + field + " wire " + wireType,
                   cause);

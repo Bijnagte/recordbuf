@@ -23,6 +23,7 @@ public final class TypeRefs {
   public static final TypeRef PENDING_MERGES =
       TypeRef.of("bijnagte.recordbuf.runtime.PendingMerges");
   public static final TypeRef SIZE_CACHE = TypeRef.of("bijnagte.recordbuf.runtime.SizeCache");
+  public static final TypeRef RUNTIME_API = TypeRef.of("bijnagte.recordbuf.runtime.RuntimeApi");
   public static final TypeRef DECODE_SCOPE = TypeRef.of("bijnagte.recordbuf.runtime.DecodeScope");
   public static final TypeRef UNKNOWN_FIELDS =
       TypeRef.of("bijnagte.recordbuf.runtime.UnknownFields");

@@ -156,7 +156,11 @@ public final class Wire {
 
   /** Skip the field a named tag describes — the decode loop's {@code default} arm. */
   public static void skip(CodedInputStream in, int tag) throws IOException {
-    in.skipField(tag);
+    switch (WireType.fromTag(tag)) {
+      case START_GROUP -> Groups.skip(in, tag);
+      case END_GROUP -> throw Groups.unexpectedEnd();
+      default -> in.skipField(tag);
+    }
   }
 
   /**
