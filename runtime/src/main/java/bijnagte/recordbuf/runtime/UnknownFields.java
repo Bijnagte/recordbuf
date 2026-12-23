@@ -144,6 +144,28 @@ public final class UnknownFields {
   }
 
   /**
+   * This carrier without the varints of the given fields. A record uses it for an enum field that
+   * holds a number no constant has, once the field gets a value: the number is written after the
+   * known fields, so keeping it would override the new value for every reader.
+   *
+   * @param fieldNumbers the numbers of the fields that have a value now
+   * @return this carrier when it holds none of them, else a carrier with the rest
+   */
+  public UnknownFields withoutVarints(int... fieldNumbers) {
+    if (isEmpty()) {
+      return this;
+    }
+    List<UnknownField> kept = new ArrayList<>(fields);
+    for (int number : fieldNumbers) {
+      kept.removeIf(f -> f.fieldNumber() == number && f.wireType() == WireType.VARINT);
+    }
+    if (kept.size() == fields.size()) {
+      return this;
+    }
+    return kept.isEmpty() ? EMPTY : new UnknownFields(kept);
+  }
+
+  /**
    * Whether this carrier holds nothing to re-emit.
    *
    * @return {@code true} when this carrier holds nothing to re-emit.

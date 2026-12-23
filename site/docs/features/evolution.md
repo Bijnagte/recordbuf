@@ -97,6 +97,19 @@ supported yet are listed, one row each, in a gap ledger. Protobuf compatibility 
 against the official conformance suite. The
 [compatibility suite]({{ repo_url }}#compatibility-suite) section of the README has the details.
 
+## Enum values the reader does not know
+
+A newer schema may add an enum constant. An older reader sees the field as its zero constant (null when
+it is `optional`, no member for a oneof), and keeps the number in the unknown fields, so writing the
+record back passes the new value on.
+
+Setting the field replaces the number: after `order.toBuilder().status(SHIPPED).build()` every reader sees
+`SHIPPED`. The same goes for setting a oneof that had an unknown enum member.
+
+In a `repeated` enum the unknown numbers are kept too, but a Java list has no place for them, so they are
+written after the known ones: `[NEW, RED]` is passed on as `[RED, NEW]`. Setting the list does not remove
+them. If the order matters, or readers edit the list, put the enum in a message.
+
 ## The failure shape
 
 Evolution does not fail by itself: unknown data is kept, not rejected. What can fail is what any

@@ -55,51 +55,51 @@ public final class Wire {
   }
 
   /**
-   * {@link #enumOrUnknown} for a plain enum field, which is never null: it starts at its zero
-   * constant.
+   * {@link #enumOrUnknown} for a plain enum field, which is never null.
    *
    * @param unknown the decode loop's unknown-field accumulator
    * @param field the field number
    * @param number the decoded enum number
    * @param lookup the enum's exact lookup, {@code null} for an unknown number
-   * @param current the value the field holds so far
-   * @return the constant, or {@code current} when the number is unknown
+   * @param zero the field's value when the number is unknown, its zero constant
+   * @return the constant, or {@code zero} when the number is unknown
    */
-  public static <E> E enumOrCurrent(
+  public static <E> E enumOrZero(
       UnknownFields.Builder unknown,
       int field,
       int number,
       IntFunction<@Nullable E> lookup,
-      E current) {
+      E zero) {
     E constant = lookup.apply(number);
     if (constant == null) {
       unknown.addVarint(field, number);
-      return current;
+      return zero;
     }
     return constant;
   }
 
   /**
    * The enum a decoded number names, for a singular field: when no constant has the number it is
-   * kept in {@code unknown} (so it re-emits) and the field keeps its {@code current} value.
+   * kept in {@code unknown} (so it re-emits) and the field gets the {@code absent} value, not the
+   * one an earlier occurrence had, because the last occurrence counts.
    *
    * @param unknown the decode loop's unknown-field accumulator
    * @param field the field number
    * @param number the decoded enum number
    * @param lookup the enum's exact lookup, {@code null} for an unknown number
-   * @param current the value the field holds so far
-   * @return the constant, or {@code current} when the number is unknown
+   * @param absent the field's value when the number is unknown
+   * @return the constant, or {@code absent} when the number is unknown
    */
   public static <E> @Nullable E enumOrUnknown(
       UnknownFields.Builder unknown,
       int field,
       int number,
       IntFunction<@Nullable E> lookup,
-      @Nullable E current) {
+      @Nullable E absent) {
     E constant = lookup.apply(number);
     if (constant == null) {
       unknown.addVarint(field, number);
-      return current;
+      return absent;
     }
     return constant;
   }

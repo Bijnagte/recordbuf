@@ -40,7 +40,7 @@ stubs over the records; see [gRPC stubs](grpc.md).
 | `oneof` | nested `sealed interface`, one subtype per case: a `<Member>Value` record named in UpperCamelCase (`oneof_uint32` → `OneofUint32Value`), or — for identity-eligible cases — the case type itself, which implements the interface and is named in its `permits` clause |
 | field name | lowerCamelCase record component; a name that camel-cases to an upper-case start lowers only its first letter (`FIELD_NAME11` → `fIELDNAME11`), while its JSON name stays protoc's |
 | enum field | the enum, never null: unset, it is the constant numbered 0, as in protobuf-java, and JSON writes it. An `optional` enum is `@Nullable` |
-| enum | Java `enum` with `getNumber()` / `forNumber(int)` / `forNumberOrNull(int)`; a number no constant has (singular, repeated or oneof) is kept in the unknown-field carrier and re-emitted, as a proto2 parser does |
+| enum | Java `enum` with `getNumber()` / `forNumber(int)` / `forNumberOrNull(int)`; a number no constant has (singular, repeated or oneof) is kept in the unknown-field carrier and re-emitted, until [the field is set](../features/evolution.md#enum-values-the-reader-does-not-know) |
 | `bytes` | `bijnagte.recordbuf.runtime.Bytes` (immutable, content-equal) |
 | `Timestamp` / `Duration` | `java.time.Instant` / `java.time.Duration` |
 | scalar wrappers | boxed primitives (`BytesValue` → `Bytes`) |
