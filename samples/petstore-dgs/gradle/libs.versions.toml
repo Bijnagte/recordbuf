@@ -1,13 +1,13 @@
 [versions]
-spring-boot = "4.2.0"
+spring-boot = "4.2.1"
 # Netflix DGS 12.2 is built on Spring Boot 4.2, the version above. Its platform BOM also imports
 # the Spring Boot BOM, so the two stay aligned.
 dgs = "12.2.0"
-protobuf = "4.36.2"
-recordbuf = "0.0.1-SNAPSHOT"
+protobuf = "4.37.1"
+recordbuf = "0.5.0"
 # Not managed by Spring Boot; serves the federation _entities and _service fields.
 federation-jvm = "7.1.1"
-spotless = "8.11.0"
+spotless = "8.12.0"
 google-java-format = "2.0.0"
 
 [libraries]

@@ -6,16 +6,16 @@ micronaut-platform = "5.2.9"
 micronaut-gradle-plugin = "5.1.0"
 # grpc-java as recordbuf-grpc builds against it. The Micronaut platform manages an older grpc (1.82),
 # and Gradle would mix the two, so the sample imports this BOM to keep every io.grpc artifact aligned.
-grpc = "1.84.1"
-protobuf = "4.36.2"
-recordbuf = "0.0.1-SNAPSHOT"
+grpc = "1.86.0"
+protobuf = "4.37.1"
+recordbuf = "0.5.0"
 # Not managed by the Micronaut platform; serves the federation _entities and _service fields.
 federation-jvm = "7.1.1"
 # Not managed by the Micronaut platform (it manages micronaut-hibernate-validator, which is not used).
 hibernate-validator = "9.2.0.Final"
 expressly = "6.0.0"
 json-schema-validator = "3.0.9"
-spotless = "8.11.0"
+spotless = "8.12.0"
 google-java-format = "2.0.0"
 
 [libraries]
