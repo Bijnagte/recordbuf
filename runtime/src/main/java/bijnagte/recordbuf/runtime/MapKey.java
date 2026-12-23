@@ -18,72 +18,96 @@ public final class MapKey<K> {
       new MapKey<>(
           WireType.VARINT,
           () -> 0,
+          Integer::valueOf,
+          String::valueOf,
           CodedInputStream::readInt32,
           (out, key) -> out.writeInt32(1, key));
   public static final MapKey<Integer> UINT32 =
       new MapKey<>(
           WireType.VARINT,
           () -> 0,
+          Integer::valueOf,
+          String::valueOf,
           CodedInputStream::readUInt32,
           (out, key) -> out.writeUInt32(1, key));
   public static final MapKey<Integer> SINT32 =
       new MapKey<>(
           WireType.VARINT,
           () -> 0,
+          Integer::valueOf,
+          String::valueOf,
           CodedInputStream::readSInt32,
           (out, key) -> out.writeSInt32(1, key));
   public static final MapKey<Integer> FIXED32 =
       new MapKey<>(
           WireType.FIXED32,
           () -> 0,
+          Integer::valueOf,
+          String::valueOf,
           CodedInputStream::readFixed32,
           (out, key) -> out.writeFixed32(1, key));
   public static final MapKey<Integer> SFIXED32 =
       new MapKey<>(
           WireType.FIXED32,
           () -> 0,
+          Integer::valueOf,
+          String::valueOf,
           CodedInputStream::readSFixed32,
           (out, key) -> out.writeSFixed32(1, key));
   public static final MapKey<Long> INT64 =
       new MapKey<>(
           WireType.VARINT,
           () -> 0L,
+          Long::valueOf,
+          String::valueOf,
           CodedInputStream::readInt64,
           (out, key) -> out.writeInt64(1, key));
   public static final MapKey<Long> UINT64 =
       new MapKey<>(
           WireType.VARINT,
           () -> 0L,
+          Long::valueOf,
+          String::valueOf,
           CodedInputStream::readUInt64,
           (out, key) -> out.writeUInt64(1, key));
   public static final MapKey<Long> SINT64 =
       new MapKey<>(
           WireType.VARINT,
           () -> 0L,
+          Long::valueOf,
+          String::valueOf,
           CodedInputStream::readSInt64,
           (out, key) -> out.writeSInt64(1, key));
   public static final MapKey<Long> FIXED64 =
       new MapKey<>(
           WireType.I64,
           () -> 0L,
+          Long::valueOf,
+          String::valueOf,
           CodedInputStream::readFixed64,
           (out, key) -> out.writeFixed64(1, key));
   public static final MapKey<Long> SFIXED64 =
       new MapKey<>(
           WireType.I64,
           () -> 0L,
+          Long::valueOf,
+          String::valueOf,
           CodedInputStream::readSFixed64,
           (out, key) -> out.writeSFixed64(1, key));
   public static final MapKey<Boolean> BOOL =
       new MapKey<>(
           WireType.VARINT,
           () -> false,
+          Boolean::valueOf,
+          String::valueOf,
           CodedInputStream::readBool,
           (out, key) -> out.writeBool(1, key));
   public static final MapKey<String> STRING =
       new MapKey<>(
           WireType.LENGTH_DELIMITED,
           () -> "",
+          text -> text,
+          key -> key,
           CodedInputStream::readStringRequireUtf8,
           (out, key) -> out.writeString(1, key));
 
@@ -97,12 +121,22 @@ public final class MapKey<K> {
 
   private final WireType wireType;
   private final Supplier<K> absent;
+  private final Function<String, K> fromText;
+  private final Function<K, String> toText;
   private final Reader<K> reader;
   private final Writer<K> writer;
 
-  private MapKey(WireType wireType, Supplier<K> absent, Reader<K> reader, Writer<K> writer) {
+  private MapKey(
+      WireType wireType,
+      Supplier<K> absent,
+      Function<String, K> fromText,
+      Function<K, String> toText,
+      Reader<K> reader,
+      Writer<K> writer) {
     this.wireType = wireType;
     this.absent = absent;
+    this.fromText = fromText;
+    this.toText = toText;
     this.reader = reader;
     this.writer = writer;
   }
@@ -117,8 +151,20 @@ public final class MapKey<K> {
     return new MapKey<>(
         wireType,
         () -> parse.apply(absent.get()),
+        text -> parse.apply(fromText.apply(text)),
+        key -> toText.apply(format.apply(key)),
         in -> parse.apply(reader.read(in)),
         (out, key) -> writer.write(out, format.apply(key)));
+  }
+
+  /** The key a JSON object has as {@code text}. */
+  K fromText(String text) {
+    return fromText.apply(text);
+  }
+
+  /** The key as a JSON object has it. */
+  String toText(K key) {
+    return toText.apply(key);
   }
 
   /** The tag of a key in its entry. */

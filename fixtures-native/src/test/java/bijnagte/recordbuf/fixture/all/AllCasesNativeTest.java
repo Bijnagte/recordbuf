@@ -248,8 +248,8 @@ class AllCasesNativeTest {
     Levels record = Levels.Interop.from(reference);
 
     assertEquals(Map.of("a", Level.LEVEL_LOW, "b", Level.LEVEL_UNSET), record.byName());
-    assertEquals(Map.of("b", 99), record.byNameUnrecognized());
-    assertEquals(96, record.levelUnrecognized_());
+    assertEquals("byName[b] = 99", String.valueOf(record.byNameUnrecognized().get("b")));
+    assertEquals("level = 96", String.valueOf(record.levelUnrecognized_()));
     assertEquals(reference, Levels.Interop.to(record));
     Levels avro = LevelsAvroConverter.toRecord(LevelsAvroConverter.fromRecord(record));
     assertEquals(record, avro);

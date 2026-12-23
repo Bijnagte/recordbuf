@@ -25,6 +25,12 @@ public interface EnumChecks<T> {
    */
   void collectUnrecognized(UnrecognizedEnums.Collector found);
 
+  /**
+   * This record with the values {@code rewriter} adds or removes. Generated code implements this
+   * for recordbuf's own use.
+   */
+  T rewriteUnrecognized(UnrecognizedEnums.Rewriter rewriter);
+
   /** The values the schema has no constant for, empty when everything was understood. */
   default List<UnrecognizedEnum> unrecognizedEnums() {
     UnrecognizedEnums.Collector found = new UnrecognizedEnums.Collector();
@@ -42,5 +48,17 @@ public interface EnumChecks<T> {
   default T requireRecognizedEnums() {
     UnrecognizedEnums.require(this);
     return (T) this;
+  }
+
+  /**
+   * This record without the enum names from JSON that the schema does not have, so that it can be
+   * written to the protobuf wire or to Avro. Their fields keep the default they read as. Numbers
+   * stay.
+   */
+  @SuppressWarnings("unchecked") // T is the implementing record.
+  default T withoutUnrecognizedNames() {
+    return unrecognizedEnums().stream().anyMatch(e -> e.value() instanceof String)
+        ? rewriteUnrecognized(UnrecognizedEnums.Rewriter.WITHOUT_NAMES)
+        : (T) this;
   }
 }

@@ -27,6 +27,10 @@ public final class TypeRefs {
       TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums");
   public static final TypeRef UNRECOGNIZED_ENUMS_COLLECTOR =
       TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector");
+  public static final TypeRef UNRECOGNIZED_ENUMS_REWRITER =
+      TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter");
+  public static final TypeRef UNRECOGNIZED_ENUM =
+      TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnum");
   public static final TypeRef.Named ENUM_CHECKS =
       TypeRef.named("bijnagte.recordbuf.runtime", "EnumChecks");
   public static final TypeRef PROTOBUF_ENUM = TypeRef.of("bijnagte.recordbuf.runtime.ProtobufEnum");

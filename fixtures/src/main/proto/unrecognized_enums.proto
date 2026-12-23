@@ -60,3 +60,15 @@ service Reports {
   rpc Send(Report) returns (Report);
   rpc SendAll(stream Report) returns (Report);
 }
+
+// A view with enums, whose JSON is flat in the message that flattens it.
+message GradeData {
+  option (.recordbuf.view) = {};
+  Level grade = 1;
+  repeated Level past = 2;
+}
+
+message Graded {
+  string id = 1;
+  GradeData data = 2 [(.recordbuf.flatten) = {}];
+}
