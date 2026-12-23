@@ -97,7 +97,7 @@ Avro) and never rewritten by the suite; the Jackson goldens are recordbuf's own 
 hand. Every build checks each case against its goldens in both directions, and constructs not
 supported yet are listed, one row each, in a gap ledger. Protobuf compatibility is also measured
 against the official conformance suite. The
-[compatibility suite]({{ repo_url }}#compatibility-suite) section of the README has the details.
+[compatibility suite](https://github.com/Bijnagte/recordbuf/blob/main/docs/compatibility-suite.md) document has the details.
 
 ## Enum values the reader does not know
 
