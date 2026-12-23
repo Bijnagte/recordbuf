@@ -84,3 +84,19 @@ still fails and nothing is stored; only the status code differs, and the marshal
 the two scenarios are disabled in the Quarkus binding. Quarkus 4 offers no way around it: it serves gRPC
 only through Vert.x on the HTTP server's port, and its configuration has no separate grpc-java server to
 switch to (checked in `quarkus-grpc` 4.0.1). It closes when Vert.x or Quarkus maps the exception's status.
+
+## Jackson 3.2 and later skip a oneof's discriminator when reading
+
+Found by running the suite on newer Jackson versions. A record hides the component of a oneof whose members are
+used directly (`@JsonIgnore Choice choice`), and its creator reads the discriminator from the JSON property of the
+same name (`"choice": "name"`). From 3.2.0 on, databind also skips an incoming property that has the name of an
+ignored component when the record keeps unknown properties, unless the creator parameter was renamed, which it
+sees only for code compiled with `-parameters`.
+
+Valid JSON reads the same, because the member that is present decides. What is lost is the check that the
+discriminator agrees with it: `{"name": "blue", "choice": "count"}` is accepted. Two members at once still fail.
+
+Ways around it cost more: a write-only component without `@JsonIgnore` shows up in what SmallRye GraphQL and
+Micronaut OpenAPI derive from the record, and reading the discriminator as an alias renames an input field of
+SmallRye GraphQL. `AllCasesOneofTest` leaves the affected inputs out on 3.2 and later. It closes when databind
+keeps a property that a creator names explicitly.

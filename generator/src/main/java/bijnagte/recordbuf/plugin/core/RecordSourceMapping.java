@@ -212,11 +212,12 @@ public final class RecordSourceMapping {
       }
     }
     result.annotations(javaAnnotations(m.javaAnnotations()));
+    Set<String> jsonNames = jackson ? jsonNames(m) : Set.of();
     for (Field f : m.fields()) {
       var comp = J.component(componentType(f), f.javaName());
       if (jackson && f.flattened() != null) {
         // A flattened view is no JSON property: its leaves are, through the flat accessors.
-        comp.annotation(JSON_IGNORE);
+        comp.annotation(hiddenFromJson(f.javaName(), jsonNames));
       } else {
         jacksonAnnotation(comp, f, jackson, micronautSerde);
       }
@@ -295,7 +296,7 @@ public final class RecordSourceMapping {
     // codec's wire job, not Jackson's.
     var carrier = J.component(TypeRefs.UNKNOWN_FIELDS, "unknownFields");
     if (jackson) {
-      carrier.annotation(JSON_IGNORE);
+      carrier.annotation(hiddenFromJson("unknownFields", jsonNames));
     }
     carrier.annotations(javaAnnotations(m.carrierAnnotations()));
     Component carrierComp = carrier.build();
@@ -1357,14 +1358,42 @@ public final class RecordSourceMapping {
   }
 
   /**
+   * Keeps a component out of the JSON. A component whose name is also the JSON name of a field is
+   * not ignored but {@linkplain #writeOnly write-only}.
+   */
+  private static Annotation hiddenFromJson(String component, Set<String> jsonNames) {
+    return jsonNames.contains(component) ? writeOnly(component) : JSON_IGNORE;
+  }
+
+  /**
+   * Gives a component a JSON name no field can have, and leaves it out when writing. Since Jackson
+   * 3.2, {@code @JsonIgnore} on a component also ignores a creator parameter whose JSON name is the
+   * component's own name, whatever name the component is given.
+   */
+  private static Annotation writeOnly(String component) {
+    return J.annotation(
+        TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
+        J.arg("value", component + "$"),
+        J.arg(
+            "access",
+            J.constRef(
+                TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty.Access"), "WRITE_ONLY")));
+  }
+
+  /** The JSON names of a record's properties, the flattened ones included. */
+  private static Set<String> jsonNames(Message m) {
+    Set<String> names = new HashSet<>();
+    CompositeJsonSourceMapping.addNames(m, new HashSet<>(), names);
+    return names;
+  }
+
+  /**
    * Fails generation when a field, a flattened one included, has the JSON name {@code jsonExtras}:
    * Jackson leaves a property named like the any-getter's component out of the JSON, so the field's
    * value would be lost without a word.
    */
   private static void requireFreeExtrasProperty(Message m, String sourceName) {
-    Set<String> jsonNames = new HashSet<>();
-    CompositeJsonSourceMapping.addNames(m, new HashSet<>(), jsonNames);
-    if (jsonNames.contains("jsonExtras")) {
+    if (jsonNames(m).contains("jsonExtras")) {
       throw new IllegalArgumentException(
           sourceName
               + ": message "
