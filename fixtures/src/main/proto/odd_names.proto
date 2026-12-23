@@ -1,0 +1,43 @@
+// Type names that need care in Java: a lower-case start, which the Java type does not have, and names
+// of runtime types the generated code refers to.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.odd;
+
+option java_package = "bijnagte.recordbuf.fixture.odd";
+option java_multiple_files = true;
+
+enum shade {
+  SHADE_UNSET = 0;
+  SHADE_DARK = 1;
+}
+
+message pet {
+  enum kind {
+    KIND_UNSET = 0;
+    KIND_DOG = 1;
+  }
+  message tag {
+    string text = 1;
+  }
+
+  string name = 1;
+  kind type = 2;
+  repeated tag tags = 3;
+  map<string, pet> friends = 4;
+  oneof home {
+    shade color = 5;
+    Wire wire = 6;
+  }
+}
+
+message Wire {
+  string label = 1;
+  Wire next = 2;
+  repeated int64 lengths = 3;
+}
+
+message RecordViolationException {
+  string reason = 1;
+  map<string, RecordViolationException> causes = 2;
+}

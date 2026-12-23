@@ -76,6 +76,7 @@ class MapJavaTypeOptionTest {
   private static ProtoFile load(DescriptorProto doc) {
     FileDescriptorProto file =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("doc.proto")
             .setPackage("pkg")
             .addMessageType(doc)

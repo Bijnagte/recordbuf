@@ -74,6 +74,22 @@ a library with generated records keeps working when an app upgrades recordbuf. T
 generated codec checks the runtime when it is first used, and fails with a message that says to upgrade
 `recordbuf-runtime`.
 
+## Schemas that fail generation
+
+Some schemas have no working Java form, or none recordbuf supports yet. Generation then stops with an error
+that names the file and the type:
+
+- **A file that is not proto3.** proto2 and editions files are rejected, also when only their defaults
+  differ. Importing one, for its options for example, is fine.
+- **A message with too many fields.** A Java method takes 255 parameters, of which a `long` or `double`
+  counts twice, so a record has room for about 250 fields, or half that if they are all `int64`. Every
+  member of a oneof counts. Move some fields to a message of their own.
+- **An enum with more than 1,770 values.** Use an integer field.
+- **Two top-level types whose names differ only in case**, in one Java package.
+- **A message called `Builder`**, an enum called `Builder` inside a message, or a top-level type named like
+  one of the `java.lang` types generated code uses, such as `String` or `Integer`. Nested in a message,
+  those are fine.
+
 ## Names a component cannot have
 
 A field or oneof keeps its proto name even when Java does not allow it as a record component. The

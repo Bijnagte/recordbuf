@@ -58,10 +58,11 @@ final class MessageCodec implements FieldCodec {
   @Override
   public Element sizeValue(Field f, RawExpr value) {
     return J.expr(
-        "size += Wire.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
+        "size += @T3.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
         f.number(),
         codecRef(f),
-        value);
+        value,
+        TypeRefs.WIRE);
   }
 
   @Override
@@ -108,10 +109,11 @@ final class MessageCodec implements FieldCodec {
     return J.ifThen("@E0 != null", getter)
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
+                "size += @T3.lenDelimSize(@L0, @T1.nestedSize(@E2, sizes))",
                 f.number(),
                 codecRef(f),
-                getter))
+                getter,
+                TypeRefs.WIRE))
         .build();
   }
 
@@ -119,9 +121,10 @@ final class MessageCodec implements FieldCodec {
     return J.forEachVar("_m", "@E0", CodecTraits.accessor(f.javaName()))
         .body(
             J.expr(
-                "size += Wire.lenDelimSize(@L0, @T1.nestedSize(_m, sizes))",
+                "size += @T2.lenDelimSize(@L0, @T1.nestedSize(_m, sizes))",
                 f.number(),
-                codecRef(f)))
+                codecRef(f),
+                TypeRefs.WIRE))
         .build();
   }
 

@@ -121,6 +121,7 @@ class JavaAnnotationEmissionTest {
   private static String render(DescriptorProto pet, FileOptions.Builder file, boolean jackson) {
     FileDescriptorProto fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("annotated.proto")
             .setPackage(PKG)
             .setOptions(file)

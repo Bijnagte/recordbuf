@@ -36,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -150,7 +151,7 @@ public final class RecordSourceMapping {
    */
   public static RecordSpec toSourceWithCodec(
       Message m, String sourceName, boolean jackson, boolean micronautSerde) {
-    return emit(m, sourceName, jackson, micronautSerde, true, null, null);
+    return emit(m, sourceName, jackson, micronautSerde, true, null, List.of());
   }
 
   /**
@@ -174,7 +175,7 @@ public final class RecordSourceMapping {
         micronautSerde,
         mode != PluginParameters.ProtoMode.NATIVE,
         mode == PluginParameters.ProtoMode.DIRECT ? null : refPkg,
-        refHost);
+        refHost == null ? List.of() : List.of(refHost));
   }
 
   private static RecordSpec emit(
@@ -184,7 +185,7 @@ public final class RecordSourceMapping {
       boolean micronautSerde,
       boolean withCodec,
       @Nullable String refPkg,
-      @Nullable String refHost) {
+      List<String> refEnclosing) {
     // The Serde shape replaces the (de)serializer pairs: under it they are omitted.
     boolean serializers = jackson && !micronautSerde;
     TypeRef.Named recordRef = m.type();
@@ -233,8 +234,10 @@ public final class RecordSourceMapping {
       result.nested(EnumSourceMapping.toSource(e, recordRef.pkg(), jackson));
     }
     // Nested messages: each is emitted as an inner record, by recursion.
+    List<String> nestedRefs = Stream.concat(refEnclosing.stream(), Stream.of(m.name())).toList();
     for (Message nested : m.nestedMessages()) {
-      var nestedRec = emit(nested, sourceName, jackson, micronautSerde, withCodec, refPkg, refHost);
+      var nestedRec =
+          emit(nested, sourceName, jackson, micronautSerde, withCodec, refPkg, nestedRefs);
       // The nested record's own type (its FQN, <Parent>.<Nested>) is carried on nested.type() —
       // built via the parent's type.sub(...) in the loader — so no package is threaded here.
       result.nested(nestedRec);
@@ -369,7 +372,7 @@ public final class RecordSourceMapping {
     // codec's inner class.
     BuilderEmission be = emitBuilder(m, jackson, withCodec);
 
-    String codecName = m.name() + "Codec";
+    String codecName = m.type().shortName() + "Codec";
     TypeRef.Named codecRef = recordRef.sub(codecName);
 
     result
@@ -379,7 +382,7 @@ public final class RecordSourceMapping {
             J.method("toBuilder")
                 .public_()
                 .returns(recordRef.sub("Builder"))
-                .body(J.ret("new @N0.Builder(this)", m.name()))
+                .body(J.ret("new @N0.Builder(this)", m.type().shortName()))
                 .build());
     if (withCodec) {
       result
@@ -410,7 +413,7 @@ public final class RecordSourceMapping {
     if (refPkg != null) {
       // The record's own name occupies the declaring package, so the TypeCollector emits the
       // protobuf-java reference type fully qualified.
-      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson, refPkg, refHost));
+      result.nested(InteropSourceMapping.toInterop(m, sourceName, jackson, refPkg, refEnclosing));
     }
     // A jackson record reads JSON through a @JsonCreator factory: it turns a JSON null into the
     // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads
@@ -1074,7 +1077,7 @@ public final class RecordSourceMapping {
    * {@code build()} takes the sub-builder's result when a leaf was set.
    */
   private static BuilderEmission emitBuilder(Message m, boolean jackson, boolean withCodec) {
-    String recName = m.name();
+    String recName = m.type().shortName();
     TypeRef.Named recordRef = m.type();
     // The nested static Builder class — header first, members accumulated below.
     ClassSpec.Builder builderClz =

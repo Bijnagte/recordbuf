@@ -28,7 +28,8 @@ import org.junit.jupiter.api.Test;
 class PackageInfoEmissionTest {
 
   private static FileDescriptorProto file(String name, String pkg, DescriptorProto... messages) {
-    FileDescriptorProto.Builder fd = FileDescriptorProto.newBuilder().setName(name).setPackage(pkg);
+    FileDescriptorProto.Builder fd =
+        FileDescriptorProto.newBuilder().setSyntax("proto3").setName(name).setPackage(pkg);
     for (DescriptorProto m : messages) {
       fd.addMessageType(m);
     }
@@ -173,7 +174,11 @@ class PackageInfoEmissionTest {
   @Test
   void typeLessFileProducesNoPackageInfo() {
     FileDescriptorProto fdp =
-        FileDescriptorProto.newBuilder().setName("empty.proto").setPackage("com.example").build();
+        FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
+            .setName("empty.proto")
+            .setPackage("com.example")
+            .build();
     List<CodeGeneratorResponse.File> out = generate(fdp, "empty.proto");
 
     List<File> infos = out.stream().filter(f -> f.getName().endsWith("package-info.java")).toList();

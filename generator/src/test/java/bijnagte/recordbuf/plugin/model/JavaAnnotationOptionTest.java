@@ -60,6 +60,7 @@ class JavaAnnotationOptionTest {
   private static ProtoFile load(FileOptions file, DescriptorProto... messages) {
     FileDescriptorProto.Builder fd =
         FileDescriptorProto.newBuilder()
+            .setSyntax("proto3")
             .setName("annotated.proto")
             .setPackage(PKG)
             .setOptions(file);

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import bijnagte.recordbuf.fixture.all.rec.Scalars;
+import bijnagte.recordbuf.fixture.golden.format.ReferenceTypes;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
@@ -207,7 +208,7 @@ class DecoderFuzzTest {
         if (!record.isRecord()) {
           continue;
         }
-        Class<?> reference = Class.forName(record.getName().replace(".rec.", "."));
+        Class<?> reference = ReferenceTypes.referenceFor(record).orElseThrow();
         codecs.add(
             new Codec(
                 record.getSimpleName(),

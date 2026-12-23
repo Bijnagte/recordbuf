@@ -7,6 +7,7 @@ import bijnagte.recordbuf.codegen.source.EnumSpec;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Enum;
+import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,7 @@ public final class EnumSourceMapping {
    *     carries {@code @JsonAlias} naming them; otherwise the enum stays free of Jackson
    */
   public static EnumSpec toSource(Enum proto, String declaringPkg, boolean jackson) {
-    String name = proto.name();
+    String name = JavaNames.cap(proto.name());
     var selfRef = TypeRef.named(declaringPkg, name);
 
     EnumSpec.Builder result =

@@ -22,6 +22,7 @@ class ServiceModelTest {
 
   private static final FileDescriptorProto MESSAGES =
       FileDescriptorProto.newBuilder()
+          .setSyntax("proto3")
           .setName("shop/messages.proto")
           .setPackage("shop.v1")
           .setOptions(FileOptions.newBuilder().setJavaPackage("com.shop.model"))
@@ -45,6 +46,7 @@ class ServiceModelTest {
 
   private static final FileDescriptorProto SERVICE =
       FileDescriptorProto.newBuilder()
+          .setSyntax("proto3")
           .setName("shop/service.proto")
           .setPackage("shop.v1")
           .addDependency("shop/messages.proto")

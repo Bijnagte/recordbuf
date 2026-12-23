@@ -1,0 +1,26 @@
+{
+  "name" : "a",
+  "type" : "KIND_DOG",
+  "tags" : [ {
+    "text" : "t"
+  } ],
+  "friends" : {
+    "b" : {
+      "name" : "b",
+      "type" : "KIND_UNSET",
+      "tags" : [ ],
+      "friends" : { },
+      "home" : "color",
+      "color" : "SHADE_DARK"
+    }
+  },
+  "home" : "wire",
+  "wire" : {
+    "label" : "w",
+    "next" : {
+      "label" : "n",
+      "lengths" : [ ]
+    },
+    "lengths" : [ 1, 2 ]
+  }
+}

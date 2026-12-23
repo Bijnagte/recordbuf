@@ -1,0 +1,41 @@
+{
+  "name" : "a",
+  "type" : "KIND_DOG",
+  "tags" : [ {
+    "text" : "t",
+    "unknownFields" : [ ]
+  } ],
+  "friends" : {
+    "b" : {
+      "name" : "b",
+      "type" : "KIND_UNSET",
+      "tags" : [ ],
+      "friends" : { },
+      "home" : {
+        "bijnagte.recordbuf.fixture.odd.RecordbufOneofValue" : {
+          "tag" : 5,
+          "value" : {
+            "int" : 1
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "home" : {
+    "bijnagte.recordbuf.fixture.odd.WireAvro" : {
+      "label" : "w",
+      "next" : {
+        "bijnagte.recordbuf.fixture.odd.WireAvro" : {
+          "label" : "n",
+          "next" : null,
+          "lengths" : [ ],
+          "unknownFields" : [ ]
+        }
+      },
+      "lengths" : [ 1, 2 ],
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

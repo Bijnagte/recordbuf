@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -49,21 +48,20 @@ public final class InteropSourceMapping {
    *     never carries JSON extras
    * @param refPkg the file's unsuffixed {@code java_package}, hosting the protobuf-java reference
    *     type
+   * @param refEnclosing the protobuf-java types around the reference type, outermost first: the
+   *     file's outer class, if any, and the enclosing messages by their proto names, which
+   *     protobuf-java keeps
    * @return the nested {@code Interop} {@link ClassSpec} node
    */
   public static ClassSpec toInterop(
-      Message m, String sourceName, boolean jackson, String refPkg, @Nullable String refHost) {
+      Message m, String sourceName, boolean jackson, String refPkg, List<String> refEnclosing) {
     if (refPkg == null || refPkg.isEmpty()) {
       throw new IllegalArgumentException("toInterop: refPkg must be non-null/non-empty");
     }
     // The ref type shares the record's short name, so the TypeCollector emits it fully qualified.
 
     TypeRef.Named recType = m.type();
-    List<String> enclosing =
-        refHost == null
-            ? recType.enclosing()
-            : Stream.concat(Stream.of(refHost), recType.enclosing().stream()).toList();
-    TypeRef.Named refType = new TypeRef.Named(refPkg, enclosing, recType.shortName(), List.of());
+    TypeRef.Named refType = new TypeRef.Named(refPkg, refEnclosing, m.name(), List.of());
 
     Javadoc javadoc =
         J.doc(

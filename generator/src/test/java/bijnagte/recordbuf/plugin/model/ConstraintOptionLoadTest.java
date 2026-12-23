@@ -133,6 +133,7 @@ class ConstraintOptionLoadTest {
     return new ModelLoader(new FileTable(""), "pkg")
         .load(
             FileDescriptorProto.newBuilder()
+                .setSyntax("proto3")
                 .setName("c.proto")
                 .setPackage("pkg")
                 .addMessageType(message)

@@ -135,7 +135,7 @@ public final class RelationDescriptors {
   public static FileDescriptorProto file(
       String name, @Nullable Boolean graphql, DescriptorProto.Builder... messages) {
     FileDescriptorProto.Builder file =
-        FileDescriptorProto.newBuilder().setName(name).setPackage(PACKAGE);
+        FileDescriptorProto.newBuilder().setSyntax("proto3").setName(name).setPackage(PACKAGE);
     for (DescriptorProto.Builder m : messages) {
       file.addMessageType(m);
     }

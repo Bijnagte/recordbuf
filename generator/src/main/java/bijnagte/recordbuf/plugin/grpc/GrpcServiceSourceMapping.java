@@ -506,7 +506,7 @@ public final class GrpcServiceSourceMapping {
   }
 
   /**
-   * The protobuf-java reference type of a record-typed rpc side: the record's short name and
+   * The protobuf-java reference type of a record-typed rpc side: the message's proto name and
    * nesting chain in the declaring file's unsuffixed {@code java_package}. Falls back to the
    * record's own package when the table has no declaring file for the type.
    */
@@ -516,13 +516,18 @@ public final class GrpcServiceSourceMapping {
     }
     String fileName = table.fileNameOf(type.protoFqn());
     FileDescriptorProto fdp = fileName == null ? null : table.byName(fileName);
-    String refPkg = fdp == null ? record.pkg() : table.javaPackageWithoutSuffix(fdp);
-    String host = fdp == null ? null : table.protobufJavaHost(fdp);
+    if (fdp == null) {
+      return record;
+    }
+    // protobuf-java keeps the proto names; the record's start with an upper-case letter.
+    String pkg = fdp.getPackage();
+    List<String> names =
+        List.of(type.protoFqn().substring(pkg.isEmpty() ? 0 : pkg.length() + 1).split("\\."));
+    String host = table.protobufJavaHost(fdp);
     List<String> enclosing =
-        host == null
-            ? record.enclosing()
-            : Stream.concat(Stream.of(host), record.enclosing().stream()).toList();
-    return new TypeRef.Named(refPkg, enclosing, record.shortName(), List.of());
+        Stream.concat(Stream.ofNullable(host), names.stream().limit(names.size() - 1)).toList();
+    return new TypeRef.Named(
+        table.javaPackageWithoutSuffix(fdp), enclosing, names.getLast(), List.of());
   }
 
   private static RawExpr descriptorSource(String protoFileName, List<String> chunks) {

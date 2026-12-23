@@ -51,6 +51,7 @@ class ImplementsClauseEmissionTest {
 
   private static FileDescriptorProto messageFile(String file, String javaPkg, DescriptorProto msg) {
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName(file)
         .setPackage(javaPkg)
         .addMessageType(msg)
@@ -59,6 +60,7 @@ class ImplementsClauseEmissionTest {
 
   private static FileDescriptorProto enumFile(String file, String javaPkg, EnumDescriptorProto e) {
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName(file)
         .setPackage(javaPkg)
         .addEnumType(e)

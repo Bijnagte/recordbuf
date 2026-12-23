@@ -17,6 +17,7 @@ class FileTablePackageSuffixTest {
   private static FileDescriptorProto protoWithJavaPackage(String javaPackage) {
     FileOptions.Builder options = FileOptions.newBuilder().setJavaPackage(javaPackage);
     return FileDescriptorProto.newBuilder()
+        .setSyntax("proto3")
         .setName("sample.proto")
         .setPackage("com.example")
         .setOptions(options.build())

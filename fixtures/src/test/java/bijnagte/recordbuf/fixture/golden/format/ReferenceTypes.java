@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.fixture.golden.format;
 
 import com.google.protobuf.MessageLite;
+import java.lang.reflect.Method;
 import java.util.Optional;
 
 /**
@@ -51,6 +52,17 @@ public final class ReferenceTypes {
   }
 
   private static Resolution resolve(Class<?> recordType) {
+    // The record's Interop names it. protobuf-java keeps the proto name (pet for the record Pet), so
+    // it cannot always be told from the record's.
+    for (Class<?> nested : recordType.getDeclaredClasses()) {
+      if (nested.getSimpleName().equals("Interop")) {
+        for (Method method : nested.getMethods()) {
+          if (method.getName().equals("to") && method.getParameterTypes()[0] == recordType) {
+            return Resolution.found(method.getReturnType().asSubclass(MessageLite.class));
+          }
+        }
+      }
+    }
     String packageName = recordType.getPackageName();
     if (!packageName.equals(RECORD_PACKAGE_SEGMENT)
         && !packageName.endsWith("." + RECORD_PACKAGE_SEGMENT)) {
