@@ -133,8 +133,8 @@ public final class UnrecognizedEnums {
     }
   }
 
-  /** Throws the unrecognized values of a record as violations; see {@link RecognizesEnums}. */
-  static void require(RecognizesEnums<?> record) {
+  /** Throws the unrecognized values of a record as violations; see {@link EnumChecks}. */
+  static void require(EnumChecks<?> record) {
     ViolationCollector violations = null;
     for (UnrecognizedEnum e : record.unrecognizedEnums()) {
       violations =
@@ -204,7 +204,7 @@ public final class UnrecognizedEnums {
 
     /** A record of an earlier generator has no such check, and is passed over. */
     private void nested(@Nullable Object message, UnaryOperator<RecordPath> prefix) {
-      if (message instanceof RecognizesEnums<?> record) {
+      if (message instanceof EnumChecks<?> record) {
         for (UnrecognizedEnum e : record.unrecognizedEnums()) {
           found.add(e.at(prefix.apply(e.path())));
         }

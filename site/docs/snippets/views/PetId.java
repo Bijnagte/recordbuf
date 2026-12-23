@@ -12,8 +12,8 @@ import java.util.UUID;
 import bijnagte.recordbuf.json.FormatDeserializer;
 import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
-import bijnagte.recordbuf.runtime.RecognizesEnums;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -48,7 +48,7 @@ public record PetId(
         UUID id,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements PetIdView, ProtobufMessage, RecognizesEnums<PetId> {
+    implements PetIdView, ProtobufMessage, EnumChecks<PetId> {
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
    * builder, the JSON creator and decode): a null non-nullable or not_null component is a

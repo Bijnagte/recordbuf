@@ -202,7 +202,7 @@ public final class RecordSourceMapping {
     if (withCodec) {
       result.implement(TypeRefs.PROTOBUF_MESSAGE);
     }
-    result.implement(TypeRefs.RECOGNIZES_ENUMS.withGenerics(recordRef));
+    result.implement(TypeRefs.ENUM_CHECKS.withGenerics(recordRef));
     if (jackson) {
       requireFreeExtrasProperty(m, sourceName);
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON

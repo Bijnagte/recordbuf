@@ -1,6 +1,6 @@
 package bijnagte.recordbuf.grpc;
 
-import bijnagte.recordbuf.runtime.RecognizesEnums;
+import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import io.grpc.ForwardingServerCallListener.SimpleForwardingServerCallListener;
 import io.grpc.Metadata;
@@ -36,7 +36,7 @@ public final class RequireRecognizedEnums implements ServerInterceptor {
         if (rejected) {
           return;
         }
-        if (message instanceof RecognizesEnums<?> record) {
+        if (message instanceof EnumChecks<?> record) {
           try {
             record.requireRecognizedEnums();
           } catch (RecordViolationException e) {

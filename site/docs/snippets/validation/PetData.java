@@ -14,9 +14,9 @@ import java.util.Objects;
 import bijnagte.recordbuf.json.JsonOneof;
 import bijnagte.recordbuf.runtime.CodecDefaults;
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
-import bijnagte.recordbuf.runtime.RecognizesEnums;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -54,7 +54,7 @@ public record PetData(
     @JsonIgnore @JsonProperty("kind$") @Nullable Kind kind,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements PetDataView, ProtobufMessage, RecognizesEnums<PetData> {
+    implements PetDataView, ProtobufMessage, EnumChecks<PetData> {
 // --8<-- [end:record]
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the

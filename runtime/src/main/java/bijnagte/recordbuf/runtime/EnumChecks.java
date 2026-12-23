@@ -4,8 +4,8 @@ import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import java.util.List;
 
 /**
- * The check for enum values that are newer than the schema, which every generated record has. It
- * covers the record and the messages in it.
+ * The checks for enum values that are newer than the schema, which every generated record has. They
+ * cover all enum fields of the record and of the messages in it.
  *
  * <p>A record keeps such a value and passes it on, so that a service between a newer sender and a
  * newer receiver loses nothing. The service that owns the schema has no newer one to wait for: it
@@ -17,7 +17,7 @@ import java.util.List;
  *
  * @param <T> the record type
  */
-public interface RecognizesEnums<T> {
+public interface EnumChecks<T> {
 
   /**
    * Adds the unrecognized values of this record to {@code found}. Generated code implements this;

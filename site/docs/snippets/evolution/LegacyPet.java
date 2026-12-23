@@ -9,9 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import bijnagte.recordbuf.runtime.DecodeScope;
+import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
-import bijnagte.recordbuf.runtime.RecognizesEnums;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownFields;
@@ -45,7 +45,7 @@ public record LegacyPet(
     @JsonProperty("data") @Nullable LegacyPetData data,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras, // (1)
     @JsonIgnore UnknownFields unknownFields) // (2)
-    implements ProtobufMessage, RecognizesEnums<LegacyPet> {
+    implements ProtobufMessage, EnumChecks<LegacyPet> {
 // --8<-- [end:record]
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
