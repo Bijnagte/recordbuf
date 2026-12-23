@@ -194,6 +194,12 @@ The value a proto2 or editions schema names for a field that is not set (`[defau
 the wire and does not replace the null of the component: a separate accessor returns it. *Avoid:* default
 value, which also means the zero value every type has.
 
+### Unrecognized number
+An enum number on the wire that the schema's enum has no constant for. The field reads as its default (or
+null when it tracks presence) and the number stays with the record, to be written back until the field gets
+a value. Each enum field has an accessor that returns it. *Avoid:* unknown enum (the enum is known; the
+number is not).
+
 ### Violation collector
 The bounded accumulator generated code reports field violations into: created on the first violation
 (valid input allocates nothing), capped at a fixed number of reported violations with the rest only counted, and
