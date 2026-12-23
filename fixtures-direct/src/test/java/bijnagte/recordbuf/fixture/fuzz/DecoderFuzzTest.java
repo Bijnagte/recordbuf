@@ -53,7 +53,9 @@ class DecoderFuzzTest {
   private static final Set<String> COMPARED =
       Set.of(
           "bijnagte.recordbuf.fixture.legacy.ClosedEnums",
-          "bijnagte.recordbuf.fixture.delimited.Node");
+          "bijnagte.recordbuf.fixture.delimited.Node",
+          "bijnagte.recordbuf.fixture.proto2.Legacy",
+          "protobuf_test_messages.proto2.TestAllTypesProto2");
 
   /** The generated decoder of one message and protobuf-java's default instance of it. */
   private record Codec(String name, Method decode, Method encode, Message reference) {}

@@ -177,6 +177,10 @@ tasks.named<JavaCompile>("compileJava") {
     // the same protos keep the check in :recordbuf-fixtures-editions-oldest, which compiles them alone.
     options.compilerArgs.replaceAll { if (it == "-Xlint:deprecation,unchecked") "-Xlint:unchecked" else it }
     options.errorprone {
+        // Google's proto2 conformance schema: a message that requires itself, which no code can build, and two oneofs
+        // of one name in a message and one nested in it.
+        disable("InfiniteRecursion")
+        disable("SameNameButDifferent")
         error("UnnecessarilyFullyQualified")
         curatedErrorProneChecks.forEach { error(it) }
         error("NullAway")

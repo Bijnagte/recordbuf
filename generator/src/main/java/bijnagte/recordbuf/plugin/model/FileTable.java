@@ -27,6 +27,9 @@ public final class FileTable {
   /** The linked descriptors of the files asked for, and of what they import. */
   private final Map<String, FileDescriptor> linked = new HashMap<>();
 
+  /** The models of the files this run generates, once every decision about them is made. */
+  private final Map<String, ProtoFile> generated = new HashMap<>();
+
   private final String packageSuffix;
 
   public FileTable() {
@@ -73,6 +76,21 @@ public final class FileTable {
    */
   public @Nullable String fileNameOf(String protoFqn) {
     return protoFqnToFileName.get(protoFqn);
+  }
+
+  /** Makes the final models of the generated files known, by file name. */
+  public void setGenerated(Map<String, ProtoFile> models) {
+    generated.putAll(models);
+  }
+
+  /**
+   * The model of a file: the one its records are generated from, or for a file that is only
+   * imported, one loaded from its descriptor. What refers to a record of another file has to use
+   * this, because which oneof members keep a wrapper is decided per run and not in the descriptor.
+   */
+  public ProtoFile model(FileDescriptorProto file) {
+    ProtoFile model = generated.get(file.getName());
+    return model != null ? model : new ModelLoader(this, javaPackage(file)).load(file);
   }
 
   /**

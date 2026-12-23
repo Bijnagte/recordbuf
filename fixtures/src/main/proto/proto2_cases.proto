@@ -1,0 +1,53 @@
+// What only a proto2 file has: the group keyword, and extensions. It also uses types of proto3 files.
+syntax = "proto2";
+
+package bijnagte.recordbuf.fixture.proto2;
+
+import "unrecognized_enums.proto";
+
+option java_package = "bijnagte.recordbuf.fixture.proto2";
+option java_multiple_files = true;
+option java_outer_classname = "LegacyExtensions";
+
+enum Color {
+  RED = 1;
+  BLUE = 2;
+}
+
+message Legacy {
+  required string id = 1;
+  optional int32 count = 2 [default = 5];
+  optional Color color = 3 [default = BLUE];
+  repeated int32 unpacked = 4;
+  repeated int32 packed = 5 [packed = true];
+  optional group ResultData = 6 {
+    optional string text = 1;
+    repeated group Part = 2 {
+      optional int32 size = 1;
+    }
+  }
+  repeated group Row = 7 {
+    required int32 cell = 1;
+  }
+  oneof choice {
+    group Picked = 8 {
+      optional int32 x = 1;
+    }
+    string label = 9;
+  }
+  // An enum of a proto3 file is closed in a proto2 one.
+  optional bijnagte.recordbuf.fixture.unrecognized.Level level = 10;
+  repeated bijnagte.recordbuf.fixture.unrecognized.Level levels = 11;
+  map<string, bijnagte.recordbuf.fixture.unrecognized.Level> by_name = 12;
+  optional bijnagte.recordbuf.fixture.unrecognized.Levels nested = 13;
+
+  extensions 100 to 199;
+}
+
+extend Legacy {
+  optional int32 note = 100;
+}
+
+service LegacyService {
+  rpc Echo(Legacy) returns (Legacy);
+}

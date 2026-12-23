@@ -613,6 +613,13 @@ class BinaryValidDataConformanceTest {
     }
   }
 
+  /** The input of every mirrored scenario by name, for {@link Proto2ConformanceTest}. */
+  static Map<String, byte[]> inputs() {
+    Map<String, byte[]> inputs = new LinkedHashMap<>();
+    ALL_CASES.forEach(c -> inputs.put(c.name(), c.input()));
+    return inputs;
+  }
+
   private static List<Case> allCases() {
     List<Case> cases = new ArrayList<>();
     for (ScalarType type : SCALAR_TYPES) {

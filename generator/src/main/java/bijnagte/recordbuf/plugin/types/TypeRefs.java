@@ -40,6 +40,8 @@ public final class TypeRefs {
   public static final TypeRef DECODE_SCOPE = TypeRef.of("bijnagte.recordbuf.runtime.DecodeScope");
   public static final TypeRef UNKNOWN_FIELDS =
       TypeRef.of("bijnagte.recordbuf.runtime.UnknownFields");
+  public static final TypeRef PROTOBUF_JAVA_STRINGS =
+      TypeRef.of("bijnagte.recordbuf.runtime.ProtobufJavaStrings");
   public static final TypeRef PROTOBUF_JAVA_ENUMS =
       TypeRef.of("bijnagte.recordbuf.runtime.ProtobufJavaEnums");
   public static final TypeRef UNKNOWN_FIELDS_BUILDER =

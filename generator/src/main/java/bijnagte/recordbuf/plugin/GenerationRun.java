@@ -138,6 +138,7 @@ final class GenerationRun {
         Views.of(table, identityModels, new ViewNaming(params.viewPrefix(), params.viewSuffix()));
     this.models = new LinkedHashMap<>();
     identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
+    table.setGenerated(models);
     GraphQlInputs graphqlInputs =
         GraphQlInputs.of(table, plainModels, file -> params.enabled(Feature.GRAPHQL, file));
     this.bridgeContext = new BridgeContext(params, table, formatter, graphqlInputs);

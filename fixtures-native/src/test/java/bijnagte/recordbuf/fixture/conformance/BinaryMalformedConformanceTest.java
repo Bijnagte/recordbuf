@@ -253,7 +253,7 @@ class BinaryMalformedConformanceTest {
   }
 
   /** The record's decoder must throw; a decode that returns is reported as an assertion error. */
-  private static boolean codecGenerated() {
+  static boolean codecGenerated() {
     try {
       TestAllTypesProto3.class.getMethod("fromBytes", byte[].class);
       return true;
@@ -269,6 +269,13 @@ class BinaryMalformedConformanceTest {
       return;
     }
     throw new AssertionError("recordbuf decoded " + scenario.name() + " without an error");
+  }
+
+  /** The input of every mirrored scenario by name, for {@link Proto2ConformanceTest}. */
+  static Map<String, byte[]> inputs() {
+    Map<String, byte[]> inputs = new LinkedHashMap<>();
+    ALL_CASES.forEach(c -> inputs.put(c.name(), c.input()));
+    return inputs;
   }
 
   private static List<Case> allCases() {

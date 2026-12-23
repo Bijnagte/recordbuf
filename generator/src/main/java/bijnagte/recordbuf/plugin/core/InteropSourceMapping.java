@@ -255,10 +255,10 @@ public final class InteropSourceMapping {
       return out;
     }
     if (f.isMessage() && f.isRepeated()) {
-      return repeatedFrom(f, J.raw("x.get@N0List()", cap));
+      return repeatedFrom(f, listGetter(f));
     }
     if (f.isMessage()) {
-      RawExpr value = valueFrom(f, J.raw("x.get@N0()", cap));
+      RawExpr value = valueFrom(f, getter(f));
       if (isRequired(f)) {
         // Its presence was checked at the top of from(): the reference holds it.
         out.add(J.var(local, "@E0", value));
@@ -268,7 +268,7 @@ public final class InteropSourceMapping {
       return out;
     }
     if (isEnum(f) && f.isRepeated() && isClosed(f)) {
-      return repeatedFrom(f, J.raw("x.get@N0List()", cap));
+      return repeatedFrom(f, listGetter(f));
     }
     if (isEnum(f) && f.isRepeated()) {
       // A number no constant has stays out of the list: it rides the carrier instead.
@@ -289,11 +289,11 @@ public final class InteropSourceMapping {
     }
     if (f.isRepeated()) {
       if (isBytes(f) || formatJavaType(f) != null) {
-        return repeatedFrom(f, J.raw("x.get@N0List()", cap));
+        return repeatedFrom(f, listGetter(f));
       } else {
         // For non-bytes repeated fields, use the protobuf-java list directly: var infers the
         // element type from x.get<Name>List().
-        out.add(J.var(local, "x.get@N0List()", cap));
+        out.add(J.var(local, "@E0", listGetter(f)));
       }
       return out;
     }
@@ -301,13 +301,12 @@ public final class InteropSourceMapping {
     if (f.isNullable() && !isRequired(f)) {
       if (formatJavaType(f) != null || isBytes(f)) {
         // A present value converts: a format field's string through the registry, bytes to Bytes.
-        out.add(
-            J.var(local, "x.has@N0() ? @E1 : null", cap, valueFrom(f, J.raw("x.get@N0()", cap))));
+        out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, valueFrom(f, getter(f))));
       } else {
-        out.add(J.var(local, "x.has@N0() ? x.get@N0() : null", cap));
+        out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, getter(f)));
       }
     } else {
-      out.add(J.local(f.type(), local, "@E0", valueFrom(f, J.raw("x.get@N0()", cap))));
+      out.add(J.local(f.type(), local, "@E0", valueFrom(f, getter(f))));
     }
     return out;
   }
@@ -531,6 +530,28 @@ public final class InteropSourceMapping {
     return JavaNames.protobufJavaFieldAccessor(group == null ? f.name() : group);
   }
 
+  /** The call that reads a singular field or oneof member from protobuf-java. */
+  private static RawExpr getter(Field f) {
+    return f.facts().uncheckedUtf8()
+        ? J.raw(
+            "@T0.valid(x.get@N1Bytes(), @S2)",
+            TypeRefs.PROTOBUF_JAVA_STRINGS,
+            accessorStem(f),
+            f.name())
+        : J.raw("x.get@N0()", accessorStem(f));
+  }
+
+  /** The call that reads a repeated field from protobuf-java. */
+  private static RawExpr listGetter(Field f) {
+    return f.facts().uncheckedUtf8()
+        ? J.raw(
+            "@T0.valid(x.get@N1List(), @S2)",
+            TypeRefs.PROTOBUF_JAVA_STRINGS,
+            accessorStem(f),
+            f.name())
+        : J.raw("x.get@N0List()", accessorStem(f));
+  }
+
   private static boolean isClosed(Field f) {
     return f.facts().closedEnum();
   }
@@ -734,8 +755,7 @@ public final class InteropSourceMapping {
             "x.get@N0Case()", Objects.requireNonNull(JavaNames.protobufJavaAccessor(o.name())));
     for (Field f : o.members()) {
       String cap = accessorStem(f);
-      RawExpr read =
-          isEnum(f) && !isClosed(f) ? J.raw("x.get@N0Value()", cap) : J.raw("x.get@N0()", cap);
+      RawExpr read = isEnum(f) && !isClosed(f) ? J.raw("x.get@N0Value()", cap) : getter(f);
       RawExpr converted = valueFrom(f, read);
       if (nativeWkt(f) != null || dynamicWkt(f) != null) {
         // The case arm proves the member is set; the wrapper conversions return @Nullable, so

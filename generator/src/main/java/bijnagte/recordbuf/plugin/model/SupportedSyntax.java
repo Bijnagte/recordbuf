@@ -12,7 +12,7 @@ import java.util.Set;
  */
 public final class SupportedSyntax {
 
-  /** What protoc is told; it runs the plugin on proto2 files whatever this says. */
+  /** What protoc is told. */
   public static final Edition MINIMUM = Edition.EDITION_PROTO2;
 
   /**
@@ -26,20 +26,15 @@ public final class SupportedSyntax {
 
   private SupportedSyntax() {}
 
-  /**
-   * Fails for a file to generate that has another syntax. A file that is only imported does not
-   * matter.
-   */
+  /** Fails for a file to generate that has an edition recordbuf was not tested with. */
   public static void require(FileDescriptorProto file) {
-    if (file.getSyntax().equals("proto3")
-        || (file.getSyntax().equals("editions") && EDITIONS.contains(file.getEdition()))) {
-      return;
+    if (file.getSyntax().equals("editions") && !EDITIONS.contains(file.getEdition())) {
+      throw new IllegalArgumentException(
+          file.getName()
+              + ": recordbuf supports proto2, proto3 and editions 2023, 2024 and 2026, and this file"
+              + " uses edition "
+              + edition(file));
     }
-    throw new IllegalArgumentException(
-        file.getName()
-            + ": recordbuf supports proto3 and editions 2023, 2024 and 2026, and this file uses "
-            // protoc leaves the syntax of a proto2 file empty.
-            + (file.getSyntax().equals("editions") ? "edition " + edition(file) : "proto2"));
   }
 
   /** The edition as the file has it, also when protobuf-java has no constant for its number. */

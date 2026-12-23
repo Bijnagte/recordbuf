@@ -111,8 +111,8 @@ it reads each unknown field's value by its on-wire
 `WireType` and stores the raw bytes — a varint field its varint bytes, an
 `I64` its 8 raw bytes, a length-delimited field its length prefix plus content.
 It does **not** infer that this field "was a string" or "was a nested message".
-The two group wire types (`START_GROUP`/`END_GROUP`) are rejected — the `default`
-arm of the capture throws, and proto3 never emits group fields anyway.
+A group (`START_GROUP` up to its `END_GROUP`) is captured whole, by `Groups`, within the depth limit; an
+end tag alone fails the decode.
 
 On inspection, the carrier offers **wire-honest read-shapes** that never assert
 the proto type (`bijnagte.recordbuf.runtime.UnknownField`): `asLong()`/`asInt()`
@@ -153,7 +153,7 @@ _b.setUnknownFields(r.unknownFields().toProto())
 ```
 
 `fromProto` rebuilds each field's exact post-tag value bytes. Wire order is not
-preserved (protobuf-java groups by field number) and group fields are not captured. For a record with an enum field, `from` also merges the enum
+preserved (protobuf-java groups by field number). For a record with an enum field, `from` also merges the enum
 numbers no constant has into the carrier as varints.
 
 ### 5. Ergonomics: keep the single canonical ctor; use the builder in callers
