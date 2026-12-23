@@ -96,6 +96,10 @@ jobs:
       - uses: ./.github/actions/maven-wrapper
         if: matrix.sample == 'petstore-quarkus'
 
+      # The executables are only tested, so build them quickly instead of making them fast.
+      - name: Use GraalVM's quick build mode
+        run: echo "NATIVE_IMAGE_OPTIONS=-Ob" >> "$GITHUB_ENV"
+
       - name: Show the GraalVM and Gradle JDKs
         run: |
           "$GRAALVM_HOME/bin/native-image" --version
@@ -108,15 +112,14 @@ jobs:
 
       # The Quarkus sample is a Maven build: it resolves the recordbuf Maven plugin and the recordbuf
       # libraries from the local Maven repository, so the repository's Gradle build installs the
-      # in-repo ones there first (mavenPluginBuild also tests the plugin). Then the sample's
+      # in-repo ones there first, without the plugin's tests, which build.yml runs. Then the sample's
       # native profile builds the native executable and runs the External*ScenariosIT classes
       # against it (see NativeAppSessionListener).
       - name: Install the in-repo recordbuf artifacts
         if: matrix.sample == 'petstore-quarkus'
-        run: >
-          ./gradlew --console=plain mavenPluginBuild
-          :recordbuf-runtime:publishToMavenLocal :recordbuf-json:publishToMavenLocal
-          :recordbuf-avro:publishToMavenLocal :recordbuf-grpc:publishToMavenLocal
+        run: |
+          ./gradlew --console=plain publishToMavenLocal
+          (cd maven-plugin && ./mvnw install -DskipTests --batch-mode --no-transfer-progress)
 
       - name: Native scenario tests (Maven)
         if: matrix.sample == 'petstore-quarkus'
