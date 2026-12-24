@@ -104,6 +104,23 @@ type PaymentFeesEntry {
 - **`json_name`** applies to the field's name.
 - **Views** make a message flat, and become interfaces: see [Views](#views).
 
+### Nullability
+
+An output field is non-null when the record always has a value for it:
+
+| Field | Output type |
+|---|---|
+| plain scalar or enum | `T!` |
+| with `(recordbuf.constraints) = {not_null: true}`, or a proto2 or editions `required` field | `T!` |
+| other message, well-known type, format field, `optional` or wrapper | `T` |
+| `repeated`, `map` | `[T!]!` |
+| oneof, to-one edge | `T` |
+| to-many edge | `[T]!`, because a loader may not find an id |
+| any of these through a [nullable view](options.md#flattening-a-field) | nullable |
+
+Adding `not_null` to a field therefore makes its type stricter, and removing it is a breaking change for clients.
+[Input types](#input-types) have their own rules.
+
 ### Scalars
 
 | Proto or Java type | GraphQL type | Written as | Accepted as input | Parsed to |
@@ -167,7 +184,7 @@ message Order {
 
 ``` graphql title="order.graphqls (generated)"
 type Pet @key(fields: "id") {
-  id: String
+  id: String!
   name: String!
   sku: String!
 }
@@ -242,7 +259,7 @@ A missing loader fails with a message that names the exact loader name it expect
 
     ```graphql
     type Pet @key(fields: "id") {
-      id: String
+      id: String!
       name: String!
     }
     ```

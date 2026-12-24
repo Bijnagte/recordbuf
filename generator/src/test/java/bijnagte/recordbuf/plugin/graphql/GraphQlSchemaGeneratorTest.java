@@ -35,6 +35,7 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo.Location;
+import com.google.protobuf.TimestampProto;
 import graphql.language.AstPrinter;
 import graphql.language.EnumTypeDefinition;
 import graphql.language.FieldDefinition;
@@ -316,6 +317,38 @@ class GraphQlSchemaGeneratorTest {
     assertEquals("DateTime", fieldType(pet, "addedAt"));
     assertEquals("[String!]!", fieldType(pet, "tags"));
     assertEquals("[Float!]!", fieldType(object(registry, "Specimen"), "scores"));
+  }
+
+  /** The record cannot be made without the value, so the schema promises it. */
+  @Test
+  void aNotNullFieldIsNonNull() {
+    FileDescriptorProto file =
+        shopFile(
+            List.of(),
+            message("Dog", stringField("breed", 1)),
+            withEntity(message("Owner", stringField("id", 1)), "id", true),
+            message(
+                "Sample",
+                withNotNull(withJavaType(stringField("id", 1), GraphQlFixtures.UUID)),
+                withNotNull(messageField("added_at", 2, GraphQlFixtures.TIMESTAMP)),
+                withNotNull(messageField("dog", 3, ".shop.Dog")),
+                withNotNull(messageField("mask", 4, ".google.protobuf.FieldMask")),
+                messageField("updated_at", 5, GraphQlFixtures.TIMESTAMP),
+                withNotNull(
+                    withRef(
+                        withJavaType(stringField("owner_id", 6), "java.lang.String"),
+                        "Owner",
+                        "owner",
+                        null))));
+
+    ObjectTypeDefinition sample = object(parse(sdl(file)), "Sample");
+
+    assertEquals("String!", fieldType(sample, "id"));
+    assertEquals("DateTime!", fieldType(sample, "addedAt"));
+    assertEquals("Dog!", fieldType(sample, "dog"));
+    assertEquals("[String!]!", fieldType(sample, "mask"));
+    assertEquals("DateTime", fieldType(sample, "updatedAt"));
+    assertEquals("Owner", fieldType(sample, "owner"), "a loader can miss, whatever the id");
   }
 
   @Test
@@ -1060,6 +1093,34 @@ class GraphQlSchemaGeneratorTest {
     assertFalse(implemented(pet).contains("PetMetadataView"));
     assertEquals(List.of(), implemented(object(registry, "Holder")));
     assertEquals("String", fieldType(object(registry, "Holder"), "label"));
+  }
+
+  @Test
+  void aNotNullLeafIsNonNullUnlessItsViewCanBeAbsent() {
+    FileDescriptorProto file =
+        FileDescriptorProto.newBuilder()
+            .setName(ViewSchemas.SHOP)
+            .setPackage("shop")
+            .setSyntax("proto3")
+            .addDependency("google/protobuf/timestamp.proto")
+            .addMessageType(
+                ViewSchemas.view(
+                    "Audit", withNotNull(messageField("at", 1, GraphQlFixtures.TIMESTAMP))))
+            .addMessageType(
+                ViewSchemas.message("Audited", ViewSchemas.flat("audit", 1, "Audit", true)))
+            .addMessageType(
+                ViewSchemas.message("MaybeAudited", ViewSchemas.flat("audit", 1, "Audit", false)))
+            .build();
+    String sdl =
+        viewSdl(
+            SHOP_SDL, List.of(TimestampProto.getDescriptor().toProto(), file), ViewSchemas.SHOP);
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    assertEquals("DateTime!", ifaceFieldType(iface(registry, "AuditView"), "at"));
+    assertEquals("DateTime!", fieldType(object(registry, "Audited"), "at"));
+    assertEquals(List.of("AuditView"), implemented(object(registry, "Audited")));
+    assertEquals("DateTime", fieldType(object(registry, "MaybeAudited"), "at"));
+    assertDoesNotThrow(() -> build(sdl, "audited: Audited"), "the type satisfies its interface");
   }
 
   @Test

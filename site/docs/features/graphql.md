@@ -204,8 +204,9 @@ Send `name: \"\"` in the mutation to see the `BAD_REQUEST` from the `not_blank` 
 - **No constraint checks beyond `not_null` when reading input.** Run your `Validator` on the record.
 - **No server.** The wiring is plain graphql-java, so it runs in any framework that lets you
   configure a `RuntimeWiring`; the HTTP transport is your framework's.
-- **Not every output field is non-null.** Plain scalars, enums and lists are non-null (they always
-  have a value); message, well-known-type and format fields such as `id` and `addedAt` are nullable.
+- **Not every output field is non-null.** A field is, when the record always has a value for it: plain
+  scalars, enums, lists, and `not_null` fields such as `id` and `addedAt`. Other message, well-known-type
+  and format fields, such as `updatedAt`, are nullable.
 
 ## Next steps
 
