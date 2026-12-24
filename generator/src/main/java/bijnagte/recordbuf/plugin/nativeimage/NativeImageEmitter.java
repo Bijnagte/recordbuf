@@ -81,7 +81,7 @@ public final class NativeImageEmitter {
                   + String.join(",", hints.runTimeInitClasses())
                   + "\n"));
     }
-    return files;
+    return List.copyOf(files);
   }
 
   private static String directory(ProtoFile file) {

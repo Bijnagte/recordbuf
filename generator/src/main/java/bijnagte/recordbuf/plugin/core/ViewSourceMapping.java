@@ -102,7 +102,7 @@ public final class ViewSourceMapping {
         out.add(flattened.viewInterface());
       }
     }
-    return out;
+    return List.copyOf(out);
   }
 
   /**

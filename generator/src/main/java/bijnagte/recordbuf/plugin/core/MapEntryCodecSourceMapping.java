@@ -403,7 +403,7 @@ final class MapEntryCodecSourceMapping {
                     TypeRefs.VIOLATION_COLLECTOR,
                     entryRef,
                     key))));
-    return out;
+    return List.copyOf(out);
   }
 
   /**

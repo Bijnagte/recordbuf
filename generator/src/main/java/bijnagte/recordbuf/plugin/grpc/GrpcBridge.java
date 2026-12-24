@@ -75,7 +75,7 @@ public final class GrpcBridge implements FormatBridge {
               GrpcServiceSourceMapping.generate(
                   service, pkg, file.fileName(), descriptor, formatter, ctx.protoMode(), table)));
     }
-    return out;
+    return List.copyOf(out);
   }
 
   private void claim(String outputPath, ProtoFile file) {

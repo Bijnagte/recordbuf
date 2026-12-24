@@ -252,7 +252,7 @@ public final class InteropSourceMapping {
                                 "@N0.put(@E1, @E2)", local, mapKeyFrom(map), mapValueFrom(f, map))))
                 .build());
       }
-      return out;
+      return List.copyOf(out);
     }
     if (f.isMessage() && f.isRepeated()) {
       return repeatedFrom(f, listGetter(f));
@@ -265,7 +265,7 @@ public final class InteropSourceMapping {
       } else {
         out.add(J.var(local, "x.has@N0() ? @E1 : null", cap, value));
       }
-      return out;
+      return List.copyOf(out);
     }
     if (isEnum(f) && f.isRepeated() && isClosed(f)) {
       return repeatedFrom(f, listGetter(f));
@@ -285,7 +285,7 @@ public final class InteropSourceMapping {
     }
     if (isEnum(f)) {
       out.add(J.var(local, "@E0", singularEnumFrom(f)));
-      return out;
+      return List.copyOf(out);
     }
     if (f.isRepeated()) {
       if (isBytes(f) || formatJavaType(f) != null) {
@@ -295,7 +295,7 @@ public final class InteropSourceMapping {
         // element type from x.get<Name>List().
         out.add(J.var(local, "@E0", listGetter(f)));
       }
-      return out;
+      return List.copyOf(out);
     }
     // Singular scalar / bytes
     if (f.isNullable() && !isRequired(f)) {
@@ -308,7 +308,7 @@ public final class InteropSourceMapping {
     } else {
       out.add(J.local(f.type(), local, "@E0", valueFrom(f, getter(f))));
     }
-    return out;
+    return List.copyOf(out);
   }
 
   /**

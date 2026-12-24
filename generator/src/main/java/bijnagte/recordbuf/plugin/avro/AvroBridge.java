@@ -173,7 +173,7 @@ public final class AvroBridge implements FormatBridge {
           ctx.avroMode() == PluginParameters.AvroMode.NATIVE);
       seenFqns.addAll(rootFqns);
     }
-    return all;
+    return List.copyOf(all);
   }
 
   /**
