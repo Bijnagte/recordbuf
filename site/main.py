@@ -5,6 +5,7 @@ Two independent sources, because the two release channels publish independently:
 * ``maven_version``: the latest version on Maven Central (``maven-metadata.xml`` of
   ``recordbuf-runtime``), so a coordinate never points at an unpublished version.
 * ``release_*``: the latest GitHub release and its assets, so a download link never 404s.
+* ``protobuf_version``: the protobuf-java version recordbuf is built with, from ``gradle/libs.versions.toml``.
 * ``has_gradle_plugin`` and ``has_maven_plugin``: whether each build plugin is on Central at that version.
 
 The build fails when a source cannot be read: a site with a stale or placeholder version is worse
@@ -14,11 +15,13 @@ and offline builds.
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 GROUP = "io.github.bijnagte.recordbuf"
 REPO = "Bijnagte/recordbuf"
@@ -140,6 +143,15 @@ def _latest_release():
     return release["tag_name"], [asset["name"] for asset in release["assets"]]
 
 
+def _protobuf_version():
+    """The protobuf-java version in the repository's version catalog."""
+    catalog = Path(__file__).resolve().parent.parent / "gradle/libs.versions.toml"
+    found = re.search(r'^protobuf\s*=\s*"([^"]+)"', catalog.read_text(), re.MULTILINE)
+    if not found:
+        raise RuntimeError(f"no protobuf version in {catalog}")
+    return found.group(1)
+
+
 def define_env(env):
     maven_version = _central_version()
     override_tag = os.environ.get("RECORDBUF_RELEASE_TAG")
@@ -165,6 +177,7 @@ def define_env(env):
     ]
 
     env.variables["maven_version"] = maven_version
+    env.variables["protobuf_version"] = _protobuf_version()
     env.variables["release_tag"] = tag
     env.variables["release_version"] = release_version
     env.variables["group"] = GROUP

@@ -112,7 +112,8 @@ Three names still need your help, because another library uses them:
 The plugin speaks the standard protoc plugin protocol: it reads a `CodeGeneratorRequest` from
 stdin and writes a `CodeGeneratorResponse` to stdout. Generation errors go in the response's
 `error` field. Only fatal plugin failures, such as a malformed request, log to stderr (SLF4J)
-and exit non-zero. Supported features: `FEATURE_PROTO3_OPTIONAL`.
+and exit non-zero. Supported features: `FEATURE_PROTO3_OPTIONAL` and
+`FEATURE_SUPPORTS_EDITIONS`; [Syntax and editions](proto-syntax.md) lists the editions.
 
 ## Views
 

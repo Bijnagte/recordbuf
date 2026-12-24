@@ -16,7 +16,8 @@ Generated code never depends on the generator. Your application needs only the l
 | [`recordbuf-grpc`](#recordbuf-grpc) | a generated `.proto` declares a `service` (gRPC stubs are on by default) | [API]({{ javadoc("recordbuf-grpc") }}) |
 | [`recordbuf-options`](#recordbuf-options) | your `.proto` imports `recordbuf_options.proto` | none |
 | [`recordbuf-gradle-plugin`](#recordbuf-gradle-plugin) | you build with Gradle and want recordbuf to generate the records | n/a |
-| [`recordbuf-generator`](#recordbuf-generator) | at build time; the Gradle plugin resolves it for you (the protoc plugin and CLI are GitHub release zips) | n/a |
+| [`recordbuf-maven-plugin`](#recordbuf-maven-plugin) | you build with Maven and want recordbuf to generate the records | n/a |
+| [`recordbuf-generator`](#recordbuf-generator) | at build time; the Gradle and Maven plugins resolve it for you (the protoc plugin and CLI are GitHub release zips) | n/a |
 | [`recordbuf-codegen`](#recordbuf-codegen) | never directly: the generator depends on it | n/a |
 | [`recordbuf-bom`](#recordbuf-bom) | you want every recordbuf jar and its shared libraries on one version (recommended) | n/a |
 
@@ -158,7 +159,7 @@ The gRPC runtime that generated `<Service>Grpc` classes call: a grpc-java marsha
 
 A resource-only jar. Its single content is `recordbuf_options.proto` at the jar root, the definition of every `recordbuf.*` option.
 
-**Needed:** only when your `.proto` files `import "recordbuf_options.proto"`. It is not a runtime dependency, and the [Gradle plugin](../setup/gradle.md) already provides the file, so you do not need this jar with it. Otherwise put it on protoc's include path, as the [Maven](../setup/maven.md) recipe does, or unzip it and pass the directory with `-I` ([protoc directly](../setup/protoc.md#using-recordbuf-options)).
+**Needed:** only when your `.proto` files `import "recordbuf_options.proto"`. It is not a runtime dependency, and the [Gradle plugin](../setup/gradle.md), the [Maven plugin](../setup/maven.md) and the [command line](../setup/cli.md) already provide the file, so you do not need this jar with them. With `protoc` itself, unzip it and pass the directory with `-I` ([protoc directly](../setup/protoc.md#using-recordbuf-options)).
 
 === "Gradle (Kotlin)"
 

@@ -19,7 +19,7 @@ protobuf-java's on every build.
   record, so wire fields survive a trip through Avro (see [Avro](avro.md)).
 - **Avro schemas can gain fields.** Every field that is not `not_null` has its proto default in the
   schema, so new readers accept Avro data from before the field existed.
-- **The wire is protobuf's.** The codec writes the same bytes as protobuf-java 4.36.2, so recordbuf
+- **The wire is protobuf's.** The codec writes the same bytes as protobuf-java {{ protobuf_version }}, so recordbuf
   and protobuf-java services can talk to each other, in either direction.
 
 ## The `.proto`, then and now
@@ -89,7 +89,7 @@ The pet store's evolution test sends a current `Pet` through the older code:
 3. The newer service reads exactly the pet it sent: kind, status, tags, price and timestamps
    included. The forwarded bytes are the same length as the original.
 
-Beyond the sample, the `recordbuf-fixtures` module checks compatibility as a **golden matrix**: each
+Beyond the sample, the fixture modules check compatibility as a **golden matrix**: each
 case is one record, and each of five formats — protobuf binary, proto3 JSON, Jackson JSON, Avro
 binary and Avro JSON — has a committed golden file for it. A golden is seeded once from the library
 that produces that format (protobuf-java for the protobuf bytes and proto3 JSON, Avro's encoders for

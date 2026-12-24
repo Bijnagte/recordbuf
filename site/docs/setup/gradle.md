@@ -261,7 +261,7 @@ This recipe uses the protobuf plugin to download `protoc`, and the build downloa
     }
 
     protobuf {
-        protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
+        protoc { artifact = "com.google.protobuf:protoc:{{ protobuf_version }}" }
         plugins {
             create("recordbuf") {
                 path = layout.buildDirectory
@@ -331,7 +331,7 @@ This recipe uses the protobuf plugin to download `protoc`, and the build downloa
     }
 
     protobuf {
-        protoc { artifact = 'com.google.protobuf:protoc:4.36.2' }
+        protoc { artifact = 'com.google.protobuf:protoc:{{ protobuf_version }}' }
         plugins {
             recordbuf {
                 path = layout.buildDirectory

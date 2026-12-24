@@ -3,7 +3,7 @@ icon: material/link
 ---
 #:material-link: Bindings
 
-- **Protobuf wire.** Always on. The codec is byte-identical to protobuf-java 4.36.2, and
+- **Protobuf wire.** Always on. The codec is byte-identical to protobuf-java {{ protobuf_version }}, and
   `runtime.ProtobufMarshaller` adapts any record to a gRPC-style marshaller.
 - **gRPC.** Default on for files that declare a `service`. Each service gets a `<Service>Grpc`
   class (server base class, blocking and async stubs) over the records, served by

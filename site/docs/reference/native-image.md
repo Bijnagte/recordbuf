@@ -5,7 +5,7 @@ icon: material/chip
 
 The generated records, their Jackson annotations and the Avro wrappers are found by name at run time: Jackson reads a record's components and creators by reflection, Bean Validation reads its fields, and Avro's `SpecificData` instantiates a wrapper from its class name and reads its `MODEL$` and `SCHEMA$` fields. A GraalVM native image only keeps what it is told about, so every project that builds one has to register these classes. recordbuf writes that metadata for you.
 
-It is opt-in. Set `nativeImage = true` in the `recordbuf` block of the [Gradle plugin](../setup/gradle.md), pass the plugin parameter `native_image=on` (or `--native-image` on the [command line](../setup/cli.md)); there is no file option, because building a native image is a decision of the build, not of a proto file.
+It is opt-in. Set `nativeImage = true` in the `recordbuf` block of the [Gradle plugin](../setup/gradle.md) or `<nativeImage>true</nativeImage>` in the [Maven plugin](../setup/maven.md), or pass the plugin parameter `native_image=on` (or `--native-image` on the [command line](../setup/cli.md)); there is no file option, because building a native image is a decision of the build, not of a proto file.
 
 ## What is written
 
