@@ -28,7 +28,7 @@ needs `recordbuf-json` on the classpath.
     field becomes `{"empty":false}` and its data is lost. Avro brings Jackson 2 with it, so both can be on
     your classpath.
 
-This is the app-facing JSON. The [proto3 JSON mapping](../reference/bindings.md) (the canonical
+This is the app-facing JSON. The [proto3 JSON mapping](../guides/protobuf-java.md#the-interop-converter) (the canonical
 format protobuf tools speak) is available separately through the protobuf-java interop.
 
 ## The `.proto`
@@ -243,7 +243,7 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
 
 ## Next steps
 
-- [Bindings](../reference/bindings.md) for the full JSON rules and the module.
+- [Bindings](../reference/bindings.md#json) for the JSON rules and the module.
 - [JSON Schema bridge](../reference/json-schema.md) for what each proto type and constraint becomes.
 - [Options](../reference/options.md) for `json_name`, `json_oneof` and `jackson_format`.
 - [Evolution and compatibility](evolution.md), for what `jsonExtras` does across versions.

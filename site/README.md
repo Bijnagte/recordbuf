@@ -36,6 +36,12 @@ The build fails if either source cannot be read. To build offline or against a s
 
 Code samples in the pages contain real values at build time, so any literal `{{` or `{%` in a page must be escaped for Jinja.
 
+## Diagrams
+
+Every flowchart starts with `{{ flow_style }}`, ends with `{{ flow_classes }}` and gives its nodes one of the classes
+defined in `main.py` (`hub` for the `.proto`, `java`, one per format, `plain`, `fail`), so a format has the same color on
+every page. Sequence diagrams get the same colors from `docs/assets/diagrams.css`.
+
 ## Keeping recipes true
 
 The Gradle, Maven and `protoc` recipes under `docs/setup/` and the tutorial were each run against a released version in a scratch project before they were written down. When you change one, run it again.

@@ -50,16 +50,16 @@ A pet is the three together, and a request carries just the views it needs:
 ## One shape per surface
 
 ```mermaid
+{{ flow_style }}
 flowchart LR
   nested["<b>Nested</b><br/>each view is a message<br/><br/>Protobuf binary<br/>proto3 JSON<br/>Avro"]
   pet["<b>Pet record</b><br/>petId, data, metadata"]
   flat["<b>Flat</b><br/>the views' fields are Pet's own<br/><br/>Java accessors and builder<br/>Jackson JSON, JSON Schema<br/>GraphQL"]
   nested <--> pet <--> flat
 
-  classDef external fill:#ffffff,stroke:#333333,color:#000000
-  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
-  class nested,flat external
-  class pet internal
+  class pet java
+  class nested,flat plain
+{{ flow_classes }}
 ```
 
 One pet, as its record writes it with Jackson:

@@ -87,14 +87,32 @@ Settings go in the plugin's `<configuration>`, for every execution, or inside on
 </configuration>
 ```
 
-- **Typed settings.** Each [plugin parameter](../reference/plugin-parameters.md) with a switch or a value has a setting of the same meaning: `avro`, `avroLogicalTypes`, `avroMode`, `protoMode`, `graphql`, `graphqlPlainTypes`, `grpc`, `jsonSchema`, `jsonSchemaVersion`, `micronautSerde`, `nativeImage`, `packageSuffix`, `viewPrefix` and `viewSuffix`. Switches take `true` and `false`, not `on` and `off`. A setting you do not set passes nothing, so the generator's own default applies. Each one is also a property you can pass on the command line: `-Drecordbuf.graphql=true`, `-Drecordbuf.packageSuffix=.rec`. The [parameter table](../reference/plugin-parameters.md) names the setting for each parameter.
-- **`options`.** Passes a plugin parameter as it is written in the table, as `key=value`, for any parameter the typed settings do not cover. A raw option wins over a typed setting with the same key.
-- **`protoMode`.** `direct` (the default), `native` or `both`. `both` also writes protoc's built-in Java classes for your protos and a nested `Interop` converter per message, for the [protobuf-java interop](../guides/protobuf-java.md); `native` writes those without the recordbuf codec. When unset, `native` and `both` default `packageSuffix` to `.rec` so the records and those classes do not share a package.
-- **`avroMode`.** `direct` (the default) or `native`: Avro wrappers, or Avro's own `SpecificCompiler` classes plus converters.
-- **`protoSourceDirectories`.** Defaults to `src/main/proto` (`src/test/proto` for `generate-test`). Each directory is an import root. A directory that does not exist, or holds no `.proto` file, is skipped.
-- **`protocVersion`.** The `protoc` the plugin runs. It defaults to the protobuf version this plugin release was built with. With `protoMode` `native` or `both`, set it to match an older protobuf-java on your classpath; see [protobuf-java versions](../guides/protobuf-java.md#protobuf-java-versions).
-- **Include-only protos.** To import protos you do not want to generate, list their directories in `includeDirectories`. To import them from a jar, unpack it first, for example with `maven-dependency-plugin:unpack` in the `generate-sources` phase, and list the directory.
-- **A different generator or `protoc`.** The plugin resolves the `recordbuf-generator` that matches its own version and the `protoc` executable for the build machine's platform. To use another generator version, declare it on the plugin, which replaces the default. To use a `protoc` you installed, set `<protoc>`.
+**Generator settings.** Every [plugin parameter](../reference/plugin-parameters.md) with a switch or a value has a typed setting; that table names it and gives its default. Switches take `true` and `false`, not `on` and `off`. A setting you do not set passes nothing, so the generator's own default applies. Each one is also a property for the command line: `-Drecordbuf.graphql=true`, `-Drecordbuf.packageSuffix=.rec`. The two that change what else is generated:
+
+| Setting | Values | Effect |
+|---|---|---|
+| `protoMode` | `direct` (default) | records with the recordbuf codec |
+| | `native` | records, protoc's built-in Java classes and a nested `Interop` converter per message, without the recordbuf codec |
+| | `both` | everything: use it for the [protobuf-java interop](../guides/protobuf-java.md) |
+| `avroMode` | `direct` (default) | Avro wrappers |
+| | `native` | Avro's own `SpecificCompiler` classes plus converters |
+
+When `packageSuffix` is unset, `protoMode` `native` and `both` default it to `.rec`, so the records and protoc's classes do not share a package.
+
+**Build settings:**
+
+| Setting | Default | Effect |
+|---|---|---|
+| `options` | | Passes plugin parameters as the table writes them, as `key=value`, for one without a typed setting. A raw option wins over a typed setting with the same key |
+| `protoSourceDirectories` | `src/main/proto`, or `src/test/proto` for `generate-test` | The proto directories. Each is an import root. One that does not exist, or holds no `.proto` file, is skipped |
+| `includeDirectories` | | Directories of protos to import but not generate. To import from a jar, unpack it first, for example with `maven-dependency-plugin:unpack` in the `generate-sources` phase |
+| `protocVersion` | the protobuf version this plugin release was built with | The `protoc` to run. With `protoMode` `native` or `both`, set it to match an older protobuf-java on your classpath; see [protobuf-java versions](../guides/protobuf-java.md#protobuf-java-versions) |
+| `protoc` | the one for the build machine's platform, from Maven Central | A `protoc` you installed |
+| `javaExecutable` (`-Drecordbuf.java`) | the JDK that runs Maven | The JDK that [runs the generator](#which-java-runs-the-generator) |
+| `skip` (`-Drecordbuf.skip`) | `false` | Skips generation |
+| `force` (`-Drecordbuf.force`) | `false` | Generates even when nothing changed |
+
+To use another generator version, declare it on the plugin, which replaces the default:
 
 ```xml
 <plugin>
@@ -124,7 +142,12 @@ The `generate` goal (phase `generate-sources`) writes to `target/`, and register
 | protoc's Java classes (only with `protoMode` of `native` or `both`) | `target/generated-sources/recordbuf-protobuf-java` | compile source root |
 | Every file that is not Java: `.graphqls`, `.schema.json`, `META-INF/native-image/**` | `target/generated-resources/recordbuf` | resources |
 
-`generate-test` writes to `target/generated-test-sources/recordbuf`, `target/generated-test-sources/recordbuf-protobuf-java` and `target/generated-test-resources/recordbuf`, and registers them as test source roots and test resources. The resources are on the classpath and in the jar with no copy step. When a run generates, it deletes its output directories first, so the output of a deleted proto goes away with it. A run whose inputs did not change since the last one (the protos and include protos, the settings, the generator and `protoc`) and whose files are all still there generates nothing and says `up to date`, so an unchanged build does not make the compiler recompile the generated sources. `-Drecordbuf.force=true` generates anyway. Because every run deletes its outputs, two executions of the plugin must not share an output directory: give a second execution its own `javaOutputDirectory`, `resourcesOutputDirectory` and `protobufJavaOutputDirectory`, or the build fails and names the directory.
+`generate-test` writes the same to `target/generated-test-sources/recordbuf`, `target/generated-test-sources/recordbuf-protobuf-java` and `target/generated-test-resources/recordbuf`, and registers them as test source roots and test resources.
+
+- **Resources** are on the classpath and in the jar with no copy step.
+- **Unchanged builds** generate nothing and say `up to date`, so the compiler does not recompile the generated sources. That is when the inputs did not change since the last run (the protos and include protos, the settings, the generator and `protoc`) and the files are all still there. `-Drecordbuf.force=true` generates anyway.
+- **Deleted protos.** A run that generates deletes its output directories first, so the output of a deleted proto goes away with it.
+- **Two executions** must not share an output directory, because every run deletes its outputs. Give a second execution its own `javaOutputDirectory`, `resourcesOutputDirectory` and `protobufJavaOutputDirectory`, or the build fails and names the directory.
 
 The plugin also sets the project property `recordbuf.protoc.executable` to the `protoc` it ran, so a later step of your build, such as an `exec-maven-plugin` execution, can run the same one.
 

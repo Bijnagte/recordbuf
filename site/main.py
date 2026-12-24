@@ -152,6 +152,26 @@ def _protobuf_version():
     return found.group(1)
 
 
+# The look of every flowchart, so that the pages cannot drift apart: ``{{ flow_style }}`` is the first line of
+# the diagram and ``{{ flow_classes }}`` its last. A format has the same color everywhere. The text color is
+# fixed because the fills are light in dark mode too. Sequence diagrams get theirs from assets/diagrams.css.
+FLOW_STYLE = "%%{init: {'flowchart': {'curve': 'linear'}, 'themeVariables': {'fontSize': '15px'}}}%%"
+FLOW_CLASSES = "\n".join(
+    f"  classDef {name} fill:{fill},stroke:{stroke},stroke-width:{width}px,color:#263238"
+    for name, fill, stroke, width in [
+        ("hub", "#ffffff", "#00695c", 3),  # the .proto
+        ("java", "#fffde7", "#f9a825", 2),  # records and other generated Java
+        ("pb", "#f5f5f5", "#9e9e9e", 2),
+        ("grpc", "#e8f5f3", "#26a69a", 2),
+        ("json", "#e8eaf6", "#7986cb", 2),
+        ("avro", "#fbe9e7", "#ff8a65", 2),
+        ("gql", "#e0f2f1", "#00897b", 2),
+        ("plain", "#ffffff", "#90a4ae", 2),  # your code, libraries, conditions
+        ("fail", "#ffebee", "#e57373", 2),
+    ]
+)
+
+
 def define_env(env):
     maven_version = _central_version()
     override_tag = os.environ.get("RECORDBUF_RELEASE_TAG")
@@ -178,6 +198,8 @@ def define_env(env):
 
     env.variables["maven_version"] = maven_version
     env.variables["protobuf_version"] = _protobuf_version()
+    env.variables["flow_style"] = FLOW_STYLE
+    env.variables["flow_classes"] = FLOW_CLASSES
     env.variables["release_tag"] = tag
     env.variables["release_version"] = release_version
     env.variables["group"] = GROUP

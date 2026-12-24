@@ -171,7 +171,7 @@ assert back.equals(event);
 
 ## Next steps
 
-- [Avro wrappers](../reference/bindings.md#avro-wrappers) in the reference: the fast path, carriers,
+- [Avro wrappers](../reference/avro.md) in the reference: the fast path, carriers,
   cross-package graphs and native mode.
 - [Avro logical types](../reference/options.md#avro-logical-types) for format fields.
 - [Evolution and compatibility](evolution.md), for how unknown fields survive across versions.

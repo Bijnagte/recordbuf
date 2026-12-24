@@ -37,7 +37,7 @@ stubs over the records; see [gRPC stubs](grpc.md).
 | message | `record` implementing `bijnagte.recordbuf.runtime.ProtobufMessage`, with a compact constructor that normalizes defaults and rejects a null for a non-`@Nullable` component, a nested `Builder`, and a nested `<Name>Codec` |
 | `optional` / message-typed field | `@Nullable` component (JSpecify) |
 | `repeated` / `map` | `List` / `Map`, never null; a map value may be a scalar, `bytes`, a message or an enum |
-| `oneof` | nested `sealed interface`, one subtype per case: a `<Member>Value` record named in UpperCamelCase (`oneof_uint32` → `OneofUint32Value`), or — for identity-eligible cases — the case type itself, which implements the interface and is named in its `permits` clause |
+| `oneof` | nested `sealed interface`, one subtype per case: a `<Member>Value` record named in UpperCamelCase (`oneof_uint32` → `OneofUint32Value`), or the case type itself. See [Oneofs](#oneofs) |
 | field name | lowerCamelCase record component; a name that camel-cases to an upper-case start lowers only its first letter (`FIELD_NAME11` → `fIELDNAME11`), while its JSON name stays protoc's |
 | enum field | the enum, never null: unset, it is the constant numbered 0, as in protobuf-java, and JSON writes it. An `optional` enum is `@Nullable` |
 | enum | Java `enum` with `getNumber()` / `forNumber(int)` / `forNumberOrNull(int)`; a number no constant has is kept in the unknown-field carrier, reported by the field's `Unrecognized` accessor and re-emitted, until [the field is set](../features/evolution.md#enum-values-the-reader-does-not-know) |
@@ -47,25 +47,72 @@ stubs over the records; see [gRPC stubs](grpc.md).
 | `FieldMask` / `Empty` | `runtime.FieldMask` / `runtime.Empty` |
 | `Struct` / `Value` / `ListValue` / `Any` | Jackson nodes (`ObjectNode` / `JsonNode` / `ArrayNode`). Requires the Jackson surface; generation fails loudly without it. |
 
-A oneof case is an **identity subtype** when its member is a generated **message or enum** that this
-invocation also generates (`file_to_generate`) in the **same Java package** as the oneof's sealed
-interface, that is not the message declaring the oneof itself, and that no other case of the oneof
-shares. The case type then implements the
-sealed interface and appears in its `permits` clause, and no `<Member>Value` record is generated for
-it. Every other case — scalars, cross-package or cross-run types, two cases of one type, and a message's own self-reference
-— keeps its `<Member>Value` wrapper, which implements `bijnagte.recordbuf.runtime.Unwrapable<T>`
-for the member's concrete type. The sealed interface itself is a bare marker: read a wrapper with
-`instanceof Unwrapable<?>` and call `value()`; read an identity member as-is.
+## Oneofs
+
+A case is either its own generated type, which then implements the oneof's sealed interface, or a wrapper record:
+
+```mermaid
+{{ flow_style }}
+flowchart LR
+  a["A message or enum<br/>this run generates"] -->|and| b["In the same Java package<br/>as the oneof"] -->|and| c["The only case of its type,<br/>not the declaring message"] -->|all three| i["<b>Identity subtype</b><br/>the type itself"]
+  a & b & c -->|otherwise| w["<b>Wrapper</b><br/>a MemberValue record"]
+
+  class a,b,c plain
+  class i,w java
+{{ flow_classes }}
+```
+
+```proto
+message Payment {
+  oneof method {
+    Card card = 1;      // identity: a message of this package, used once
+    string iban = 2;    // wrapper: a scalar
+    Money cash = 3;     // wrapper: two cases of one type,
+    Money voucher = 4;  // which the value alone could not tell apart
+  }
+}
+```
+
+```java
+public sealed interface Method
+    permits Card, Method.IbanValue, Method.CashValue, Method.VoucherValue {
+
+  record IbanValue(String value) implements Method, Unwrapable<String> {}
+  record CashValue(Money value) implements Method, Unwrapable<Money> {}
+  record VoucherValue(Money value) implements Method, Unwrapable<Money> {}
+}
+
+public record Card(String number, ...) implements Method, ... {}
+```
+
+So a `switch` matches the case type itself or its wrapper:
+
+```java
+switch (payment.method()) {
+  case Card card -> charge(card);
+  case Payment.Method.IbanValue iban -> transfer(iban.value());
+  case Payment.Method.CashValue cash -> take(cash.value());
+  case Payment.Method.VoucherValue voucher -> redeem(voucher.value());
+  case null -> reject();
+}
+```
+
+- **"This run generates"** means the files of the case type and of the oneof are both among the files to generate
+  (`file_to_generate`), not only imported.
+- **Reading any case.** The sealed interface itself is a bare marker. A wrapper implements
+  `bijnagte.recordbuf.runtime.Unwrapable<T>` for the member's concrete type: read one with
+  `instanceof Unwrapable<?>` and call `value()`; read an identity member as it is.
+- **Name clash.** The sealed interface is nested in the record, so generation fails when its Java name is that of
+  the record or an enclosing record, of a nested message or enum, or `Builder` (`message Choice` with
+  `oneof choice`). Rename the oneof.
+
+## The generated file
 
 Every generated Java file opens with a comment that says `Generated by recordbuf -- DO NOT EDIT.` and
 names its `.proto`, so change that instead of the output. Its top-level type is annotated
 `@javax.annotation.processing.Generated("protoc-gen-recordbuf")`, which IDEs and tools such as Error
 Prone recognize. The annotation is in the source only, not in the class file. It is part of the JDK's
 `java.compiler` module, so a project with a `module-info.java` needs `requires static java.compiler;`. The output is Google-Java-Format clean and NullAway clean.
-
-A oneof's sealed interface is nested in the record, so generation fails when its Java name is that
-of the record or an enclosing record, of a nested message or enum, or `Builder` (`message Choice`
-with `oneof choice`). Rename the oneof.
 
 ## Generator and runtime versions
 
@@ -91,13 +138,18 @@ that names the file and the type:
 
 ## Names a component cannot have
 
-A field or oneof keeps its proto name even when Java does not allow it as a record component. The
-component, its accessor and its builder setter get a trailing underscore: `string default = 1;` is
-`default_()`, and `hash_code` is `hashCode_()`. This applies to Java's reserved words, and to
-`builder`, `clone`, `finalize`, `getClass`, `hashCode`, `jsonExtras`, `notify`, `notifyAll`,
-`requireRecognizedEnums`, `toBuilder`, `toByteArray`, `toString`, `unknownFields`, `unrecognizedEnums`,
-`wait` and `withoutUnrecognizedNames`. Only the Java name changes: the wire, JSON,
-GraphQL and Avro names stay the proto's. A violation path uses the Java name.
+A field or oneof keeps its proto name even when Java does not allow it as a record component. The component, its
+accessor and its builder setter get a trailing underscore. Only the Java name changes: the wire, JSON, GraphQL and
+Avro names stay the proto's. A violation path uses the Java name.
+
+| In the `.proto` | In Java | Because |
+|---|---|---|
+| `string default = 1;` | `default_()` | It is a reserved word of Java |
+| `int32 hash_code = 2;` | `hashCode_()` | A record already has a method of that name |
+
+The second kind is `builder`, `clone`, `finalize`, `getClass`, `hashCode`, `jsonExtras`, `notify`, `notifyAll`,
+`requireRecognizedEnums`, `toBuilder`, `toByteArray`, `toString`, `unknownFields`, `unrecognizedEnums`, `wait` and
+`withoutUnrecognizedNames`.
 
 Three names still need your help, because another library uses them:
 
@@ -144,15 +196,18 @@ with its generated code; this section is the exact shape.
 - **The builder** keeps one sub-builder per view and creates it on the first flat setter, from the view
   already set, if any. A whole-view setter replaces it. `build()` builds the sub-builders, and a view
   no setter touched stays null, so a required view that was never set still fails construction.
-- **Formats.** The codec, the `Interop` converter, the Avro wrapper and the gRPC marshallers treat a
-  view field as the nested message it is on the wire. The Jackson surface is flat: every field of the
-  tree is a property of the composite's JSON object, and the composite's JSON creator builds each view
-  from them. A required view is always built on read: flat JSON cannot tell an absent one from an
-  empty one, so a JSON object without any of its properties reads as the empty view, and its own
-  `not_null` fields report a missing value. A nullable view is present in JSON when any of its
-  properties is, so a view that is present but writes no property (all its fields unset, and all with
-  presence) reads back as null.
-  Only the composite's `jsonExtras` keeps unknown JSON properties. `micronaut_serde=on` generates the
-  same shape.
+- **Formats.** The codec, the `Interop` converter, the Avro wrapper and the gRPC marshallers treat a view field as
+  the nested message it is on the wire. The Jackson surface is flat: every field of the tree is a property of the
+  composite's JSON object, and only the composite's `jsonExtras` keeps unknown JSON properties.
+  `micronaut_serde=on` generates the same shape.
+- **Reading views from JSON.** The composite's JSON creator builds each view from the flat properties:
+
+    | The JSON object | A required view | A nullable view |
+    |---|---|---|
+    | has any of the view's properties | is built from them | is built from them |
+    | has none of them | is built empty, because flat JSON cannot tell an absent view from an empty one. Its own `not_null` fields report a missing value | is null |
+
+    So a nullable view that is present but writes no property (all its fields unset, and all with presence) reads
+    back as null.
 - **A view field that is not flattened is nested everywhere.** A `repeated PetId pet_ids` is
   `"petIds": [{"id": "..."}]` in JSON.

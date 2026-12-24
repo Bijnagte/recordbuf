@@ -12,6 +12,7 @@ record, and enforces the one rule it can always check itself: **a required value
 There are two layers. The record enforces required values, and your `Validator` checks the rest:
 
 ```mermaid
+{{ flow_style }}
 flowchart LR
   in["new, builder()<br/>fromBytes<br/>Jackson"] --> ctor["<b>Record constructor</b><br/>not_null, flattened views"]
   ctor -->|all present| validator["<b>Your Validator</b><br/>@NotBlank, @Size, @Min, ..."]
@@ -19,13 +20,13 @@ flowchart LR
   ctor -->|missing| missing["RecordViolationException<br/>no record is made"]
   validator -->|violations| broken["ConstraintViolationException<br/>from you or your framework"]
 
-  classDef external fill:#ffffff,stroke:#333333,color:#000000
-  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
-  class in,validator,broken,ok external
-  class ctor,missing internal
+  class in,validator plain
+  class ctor,ok java
+  class missing,broken fail
+{{ flow_classes }}
 ```
 
-- **The record** (shaded) checks `not_null` fields and flattened views, which are required by default.
+- **The record** (yellow) checks `not_null` fields and flattened views, which are required by default.
   Every way of making a record goes through its constructor, so one with a missing required value
   cannot exist.
 - **Your `Validator`** checks everything else. `not_blank`, `size`, `min`, `pattern` and the rest become

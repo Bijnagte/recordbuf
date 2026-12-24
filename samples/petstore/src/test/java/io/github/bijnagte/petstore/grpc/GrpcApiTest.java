@@ -75,6 +75,19 @@ class GrpcApiTest {
                 .build());
   }
 
+  /** The client code the docs site's gRPC page shows. */
+  @Test
+  void aClientSendsAndReceivesRecords() {
+    // --8<-- [start:client]
+    PetServiceGrpc.PetServiceBlockingStub pets = PetServiceGrpc.newBlockingStub(channel);
+
+    Pet created = pets.createPet(PetData.builder().name("Rex").priceCents(12_000).build());
+    Pet found = pets.getPet(GetPetRequest.builder().petId(created.toPetId()).build());
+    // --8<-- [end:client]
+
+    assertEquals(created, found);
+  }
+
   @Test
   void cancellingTheStreamReleasesTheWatcher() throws Exception {
     Pet pet = newPet("Quitter");

@@ -1,0 +1,14 @@
+/* Sequence diagrams in the colors of the flowcharts (FLOW_CLASSES in site/main.py). The fills are light in dark
+   mode too, so the text on them is dark in both. */
+:root,
+[data-md-color-scheme] {
+  --md-mermaid-sequence-actor-bg-color: #e8f5f3;
+  --md-mermaid-sequence-actor-border-color: #26a69a;
+  --md-mermaid-sequence-actor-fg-color: #263238;
+  --md-mermaid-sequence-note-bg-color: #fffde7;
+  --md-mermaid-sequence-note-border-color: #f9a825;
+  --md-mermaid-sequence-note-fg-color: #263238;
+  --md-mermaid-sequence-label-bg-color: #e8f5f3;
+  --md-mermaid-sequence-label-fg-color: #263238;
+  --md-mermaid-sequence-loop-border-color: #26a69a;
+}

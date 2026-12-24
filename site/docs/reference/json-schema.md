@@ -103,17 +103,19 @@ These are left out, with no warning, and the record's Jakarta validation stays t
 A schema can therefore accept a payload that record validation rejects. Two smaller differences: `size` counts code points where Jakarta counts UTF-16 units, and `format: "email"` does not accept the empty string that `@Email` allows.
 
 ```mermaid
+{{ flow_style }}
 flowchart TB
-  proto["pet.proto<br/>(recordbuf.json_schema, constraints)"] -->|"generator, jsonschema on"| schema["pet.schema.json<br/>($defs per message and enum)"]
+  proto(["pet.proto<br/>(recordbuf.json_schema, constraints)"]) -->|"generator, jsonschema on"| schema["pet.schema.json<br/>($defs per message and enum)"]
   schema --> codegen["Client codegen"]
   schema --> validator["Preflight validation"]
   proto -->|"generator"| record["Pet record<br/>(Jackson surface)"]
   record -->|"JSON it reads and writes"| schema
 
-  classDef external fill:#ffffff,stroke:#333333,color:#000000
-  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
-  class proto,codegen,validator external
-  class schema,record internal
+  class proto hub
+  class schema json
+  class record java
+  class codegen,validator plain
+{{ flow_classes }}
 ```
 
 ## Views
