@@ -30,6 +30,7 @@ import bijnagte.recordbuf.graphql.RecordbufGraphQl;
 import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
@@ -37,11 +38,13 @@ import com.google.protobuf.DescriptorProtos.SourceCodeInfo;
 import com.google.protobuf.DescriptorProtos.SourceCodeInfo.Location;
 import com.google.protobuf.TimestampProto;
 import graphql.language.AstPrinter;
+import graphql.language.DirectivesContainer;
 import graphql.language.EnumTypeDefinition;
 import graphql.language.FieldDefinition;
 import graphql.language.InputObjectTypeDefinition;
 import graphql.language.InputValueDefinition;
 import graphql.language.InterfaceTypeDefinition;
+import graphql.language.NamedNode;
 import graphql.language.ObjectTypeDefinition;
 import graphql.language.TypeName;
 import graphql.language.UnionTypeDefinition;
@@ -349,6 +352,58 @@ class GraphQlSchemaGeneratorTest {
     assertEquals("[String!]!", fieldType(sample, "mask"));
     assertEquals("DateTime", fieldType(sample, "updatedAt"));
     assertEquals("Owner", fieldType(sample, "owner"), "a loader can miss, whatever the id");
+  }
+
+  private static FieldDescriptorProto.Builder deprecated(FieldDescriptorProto.Builder f) {
+    return f.setOptions(f.getOptions().toBuilder().setDeprecated(true));
+  }
+
+  @Test
+  void aDeprecatedFieldOrEnumValueIsMarked() {
+    EnumDescriptorProto.Builder color = enumType("Color", "RED", "BLUE");
+    color.getValueBuilder(1).getOptionsBuilder().setDeprecated(true);
+    DescriptorProto.Builder sample =
+        withOneof(
+            message(
+                "Sample",
+                stringField("name", 1),
+                deprecated(stringField("old_name", 2)),
+                deprecated(withRef(stringField("owner_id", 3), "Owner", "owner", null)),
+                deprecated(withNotNull(stringField("code", 4))),
+                enumField("color", 5, ".shop.Color")),
+            "kind",
+            deprecated(scalar("sku", 6, Type.TYPE_STRING)),
+            scalar("tag", 7, Type.TYPE_INT32));
+    withMap(sample, "labels", 8, Type.TYPE_STRING, Type.TYPE_STRING, null);
+    sample.getFieldBuilder(sample.getFieldCount() - 1).getOptionsBuilder().setDeprecated(true);
+    FileDescriptorProto file =
+        shopFile(List.of(color), message("Owner", stringField("id", 1)), withUsage(sample, BOTH));
+    String sdl = sdlWithInputs(file);
+
+    TypeDefinitionRegistry registry = parse(sdl);
+
+    assertEquals(
+        Set.of("oldName", "ownerId", "owner", "code", "labels"),
+        deprecatedNames(object(registry, "Sample").getFieldDefinitions()));
+    // GraphQL has no deprecated required input, and code is not_null.
+    assertEquals(
+        Set.of("oldName", "ownerId", "labels"),
+        deprecatedNames(input(registry, "SampleInput").getInputValueDefinitions()));
+    assertEquals(
+        Set.of("sku"),
+        deprecatedNames(input(registry, "SampleKindInput").getInputValueDefinitions()));
+    EnumTypeDefinition colors =
+        Objects.requireNonNull(registry.getTypeOrNull("Color", EnumTypeDefinition.class));
+    assertEquals(Set.of("BLUE"), deprecatedNames(colors.getEnumValueDefinitions()));
+    assertDoesNotThrow(() -> build(sdl, "find(filter: SampleInput): Sample"));
+  }
+
+  private static <T extends DirectivesContainer<?> & NamedNode<?>> Set<String> deprecatedNames(
+      List<T> nodes) {
+    return nodes.stream()
+        .filter(n -> n.hasDirective("deprecated"))
+        .map(NamedNode::getName)
+        .collect(Collectors.toSet());
   }
 
   @Test

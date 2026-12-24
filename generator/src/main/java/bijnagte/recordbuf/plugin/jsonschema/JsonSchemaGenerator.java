@@ -138,6 +138,7 @@ public final class JsonSchemaGenerator {
         names.add(alias);
       }
     }
+    markDeprecated(schema, e.deprecated());
   }
 
   private void addMessage(ObjectNode defs, Message m, List<String> path) {
@@ -146,13 +147,14 @@ public final class JsonSchemaGenerator {
     if (m.comment() != null) {
       schema.put("description", m.comment().strip());
     }
+    markDeprecated(schema, m.deprecated());
     ObjectNode properties = mapper.createObjectNode();
     List<String> required = new ArrayList<>();
     ArrayNode allOf = mapper.createArrayNode();
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened == null) {
-        properties.set(f.jsonName(), fieldSchema(f, f.isNullable()));
+        properties.set(f.jsonName(), propertySchema(f, f.isNullable()));
         if (JsonSchemaConstraints.requiresValue(f.constraints())) {
           required.add(f.jsonName());
         }
@@ -205,7 +207,7 @@ public final class JsonSchemaGenerator {
     for (Field leaf : view.fields()) {
       FlattenedView flattened = leaf.flattened();
       if (flattened == null) {
-        properties.set(leaf.jsonName(), fieldSchema(leaf, leaf.isNullable()));
+        properties.set(leaf.jsonName(), propertySchema(leaf, leaf.isNullable()));
       } else {
         inlineView(flattened.view(), properties, allOf);
       }
@@ -231,7 +233,7 @@ public final class JsonSchemaGenerator {
     for (Field member : members) {
       names.add(member.jsonName());
       // A oneof member tracks presence: an explicit null reads as unset.
-      properties.set(member.jsonName(), fieldSchema(member, true));
+      properties.set(member.jsonName(), propertySchema(member, true));
     }
     for (int i = 0; i < members.size(); i++) {
       for (int j = i + 1; j < members.size(); j++) {
@@ -260,6 +262,18 @@ public final class JsonSchemaGenerator {
   }
 
   // --- fields ---
+
+  private ObjectNode propertySchema(Field f, boolean presence) {
+    ObjectNode schema = fieldSchema(f, presence);
+    markDeprecated(schema, f.deprecated());
+    return schema;
+  }
+
+  private static void markDeprecated(ObjectNode schema, boolean deprecated) {
+    if (deprecated) {
+      schema.put("deprecated", true);
+    }
+  }
 
   private ObjectNode fieldSchema(Field f, boolean presence) {
     Constraints c = f.constraints();

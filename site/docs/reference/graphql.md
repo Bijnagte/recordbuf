@@ -103,6 +103,9 @@ type PaymentFeesEntry {
 - **Maps** become a list of key and value entry objects.
 - **`json_name`** applies to the field's name.
 - **Views** make a message flat, and become interfaces: see [Views](#views).
+- **`deprecated = true`** on a field or an enum value becomes `@deprecated`, on the field's input too and on an edge
+  declared on it. GraphQL has no place for it on a type, on a member of a union or on a required input field, so
+  there it is left out. Deprecating a flattened view does not deprecate its fields: mark those.
 
 ### Nullability
 
