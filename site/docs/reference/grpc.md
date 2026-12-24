@@ -56,8 +56,8 @@ An rpc may take or return a well-known type; the stub then uses the Java type re
 
 The stubs are built on grpc-java's own types, so the tooling around them works unchanged:
 
-- **Interceptors.** Client and server interceptors, call options and deadlines work as they do with protoc-gen-grpc-java's stubs. The request is decoded in the method's marshaller, so a server interceptor sees the typed record.
-- **Server reflection.** Each `<Service>Grpc` embeds the descriptor of its `.proto` file and of every file it imports, and puts it on the method and service descriptors. `ProtoReflectionServiceV1` (from `io.grpc:grpc-services`) lists the service and resolves its types, so `grpcurl` and Postman work. Spring's gRPC server turns reflection on when `grpc-services` is on the classpath.
+- **Interceptors.** Client and server interceptors, call options and deadlines work as they do with protoc-gen-grpc-java's stubs. The request is decoded in the method's marshaller, so a server interceptor's `onMessage` gets the typed record.
+- **Server reflection.** Each `<Service>Grpc` embeds the descriptor of its `.proto` file and of every file it imports, and puts it on the method and service descriptors. `ProtoReflectionServiceV1` (from `io.grpc:grpc-services`) lists the service and resolves its types, so `grpcurl` and Postman work. With Spring Boot 4.2.1 and later, also set `spring.grpc.server.reflection.enabled=true`.
 - **Servers that need a `PrototypeMarshaller`.** The marshallers implement `MethodDescriptor.PrototypeMarshaller` (with no prototype message, since the messages are records), so servers that require it, such as the Vert.x gRPC server in Quarkus, serve the stubs as they are.
 - **Health, in-process channels, Spring.** These see only grpc-java's service and channel types.
 
@@ -68,6 +68,35 @@ The stubs are not source-compatible with protoc-gen-grpc-java's: the same names,
 
 ## Errors and validation
 
-The stubs carry calls; policy stays in your service. Map your own exceptions to statuses in the methods you override, and run your `Validator` on a request there, as the [pet store sample]({{ repo_url }}/tree/main/samples/petstore) does in `grpc/GrpcCalls`.
+The stubs carry calls; policy stays in your service. This is a unary call on the server:
 
-A request whose bytes do not decode into the record (a `java_type` id that does not parse, a missing `not_null` field) fails in the request marshaller, before interceptors or your method run. grpc-java answers such a call with `UNKNOWN`, as it does for a protobuf-java service that receives bytes it cannot parse.
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant G as grpc-java
+  participant I as Your interceptors
+  participant M as Request marshaller<br/>(recordbuf)
+  participant S as Your service
+  C->>G: request
+  G->>I: interceptCall (headers)
+  G->>M: request bytes
+  alt the bytes do not decode into the record
+    M--xG: exception
+    G-->>C: UNKNOWN
+  else
+    M->>I: onMessage (typed record)
+    I->>S: getPet(request, observer)
+    Note over S: run your Validator,<br/>map exceptions to a status
+    S-->>C: response, or the status you chose
+  end
+```
+
+- **A request that does not decode** (a `java_type` id that does not parse, a missing `not_null` field) never
+  reaches an interceptor's `onMessage` or your method. grpc-java answers it with `UNKNOWN`, as it does for a
+  protobuf-java service that receives bytes it cannot parse.
+- **A request that breaks another constraint** does reach your method. Run your `Validator` there and map your
+  own exceptions to statuses, as the [pet store sample]({{ repo_url }}/tree/main/samples/petstore) does in
+  `grpc/GrpcCalls`.
+- **An enum value the schema does not know** is not an error by default. The `RequireRecognizedEnums` interceptor
+  [rejects it](../features/evolution.md#rejecting-them-in-the-service-that-owns-the-schema) with
+  `INVALID_ARGUMENT`.

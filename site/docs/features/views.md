@@ -15,7 +15,7 @@ accepts every message that carries it.
 - **Flatten it** into a composite with `[(recordbuf.flatten) = {}]` on a field. The composite's
   record gets a flat accessor for each of the view's fields (`pet.name()`), keeps the view itself
   (`pet.data()`, `pet.toPetData()`), and implements the view's interface.
-- **One shape per surface.** Java, Jackson JSON and GraphQL are flat. The protobuf wire, proto3 JSON
+- **[One shape per surface](#one-shape-per-surface).** Code and clients see a flat pet. The protobuf wire
   and Avro keep each view a nested message, so flattening an existing field does not change the wire.
 - **Required by default.** A flattened view is `not_null`: the composite always has it.
   `{nullable: true}` makes it optional, and then the composite does not implement its interface,
@@ -46,6 +46,33 @@ A pet is the three together, and a request carries just the views it needs:
 
 1. Flattened: `pet.id()` reads `pet.petId().id()`. `PetId` is also the entity key (see
    [GraphQL](graphql.md)).
+
+## One shape per surface
+
+```mermaid
+flowchart LR
+  nested["<b>Nested</b><br/>each view is a message<br/><br/>Protobuf binary<br/>proto3 JSON<br/>Avro"]
+  pet["<b>Pet record</b><br/>petId, data, metadata"]
+  flat["<b>Flat</b><br/>the views' fields are Pet's own<br/><br/>Java accessors and builder<br/>Jackson JSON, JSON Schema<br/>GraphQL"]
+  nested <--> pet <--> flat
+
+  classDef external fill:#ffffff,stroke:#333333,color:#000000
+  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
+  class nested,flat external
+  class pet internal
+```
+
+One pet, as its record writes it with Jackson:
+
+``` json title="Jackson JSON: flat"
+--8<-- "snippets/views/pet-flat.json"
+```
+
+And the same pet's protobuf bytes, printed as proto3 JSON by protobuf-java:
+
+``` json title="proto3 JSON: nested"
+--8<-- "snippets/views/pet-nested.json"
+```
 
 ## The generated Java
 

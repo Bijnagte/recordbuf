@@ -300,10 +300,10 @@ public abstract class GrpcScenarios {
   }
 
   /**
-   * The request marshaller decodes before the handler and the interceptors run, so a request whose
-   * id is not a UUID never reaches the service. grpc-java answers a request it cannot parse with
-   * {@code UNKNOWN}, as it does for protobuf-java services. On the wire the id is the {@code id}
-   * field of the request's {@code PetId}, field 1.
+   * The request marshaller decodes before the handler and an interceptor's onMessage, so a request
+   * whose id is not a UUID never reaches the service. grpc-java answers a request it cannot parse
+   * with {@code UNKNOWN}, as it does for protobuf-java services. On the wire the id is the {@code
+   * id} field of the request's {@code PetId}, field 1.
    */
   @Test
   void unparseableIdOnTheWireFailsTheCall() {

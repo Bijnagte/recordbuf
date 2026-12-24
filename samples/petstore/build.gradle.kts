@@ -54,6 +54,8 @@ dependencies {
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
 
     testImplementation("io.grpc:grpc-inprocess")
+    // Prints the proto3 JSON the docs site compares with the records' own JSON.
+    testImplementation("com.google.protobuf:protobuf-java-util")
     // Checks real responses against the served OpenAPI schemas.
     testImplementation(libs.json.schema.validator)
     testImplementation("org.springframework.boot:spring-boot-starter-test")

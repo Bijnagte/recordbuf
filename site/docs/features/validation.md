@@ -9,19 +9,31 @@ record, and enforces the one rule it can always check itself: **a required value
 
 ## How it works
 
-There are two layers, and it helps to keep them apart:
+There are two layers. The record enforces required values, and your `Validator` checks the rest:
 
-- **Required values are enforced by the record.** A `not_null` field (and a flattened view, which is
-  required by default) is checked in the record's constructor. Every way of making a record goes
-  through that constructor — `new`, the builder, the JSON creator and wire decode — so a record with
-  a missing required value cannot exist. You get a `jakarta.validation.ConstraintViolationException`
-  instead.
-- **Everything else is annotations for your `Validator`.** `not_blank`, `size`, `min`, `pattern` and
-  the rest become `@NotBlank`, `@Size`, `@Min`, `@Pattern` on the record component. recordbuf never
-  runs a `Validator`: your framework does (Spring's `@Valid @RequestBody`), or you call
-  `Validator.validate` yourself.
+```mermaid
+flowchart LR
+  in["new, builder()<br/>fromBytes<br/>Jackson"] --> ctor["<b>Record constructor</b><br/>not_null, flattened views"]
+  ctor -->|all present| validator["<b>Your Validator</b><br/>@NotBlank, @Size, @Min, ..."]
+  validator -->|no violations| ok["Valid record"]
+  ctor -->|missing| missing["RecordViolationException<br/>no record is made"]
+  validator -->|violations| broken["ConstraintViolationException<br/>from you or your framework"]
 
-Both layers report through the same exception type, so one error handler serves both.
+  classDef external fill:#ffffff,stroke:#333333,color:#000000
+  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
+  class in,validator,broken,ok external
+  class ctor,missing internal
+```
+
+- **The record** (shaded) checks `not_null` fields and flattened views, which are required by default.
+  Every way of making a record goes through its constructor, so one with a missing required value
+  cannot exist.
+- **Your `Validator`** checks everything else. `not_blank`, `size`, `min`, `pattern` and the rest become
+  `@NotBlank`, `@Size`, `@Min`, `@Pattern` on the record component. recordbuf never runs a `Validator`:
+  your framework does (Spring's `@Valid @RequestBody`), or you call `Validator.validate` yourself.
+
+`RecordViolationException` is a `ConstraintViolationException`, so one error handler serves both layers.
+Jackson wraps it when it reads JSON; [the failure shape](#the-failure-shape) shows how to unwrap it.
 
 ## The `.proto`
 

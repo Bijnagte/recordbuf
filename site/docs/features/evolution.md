@@ -10,6 +10,20 @@ protobuf-java's on every build.
 
 ## How it works
 
+A pet from a new service goes through an old one, whose schema has only the id and the name:
+
+```mermaid
+sequenceDiagram
+  participant A as New service<br/>current schema
+  participant B as Old service<br/>older schema
+  participant C as New service<br/>current schema
+  A->>B: Pet: id, name, kind, status, tags, price, metadata
+  Note over B: fromBytes<br/>components: id, name<br/>unknownFields: everything else
+  Note over B: toByteArray<br/>known fields, then unknownFields
+  B->>C: Pet: id, name, kind, status, tags, price, metadata
+  Note over C: equals the pet that was sent
+```
+
 - **Every record carries what it did not recognize.** Each generated record has an
   `unknownFields` component. Wire decode puts every field it has no slot for there, and encode writes
   them back after the known fields.
