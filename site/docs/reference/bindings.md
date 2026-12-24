@@ -10,7 +10,7 @@ What each format adds to a record, and where its rules are.
 | Protobuf wire | a codec in each record | always | `recordbuf-runtime` | [Generated output](generated-output.md) |
 | protobuf-java interop | an `Interop` converter in each record | off: `proto_mode` `native` or `both` | `recordbuf-runtime` | [Coming from protobuf-java](../guides/protobuf-java.md) |
 | JSON | Jackson 3 annotations on the record | on | `recordbuf-json` | [below](#json) |
-| JSON Schema | a `.schema.json` per file | off | none | [JSON Schema bridge](json-schema.md) |
+| JSON Schema | a `.schema.json` per file, with output and input definitions | off | none | [JSON Schema bridge](json-schema.md) |
 | Avro | a `.avsc` schema and an `<Name>Avro` wrapper per message | on | `recordbuf-avro` | [Avro wrappers](avro.md) |
 | GraphQL | a `.graphqls` schema and a wiring class per file | off | `recordbuf-graphql` | [GraphQL bridge](graphql.md) |
 | gRPC | a `<Service>Grpc` class per service: server base class, blocking and async stubs | on, for a file with a `service` | `recordbuf-grpc` | [gRPC stubs](grpc.md) |

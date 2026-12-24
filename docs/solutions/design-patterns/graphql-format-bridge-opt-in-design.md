@@ -93,7 +93,7 @@ recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in 
 - The JaCoCo gate was kept (line about 0.81 against the 0.8 minimum, as reported by the fixtures run in this work) after adding the runtime module to scope.
 
 **9. Input types: one request-wide index, built before any file is written.**
-- `GraphQlInputs` is built once per request in `GenerationRun`, next to `IdentityCases`, from the plain (pre-identity) models of every generated file. It reaches the bridge through `BridgeContext`, and each file asks it which of its own messages emit an input type.
+- `InputTypes` is built once per request in `GenerationRun`, next to `IdentityCases`, from the plain (pre-identity) models of every generated file. It reaches the bridge through `BridgeContext`, and each file asks it which of its own messages emit an input type.
 - Input reach crosses files: a root in one file reaches a message in another, and no single file's model can see that. This is the same reason the identity-subtype index is built first.
 - Its conflicts are collected into one `IllegalStateException` that lists every pair, so one pass fixes them all.
 

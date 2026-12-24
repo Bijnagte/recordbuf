@@ -178,7 +178,8 @@ the JSON it prints against `src/test/resources/docs/landing/`, which the page em
 component schemas come from the proto: `jsonSchema = true` in `build.gradle.kts` generates
 `petstore.schema.json`, the [JSON Schema](https://bijnagte.github.io/recordbuf/reference/json-schema/)
 of the records' Jackson JSON, and `openapi/OpenApiConfig` puts those definitions in place of the
-ones springdoc infers from the record classes. OpenAPI 3.1 schemas are JSON Schema 2020-12, so only
+ones springdoc infers from the record classes. A request body refers to the input definition of its
+message (`PetDataInput`), a response to the output one (`Pet`). OpenAPI 3.1 schemas are JSON Schema 2020-12, so only
 the `$ref` paths change.
 
 The inferred schemas have the right property names but lose rules the model has: the required fields
@@ -187,9 +188,9 @@ that at most one of `dog`, `cat` and `bird` is set. The shared `OpenApiScenarios
 equal the generated ones, that each operation uses the right one, and that real responses validate
 against them.
 
-The schemas describe what the records can read, so they are a little wider than what the app writes:
-a timestamp also allows a number, though responses always carry an ISO-8601 string. The document
-does not describe the error responses.
+The input definitions hold the constraints and leave out what has a default. The output definitions
+require every property the app always writes, so generated TypeScript types need no needless null
+checks. The document does not describe the error responses.
 
 ## How the gRPC side works
 

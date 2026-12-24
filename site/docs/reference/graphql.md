@@ -300,7 +300,7 @@ A missing loader fails with a message that names the exact loader name it expect
 
 A message gets an input type when an input root reaches it. An input type is named `<Name>Input`: the input of `Pet` is `PetInput`. A mutation takes it as an argument, and the app reads the argument into the same `Pet` record, so there are no separate input classes.
 
-An input root is a message declared as one, or the request type of an rpc in a `service` of a generated file. Declare the message's use with `(recordbuf.usage)`:
+An input root is a message declared as one, or the request type of an rpc in a `service` of a generated file. Declare the message's use with `(recordbuf.usage)`, which also decides its [JSON Schema definitions](json-schema.md#output-and-input):
 
 | Declaration | Object type | Input type |
 |---|---|---|

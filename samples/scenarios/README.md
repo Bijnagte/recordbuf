@@ -82,7 +82,8 @@ A missing property fails with a message that names it.
 
 `OpenApiScenarios` has two more methods to implement, `openApiPath()` and `swaggerUiPath()`: every
 framework serves the document somewhere else. It checks that the component schemas are exactly the
-ones recordbuf generated, so all the REST samples publish the same model.
+ones recordbuf generated, with the input definitions for request bodies and the output ones for
+responses, so all the REST samples publish the same model.
 
 ## Subscriptions
 

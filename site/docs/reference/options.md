@@ -45,11 +45,16 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `flatten = {}` | field | Flattens a singular view-typed field into its message (a composite). The view is required unless `{nullable: true}`. See [Views](#views) |
 | `view_naming = {prefix, suffix}` | file | The file's rule for naming the view interfaces it declares: `<prefix><Message><suffix>`. See [Naming the view interface](#naming-the-view-interface) |
 
+**Requests and responses**
+
+| Option | Scope | Effect |
+|---|---|---|
+| `usage = RECORDBUF_USAGE_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Says whether clients send the message, receive it, or both, which decides its GraphQL types and its JSON Schema definitions. Default: an output, and an input too when an input reaches it. `INPUT` makes it an input only, `BOTH` makes it both, and `OUTPUT` forbids input use. See [GraphQL](graphql.md#input-types) and [JSON Schema](json-schema.md#output-and-input) |
+
 **GraphQL**
 
 | Option | Scope | Effect |
 |---|---|---|
-| `usage = RECORDBUF_USAGE_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
 | `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. The id field is a scalar id, or an [id view](graphql.md#id-views) field, singular or repeated. See [GraphQL bridge](graphql.md) |
 | `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`, a scalar field or a `not_null` flattened [id view](graphql.md#id-views) field; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
 

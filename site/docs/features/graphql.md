@@ -212,5 +212,6 @@ Send `name: \"\"` in the mutation to see the `BAD_REQUEST` from the `not_blank` 
 
 - The [GraphQL bridge reference](../reference/graphql.md) for every mapping rule, input types and id
   views.
+- [TypeScript types](../reference/json-schema.md#typescript-types) for a front end.
 - [Views and composition](views.md), which shape the flat types and interfaces.
 - The [pet store samples](../guides/petstore.md) for subscriptions, DGS, Micronaut and Quarkus.
