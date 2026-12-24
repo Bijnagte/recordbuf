@@ -10,9 +10,11 @@ import bijnagte.recordbuf.plugin.graphql.GraphQlFixtures;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -73,6 +75,38 @@ class JsonSchemaGeneratorTest {
     assertFalse(properties.has("name"));
     assertTrue(properties.has("displayName"));
     assertEquals("id", properties.propertyNames().iterator().next());
+  }
+
+  @Test
+  void deprecatedTypesAndFieldsAreMarked() {
+    FileDescriptorProto.Builder shop = SHOP.toBuilder();
+    shop.getEnumTypeBuilder(0).getOptionsBuilder().setDeprecated(true);
+    for (DescriptorProto.Builder m : shop.getMessageTypeBuilderList()) {
+      if (m.getName().equals("Dog")) {
+        m.getOptionsBuilder().setDeprecated(true);
+      }
+      for (FieldDescriptorProto.Builder f : m.getFieldBuilderList()) {
+        if (m.getName().equals("Pet") && Set.of("id", "status", "tags").contains(f.getName())) {
+          f.getOptionsBuilder().setDeprecated(true);
+        }
+      }
+    }
+    FileDescriptorProto file = shop.build();
+    JsonNode doc =
+        MAPPER.readTree(
+            JsonSchemaGenerator.generate(
+                GraphQlFixtures.load(file, file, OTHER),
+                GraphQlFixtures.table(file, OTHER),
+                JsonSchemaVersion.latest(),
+                f -> true));
+
+    for (String property : List.of("id", "status", "tags")) {
+      assertTrue(prop(doc, "Pet", property).path("deprecated").asBoolean(false), property);
+    }
+    assertTrue(prop(doc, "Pet", "displayName").path("deprecated").isMissingNode());
+    assertTrue(doc.path("$defs").path("PetStatus").path("deprecated").asBoolean(false));
+    assertTrue(doc.path("$defs").path("Dog").path("deprecated").asBoolean(false));
+    assertTrue(doc.path("$defs").path("Cat").path("deprecated").isMissingNode());
   }
 
   @Test

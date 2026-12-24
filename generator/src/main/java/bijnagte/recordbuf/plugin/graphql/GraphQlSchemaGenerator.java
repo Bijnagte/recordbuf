@@ -27,6 +27,7 @@ import graphql.language.Type;
 import graphql.language.TypeName;
 import graphql.language.UnionTypeDefinition;
 import graphql.language.Value;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -133,6 +134,7 @@ public final class GraphQlSchemaGenerator {
           EnumValueDefinition.newEnumValueDefinition()
               .name(c.name())
               .description(description(c.comment()))
+              .directives(deprecatedIf(c.deprecated()))
               .build());
     }
     return type.build();
@@ -151,7 +153,7 @@ public final class GraphQlSchemaGenerator {
       type.directive(keyDirective(entity));
     }
     for (GraphQlModel.Slot slot : o.slots()) {
-      type.fieldDefinition(field(slot.name(), slotType(slot), slot.comment()));
+      type.fieldDefinition(slotField(slot));
     }
     return type.build();
   }
@@ -165,7 +167,7 @@ public final class GraphQlSchemaGenerator {
       type.implementz(named(implemented));
     }
     for (GraphQlModel.Slot slot : i.slots()) {
-      type.definition(field(slot.name(), slotType(slot), slot.comment()));
+      type.definition(slotField(slot));
     }
     return type.build();
   }
@@ -183,6 +185,24 @@ public final class GraphQlSchemaGenerator {
 
   private static Argument argument(String name, Value<?> value) {
     return Argument.newArgument().name(name).value(value).build();
+  }
+
+  private static FieldDefinition slotField(GraphQlModel.Slot slot) {
+    boolean deprecated =
+        switch (slot) {
+          case GraphQlModel.PlainSlot p -> p.field().deprecated();
+          case GraphQlModel.MapSlot m -> m.field().deprecated();
+          // The edge is declared on the id field, and goes away with it.
+          case GraphQlModel.EdgeSlot e -> e.idField().deprecated();
+          case GraphQlModel.UnionSlot _, GraphQlModel.PlaceholderSlot _ -> false;
+        };
+    return field(slot.name(), slotType(slot), slot.comment())
+        .transform(f -> f.directives(deprecatedIf(deprecated)));
+  }
+
+  /** The {@code @deprecated} directive, without a reason because a proto option has none. */
+  private static List<Directive> deprecatedIf(boolean deprecated) {
+    return deprecated ? List.of(Directive.newDirective().name("deprecated").build()) : List.of();
   }
 
   private static Type<?> slotType(GraphQlModel.Slot slot) {
@@ -257,7 +277,14 @@ public final class GraphQlSchemaGenerator {
             .name(i.name())
             .description(description(i.message().comment()));
     for (GraphQlModel.InputSlot slot : i.slots()) {
-      type.inputValueDefinition(inputField(slot.name(), inputSlotType(slot), slot.comment()));
+      boolean deprecated =
+          switch (slot) {
+            case GraphQlModel.InputPlainSlot p -> p.field().deprecated();
+            case GraphQlModel.InputMapSlot m -> m.field().deprecated();
+            case GraphQlModel.InputOneofSlot _, GraphQlModel.InputPlaceholderSlot _ -> false;
+          };
+      type.inputValueDefinition(
+          inputField(slot.name(), inputSlotType(slot), slot.comment(), deprecated));
     }
     return type.build();
   }
@@ -284,7 +311,8 @@ public final class GraphQlSchemaGenerator {
             .name(o.name())
             .directive(Directive.newDirective().name("oneOf").build());
     for (GraphQlModel.InputOneofMember m : o.members()) {
-      type.inputValueDefinition(inputField(m.name(), leafType(m.leaf()), m.field().comment()));
+      type.inputValueDefinition(
+          inputField(m.name(), leafType(m.leaf()), m.field().comment(), m.field().deprecated()));
     }
     return type.build();
   }
@@ -294,17 +322,20 @@ public final class GraphQlSchemaGenerator {
     return InputObjectTypeDefinition.newInputObjectDefinition()
         .name(e.name())
         .directive(Directive.newDirective().name("recordbufMapEntry").build())
-        .inputValueDefinition(inputField("key", nonNull(leafType(e.keyLeaf())), null))
-        .inputValueDefinition(inputField("value", e.valueNonNull() ? nonNull(value) : value, null))
+        .inputValueDefinition(inputField("key", nonNull(leafType(e.keyLeaf())), null, false))
+        .inputValueDefinition(
+            inputField("value", e.valueNonNull() ? nonNull(value) : value, null, false))
         .build();
   }
 
+  /** A required input field cannot be deprecated: GraphQL rejects the directive on it. */
   private static InputValueDefinition inputField(
-      String name, Type<?> type, @Nullable String comment) {
+      String name, Type<?> type, @Nullable String comment, boolean deprecated) {
     return InputValueDefinition.newInputValueDefinition()
         .name(name)
         .type(type)
         .description(description(comment))
+        .directives(deprecatedIf(deprecated && !(type instanceof NonNullType)))
         .build();
   }
 

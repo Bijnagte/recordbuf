@@ -54,6 +54,9 @@ The schema is lenient. It accepts every payload the records can read:
 
 `json_name` renames a property. A oneof's discriminator is `json_oneof` when set, else the oneof's name. At most one member of a oneof may be present, and a discriminator that names a member needs that member.
 
+`deprecated = true` on a field, message or enum is `"deprecated": true`. One on an enum value is left out: the values are
+a plain list of names. Deprecating a flattened view does not deprecate its fields: mark those.
+
 A default that an editions schema [declares](proto-syntax.md#declared-defaults) is the property's
 `default`, in the form the JSON has.
 
