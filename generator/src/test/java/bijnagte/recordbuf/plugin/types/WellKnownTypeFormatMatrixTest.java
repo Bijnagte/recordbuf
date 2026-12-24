@@ -16,6 +16,7 @@ import bijnagte.recordbuf.plugin.grpc.GrpcServiceSourceMapping;
 import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaGenerator;
 import bijnagte.recordbuf.plugin.jsonschema.JsonSchemaVersion;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.model.Protos;
@@ -201,7 +202,8 @@ class WellKnownTypeFormatMatrixTest {
               Formatter.IDENTITY);
         }
         case JSON_SCHEMA ->
-            JsonSchemaGenerator.generate(file, table, JsonSchemaVersion.latest(), other -> true);
+            JsonSchemaGenerator.generate(
+                file, table, JsonSchemaVersion.latest(), other -> true, InputTypes.none());
         case GRAPHQL -> {
           GraphQlSchemaGenerator.generate(file, table);
           GraphQlWiringSourceMapping.generate(file, table, Formatter.IDENTITY);

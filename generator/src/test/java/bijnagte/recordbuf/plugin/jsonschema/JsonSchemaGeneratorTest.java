@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.jsonschema;
 
+import static bijnagte.recordbuf.plugin.jsonschema.JsonSchemaTests.allInputs;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -7,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.graphql.GraphQlFixtures;
-import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
@@ -18,24 +18,19 @@ import java.util.Set;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The JSON Schema of the shop fixture: one document per file, a {@code $defs} entry per message and
- * enum, the Jackson JSON shapes (KTD7), lenient objects (R7) and relative references to other files
- * (KTD6).
+ * enum, the Jackson JSON shapes and relative references to other files. Every message has an input
+ * definition here; {@link JsonSchemaDirectionTest} compares the two directions.
  */
 class JsonSchemaGeneratorTest {
 
   private static final FileDescriptorProto SHOP = GraphQlFixtures.shop();
   private static final FileDescriptorProto OTHER = GraphQlFixtures.otherFile();
-  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   private static JsonNode schema(Predicate<ProtoFile> emits) {
-    FileTable table = GraphQlFixtures.table(SHOP, OTHER);
-    ProtoFile shop = GraphQlFixtures.load(SHOP, SHOP, OTHER);
-    return MAPPER.readTree(
-        JsonSchemaGenerator.generate(shop, table, JsonSchemaVersion.latest(), emits));
+    return JsonSchemaTests.document(emits, allInputs(SHOP), OTHER);
   }
 
   private static JsonNode schema() {
@@ -92,13 +87,7 @@ class JsonSchemaGeneratorTest {
       }
     }
     FileDescriptorProto file = shop.build();
-    JsonNode doc =
-        MAPPER.readTree(
-            JsonSchemaGenerator.generate(
-                GraphQlFixtures.load(file, file, OTHER),
-                GraphQlFixtures.table(file, OTHER),
-                JsonSchemaVersion.latest(),
-                f -> true));
+    JsonNode doc = JsonSchemaTests.document(allInputs(file), OTHER);
 
     for (String property : List.of("id", "status", "tags")) {
       assertTrue(prop(doc, "Pet", property).path("deprecated").asBoolean(false), property);
@@ -111,7 +100,7 @@ class JsonSchemaGeneratorTest {
 
   @Test
   void objectsStayLenient() {
-    JsonNode pet = schema().path("$defs").path("Pet");
+    JsonNode pet = schema().path("$defs").path("PetInput");
 
     assertTrue(pet.path("additionalProperties").isMissingNode());
     assertTrue(pet.path("required").isMissingNode());
@@ -126,10 +115,10 @@ class JsonSchemaGeneratorTest {
 
   @Test
   void aReferenceToAnotherFileIsRelativeToThisSchema() {
-    JsonNode badge = prop(schema(), "Pet", "badge");
+    JsonNode badge = prop(schema(), "PetInput", "badge");
 
     assertEquals(
-        "../other/other.schema.json#/$defs/Badge",
+        "../other/other.schema.json#/$defs/BadgeInput",
         badge.path("anyOf").path(0).path("$ref").asString());
   }
 
@@ -170,11 +159,11 @@ class JsonSchemaGeneratorTest {
   void aPresenceFieldAlsoAcceptsNull() {
     JsonNode doc = schema();
 
-    assertEquals(List.of("string", "null"), types(prop(doc, "Pet", "nickname")));
-    assertEquals(List.of("string"), types(prop(doc, "Pet", "tags").path("items")));
-    JsonNode addedAt = prop(doc, "Pet", "addedAt").path("anyOf");
+    assertEquals(List.of("string", "null"), types(prop(doc, "PetInput", "nickname")));
+    assertEquals(List.of("string"), types(prop(doc, "PetInput", "tags").path("items")));
+    JsonNode addedAt = prop(doc, "PetInput", "addedAt").path("anyOf");
     assertEquals("null", addedAt.get(addedAt.size() - 1).path("type").asString());
-    JsonNode badge = prop(doc, "Pet", "badge").path("anyOf");
+    JsonNode badge = prop(doc, "PetInput", "badge").path("anyOf");
     assertEquals("null", badge.path(1).path("type").asString());
   }
 
@@ -182,18 +171,16 @@ class JsonSchemaGeneratorTest {
   void wellKnownTypesAllowEachFormJacksonReads() {
     JsonNode doc = schema();
 
-    JsonNode timestamp = prop(doc, "Pet", "addedAt").path("anyOf");
+    JsonNode timestamp = prop(doc, "PetInput", "addedAt").path("anyOf");
     assertEquals("date-time", timestamp.path(0).path("format").asString());
-    assertEquals("number", timestamp.path(1).path("type").asString());
-    JsonNode duration = prop(doc, "Specimen", "lifespan").path("anyOf");
+    assertEquals("integer", timestamp.path(1).path("type").asString());
+    JsonNode duration = prop(doc, "SpecimenInput", "lifespan").path("anyOf");
     assertEquals(
-        List.of("string", "number", "object", "null"),
+        List.of("string", "integer", "object", "null"),
         duration.valueStream().map(n -> n.path("type").asString()).toList());
-    JsonNode mask = prop(doc, "Specimen", "mask").path("anyOf");
-    assertEquals("array", mask.path(0).path("type").asString());
-    assertEquals("string", mask.path(1).path("type").asString());
-    assertEquals(List.of("object", "null"), types(prop(doc, "Specimen", "extra")));
-    assertEquals(List.of("integer", "null"), types(prop(doc, "Specimen", "rating")));
+    assertEquals(List.of("array", "null"), types(prop(doc, "SpecimenInput", "mask")));
+    assertEquals(List.of("object", "null"), types(prop(doc, "SpecimenInput", "extra")));
+    assertEquals(List.of("integer", "null"), types(prop(doc, "SpecimenInput", "rating")));
   }
 
   @Test
@@ -206,12 +193,8 @@ class JsonSchemaGeneratorTest {
                     .addField(
                         GraphQlFixtures.messageField("count", 1, ".google.protobuf.UInt32Value")))
             .build();
-    FileTable table = GraphQlFixtures.table(file, OTHER);
-    ProtoFile shop = GraphQlFixtures.load(file, file, OTHER);
-    JsonNode doc =
-        MAPPER.readTree(
-            JsonSchemaGenerator.generate(shop, table, JsonSchemaVersion.latest(), f -> true));
-    JsonNode count = doc.path("$defs").path("U32Holder").path("properties").path("count");
+    JsonNode doc = JsonSchemaTests.document(allInputs(file), OTHER);
+    JsonNode count = doc.path("$defs").path("U32HolderInput").path("properties").path("count");
     assertEquals(
         List.of("integer", "null"),
         count.path("type").valueStream().map(JsonNode::asString).toList());
@@ -229,12 +212,8 @@ class JsonSchemaGeneratorTest {
                     .addField(
                         GraphQlFixtures.messageField("count", 1, ".google.protobuf.UInt64Value")))
             .build();
-    FileTable table = GraphQlFixtures.table(file, OTHER);
-    ProtoFile shop = GraphQlFixtures.load(file, file, OTHER);
-    JsonNode doc =
-        MAPPER.readTree(
-            JsonSchemaGenerator.generate(shop, table, JsonSchemaVersion.latest(), f -> true));
-    JsonNode count = doc.path("$defs").path("U64Holder").path("properties").path("count");
+    JsonNode doc = JsonSchemaTests.document(allInputs(file), OTHER);
+    JsonNode count = doc.path("$defs").path("U64HolderInput").path("properties").path("count");
     JsonNode number = count.path("anyOf").path(0);
     assertEquals("integer", number.path("type").asString());
     assertEquals(0L, number.path("minimum").asLong());
@@ -246,7 +225,7 @@ class JsonSchemaGeneratorTest {
 
   @Test
   void aOneofIsFlatWithADiscriminatorAndAtMostOneMember() {
-    JsonNode pet = schema().path("$defs").path("Pet");
+    JsonNode pet = schema().path("$defs").path("PetInput");
     JsonNode properties = pet.path("properties");
 
     assertEquals(

@@ -370,22 +370,23 @@ public final class InputTypes {
 
     private Reach reachOf(Message message, boolean input) {
       Reach reach = new Reach(new ArrayList<>(), new ArrayList<>());
-      addReach(message, input, reach, new HashSet<>());
+      addReach(message, input, false, reach, new HashSet<>());
       return reach;
     }
 
-    private void addReach(Message message, boolean input, Reach reach, Set<String> inlining) {
+    private void addReach(
+        Message message, boolean input, boolean absentable, Reach reach, Set<String> inlining) {
       for (Field field : message.fields()) {
         String target = field.flattenTarget();
         Located view = target == null ? null : locate(target);
         if (view == null) {
           reach.fields().add(field);
           addEdge(field, reach.edges());
-        } else if (composedByReference(field, view, input)) {
+        } else if (!absentable && composedByReference(field, view, input)) {
           reach.edges().add(new Edge(field, view.fqn()));
         } else if (inlining.add(view.fqn())) {
           // The view index has already rejected a flatten cycle; the guard only ends the walk.
-          addReach(view.message(), input, reach, inlining);
+          addReach(view.message(), input, absentable || !isRequired(field), reach, inlining);
           inlining.remove(view.fqn());
         }
       }
@@ -397,11 +398,14 @@ public final class InputTypes {
       }
     }
 
+    private static boolean isRequired(Field field) {
+      Constraints constraints = field.constraints();
+      return constraints != null && constraints.notNull();
+    }
+
     /** Whether {@code view}, which {@code field} flattens, is referred to and not inlined. */
     private boolean composedByReference(Field field, Located view, boolean input) {
-      Constraints constraints = field.constraints();
-      boolean required = constraints != null && constraints.notNull();
-      if (format != Format.JSON_SCHEMA || !required) {
+      if (format != Format.JSON_SCHEMA || !isRequired(field)) {
         return false;
       }
       MessageUsage usage = view.message().usage();
