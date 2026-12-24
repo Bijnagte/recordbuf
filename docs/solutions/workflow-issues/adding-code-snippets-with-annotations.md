@@ -103,7 +103,7 @@ shifts, a line range silently selects different lines while the drift test still
 ### Embed the snippet in a docs page
 
 A docs page pulls the file (or a named range of it) with the Zensical Snippets
-directive, resolved against the `docs` base path configured in `site/mkdocs.yml`:
+directive, resolved against the `docs` base path configured in `site/zensical.toml`:
 
 ```text
 --8<-- "snippets/validation/petstore.proto:petid"
