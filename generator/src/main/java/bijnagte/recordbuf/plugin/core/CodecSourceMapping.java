@@ -489,7 +489,7 @@ public final class CodecSourceMapping {
       merged.add(J.ifThen("@N0.holds(@L1)", merges, f.number()).body(assign).build());
     }
     if (merged.isEmpty()) {
-      return merged;
+      return List.of();
     }
     return List.of(J.ifThen("@N0 != null", merges).body(merged).build());
   }
