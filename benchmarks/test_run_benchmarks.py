@@ -63,6 +63,17 @@ class ReportTest(unittest.TestCase):
         source = "static final int ORDER_LARGE_PROTO_BYTES = 42;"
         self.assertEqual({("Order", "large"): 42}, bench.proto_sizes(source))
 
+    def test_protobuf_version_is_read_from_the_catalog(self):
+        catalog = (
+            'oldest-protobuf   = "3.25.8"\nprotobuf          = "4.37.1"\n'
+            'protobuf = { group = "com.google.protobuf", version.ref = "protobuf" }\n'
+        )
+        self.assertEqual("4.37.1", bench.protobuf_version(catalog))
+
+    def test_missing_protobuf_version_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            bench.protobuf_version('oldest-protobuf = "3.25.8"')
+
 
 if __name__ == "__main__":
     unittest.main()

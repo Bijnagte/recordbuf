@@ -215,6 +215,7 @@ To run them yourself: `python3 benchmarks/run_benchmarks.py`.
 - Measured 2026-12-23 at commit `40d52148`.
 - Machine: Apple M5 Max, 48 GiB, Darwin 27.2.0 (arm64).
 - JDK 25.0.5 (OpenJDK 64-Bit Server VM), JMH 1.37.
+- protobuf-java 4.37.1.
 - Throughput mode, 5 x 1 s warmup, 10 x 1 s measurement, 3 fork, `gc` profiler.
 
 ### Protobuf encode
