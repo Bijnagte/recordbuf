@@ -48,7 +48,7 @@ that turns `.proto` files into Java records + protobuf codecs.
   `generator/src/main/java/bijnagte/recordbuf/plugin` (subpackages
   `plugin.model` (proto model: a `Field` holds a sealed `FieldShape`: scalar, enum, generated message,
   well-known type or map; `Views` is the request-wide view index, built once in `GenerationRun` beside
-  `IdentityCases` and `GraphQlInputs`: it infers views, names their interfaces, rejects cycles, diamonds,
+  `IdentityCases` and `InputTypes`: it infers views, names their interfaces, rejects cycles, diamonds,
   nested required views and name collisions in one error, and records the facts on the model as
   `Message.viewInterface` and `Field.flattened` (a `FlattenedView`), so writers never re-derive them;
   `Relations` validates id-view entity keys and refs), `plugin.types` (type mapping, the `WellKnownType` registry and

@@ -11,8 +11,8 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 
 import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.model.Protos;
 import com.google.protobuf.ByteString;
@@ -336,13 +336,13 @@ public final class GraphQlFixtures {
   }
 
   /** The input index of a request that generates every file of {@code files} with the bridge on. */
-  public static GraphQlInputs inputs(FileDescriptorProto... files) {
+  public static InputTypes inputs(FileDescriptorProto... files) {
     FileTable table = table(files);
     Map<String, ProtoFile> models = new LinkedHashMap<>();
     for (FileDescriptorProto f : files) {
       models.put(f.getName(), load(f, files));
     }
-    return GraphQlInputs.of(table, models, f -> true);
+    return InputTypes.of(table, models, InputTypes.Format.GRAPHQL, f -> true);
   }
 
   /** A generation request for {@code toGenerate}, with every file of {@code all} in scope. */

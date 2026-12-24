@@ -6,7 +6,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
@@ -322,11 +322,11 @@ final class GraphQlModel {
   private final List<EntryDecl> inputEntries = new ArrayList<>();
 
   private final Set<String> plainTypes;
-  private final GraphQlInputs graphqlInputs;
+  private final InputTypes graphqlInputs;
   private final GraphQlViews views;
 
   private GraphQlModel(
-      ProtoFile file, FileTable table, Set<String> plainTypes, GraphQlInputs graphqlInputs) {
+      ProtoFile file, FileTable table, Set<String> plainTypes, InputTypes graphqlInputs) {
     this.file = file;
     this.table = table;
     this.plainTypes = plainTypes;
@@ -349,7 +349,7 @@ final class GraphQlModel {
    * String} instead of getting a scalar (the {@code graphql_plain_types} plugin parameter).
    */
   static GraphQlModel of(ProtoFile file, FileTable table, Set<String> plainTypes) {
-    return of(file, table, plainTypes, GraphQlInputs.none());
+    return of(file, table, plainTypes, InputTypes.none());
   }
 
   /**
@@ -357,7 +357,7 @@ final class GraphQlModel {
    * an input type gets one, and a message that emits no regular type gets no object type.
    */
   static GraphQlModel of(
-      ProtoFile file, FileTable table, Set<String> plainTypes, GraphQlInputs graphqlInputs) {
+      ProtoFile file, FileTable table, Set<String> plainTypes, InputTypes graphqlInputs) {
     GraphQlModel model = new GraphQlModel(file, table, plainTypes, graphqlInputs);
     model.build();
     return model;

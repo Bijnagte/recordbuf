@@ -5,7 +5,7 @@ import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import graphql.language.Argument;
 import graphql.language.AstPrinter;
@@ -67,7 +67,7 @@ public final class GraphQlSchemaGenerator {
    * {@code String}.
    */
   public static String generate(ProtoFile file, FileTable table, Set<String> plainTypes) {
-    return generate(file, table, plainTypes, GraphQlInputs.none());
+    return generate(file, table, plainTypes, InputTypes.none());
   }
 
   /**
@@ -76,7 +76,7 @@ public final class GraphQlSchemaGenerator {
    * does not emit a regular type.
    */
   public static String generate(
-      ProtoFile file, FileTable table, Set<String> plainTypes, GraphQlInputs graphqlInputs) {
+      ProtoFile file, FileTable table, Set<String> plainTypes, InputTypes graphqlInputs) {
     return render(file, GraphQlModel.of(file, table, plainTypes, graphqlInputs));
   }
 

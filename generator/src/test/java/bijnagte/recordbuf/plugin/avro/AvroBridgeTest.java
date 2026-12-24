@@ -14,7 +14,7 @@ import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FieldTestShapes;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -174,7 +174,8 @@ class AvroBridgeTest {
   private static BridgeContext contextWith(BridgeContext empty) {
     FileTable table = new FileTable(empty.params().packageSuffix());
     table.addAll(List.of(farFile()));
-    return new BridgeContext(empty.params(), table, Formatter.IDENTITY, GraphQlInputs.none());
+    return new BridgeContext(
+        empty.params(), table, Formatter.IDENTITY, InputTypes.none(), InputTypes.none());
   }
 
   private static ProtoFile holderFile() {
@@ -359,7 +360,8 @@ class AvroBridgeTest {
             BridgeContext.parse("avro_mode=native").params(),
             table,
             Formatter.IDENTITY,
-            GraphQlInputs.none());
+            InputTypes.none(),
+            InputTypes.none());
     Message holder = message("Holder", "a", List.of(field("far", 1, "b.Far")), List.of());
     Message other = message("Other", "c", List.of(field("far", 1, "b.Far")), List.of());
     ProtoFile logical = file("a.proto", "a", holder);
@@ -487,7 +489,8 @@ class AvroBridgeTest {
             BridgeContext.parse("avro_mode=native").params(),
             table,
             Formatter.IDENTITY,
-            GraphQlInputs.none());
+            InputTypes.none(),
+            InputTypes.none());
     ProtoFile duo = Protos.load(table, "a", duoFile());
     ProtoFile holder = Protos.load(table, "c", holderOfDuoFile());
     AvroBridge bridge = new AvroBridge();

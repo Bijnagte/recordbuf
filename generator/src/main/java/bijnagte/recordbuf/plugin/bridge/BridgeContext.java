@@ -3,7 +3,7 @@ package bijnagte.recordbuf.plugin.bridge;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import org.jspecify.annotations.Nullable;
 
@@ -11,19 +11,24 @@ import org.jspecify.annotations.Nullable;
  * Everything a {@link FormatBridge} needs for one generation run, fixed before the first file is
  * written: the plugin parameters, the type-resolution table of every file in the request (for
  * walking cross-file references), the formatter every rendered Java surface goes through, and the
- * request-wide GraphQL input index.
+ * request-wide input index of each schema format.
  *
  * @param params the parsed plugin parameters
  * @param table the request's type-resolution table
  * @param formatter the formatter the record, enum and bridge sources are passed through
- * @param graphqlInputs the request-wide index of which messages emit a GraphQL input type
+ * @param graphqlInputs which messages get a GraphQL input type
+ * @param jsonSchemaInputs which messages get a JSON Schema input definition
  */
 public record BridgeContext(
-    PluginParameters params, FileTable table, Formatter formatter, GraphQlInputs graphqlInputs) {
+    PluginParameters params,
+    FileTable table,
+    Formatter formatter,
+    InputTypes graphqlInputs,
+    InputTypes jsonSchemaInputs) {
 
   /**
    * A context with no request behind it: no parameters, an empty table, no formatting and no
-   * GraphQL inputs. Every {@link Feature} resolves to its default.
+   * inputs. Every {@link Feature} resolves to its default.
    */
   public static BridgeContext empty() {
     return parse(null);
@@ -39,7 +44,8 @@ public record BridgeContext(
         params,
         new FileTable(params.effectivePackageSuffix()),
         Formatter.IDENTITY,
-        GraphQlInputs.none());
+        InputTypes.none(),
+        InputTypes.none());
   }
 
   /**

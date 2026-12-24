@@ -6,7 +6,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.MessageUsage;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -26,7 +26,7 @@ final class GraphQlViews {
 
   private final ProtoFile file;
   private final FileTable table;
-  private final GraphQlInputs graphqlInputs;
+  private final InputTypes graphqlInputs;
 
   /**
    * @param file the file whose schema is built, so a view declared in it keeps its interface
@@ -34,7 +34,7 @@ final class GraphQlViews {
    * @param graphqlInputs the request's input index, which knows the files generated with the
    *     GraphQL bridge off
    */
-  GraphQlViews(ProtoFile file, FileTable table, GraphQlInputs graphqlInputs) {
+  GraphQlViews(ProtoFile file, FileTable table, InputTypes graphqlInputs) {
     this.file = file;
     this.table = table;
     this.graphqlInputs = graphqlInputs;
@@ -84,7 +84,7 @@ final class GraphQlViews {
     if (name == null || fileName == null || fileName.equals(file.fileName())) {
       return name;
     }
-    if (graphqlInputs.graphqlOff(fileName)) {
+    if (graphqlInputs.off(fileName)) {
       return null;
     }
     FileDescriptorProto declaring = table.byName(fileName);
