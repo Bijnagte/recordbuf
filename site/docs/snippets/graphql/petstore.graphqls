@@ -20,7 +20,7 @@ enum OrderStatus {
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
 interface PetIdView {
-  id: String
+  id: String!
 }
 
 """
@@ -41,7 +41,7 @@ interface PetMetadataView {
   """
   A Timestamp becomes a java.time.Instant.
   """
-  addedAt: DateTime
+  addedAt: DateTime!
   updatedAt: DateTime
 }
 
@@ -49,7 +49,7 @@ interface PetMetadataView {
 What identifies an order.
 """
 interface OrderIdView {
-  id: String
+  id: String!
 }
 
 """
@@ -69,7 +69,7 @@ interface OrderDataView {
 What the server records about an order.
 """
 interface OrderMetadataView {
-  placedAt: DateTime
+  placedAt: DateTime!
 }
 
 """
@@ -99,7 +99,7 @@ type Bird {
 What identifies a pet. Every request, event and ref that names a pet carries one.
 """
 type PetId implements PetIdView {
-  id: String
+  id: String!
 }
 
 """
@@ -120,7 +120,7 @@ type PetMetadata implements PetMetadataView {
   """
   A Timestamp becomes a java.time.Instant.
   """
-  addedAt: DateTime
+  addedAt: DateTime!
   updatedAt: DateTime
 }
 
@@ -128,7 +128,7 @@ type PetMetadata implements PetMetadataView {
 What identifies an order.
 """
 type OrderId implements OrderIdView {
-  id: String
+  id: String!
 }
 
 """
@@ -149,7 +149,7 @@ type OrderData implements OrderDataView {
 What the server records about an order.
 """
 type OrderMetadata implements OrderMetadataView {
-  placedAt: DateTime
+  placedAt: DateTime!
 }
 
 """
@@ -162,7 +162,7 @@ type OrderStatusChange implements OrderStatusChangeView {
 
 # --8<-- [start:pet]
 type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id") { # (1)
-  id: String # (2)
+  id: String! # (2)
   name: String!
   status: PetStatus!
   tags: [String!]!
@@ -171,14 +171,14 @@ type Pet implements PetIdView & PetDataView & PetMetadataView @key(fields: "id")
   """
   A Timestamp becomes a java.time.Instant.
   """
-  addedAt: DateTime
+  addedAt: DateTime!
   updatedAt: DateTime
 }
 # --8<-- [end:pet]
 
 # --8<-- [start:order]
 type Order implements OrderIdView & OrderDataView & OrderMetadataView @key(fields: "id") {
-  id: String
+  id: String!
   """
   The ref adds the GraphQL edge Order.pets, which resolves each PetId through the app's Pet
   batch loader.
@@ -187,7 +187,7 @@ type Order implements OrderIdView & OrderDataView & OrderMetadataView @key(field
   pets: [Pet]! # (1)
   status: OrderStatus!
   attributes: [OrderDataAttributesEntry!]!
-  placedAt: DateTime
+  placedAt: DateTime!
 }
 # --8<-- [end:order]
 
@@ -200,7 +200,7 @@ type DeletePetResponse {
 }
 
 type OrderStatusUpdate implements OrderIdView {
-  id: String
+  id: String!
   status: OrderStatus!
   at: DateTime
 }
@@ -209,7 +209,7 @@ type OrderStatusUpdate implements OrderIdView {
 Appended to the event log when an order is placed; stored as Avro.
 """
 type OrderEvent implements OrderIdView {
-  id: String
+  id: String!
   status: OrderStatus!
   occurredAt: DateTime
   order: Order

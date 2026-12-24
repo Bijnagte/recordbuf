@@ -150,7 +150,7 @@ flowchart TB
 **Deferred for later**
 
 - GraphQL input types, and mutations that bind arguments into records.
-- Constraint-driven nullability (`not_null` tightening a field to non-null).
+- Constraint-driven nullability (`not_null` tightening a field to non-null). Done since, for input types and for output types.
 - A GraphQL-specific override of the `json_*` options.
 - Compound entity keys, multiple keys per entity, and contributing fields to entities owned by other subgraphs (`@external`, `@shareable`, `@requires`, `@provides`).
 - A GraphQL type-name override (stubs share their message name).

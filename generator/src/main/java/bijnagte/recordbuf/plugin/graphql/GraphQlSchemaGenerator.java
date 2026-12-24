@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.graphql;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
+import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -203,7 +204,14 @@ public final class GraphQlSchemaGenerator {
     if (p.field().isRepeated()) {
       return nullableIf(p.throughNullableView(), list(nonNull(leaf)));
     }
-    return nullableIf(p.field().isNullable() || p.throughNullableView(), leaf);
+    boolean mayBeNull = p.field().isNullable() && !isNotNull(p.field());
+    return nullableIf(mayBeNull || p.throughNullableView(), leaf);
+  }
+
+  /** Whether {@code f} is {@code not_null}: its record cannot be made without a value for it. */
+  private static boolean isNotNull(Field f) {
+    Constraints constraints = f.constraints();
+    return constraints != null && constraints.notNull();
   }
 
   /** {@code type} as is when {@code nullable}, else non-null. */
@@ -267,9 +275,7 @@ public final class GraphQlSchemaGenerator {
   private static Type<?> inputPlainType(GraphQlModel.InputPlainSlot p) {
     Type<?> leaf = leafType(p.leaf());
     Type<?> type = p.field().isRepeated() ? list(nonNull(leaf)) : leaf;
-    Constraints constraints = p.field().constraints();
-    boolean notNull = constraints != null && constraints.notNull() && !p.throughNullableView();
-    return notNull ? nonNull(type) : type;
+    return nullableIf(!isNotNull(p.field()) || p.throughNullableView(), type);
   }
 
   private static InputObjectTypeDefinition oneofInputType(GraphQlModel.InputOneofDecl o) {
