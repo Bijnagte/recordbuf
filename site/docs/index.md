@@ -186,7 +186,8 @@ serves them in more than one format. It is not for you if you need:
 - **A Java version before 25.** The generated records and the libraries need Java 25.
 - **Protobuf reflection.** The records have no descriptors or `DynamicMessage`, and extensions have no
   Java API. You can generate protobuf-java's classes [beside the records](guides/protobuf-java.md) for that.
-- **Jackson 2.** The JSON support is for Jackson 3.
+- **Jackson 2.** The JSON support is for Jackson 3, and a Jackson 2 mapper
+  [can write wrong JSON](features/json.md#how-it-works).
 - **A stable API.** recordbuf is at `{{ maven_version }}`, before 1.0. Read the
   [release notes]({{ release_url }}) when you upgrade.
 

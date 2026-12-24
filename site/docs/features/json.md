@@ -22,6 +22,12 @@ decided by the `.proto` and is the same in every app that uses the records.
 Jackson output is on by default (`option (recordbuf.jackson) = false;` turns it off for a file). It
 needs `recordbuf-json` on the classpath.
 
+!!! warning "Use Jackson 3's mapper"
+    Use `tools.jackson.databind.json.JsonMapper`, not Jackson 2's `com.fasterxml.jackson.databind.ObjectMapper`.
+    Jackson 2 does not see the generated serializers, and can write wrong JSON without an error: a `bytes`
+    field becomes `{"empty":false}` and its data is lost. Avro brings Jackson 2 with it, so both can be on
+    your classpath.
+
 This is the app-facing JSON. The [proto3 JSON mapping](../reference/bindings.md) (the canonical
 format protobuf tools speak) is available separately through the protobuf-java interop.
 
@@ -232,7 +238,8 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
 - **Not proto3 JSON.** Numbers stay numbers, oneofs are flat, timestamps are ISO-8601 by default and
   views are flattened. Use the protobuf-java interop when you need the canonical mapping.
 - **One error at a time.** Jackson stops at the first failure; wire decode collects them all.
-- **No Jackson 2.** The generated annotations and `recordbuf-json` are Jackson 3 (`tools.jackson`).
+- **No Jackson 2.** The generated serializer annotations and `recordbuf-json` are Jackson 3
+  (`tools.jackson`), and a Jackson 2 mapper [can lose data](#how-it-works).
 
 ## Next steps
 
