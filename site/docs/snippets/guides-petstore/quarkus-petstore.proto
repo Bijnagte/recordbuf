@@ -197,18 +197,18 @@ message Order {
 
 // ---- Requests and responses -----------------------------------------------
 
-// The request messages below are only ever sent in, so they are declared RECORDBUF_GRAPHQL_INPUT: the
+// The request messages below are only ever sent in, so they are declared RECORDBUF_USAGE_INPUT: the
 // GraphQL schema gets an input type for each (for example PlaceOrderRequestInput) and no output type.
 // PetData is not declared: CreatePet takes it and Pet returns its fields, so it is both a PetData
 // type and a PetDataInput.
 
 message GetPetRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
   PetId pet_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message ListPetsRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
 }
 
 message ListPetsResponse {
@@ -217,7 +217,7 @@ message ListPetsResponse {
 
 // Which pet to replace, and its new data.
 message UpdatePetRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
   PetId pet_id = 1 [(recordbuf.flatten) = {}];
   // `valid` cascades a Validator into the view, so the request is checked against PetData's
   // constraints.
@@ -228,30 +228,30 @@ message UpdatePetRequest {
 }
 
 message DeletePetRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
   PetId pet_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message DeletePetResponse {}
 
 message PlaceOrderRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
   repeated PetId pet_ids = 1 [(recordbuf.constraints) = {not_empty: true}];
   map<string, string> attributes = 2;
 }
 
 message GetOrderRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
   OrderId order_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message WatchOrderRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
   OrderId order_id = 1 [(recordbuf.flatten) = {}];
 }
 
 message AdvanceOrderRequest {
-  option (recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (recordbuf.usage) = RECORDBUF_USAGE_INPUT;
   OrderId order_id = 1 [(recordbuf.flatten) = {}];
   OrderStatusChange change = 2 [(recordbuf.flatten) = {}];
 }

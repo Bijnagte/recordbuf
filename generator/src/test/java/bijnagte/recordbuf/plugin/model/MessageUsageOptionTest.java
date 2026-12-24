@@ -17,12 +17,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * U1 of the GraphQL input types plan: the {@code recordbuf.graphql_usage} option (tag 50019) is
- * read into {@link Message#graphqlUsage()}, and {@link ProtoFile#serviceRequestTypes()} lists the
- * proto FQNs of the rpc request types in the file's services.
+ * U1 of the GraphQL input types plan: the {@code recordbuf.usage} option (tag 50019) is read into
+ * {@link Message#usage()}, and {@link ProtoFile#serviceRequestTypes()} lists the proto FQNs of the
+ * rpc request types in the file's services.
  */
 @SuppressWarnings("BadImport")
-class GraphQlUsageOptionTest {
+class MessageUsageOptionTest {
 
   private static final int GRAPHQL_USAGE_TAG = 50019;
 
@@ -35,8 +35,8 @@ class GraphQlUsageOptionTest {
     return m.setOptions(MessageOptions.newBuilder().setUnknownFields(option));
   }
 
-  private static GraphQlUsage usageOf(DescriptorProto.Builder m) {
-    return messageNamed(load(file("shop.proto", null, m)), "Pet").graphqlUsage();
+  private static MessageUsage usageOf(DescriptorProto.Builder m) {
+    return messageNamed(load(file("shop.proto", null, m)), "Pet").usage();
   }
 
   private static MethodDescriptorProto method(String name, String inputType, boolean streaming) {
@@ -68,18 +68,18 @@ class GraphQlUsageOptionTest {
   @Test
   void eachDeclaredValueLoadsFromTheVarintPath() {
     assertEquals(
-        GraphQlUsage.DEFAULT, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 0)));
+        MessageUsage.DEFAULT, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 0)));
     assertEquals(
-        GraphQlUsage.OUTPUT, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 1)));
+        MessageUsage.OUTPUT, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 1)));
     assertEquals(
-        GraphQlUsage.INPUT, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 2)));
+        MessageUsage.INPUT, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 2)));
     assertEquals(
-        GraphQlUsage.BOTH, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 3)));
+        MessageUsage.BOTH, usageOf(withUsageNumber(message("Pet", stringField("id", 1)), 3)));
   }
 
   @Test
   void absentOptionLoadsDefault() {
-    assertEquals(GraphQlUsage.DEFAULT, usageOf(message("Pet", stringField("id", 1))));
+    assertEquals(MessageUsage.DEFAULT, usageOf(message("Pet", stringField("id", 1))));
   }
 
   @Test

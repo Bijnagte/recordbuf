@@ -87,7 +87,7 @@ public final class GraphQlFixtures {
     return m.addField(f.setProto3Optional(true).setOneofIndex(index));
   }
 
-  /** Sets {@code recordbuf.graphql_usage} on {@code m}: 1 OUTPUT, 2 INPUT, 3 BOTH. */
+  /** Sets {@code recordbuf.usage} on {@code m}: 1 OUTPUT, 2 INPUT, 3 BOTH. */
   public static DescriptorProto.Builder withUsage(DescriptorProto.Builder m, long usage) {
     UnknownFieldSet option =
         UnknownFieldSet.newBuilder(m.getOptions().getUnknownFields())
@@ -409,9 +409,7 @@ public final class GraphQlFixtures {
         .build();
   }
 
-  /**
-   * {@code file} with {@code recordbuf.graphql_usage} set on its top-level message {@code name}.
-   */
+  /** {@code file} with {@code recordbuf.usage} set on its top-level message {@code name}. */
   public static FileDescriptorProto withMessageUsage(
       FileDescriptorProto file, String name, long usage) {
     FileDescriptorProto.Builder out = file.toBuilder();

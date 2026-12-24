@@ -36,7 +36,7 @@ message Category {
 
 // Used both as an output type and as an input type.
 message Pet {
-  option (.recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_BOTH;
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
 
   string id = 1 [(.recordbuf.java_type) = "java.util.UUID"];
   string name = 2 [(.recordbuf.constraints) = { not_null: true }];
@@ -57,7 +57,7 @@ message Pet {
 
 // Input only: the schema has CreatePetRequestInput and no CreatePetRequest type.
 message CreatePetRequest {
-  option (.recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (.recordbuf.usage) = RECORDBUF_USAGE_INPUT;
 
   Pet pet = 1;
   Category category = 2;

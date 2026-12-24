@@ -49,7 +49,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 
 | Option | Scope | Effect |
 |---|---|---|
-| `graphql_usage = RECORDBUF_GRAPHQL_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
+| `usage = RECORDBUF_USAGE_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
 | `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. The id field is a scalar id, or an [id view](graphql.md#id-views) field, singular or repeated. See [GraphQL bridge](graphql.md) |
 | `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`, a scalar field or a `not_null` flattened [id view](graphql.md#id-views) field; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
 

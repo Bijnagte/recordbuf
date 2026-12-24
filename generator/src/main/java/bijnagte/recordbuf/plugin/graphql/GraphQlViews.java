@@ -7,8 +7,8 @@ import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.GraphQlInputs;
-import bijnagte.recordbuf.plugin.model.GraphQlUsage;
 import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.MessageUsage;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
@@ -42,12 +42,12 @@ final class GraphQlViews {
 
   /**
    * The GraphQL interface of {@code view}, named like its Java view interface, or {@code null} when
-   * it has none: it is no view, it is declared {@link GraphQlUsage#INPUT} (it has no object type to
+   * it has none: it is no view, it is declared {@link MessageUsage#INPUT} (it has no object type to
    * declare the interface's union and entry types), or it has no field (an interface needs one).
    */
   static @Nullable String interfaceName(Message view) {
     TypeRef.Named iface = view.viewInterface();
-    if (iface == null || view.graphqlUsage() == GraphQlUsage.INPUT || !hasLeaves(view)) {
+    if (iface == null || view.usage() == MessageUsage.INPUT || !hasLeaves(view)) {
       return null;
     }
     List<String> path = new ArrayList<>(iface.enclosing());

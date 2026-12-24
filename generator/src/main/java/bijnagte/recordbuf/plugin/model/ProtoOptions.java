@@ -131,12 +131,12 @@ public final class ProtoOptions {
     return new ViewDeclaration(v.hasName() ? v.getName() : null);
   }
 
-  static GraphQlUsage graphqlUsage(MessageOptions o) {
-    return switch (o.getExtension(RecordbufOptions.graphqlUsage)) {
-      case RECORDBUF_GRAPHQL_DEFAULT -> GraphQlUsage.DEFAULT;
-      case RECORDBUF_GRAPHQL_OUTPUT -> GraphQlUsage.OUTPUT;
-      case RECORDBUF_GRAPHQL_INPUT -> GraphQlUsage.INPUT;
-      case RECORDBUF_GRAPHQL_BOTH -> GraphQlUsage.BOTH;
+  static MessageUsage usage(MessageOptions o) {
+    return switch (o.getExtension(RecordbufOptions.usage)) {
+      case RECORDBUF_USAGE_DEFAULT -> MessageUsage.DEFAULT;
+      case RECORDBUF_USAGE_OUTPUT -> MessageUsage.OUTPUT;
+      case RECORDBUF_USAGE_INPUT -> MessageUsage.INPUT;
+      case RECORDBUF_USAGE_BOTH -> MessageUsage.BOTH;
     };
   }
 

@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * models of every generated file, before any file is written.
  *
  * <p>The input roots are, in every generated file whose GraphQL bridge is on, each message (at any
- * nesting depth) declared {@link GraphQlUsage#INPUT} or {@link GraphQlUsage#BOTH}, and each {@link
+ * nesting depth) declared {@link MessageUsage#INPUT} or {@link MessageUsage#BOTH}, and each {@link
  * ProtoFile#serviceRequestTypes()} entry. A message emits an input type when a root reaches it
  * (roots included) through message fields, map values and oneof members; well-known types end the
  * walk. A flattened field is inlined: the fields of its view are walked as the composite's own, and
@@ -31,10 +31,10 @@ import org.jspecify.annotations.Nullable;
  * <p>Building the index fails with one {@link IllegalStateException} that lists every conflict:
  *
  * <ul>
- *   <li>a root reaches a message declared {@link GraphQlUsage#OUTPUT}, or a service request type is
+ *   <li>a root reaches a message declared {@link MessageUsage#OUTPUT}, or a service request type is
  *       declared that way;
  *   <li>a message that emits a regular type, in a generated file with GraphQL on, references a
- *       message declared {@link GraphQlUsage#INPUT}, as a message field, map value or oneof member
+ *       message declared {@link MessageUsage#INPUT}, as a message field, map value or oneof member
  *       or as the target of a {@code ref} field (its regular type would carry an edge to it). A
  *       flattened view is no reference: its fields are checked as the composite's own;
  *   <li>a root reaches a message in a file that is not generated in this request, or whose GraphQL
@@ -49,7 +49,7 @@ public final class GraphQlInputs {
   /** Proto FQNs of the messages that emit an input type. */
   private final Set<String> inputTypes;
 
-  /** Proto FQNs of the messages declared {@link GraphQlUsage#INPUT}, which emit no regular type. */
+  /** Proto FQNs of the messages declared {@link MessageUsage#INPUT}, which emit no regular type. */
   private final Set<String> inputOnly;
 
   /** Names of the generated files whose GraphQL bridge is off. */
@@ -127,7 +127,7 @@ public final class GraphQlInputs {
       List<Located> roots = new ArrayList<>();
       for (ProtoFile file : generated.values()) {
         for (Located declared : declaredIn(file.fileName())) {
-          if (declared.message().graphqlUsage() == GraphQlUsage.INPUT) {
+          if (declared.message().usage() == MessageUsage.INPUT) {
             inputOnly.add(declared.fqn());
           }
         }
@@ -136,11 +136,11 @@ public final class GraphQlInputs {
           continue;
         }
         for (Located declared : declaredIn(file.fileName())) {
-          GraphQlUsage usage = declared.message().graphqlUsage();
-          if (usage == GraphQlUsage.INPUT || usage == GraphQlUsage.BOTH) {
+          MessageUsage usage = declared.message().usage();
+          if (usage == MessageUsage.INPUT || usage == MessageUsage.BOTH) {
             roots.add(declared);
           }
-          if (usage != GraphQlUsage.INPUT) {
+          if (usage != MessageUsage.INPUT) {
             checkOutputReferences(file, declared);
           }
         }
@@ -152,12 +152,12 @@ public final class GraphQlInputs {
                     + ": the rpc request type "
                     + requestType
                     + " is not a message of this request, so it has no GraphQL input type");
-          } else if (request.message().graphqlUsage() == GraphQlUsage.OUTPUT) {
+          } else if (request.message().usage() == MessageUsage.OUTPUT) {
             conflicts.add(
                 file.fileName()
                     + ": the rpc request type "
                     + requestType
-                    + " is a GraphQL input but is declared GraphQlUsage OUTPUT");
+                    + " is a GraphQL input but is declared with usage OUTPUT");
           } else {
             roots.add(request);
           }
@@ -185,7 +185,7 @@ public final class GraphQlInputs {
       }
       for (Edge edge : references) {
         Located target = locate(edge.targetFqn());
-        if (target != null && target.message().graphqlUsage() == GraphQlUsage.INPUT) {
+        if (target != null && target.message().usage() == MessageUsage.INPUT) {
           conflicts.add(
               file.fileName()
                   + ": the regular GraphQL type of "
@@ -196,7 +196,7 @@ public final class GraphQlInputs {
                   + edge.field().name()
                   + ", but "
                   + target.fqn()
-                  + " is declared GraphQlUsage INPUT and has no regular type");
+                  + " is declared with usage INPUT and has no regular type");
         }
       }
     }
@@ -238,9 +238,9 @@ public final class GraphQlInputs {
           via == null
               ? "is an input root"
               : "is reached by input root " + root.fqn() + " through " + via;
-      if (reached.message().graphqlUsage() == GraphQlUsage.OUTPUT) {
+      if (reached.message().usage() == MessageUsage.OUTPUT) {
         conflicts.add(
-            reached.fqn() + " " + how + " but is declared GraphQlUsage OUTPUT (no input type)");
+            reached.fqn() + " " + how + " but is declared with usage OUTPUT (no input type)");
         return false;
       }
       ProtoFile file = generated.get(reached.fileName());

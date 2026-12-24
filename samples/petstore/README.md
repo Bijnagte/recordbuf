@@ -40,7 +40,7 @@ flowchart TB
 | GraphQL schema and wiring generated from the same proto | `graphql = true` in the `recordbuf` block of `build.gradle.kts`, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids`, `graphql/GraphQlConfig` |
 | GraphQL mutations with generated input types (`PetDataInput`, the flat `UpdatePetRequestInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `GraphQlMutationScenarios` |
-| `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
+| `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_USAGE_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.usage)` in the proto |
 | Apollo Federation entities (`@key` on Pet and Order), keyed by their id views | `(recordbuf.entity) = {key: "pet_id"}` in the proto, `GraphQlFederationScenarios` |
 | GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController`, `GraphQlSubscriptionScenarios` |
 | Validation constraints, enforced by Spring on REST and by the app on gRPC and GraphQL mutations | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService`, `graphql/GraphQlValidation` |

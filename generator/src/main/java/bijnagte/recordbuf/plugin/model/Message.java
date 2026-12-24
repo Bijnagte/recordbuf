@@ -34,8 +34,8 @@ import org.jspecify.annotations.Nullable;
  * @param carrierAnnotations the file's {@code recordbuf.carrier_java_annotation} values converted,
  *     in declaration order (never {@code null}); the same list on every message of the file. The
  *     record's oneof holder components, {@code jsonExtras} and {@code unknownFields} carry them
- * @param graphqlUsage the declared {@code recordbuf.graphql_usage} option (never {@code null});
- *     {@link GraphQlUsage#DEFAULT} when the message does not declare one
+ * @param usage the declared {@code recordbuf.usage} option (never {@code null}); {@link
+ *     MessageUsage#DEFAULT} when the message does not declare one
  * @param view the resolved {@code recordbuf.view} option — this message is a view other messages
  *     can flatten — or {@code null} when absent
  * @param viewInterface the Java type of this message's view interface, set by {@link Views} when
@@ -56,7 +56,7 @@ public record Message(
     @Nullable String comment,
     List<TypeRef> interfaces,
     @Nullable EntityKey entity,
-    GraphQlUsage graphqlUsage,
+    MessageUsage usage,
     List<JavaAnnotation> javaAnnotations,
     List<JavaAnnotation> carrierAnnotations,
     @Nullable ViewDeclaration view,
@@ -76,7 +76,7 @@ public record Message(
   /**
    * Take defensive copies of the list components so a caller's list cannot change the record. A
    * {@code null} list (a caller or the record-builder's default initialization omitting it) becomes
-   * empty, and a {@code null} {@link #graphqlUsage} becomes {@link GraphQlUsage#DEFAULT}.
+   * empty, and a {@code null} {@link #usage} becomes {@link MessageUsage#DEFAULT}.
    */
   public Message {
     fields = (fields == null) ? List.of() : List.copyOf(fields);
@@ -84,7 +84,7 @@ public record Message(
     nestedEnums = (nestedEnums == null) ? List.of() : List.copyOf(nestedEnums);
     interfaces = (interfaces == null) ? List.of() : List.copyOf(interfaces);
     oneofs = (oneofs == null) ? List.of() : List.copyOf(oneofs);
-    graphqlUsage = (graphqlUsage == null) ? GraphQlUsage.DEFAULT : graphqlUsage;
+    usage = (usage == null) ? MessageUsage.DEFAULT : usage;
     javaAnnotations = (javaAnnotations == null) ? List.of() : List.copyOf(javaAnnotations);
     carrierAnnotations = (carrierAnnotations == null) ? List.of() : List.copyOf(carrierAnnotations);
   }

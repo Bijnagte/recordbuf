@@ -36,7 +36,7 @@ message Visit {
 
 // Input only: its input type is flat, the views' leaves its own fields.
 message AdmitAnimalRequest {
-  option (.recordbuf.graphql_usage) = RECORDBUF_GRAPHQL_INPUT;
+  option (.recordbuf.usage) = RECORDBUF_USAGE_INPUT;
 
   TenantAnimalId animal_id = 1 [(.recordbuf.flatten) = {}];
   Naming naming = 2 [(.recordbuf.flatten) = {nullable: true}];
