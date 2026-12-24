@@ -9,8 +9,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import org.eclipse.microprofile.openapi.OASFactory;
 import org.eclipse.microprofile.openapi.OASFilter;
@@ -51,34 +51,70 @@ public class RecordbufSchemaFilter implements OASFilter {
     return parameter;
   }
 
-  /**
-   * Replaces each schema inferred from a record with the generated one of the same name, and adds
-   * the schemas those refer to. Messages that no endpoint uses stay out of the document.
-   */
+  /** Uses the generated definitions, the input ones for the request bodies. */
   @Override
   public void filterOpenAPI(OpenAPI openApi) {
     String document = generatedDocument();
     JsonNode definitions = MAPPER.readTree(document).at("/components/schemas");
-    Map<String, Schema> generated = parse(document).getComponents().getSchemas();
+    openApi.getPaths().getPathItems().values().stream()
+        .flatMap(path -> path.getOperations().values().stream())
+        .filter(operation -> operation.getRequestBody() != null)
+        .flatMap(
+            operation -> operation.getRequestBody().getContent().getMediaTypes().values().stream())
+        .forEach(body -> useInput(body.getSchema(), definitions));
+    openApi
+        .getComponents()
+        .setSchemas(schemas(openApi, definitions, parse(document).getComponents().getSchemas()));
+  }
 
-    Map<String, Schema> schemas = new TreeMap<>(openApi.getComponents().getSchemas());
-    Deque<String> pending = new ArrayDeque<>(schemas.keySet());
+  /**
+   * Points a request body, or the items of a list, at the input definition of its message: {@code
+   * PetDataInput} is what a client may send, {@code PetData} what the app writes.
+   */
+  private static void useInput(Schema body, JsonNode definitions) {
+    if (body.getItems() != null) {
+      useInput(body.getItems(), definitions);
+    }
+    if (body.getRef() == null) {
+      return;
+    }
+    String name = body.getRef().substring(COMPONENTS.length());
+    if (definitions.has(name + "Input")) {
+      body.setRef(COMPONENTS + name + "Input");
+    } else if (definitions.has(name)) {
+      throw new IllegalStateException(
+          name + " is a request body: declare (recordbuf.usage) INPUT or BOTH in its .proto");
+    }
+  }
+
+  /**
+   * The schemas the operations refer to, and those they refer to in turn: the generated definition
+   * where there is one. Messages that no endpoint uses stay out of the document.
+   */
+  private static Map<String, Schema> schemas(
+      OpenAPI openApi, JsonNode definitions, Map<String, Schema> generated) {
+    JsonNode current = MAPPER.readTree(toJson(openApi));
+    Map<String, Schema> inferred = openApi.getComponents().getSchemas();
+    Map<String, Schema> schemas = new TreeMap<>();
+    Deque<String> pending = new ArrayDeque<>(references(current.required("paths")));
     while (!pending.isEmpty()) {
       String name = pending.remove();
-      if (!generated.containsKey(name)) {
-        continue; // Not a generated record: SmallRye's own schema stands.
-      }
-      schemas.put(name, generated.get(name));
-      for (String reference : definitions.get(name).findValuesAsString("$ref")) {
-        String target = reference.substring(COMPONENTS.length());
-        if (!schemas.containsKey(target)) {
-          pending.add(target);
-        }
+      if (!schemas.containsKey(name)) {
+        // Not a generated message: SmallRye's own schema stands.
+        boolean own = definitions.has(name);
+        schemas.put(name, own ? generated.get(name) : inferred.get(name));
+        pending.addAll(
+            references(own ? definitions.get(name) : current.at("/components/schemas/" + name)));
       }
     }
-    // SmallRye's components for the scalar types: only the schemas replaced above referred to them.
-    schemas.keySet().removeAll(Set.of("UUID", "Instant"));
-    openApi.getComponents().setSchemas(schemas);
+    return schemas;
+  }
+
+  /** The names of the component schemas that {@code part} of the document refers to. */
+  private static List<String> references(JsonNode part) {
+    return part.findValuesAsString("$ref").stream()
+        .map(reference -> reference.substring(COMPONENTS.length()))
+        .toList();
   }
 
   /** The generated definitions as the component schemas of an otherwise empty OpenAPI document. */
@@ -99,16 +135,25 @@ public class RecordbufSchemaFilter implements OASFilter {
     }
   }
 
-  /** Reads a document into SmallRye's model, with no scan and no other source merged in. */
+  /** Reads a document into SmallRye's model. */
   private static OpenAPI parse(String document) {
-    return SmallRyeOpenAPI.builder()
-        .enableModelReader(false)
-        .enableStandardStaticFiles(false)
-        .enableStandardFilter(false)
-        .enableAnnotationScan(false)
+    return withoutScan()
         .withCustomStaticFile(
             () -> new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)))
         .build()
         .model();
+  }
+
+  private static String toJson(OpenAPI openApi) {
+    return withoutScan().withInitialModel(openApi).build().toJSON();
+  }
+
+  /** A builder with no scan and no other source merged in. */
+  private static SmallRyeOpenAPI.Builder withoutScan() {
+    return SmallRyeOpenAPI.builder()
+        .enableModelReader(false)
+        .enableStandardStaticFiles(false)
+        .enableStandardFilter(false)
+        .enableAnnotationScan(false);
   }
 }

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -90,7 +91,23 @@ public abstract class OpenApiScenarios {
     schemas()
         .properties()
         .forEach(schema ->
-            assertEquals(generated.get(schema.getKey()), schema.getValue(), schema.getKey()));
+            assertEquals(
+                sortRequired(generated.get(schema.getKey())),
+                sortRequired(schema.getValue()),
+                schema.getKey()));
+  }
+
+  /** {@code schema} with its {@code required} lists sorted: swagger-core sorts them. */
+  private static JsonNode sortRequired(JsonNode schema) {
+    JsonNode copy = schema.deepCopy();
+    for (JsonNode parent : copy.findParents("required")) {
+      if (parent.get("required") instanceof ArrayNode required) {
+        List<String> names = required.valueStream().map(JsonNode::asString).sorted().toList();
+        required.removeAll();
+        names.forEach(required::add);
+      }
+    }
+    return copy;
   }
 
   /** No dangling reference, and nothing the REST API does not use (such as the gRPC requests). */
@@ -107,13 +124,13 @@ public abstract class OpenApiScenarios {
   @Test
   void operationsUseTheModel() {
     assertOperation("/pets", "get", "200", null, "Pet[]");
-    assertOperation("/pets", "post", "201", "PetData", "Pet");
+    assertOperation("/pets", "post", "201", "PetDataInput", "Pet");
     assertOperation("/pets/{id}", "get", "200", null, "Pet");
-    assertOperation("/pets/{id}", "put", "200", "PetData", "Pet");
+    assertOperation("/pets/{id}", "put", "200", "PetDataInput", "Pet");
     assertOperation("/pets/{id}", "delete", "204", null, null);
-    assertOperation("/orders", "post", "201", "PlaceOrderRequest", "Order");
+    assertOperation("/orders", "post", "201", "PlaceOrderRequestInput", "Order");
     assertOperation("/orders/{id}", "get", "200", null, "Order");
-    assertOperation("/orders/{id}/status", "post", "200", "OrderStatusChange", "Order");
+    assertOperation("/orders/{id}/status", "post", "200", "OrderStatusChangeInput", "Order");
     assertOperation("/events", "get", "200", null, "OrderEvent[]");
   }
 
@@ -143,7 +160,7 @@ public abstract class OpenApiScenarios {
   @Test
   void responsesMatchTheirSchemas() {
     String body = "{\"name\":\"Polly\",\"kind\":\"bird\",\"bird\":{\"species\":\"Parrot\"}}";
-    assertValid("PetData", body);
+    assertValid("PetDataInput", body);
     HttpCalls.Reply created = http.post("/pets", body);
     assertEquals(201, created.status(), created.body());
     assertValid("Pet", created.body());
@@ -153,7 +170,7 @@ public abstract class OpenApiScenarios {
     assertValid("Pet", updated.body());
 
     String order = "{\"petIds\":[{\"id\":\"" + id + "\"}],\"attributes\":{\"gift\":\"yes\"}}";
-    assertValid("PlaceOrderRequest", order);
+    assertValid("PlaceOrderRequestInput", order);
     HttpCalls.Reply placed = http.post("/orders", order);
     assertEquals(201, placed.status(), placed.body());
     assertValid("Order", placed.body());
@@ -175,10 +192,24 @@ public abstract class OpenApiScenarios {
             "{\"name\":\"x\",\"priceCents\":-1}",
             "{\"name\":\"x\",\"kind\":\"fish\"}",
             "{\"name\":\"x\",\"dog\":{},\"cat\":{}}")) {
-      assertFalse(errors("PetData", petData).isEmpty(), petData);
+      assertFalse(errors("PetDataInput", petData).isEmpty(), petData);
       HttpCalls.Reply reply = http.post("/pets", petData);
       assertEquals(400, reply.status(), petData + " " + reply.body());
     }
+  }
+
+  /** A client may leave out what has a default, and the app writes it all the same. */
+  @Test
+  void aRequestMayBeShorterThanAResponse() {
+    String minimal = "{\"name\":\"Minimal\"}";
+    assertValid("PetDataInput", minimal);
+    assertFalse(errors("PetData", minimal).isEmpty());
+
+    HttpCalls.Reply created = http.post("/pets", minimal);
+
+    assertEquals(201, created.status(), created.body());
+    assertValid("Pet", created.body());
+    assertTrue(created.json().has("priceCents"), created.body());
   }
 
   /** The id and timestamp the server assigns are required, though they sit in flattened views. */

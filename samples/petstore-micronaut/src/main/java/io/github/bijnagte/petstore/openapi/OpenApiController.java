@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -41,7 +42,15 @@ class OpenApiController {
         MAPPER
             .readTree(read(resources, GENERATED_SCHEMA).replace(DEFINITIONS, COMPONENTS))
             .required("$defs");
-    replaceSchemas((ObjectNode) openApi.required("components").required("schemas"), definitions);
+    for (JsonNode path : openApi.required("paths")) {
+      for (JsonNode operation : path) {
+        for (JsonNode body : operation.path("requestBody").path("content")) {
+          useInput(body.path("schema"), definitions);
+        }
+      }
+    }
+    ObjectNode components = (ObjectNode) openApi.required("components");
+    components.set("schemas", schemas(openApi.required("paths"), components, definitions));
     this.document = MAPPER.writeValueAsString(openApi);
   }
 
@@ -52,25 +61,52 @@ class OpenApiController {
   }
 
   /**
-   * Replaces each schema inferred from a record with the generated one of the same name, and adds
-   * the schemas those refer to. Messages that no endpoint uses stay out of the document.
+   * Points a request body, or the items of a list, at the input definition of its message: {@code
+   * PetDataInput} is what a client may send, {@code PetData} what the app writes.
    */
-  private static void replaceSchemas(ObjectNode schemas, JsonNode definitions) {
-    Deque<String> pending = new ArrayDeque<>(schemas.propertyNames());
+  private static void useInput(JsonNode body, JsonNode definitions) {
+    if (body.has("items")) {
+      useInput(body.get("items"), definitions);
+    }
+    if (!body.has("$ref")) {
+      return;
+    }
+    String name = body.get("$ref").asString().substring(COMPONENTS.length());
+    if (definitions.has(name + "Input")) {
+      ((ObjectNode) body).put("$ref", COMPONENTS + name + "Input");
+    } else if (definitions.has(name)) {
+      throw new IllegalStateException(
+          name + " is a request body: declare (recordbuf.usage) INPUT or BOTH in its .proto");
+    }
+  }
+
+  /**
+   * The schemas the operations refer to, and those they refer to in turn: the generated definition
+   * where there is one. Messages that no endpoint uses stay out of the document.
+   */
+  private static ObjectNode schemas(JsonNode paths, JsonNode components, JsonNode definitions) {
+    ObjectNode schemas = MAPPER.createObjectNode();
+    Deque<String> pending = new ArrayDeque<>(references(paths));
     while (!pending.isEmpty()) {
       String name = pending.remove();
-      JsonNode definition = definitions.get(name);
-      if (definition == null) {
-        continue; // Not a generated record: the inferred schema stands.
-      }
-      schemas.set(name, definition);
-      for (String reference : definition.findValuesAsString("$ref")) {
-        String target = reference.substring(COMPONENTS.length());
-        if (!schemas.has(target)) {
-          pending.add(target);
-        }
+      if (!schemas.has(name)) {
+        // Not a generated message: the inferred schema stands.
+        JsonNode schema =
+            definitions.has(name)
+                ? definitions.get(name)
+                : components.required("schemas").required(name);
+        schemas.set(name, schema);
+        pending.addAll(references(schema));
       }
     }
+    return schemas;
+  }
+
+  /** The names of the component schemas that {@code part} of the document refers to. */
+  private static List<String> references(JsonNode part) {
+    return part.findValuesAsString("$ref").stream()
+        .map(reference -> reference.substring(COMPONENTS.length()))
+        .toList();
   }
 
   private static String read(ResourceResolver resources, String path) throws IOException {

@@ -19,6 +19,18 @@
         "goodBoy" : {
           "type" : "boolean"
         }
+      },
+      "required" : [ "breed", "goodBoy" ]
+    },
+    "DogInput" : {
+      "type" : "object",
+      "properties" : {
+        "breed" : {
+          "type" : "string"
+        },
+        "goodBoy" : {
+          "type" : "boolean"
+        }
       }
     },
     "Cat" : {
@@ -30,9 +42,33 @@
         "indoor" : {
           "type" : "boolean"
         }
+      },
+      "required" : [ "breed", "indoor" ]
+    },
+    "CatInput" : {
+      "type" : "object",
+      "properties" : {
+        "breed" : {
+          "type" : "string"
+        },
+        "indoor" : {
+          "type" : "boolean"
+        }
       }
     },
     "Bird" : {
+      "type" : "object",
+      "properties" : {
+        "species" : {
+          "type" : "string"
+        },
+        "canTalk" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "species", "canTalk" ]
+    },
+    "BirdInput" : {
       "type" : "object",
       "properties" : {
         "species" : {
@@ -54,18 +90,96 @@
       },
       "required" : [ "id" ]
     },
+    "PetIdInput" : {
+      "type" : "object",
+      "description" : "What identifies a pet. Every request, event and ref that names a pet carries one.",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "format" : "uuid"
+        }
+      },
+      "required" : [ "id" ]
+    },
+// --8<-- [start:output]
     "PetData" : {
       "type" : "object",
       "description" : "What a client says about a pet: CreatePet takes just this.",
       "properties" : {
-// --8<-- [start:name]
+        "name" : {
+          "type" : "string"
+        },
+        "status" : {
+          "$ref" : "#/$defs/PetStatus"
+        },
+        "tags" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "priceCents" : {
+          "type" : "integer"
+        }
+      },
+      "required" : [ "name", "status", "tags", "priceCents" ],
+      "allOf" : [ {
+        "oneOf" : [ {
+          "type" : "object",
+          "properties" : {
+            "kind" : {
+              "const" : "dog"
+            },
+            "dog" : {
+              "$ref" : "#/$defs/Dog"
+            }
+          },
+          "required" : [ "kind", "dog" ]
+// --8<-- [end:output]
+        }, {
+          "type" : "object",
+          "properties" : {
+            "kind" : {
+              "const" : "cat"
+            },
+            "cat" : {
+              "$ref" : "#/$defs/Cat"
+            }
+          },
+          "required" : [ "kind", "cat" ]
+        }, {
+          "type" : "object",
+          "properties" : {
+            "kind" : {
+              "const" : "bird"
+            },
+            "bird" : {
+              "$ref" : "#/$defs/Bird"
+            }
+          },
+          "required" : [ "kind", "bird" ]
+        }, {
+          "type" : "object",
+          "properties" : {
+            "kind" : false,
+            "dog" : false,
+            "cat" : false,
+            "bird" : false
+          }
+        } ]
+      } ]
+    },
+// --8<-- [start:input]
+    "PetDataInput" : {
+      "type" : "object",
+      "description" : "What a client says about a pet: CreatePet takes just this.",
+      "properties" : {
         "name" : {
           "type" : "string",
           "minLength" : 1,
           "maxLength" : 64,
           "pattern" : "\\S"
         },
-// --8<-- [end:name]
         "status" : {
           "$ref" : "#/$defs/PetStatus"
         },
@@ -80,35 +194,36 @@
           "type" : "integer",
           "minimum" : 0
         },
-// --8<-- [start:kind]
+// --8<-- [end:input]
         "kind" : {
           "type" : "string",
           "enum" : [ "dog", "cat", "bird" ]
         },
-// --8<-- [end:kind]
         "dog" : {
           "anyOf" : [ {
-            "$ref" : "#/$defs/Dog"
+            "$ref" : "#/$defs/DogInput"
           }, {
             "type" : "null"
           } ]
         },
         "cat" : {
           "anyOf" : [ {
-            "$ref" : "#/$defs/Cat"
+            "$ref" : "#/$defs/CatInput"
           }, {
             "type" : "null"
           } ]
         },
         "bird" : {
           "anyOf" : [ {
-            "$ref" : "#/$defs/Bird"
+            "$ref" : "#/$defs/BirdInput"
           }, {
             "type" : "null"
           } ]
         }
       },
+// --8<-- [start:inputrequired]
       "required" : [ "name" ],
+// --8<-- [end:inputrequired]
       "allOf" : [ {
         "not" : {
           "allOf" : [ {
@@ -176,7 +291,6 @@
           } ]
         }
       }, {
-// --8<-- [start:dogrule]
         "if" : {
           "properties" : {
             "kind" : {
@@ -195,7 +309,6 @@
             }
           }
         }
-// --8<-- [end:dogrule]
       }, {
         "if" : {
           "properties" : {
@@ -241,27 +354,28 @@
       "description" : "What the server records about a pet.",
       "properties" : {
         "addedAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          } ]
+          "type" : "string",
+          "format" : "date-time"
         },
         "updatedAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          }, {
-            "type" : "null"
-          } ]
+          "type" : "string",
+          "format" : "date-time"
         }
       },
       "required" : [ "addedAt" ]
     },
     "OrderId" : {
+      "type" : "object",
+      "description" : "What identifies an order.",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "format" : "uuid"
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "OrderIdInput" : {
       "type" : "object",
       "description" : "What identifies an order.",
       "properties" : {
@@ -291,19 +405,16 @@
             "type" : "string"
           }
         }
-      }
+      },
+      "required" : [ "petIds", "status", "attributes" ]
     },
     "OrderMetadata" : {
       "type" : "object",
       "description" : "What the server records about an order.",
       "properties" : {
         "placedAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          } ]
+          "type" : "string",
+          "format" : "date-time"
         }
       },
       "required" : [ "placedAt" ]
@@ -315,9 +426,18 @@
         "status" : {
           "$ref" : "#/$defs/OrderStatus"
         }
+      },
+      "required" : [ "status" ]
+    },
+    "OrderStatusChangeInput" : {
+      "type" : "object",
+      "description" : "What a client says to move an order: the body of REST's POST /orders/{id}/status, whose id is\n in the path. AdvanceOrderRequest pairs it with the order's id for gRPC and GraphQL.",
+      "properties" : {
+        "status" : {
+          "$ref" : "#/$defs/OrderStatus"
+        }
       }
     },
-// --8<-- [start:pet]
     "Pet" : {
       "type" : "object",
       "allOf" : [ {
@@ -328,7 +448,6 @@
         "$ref" : "#/$defs/PetMetadata"
       } ]
     },
-// --8<-- [end:pet]
     "Order" : {
       "type" : "object",
       "allOf" : [ {
@@ -339,13 +458,13 @@
         "$ref" : "#/$defs/OrderMetadata"
       } ]
     },
-    "GetPetRequest" : {
+    "GetPetRequestInput" : {
       "type" : "object",
       "allOf" : [ {
-        "$ref" : "#/$defs/PetId"
+        "$ref" : "#/$defs/PetIdInput"
       } ]
     },
-    "ListPetsRequest" : {
+    "ListPetsRequestInput" : {
       "type" : "object"
     },
     "ListPetsResponse" : {
@@ -357,33 +476,34 @@
             "$ref" : "#/$defs/Pet"
           }
         }
-      }
+      },
+      "required" : [ "pets" ]
     },
-    "UpdatePetRequest" : {
+    "UpdatePetRequestInput" : {
       "type" : "object",
       "description" : "Which pet to replace, and its new data.",
       "allOf" : [ {
-        "$ref" : "#/$defs/PetId"
+        "$ref" : "#/$defs/PetIdInput"
       }, {
-        "$ref" : "#/$defs/PetData"
+        "$ref" : "#/$defs/PetDataInput"
       } ]
     },
-    "DeletePetRequest" : {
+    "DeletePetRequestInput" : {
       "type" : "object",
       "allOf" : [ {
-        "$ref" : "#/$defs/PetId"
+        "$ref" : "#/$defs/PetIdInput"
       } ]
     },
     "DeletePetResponse" : {
       "type" : "object"
     },
-    "PlaceOrderRequest" : {
+    "PlaceOrderRequestInput" : {
       "type" : "object",
       "properties" : {
         "petIds" : {
           "type" : "array",
           "items" : {
-            "$ref" : "#/$defs/PetId"
+            "$ref" : "#/$defs/PetIdInput"
           },
           "minItems" : 1
         },
@@ -396,24 +516,24 @@
       },
       "required" : [ "petIds" ]
     },
-    "GetOrderRequest" : {
+    "GetOrderRequestInput" : {
       "type" : "object",
       "allOf" : [ {
-        "$ref" : "#/$defs/OrderId"
+        "$ref" : "#/$defs/OrderIdInput"
       } ]
     },
-    "WatchOrderRequest" : {
+    "WatchOrderRequestInput" : {
       "type" : "object",
       "allOf" : [ {
-        "$ref" : "#/$defs/OrderId"
+        "$ref" : "#/$defs/OrderIdInput"
       } ]
     },
-    "AdvanceOrderRequest" : {
+    "AdvanceOrderRequestInput" : {
       "type" : "object",
       "allOf" : [ {
-        "$ref" : "#/$defs/OrderId"
+        "$ref" : "#/$defs/OrderIdInput"
       }, {
-        "$ref" : "#/$defs/OrderStatusChange"
+        "$ref" : "#/$defs/OrderStatusChangeInput"
       } ]
     },
     "OrderStatusUpdate" : {
@@ -423,16 +543,11 @@
           "$ref" : "#/$defs/OrderStatus"
         },
         "at" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          }, {
-            "type" : "null"
-          } ]
+          "type" : "string",
+          "format" : "date-time"
         }
       },
+      "required" : [ "status" ],
       "allOf" : [ {
         "$ref" : "#/$defs/OrderId"
       } ]
@@ -445,23 +560,14 @@
           "$ref" : "#/$defs/OrderStatus"
         },
         "occurredAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          }, {
-            "type" : "null"
-          } ]
+          "type" : "string",
+          "format" : "date-time"
         },
         "order" : {
-          "anyOf" : [ {
-            "$ref" : "#/$defs/Order"
-          }, {
-            "type" : "null"
-          } ]
+          "$ref" : "#/$defs/Order"
         }
       },
+      "required" : [ "status" ],
       "allOf" : [ {
         "$ref" : "#/$defs/OrderId"
       } ]
