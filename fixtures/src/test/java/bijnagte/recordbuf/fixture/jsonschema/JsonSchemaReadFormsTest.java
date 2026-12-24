@@ -1,14 +1,23 @@
 package bijnagte.recordbuf.fixture.jsonschema;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import bijnagte.recordbuf.fixture.all.rec.JdkValues;
 import bijnagte.recordbuf.fixture.all.rec.JsonKnobs;
+import bijnagte.recordbuf.fixture.all.rec.OneofWkt;
 import bijnagte.recordbuf.fixture.all.rec.Wkts;
 import com.networknt.schema.Schema;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -66,6 +75,50 @@ class JsonSchemaReadFormsTest {
       })
   void theCanonicalFormReadsTheOthersToo(String json) {
     assertAgrees(JsonKnobs.class, json);
+  }
+
+  /** An explicit null is a value of a {@code Value} or {@code Any} member, and no other's. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{}",
+        "{\"v\":\"value\",\"value\":null}",
+        "{\"value\":null}",
+        "{\"value\":null,\"text\":\"x\"}",
+        "{\"value\":1,\"text\":null}",
+        "{\"v\":\"text\",\"text\":\"x\"}",
+        "{\"v\":\"value\"}"
+      })
+  void oneofMembersThatHoldJsonNull(String json) {
+    assertAgrees(OneofWkt.class, json);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"weekday\":null}",
+        "{\"weekday\":\"MONDAY\"}",
+        "{\"weekday\":\"SOMEDAY\"}",
+        "{\"month\":null}"
+      })
+  void namesOfJdkEnums(String json) {
+    assertAgrees(JdkValues.class, json);
+  }
+
+  /** A record puts no deserializer on a map value, so Jackson reads it as it reads any other. */
+  @Test
+  void jacksonReadsATemporalMapValueInItsOwnForms() {
+    var times = new TypeReference<Map<String, Instant>>() {};
+    var spans = new TypeReference<Map<String, Duration>>() {};
+    for (String form : List.of("\"2026-01-01T00:00:00Z\"", "1", "1.5")) {
+      assertDoesNotThrow(() -> MAPPER.readValue("{\"a\":" + form + "}", times), form);
+    }
+    for (String form : List.of("\"PT1.5S\"", "1", "1.5")) {
+      assertDoesNotThrow(() -> MAPPER.readValue("{\"a\":" + form + "}", spans), form);
+    }
+    String object = "{\"a\":{\"seconds\":1,\"nanos\":2}}";
+    assertThrows(JacksonException.class, () -> MAPPER.readValue(object, times));
+    assertThrows(JacksonException.class, () -> MAPPER.readValue(object, spans));
   }
 
   private static void assertAgrees(Class<?> record, String json) {

@@ -106,9 +106,10 @@ final class GenerationRun {
             .filter(f -> !CodeGenerator.OPTIONS_FILE.equals(f))
             .toList();
 
-    // Identity subtypes, views and GraphQL input types are indexed over every generated file
+    // Identity subtypes, views and input types are indexed over every generated file
     // before any file is written, because their closures cross files. Each file is loaded once;
-    // the GraphQL inputs are indexed from the plain models, and generation uses the models with
+    // the inputs of each format are indexed from the plain models, and generation uses the models
+    // with
     // the identity decisions, then the view facts, applied. The views are indexed from the
     // identity-applied models, so the view model a flattened field holds carries its identity
     // decisions too.

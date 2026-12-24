@@ -7,11 +7,9 @@ import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.JacksonTemporalFormat;
 import bijnagte.recordbuf.plugin.model.Message;
-import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
@@ -70,7 +68,7 @@ public final class JsonSchemaGenerator {
   private final FileTable table;
   private final JsonSchemaVersion version;
   private final Predicate<ProtoFile> emitsSchema;
-  private final InputTypes inputs;
+  private final InputTypes inputTypes;
   private final boolean input;
   private final String ownPath;
   private final JsonMapper mapper = JsonMapper.builder().build();
@@ -81,13 +79,13 @@ public final class JsonSchemaGenerator {
       FileTable table,
       JsonSchemaVersion version,
       Predicate<ProtoFile> emitsSchema,
-      InputTypes inputs,
+      InputTypes inputTypes,
       boolean input) {
     this.file = file;
     this.table = table;
     this.version = version;
     this.emitsSchema = emitsSchema;
-    this.inputs = inputs;
+    this.inputTypes = inputTypes;
     this.input = input;
     this.ownPath = JsonSchemaNames.schemaPath(file);
   }
@@ -99,7 +97,7 @@ public final class JsonSchemaGenerator {
    * @param version the spec version to write
    * @param emitsSchema whether another file of the request gets a schema of its own, which a
    *     reference into it needs
-   * @param inputs which messages have an input definition, an output definition or both
+   * @param inputTypes which messages have an input definition, an output definition or both
    * @return the schema, ending in a newline
    * @throws IllegalStateException when the file references a type whose file gets no schema, or two
    *     definitions would have one name
@@ -109,11 +107,11 @@ public final class JsonSchemaGenerator {
       FileTable table,
       JsonSchemaVersion version,
       Predicate<ProtoFile> emitsSchema,
-      InputTypes inputs) {
+      InputTypes inputTypes) {
     return new Document(
             file,
-            new JsonSchemaGenerator(file, table, version, emitsSchema, inputs, false),
-            new JsonSchemaGenerator(file, table, version, emitsSchema, inputs, true))
+            new JsonSchemaGenerator(file, table, version, emitsSchema, inputTypes, false),
+            new JsonSchemaGenerator(file, table, version, emitsSchema, inputTypes, true))
         .render();
   }
 
@@ -122,7 +120,7 @@ public final class JsonSchemaGenerator {
     private final ProtoFile file;
     private final JsonSchemaGenerator outputs;
     private final JsonSchemaGenerator inputs;
-    private final InputTypes types;
+    private final InputTypes inputTypes;
 
     /** What each name in {@code $defs} stands for, to report a clash. */
     private final Map<String, String> claimed = new HashMap<>();
@@ -131,7 +129,7 @@ public final class JsonSchemaGenerator {
       this.file = file;
       this.outputs = outputs;
       this.inputs = inputs;
-      this.types = outputs.inputs;
+      this.inputTypes = outputs.inputTypes;
     }
 
     private String render() {
@@ -148,7 +146,7 @@ public final class JsonSchemaGenerator {
       for (Message m : file.messages()) {
         addMessage(defs, m, List.of(m.name()));
       }
-      for (String protoFqn : types.localInputs(file.fileName())) {
+      for (String protoFqn : inputTypes.localInputs(file.fileName())) {
         String name = JsonSchemaNames.inputNameOf(inputs.table, protoFqn);
         claim(name, "the input of " + protoFqn + ", which another run generates");
         defs.set(name, inputs.definition(inputs.message(protoFqn)));
@@ -159,11 +157,11 @@ public final class JsonSchemaGenerator {
     private void addMessage(ObjectNode defs, Message m, List<String> path) {
       String name = JsonSchemaNames.defName(path);
       String protoFqn = file.protoPackage().isEmpty() ? name : file.protoPackage() + "." + name;
-      if (types.emitsOutput(protoFqn)) {
+      if (inputTypes.emitsOutput(protoFqn)) {
         claim(name, "the message " + protoFqn);
         defs.set(name, outputs.definition(m));
       }
-      if (types.emitsInput(protoFqn)) {
+      if (inputTypes.emitsInput(protoFqn)) {
         claim(JsonSchemaNames.inputName(name), "the input of " + protoFqn);
         defs.set(JsonSchemaNames.inputName(name), inputs.definition(m));
       }
@@ -272,8 +270,7 @@ public final class JsonSchemaGenerator {
       if (!viewAbsentable && hasDefinition(view)) {
         into.allOf().add(ref(view));
       } else {
-        FlattenedView flattened = f.flattened();
-        addMembers(flattened == null ? message(view) : flattened.view(), viewAbsentable, into);
+        addMembers(message(view), viewAbsentable, into);
       }
     }
     for (Oneof oneof : m.oneofs()) {
@@ -302,7 +299,7 @@ public final class JsonSchemaGenerator {
   }
 
   private boolean hasDefinition(String protoFqn) {
-    return input ? inputs.emitsInput(protoFqn) : inputs.emitsOutput(protoFqn);
+    return input ? inputTypes.emitsInput(protoFqn) : inputTypes.emitsOutput(protoFqn);
   }
 
   // --- oneofs ---
@@ -327,8 +324,8 @@ public final class JsonSchemaGenerator {
       for (int j = i + 1; j < members.size(); j++) {
         ObjectNode both = mapper.createObjectNode();
         ArrayNode pair = both.putArray("allOf");
-        pair.add(present(members.get(i).jsonName()));
-        pair.add(present(members.get(j).jsonName()));
+        pair.add(present(members.get(i)));
+        pair.add(present(members.get(j)));
         into.allOf().addObject().set("not", both);
       }
     }
@@ -337,15 +334,27 @@ public final class JsonSchemaGenerator {
       ObjectNode when = rule.putObject("if");
       when.putObject("properties").putObject(discriminator).put("const", member.jsonName());
       when.putArray("required").add(discriminator);
-      rule.set("then", present(member.jsonName()));
+      rule.set("then", present(member));
     }
   }
 
-  /** A schema that holds when the property is present and not null. */
-  private ObjectNode present(String name) {
+  /**
+   * A schema that holds when the member is set: its property is there and not null. Of a member
+   * that holds any JSON, null is a value like any other.
+   */
+  private ObjectNode present(Field member) {
     ObjectNode schema = mapper.createObjectNode();
-    schema.putArray("required").add(name);
-    schema.putObject("properties").putObject(name).putObject("not").put("type", "null");
+    schema.putArray("required").add(member.jsonName());
+    boolean holdsNull =
+        member.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
+            && (wkt == WellKnownType.VALUE || wkt == WellKnownType.ANY);
+    if (!holdsNull) {
+      schema
+          .putObject("properties")
+          .putObject(member.jsonName())
+          .putObject("not")
+          .put("type", "null");
+    }
     return schema;
   }
 
@@ -645,10 +654,10 @@ public final class JsonSchemaGenerator {
       return refTo(protoFqn, JsonSchemaNames.defNameOf(table, protoFqn));
     }
     String name = JsonSchemaNames.inputNameOf(table, protoFqn);
-    if (inputs.emitsInput(protoFqn)) {
+    if (inputTypes.emitsInput(protoFqn)) {
       return refTo(protoFqn, name);
     }
-    if (!inputs.localInputs(file.fileName()).contains(protoFqn)) {
+    if (!inputTypes.localInputs(file.fileName()).contains(protoFqn)) {
       throw new IllegalStateException("JSON Schema: no input definition for " + protoFqn);
     }
     ObjectNode schema = mapper.createObjectNode();
@@ -665,9 +674,7 @@ public final class JsonSchemaGenerator {
     FileDescriptorProto declaring = JsonSchemaNames.declaringFile(table, protoFqn);
     return declaring.getName().equals(file.fileName())
         ? file
-        : foreignModels.computeIfAbsent(
-            declaring.getName(),
-            n -> new ModelLoader(table, table.javaPackage(declaring)).load(declaring));
+        : foreignModels.computeIfAbsent(declaring.getName(), n -> table.model(declaring));
   }
 
   /** The model of the message {@code protoFqn}, which may be declared in another file. */
@@ -721,7 +728,8 @@ public final class JsonSchemaGenerator {
   /** The schema that also accepts {@code null}. */
   private ObjectNode nullable(ObjectNode leaf) {
     JsonNode type = leaf.get("type");
-    if (type != null && type.isString() && leaf.get("$ref") == null) {
+    // An enum keyword holds whatever the type is, so null needs an alternative of its own.
+    if (type != null && type.isString() && !leaf.has("$ref") && !leaf.has("enum")) {
       ArrayNode both = mapper.createArrayNode();
       both.add(type.asString());
       both.add("null");

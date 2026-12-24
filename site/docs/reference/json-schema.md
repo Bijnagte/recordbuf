@@ -16,14 +16,14 @@ One message can have two definitions, named as in the [GraphQL schema](graphql.m
 | Describes | what a record writes: a response | what a record reads: a request |
 | A property is `required` | when every record writes it | when a constraint demands a value |
 | `null` | never, except in a `google.protobuf.Value` | allowed for a field that tracks presence |
-| A value | has the one form that is written | may have any form that reads |
+| A value | has the one form that is written | may have the other forms that read |
 | Constraints such as `min` and `size` | left out: a record does not enforce them, so its JSON can break them | [included](#constraints) |
 
 So `{"name": "Rex"}` is a valid `PetDataInput`. It is not a valid `PetData`, because a record always writes `status`, `tags` and `priceCents` too.
 
 Every message has an output definition. It also has an input definition when a client sends it. recordbuf knows that from the same two signals as for GraphQL:
 
-- **An rpc.** The request type of an rpc in a `service` is an input.
+- **An rpc.** The request type of an rpc in a `service` is an input, when the same build writes the schema of its file.
 - **A declaration.** Without a `service`, declare it:
 
 ```proto
@@ -77,7 +77,7 @@ With the [Gradle plugin](../setup/gradle.md) the files are in the generated reso
 | `float`, `double` | a number, or one of `"NaN"`, `"Infinity"`, `"-Infinity"` | |
 | enum | a string, one of the constant names, aliases included | |
 | `repeated` | `array` | |
-| `map<K, V>` | `object` whose values follow `V` | |
+| `map<K, V>` | `object` whose values follow `V`; a `Timestamp` or `Duration` is always a string | a `Timestamp` or `Duration` is a string or a number |
 | `Timestamp`, `Duration` | an ISO-8601 string | also a whole number of seconds, or a `{seconds, nanos}` object |
 | the same with [`jackson_format`](options.md) `canonical` | a `{seconds, nanos}` object, with `seconds` as a string | also a string or a whole number |
 | `FieldMask` | an array of paths | |
@@ -93,7 +93,7 @@ With the [Gradle plugin](../setup/gradle.md) the files are in the generated reso
     - In an output they are a `oneOf`, with one alternative per member and one with nothing set. Each requires the discriminator and its member, so a code generator can make a union of them.
     - In an input the discriminator may be left out. At most one member may be present, and a discriminator that names a member needs that member.
 
-An app can write JSON that differs from the output definition: a mapper that [keeps unknown enum values](../features/evolution.md#passing-them-on-in-json) can write a name or number the schema does not list, a `JsonFieldMaskFilter` leaves properties out, and `micronaut_serde` replaces the serializers. A read also accepts an enum's number, which the input definition does not say.
+An app can write JSON that differs from the output definition: a mapper that [keeps unknown enum values](../features/evolution.md#passing-them-on-in-json) can write a name or number the schema does not list, a `JsonFieldMaskFilter` leaves properties out, and `micronaut_serde` replaces the serializers. A read also accepts an enum's number, and `null` for a plain scalar, enum or list, which the input definition does not say.
 
 `json_name` renames a property. A oneof's discriminator is `json_oneof` when set, else the oneof's name.
 
@@ -227,7 +227,12 @@ const copy = (pet: Pet): PetDataInput => pet; // what a record writes, it also r
 
 ```ts title="codegen.ts"
 config: {
-  scalars: { Long: "number", DateTime: "string", Date: "string", Duration: "string", DecimalString: "string" },
+  scalars: {
+    Long: "number",
+    JSON: "unknown",
+    DateTime: "string", Date: "string", LocalTime: "string", LocalDateTime: "string", Duration: "string",
+    DecimalString: "string", IntegerString: "string", Bytes: "string",
+  },
 }
 ```
 

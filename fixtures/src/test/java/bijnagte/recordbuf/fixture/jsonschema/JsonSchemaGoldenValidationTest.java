@@ -85,29 +85,30 @@ class JsonSchemaGoldenValidationTest {
     return null;
   }
 
+  /**
+   * The schemas of runs that schema_inputs.proto cannot reach: the test protos and the editions
+   * protos.
+   */
+  private static final List<String> OTHER_RUNS = List.of("/delimited.schema.json", "/editions_2023.schema.json", "/editions_2024.schema.json", "/editions_2026.schema.json", "/graphql_edges.schema.json", "/graphql_edges_parts.schema.json", "/graphql_inputs.schema.json", "/graphql_inputs_parts.schema.json", "/graphql_views.schema.json", "/graphql_views_parts.schema.json", "/iface_marker.schema.json", "/jackson_full.schema.json", "/java_annotations.schema.json", "/legacy_settings.schema.json", "/proto3_uses_editions.schema.json");
+
   /** A new top-level message of the main fixtures belongs in {@code schema_inputs.proto}. */
   @Test
   void everyMainFixtureMessageIsAnInput() {
     List<String> missing = new ArrayList<>();
-    int inputs = 0;
     for (String path : SCHEMAS.paths()) {
-      JsonNode definitions = SCHEMAS.document(path).path("$defs");
-      // Test protos and the editions run are other runs, which schema_inputs.proto cannot reach.
-      boolean reached = Stream.of("/graphql", "/editions", "/legacy/").noneMatch(path::contains);
-      if (!reached || definitions.propertyNames().stream().noneMatch(n -> n.endsWith("Input"))) {
+      if (OTHER_RUNS.stream().anyMatch(path::endsWith)) {
         continue;
       }
+      JsonNode definitions = SCHEMAS.document(path).path("$defs");
       for (String name : definitions.propertyNames()) {
-        if (name.endsWith("Input")) {
-          inputs++;
-        } else if (!name.contains(".")
+        if (!name.contains(".")
+            && !name.endsWith("Input")
             && definitions.path(name).path("type").asString().equals("object")
             && !definitions.has(name + "Input")) {
           missing.add(path + " " + name);
         }
       }
     }
-    assertTrue(inputs > 100, "expected an input for each message, got " + inputs);
     assertEquals(List.of(), missing);
   }
 

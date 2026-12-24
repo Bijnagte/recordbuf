@@ -188,7 +188,7 @@ that at most one of `dog`, `cat` and `bird` is set. The shared `OpenApiScenarios
 equal the generated ones, that each operation uses the right one, and that real responses validate
 against them.
 
-The input definitions hold the constraints and leave out what has a default. The output definitions
+The input definitions hold the constraints and do not require what has a default. The output definitions
 require every property the app always writes, so generated TypeScript types need no needless null
 checks. The document does not describe the error responses.
 

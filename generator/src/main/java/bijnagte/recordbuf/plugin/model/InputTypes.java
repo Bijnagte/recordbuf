@@ -174,11 +174,6 @@ public final class InputTypes {
       Set<String> offFiles = new LinkedHashSet<>();
       List<Located> roots = new ArrayList<>();
       for (ProtoFile file : generated.values()) {
-        for (Located declared : declaredIn(file.fileName())) {
-          if (declared.message().usage() == MessageUsage.INPUT) {
-            inputOnly.add(declared.fqn());
-          }
-        }
         if (!enabled.test(file)) {
           offFiles.add(file.fileName());
           continue;
@@ -336,8 +331,7 @@ public final class InputTypes {
             reached.fqn() + " " + how + " but is declared with usage OUTPUT (no input type)");
         return false;
       }
-      ProtoFile file = generated.get(reached.fileName());
-      if (file == null && format == Format.GRAPHQL) {
+      if (format == Format.GRAPHQL && !generated.containsKey(reached.fileName())) {
         conflicts.add(
             reached.fqn()
                 + " "
@@ -347,7 +341,7 @@ public final class InputTypes {
                 + " is not generated in this request, so no schema defines its input type");
         return false;
       }
-      if (!enabled.test(file == null ? model(reached.fileName()) : file)) {
+      if (!enabled.test(model(reached.fileName()))) {
         conflicts.add(
             reached.fqn()
                 + " "
@@ -409,14 +403,10 @@ public final class InputTypes {
         return false;
       }
       MessageUsage usage = view.message().usage();
-      if (!input) {
-        if (usage == MessageUsage.INPUT) {
-          inputOnly.add(view.fqn());
-        }
-        return usage != MessageUsage.INPUT;
-      }
-      return usage != MessageUsage.OUTPUT
-          && (generated.containsKey(view.fileName()) || declaresInput(view.message()));
+      return input
+          ? usage != MessageUsage.OUTPUT
+              && (generated.containsKey(view.fileName()) || declaresInput(view.message()))
+          : usage != MessageUsage.INPUT;
     }
 
     private static void addEdge(Field field, List<Edge> edges) {
@@ -456,7 +446,7 @@ public final class InputTypes {
         if (fdp == null) {
           throw new IllegalStateException(format.label + ": file not found: " + fileName);
         }
-        model = new ModelLoader(table, table.javaPackage(fdp)).load(fdp);
+        model = table.model(fdp);
         models.put(fileName, model);
       }
       return model;
@@ -472,9 +462,12 @@ public final class InputTypes {
       return out;
     }
 
-    private static void addMessage(String scope, Message m, Map<String, Message> out) {
+    private void addMessage(String scope, Message m, Map<String, Message> out) {
       String fqn = scope.isEmpty() ? m.name() : scope + "." + m.name();
       out.put(fqn, m);
+      if (m.usage() == MessageUsage.INPUT) {
+        inputOnly.add(fqn);
+      }
       for (Message nested : m.nestedMessages()) {
         addMessage(fqn, nested, out);
       }

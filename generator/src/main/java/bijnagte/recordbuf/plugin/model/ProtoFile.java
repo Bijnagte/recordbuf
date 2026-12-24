@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@code serviceRequestTypes} holds the proto FQN (no leading dot) of the request type of every
  * rpc in the file's service declarations, in declaration order and de-duplicated; a well-known
- * request type such as {@code google.protobuf.Empty} is left out. Each is a GraphQL input root.
+ * request type such as {@code google.protobuf.Empty} is left out. Each is an input root of GraphQL
+ * and JSON Schema.
  *
  * <p>{@code services} holds the file's service declarations, in declaration order, for the gRPC
  * bridge.

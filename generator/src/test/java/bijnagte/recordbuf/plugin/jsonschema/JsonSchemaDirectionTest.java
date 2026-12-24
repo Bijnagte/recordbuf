@@ -20,6 +20,7 @@ import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import com.google.protobuf.AnyProto;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
@@ -34,6 +35,7 @@ import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -194,6 +196,36 @@ class JsonSchemaDirectionTest {
         List.copyOf(defs(shop(message("Pet", stringField("name", 1)), petInput)).propertyNames()));
   }
 
+  @Test
+  void twoImportedMessagesOfOneNameFailWhenBothNeedAnInputHere() {
+    List<FileDescriptorProto> files = new ArrayList<>();
+    FileDescriptorProto.Builder order =
+        shop(
+            usage(
+                message(
+                    "Order", messageField("a", 1, ".a.Money"), messageField("b", 2, ".b.Money")),
+                MessageUsage.RECORDBUF_USAGE_INPUT))
+            .toBuilder();
+    for (String pkg : List.of("a", "b")) {
+      files.add(
+          FileDescriptorProto.newBuilder()
+              .setName(pkg + ".proto")
+              .setPackage(pkg)
+              .setSyntax("proto3")
+              .addMessageType(message("Money", stringField("amount", 1)))
+              .build());
+      order.addDependency(pkg + ".proto");
+    }
+    files.add(order.build());
+
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> run(files, "shop.proto"));
+
+    String message = Objects.requireNonNull(e.getMessage());
+    assertTrue(message.contains("MoneyInput twice"), message);
+    assertTrue(message.contains("a.Money") && message.contains("b.Money"), message);
+  }
+
   private static String failure(FileDescriptorProto file) {
     IllegalStateException e = assertThrows(IllegalStateException.class, () -> defs(file));
     return Objects.requireNonNull(e.getMessage());
@@ -261,16 +293,21 @@ class JsonSchemaDirectionTest {
                 "T",
                 messageField("at", 1, TIMESTAMP),
                 canonical(messageField("exact", 2, TIMESTAMP)),
-                messageField("took", 3, ".google.protobuf.Duration")));
+                messageField("took", 3, ".google.protobuf.Duration"),
+                canonical(
+                    messageField("laps", 4, ".google.protobuf.Duration")
+                        .setLabel(Label.LABEL_REPEATED))));
 
-    check(file, "{\"at\":" + TEXT + "}", true, true);
-    check(file, "{\"at\":" + SECONDS_NANOS + "}", false, true);
-    check(file, "{\"at\":1}", false, true);
-    check(file, "{\"at\":1.5}", false, false);
-    check(file, "{\"exact\":" + SECONDS_NANOS + "}", true, true);
-    check(file, "{\"exact\":" + TEXT + "}", false, true);
-    check(file, "{\"exact\":{\"seconds\":1,\"nanos\":2}}", false, true);
-    check(file, "{\"took\":\"PT-1.5S\"}", true, true);
+    check(file, "{\"laps\":[],\"at\":" + TEXT + "}", true, true);
+    check(file, "{\"laps\":[],\"at\":" + SECONDS_NANOS + "}", false, true);
+    check(file, "{\"laps\":[],\"at\":1}", false, true);
+    check(file, "{\"laps\":[],\"at\":1.5}", false, false);
+    check(file, "{\"laps\":[],\"exact\":" + SECONDS_NANOS + "}", true, true);
+    check(file, "{\"laps\":[],\"exact\":" + TEXT + "}", false, true);
+    check(file, "{\"laps\":[],\"exact\":{\"seconds\":1,\"nanos\":2}}", false, true);
+    check(file, "{\"laps\":[" + SECONDS_NANOS + "]}", true, true);
+    check(file, "{\"laps\":[\"PT1S\",1]}", false, true);
+    check(file, "{\"laps\":[],\"took\":\"PT-1.5S\"}", true, true);
   }
 
   /** The codec takes no such map, so only {@code proto_mode=native} gets here: no full run. */
@@ -325,7 +362,7 @@ class JsonSchemaDirectionTest {
     check(file, "{}", true, true);
     check(file, "{\"kind\":\"dog\",\"dog\":\"\"}", true, true);
     check(file, "{\"kind\":\"dog\",\"dog\":\"\",\"size\":\"cm\",\"cm\":\"1\"}", true, true);
-    check(file, "{\"size\":\"any\",\"any\":null}", true, false);
+    check(file, "{\"size\":\"any\",\"any\":null}", true, true);
     check(file, "{\"dog\":\"\"}", false, true);
     check(file, "{\"kind\":\"dog\"}", false, false);
     check(file, "{\"kind\":\"dog\",\"cat\":\"\"}", false, false);
