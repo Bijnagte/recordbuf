@@ -100,3 +100,18 @@ Ways around it cost more: a write-only component without `@JsonIgnore` shows up 
 Micronaut OpenAPI derive from the record, and reading the discriminator as an alias renames an input field of
 SmallRye GraphQL. `AllCasesOneofTest` leaves the affected inputs out on 3.2 and later. It closes when databind
 keeps a property that a creator names explicitly.
+
+## grpc-java 1.86.0 hangs the Spring sample's network-channel scenarios
+
+Found by Dependabot #102 (grpc 1.84.1 to 1.86.0). The petstore Spring sample's
+`SpringGrpcScenariosTest` never completes: a blocking `createPet` call parks forever in
+`ClientCalls$ThreadlessExecutor.waitAndDrain`, no client-side gRPC threads ever start, and the
+server's NIO workers stay idle. The same test passes in seconds on 1.84.1. The in-process
+`GrpcApiTest`, `GrpcReflectionTest`, the Micronaut sample's gRPC scenarios, and
+`:recordbuf-grpc:test` all pass on 1.86.0, so the break is the pairing of grpc 1.86.0 with
+spring-grpc 1.1.2 (Spring Boot 4.2.1 manages grpc-java 1.84.1; the sample resolves 1.86.0
+through `:recordbuf-grpc`'s `api` dependencies, which win conflict resolution).
+Disabling the new Pick First Leaf load balancer (`GRPC_EXPERIMENTAL_ENABLE_NEW_PICK_FIRST=false`)
+does not help. The root catalog therefore stays at 1.84.1, the version Spring Boot manages,
+and Dependabot ignores `io.grpc:* >= 1.85` until Spring moves. It closes when spring-grpc or
+Spring Boot ships a grpc-java version the sample passes with.
