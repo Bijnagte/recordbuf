@@ -300,16 +300,28 @@ def output(*command):
     return (done.stdout or done.stderr).strip()
 
 
+def protobuf_version(catalog):
+    """The protobuf-java version in a Gradle version catalog; the results depend on it."""
+    found = re.search(r'^protobuf\s*=\s*"([^"]+)"', catalog, re.MULTILINE)
+    if not found:
+        raise SystemExit("no protobuf version in gradle/libs.versions.toml")
+    return found.group(1)
+
+
 def environment(runs):
+    commit = MEASURED.read_text().strip()
+    # The catalog of the measured commit, which a later --render-only may no longer have checked out.
+    protobuf = protobuf_version(output("git", "show", f"{commit}:gradle/libs.versions.toml"))
     machine = output("sysctl", "-n", "machdep.cpu.brand_string") or platform.processor()
     memory = output("sysctl", "-n", "hw.memsize")
     memory = f", {int(memory) // 2**30} GiB" if memory.isdigit() else ""
     run = runs[0]
     return "\n".join(
         [
-            f"- Measured {datetime.date.today()} at commit `{MEASURED.read_text().strip()}`.",
+            f"- Measured {datetime.date.today()} at commit `{commit}`.",
             f"- Machine: {machine}{memory}, {platform.system()} {platform.release()} ({platform.machine()}).",
             f"- JDK {run['jdkVersion']} ({run['vmName']}), JMH {run['jmhVersion']}.",
+            f"- protobuf-java {protobuf}.",
             f"- Throughput mode, {run['warmupIterations']} x {run['warmupTime']} warmup, "
             f"{run['measurementIterations']} x {run['measurementTime']} measurement, "
             f"{run['forks']} fork, `gc` profiler.",
