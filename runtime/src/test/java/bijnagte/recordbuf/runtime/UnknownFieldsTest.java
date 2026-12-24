@@ -25,6 +25,12 @@ class UnknownFieldsTest {
     assertSame(UnknownFields.empty(), UnknownFields.of(List.of()));
   }
 
+  /** The Avro writer lists the fields of every record it writes, and most have none. */
+  @Test
+  void listingNoFieldsAllocatesNothing() {
+    assertSame(List.of(), UnknownFields.empty().fields());
+  }
+
   @Test
   void ofPreservesOrderAndContents() {
     UnknownField first = new UnknownField(7, WireType.VARINT, new byte[] {1});
