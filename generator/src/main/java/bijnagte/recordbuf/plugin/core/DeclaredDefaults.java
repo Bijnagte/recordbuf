@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.core;
 
+import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
@@ -43,17 +44,22 @@ public final class DeclaredDefaults {
    */
   static List<Method> accessors(Message m, TypeRef.Named recordRef) {
     return describe(m, recordRef).stream()
-        .map(a ->
-            J.method(a.name())
-                .public_()
-                .javadoc(
-                    J.doc(
-                        "The value of @N0, or the default the schema declares for it when it"
-                            + " is not set.",
-                        a.field().javaName()))
-                .returns(unboxed(a.field()))
-                .body(J.ret("@E0", a.value()))
-                .build())
+        .map(a -> {
+          Method.Builder accessor =
+              J.method(a.name())
+                  .public_()
+                  .javadoc(
+                      J.doc(
+                          "The value of @N0, or the default the schema declares for it when it"
+                              + " is not set.",
+                          a.field().javaName()))
+                  .returns(unboxed(a.field()))
+                  .body(J.ret("@E0", a.value()));
+          if (a.field().deprecated()) {
+            accessor.annotation(Annotation.DEPRECATED);
+          }
+          return accessor.build();
+        })
         .toList();
   }
 

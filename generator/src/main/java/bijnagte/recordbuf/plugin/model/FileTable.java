@@ -6,8 +6,10 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.Descriptors.DescriptorValidationException;
 import com.google.protobuf.Descriptors.FileDescriptor;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -122,6 +124,38 @@ public final class FileTable {
     } catch (DescriptorValidationException e) {
       throw new IllegalArgumentException(file.getName() + ": " + e.getMessage(), e);
     }
+  }
+
+  /**
+   * Whether {@code file}, or a file it imports directly or not, marks a field, message, enum or
+   * enum value {@code deprecated}. The files of protobuf itself do not count: no Java is generated
+   * from them.
+   */
+  boolean usesDeprecated(FileDescriptorProto file) {
+    return usesDeprecated(file, new HashSet<>());
+  }
+
+  private boolean usesDeprecated(FileDescriptorProto file, Set<String> seen) {
+    if (!seen.add(file.getName()) || file.getPackage().equals("google.protobuf")) {
+      return false;
+    }
+    return file.getEnumTypeList().stream().anyMatch(FileTable::hasDeprecated)
+        || file.getMessageTypeList().stream().anyMatch(FileTable::hasDeprecated)
+        || file.getDependencyList().stream()
+            .map(byFileName::get)
+            .anyMatch(f -> f != null && usesDeprecated(f, seen));
+  }
+
+  private static boolean hasDeprecated(DescriptorProto m) {
+    return m.getOptions().getDeprecated()
+        || m.getFieldList().stream().anyMatch(f -> f.getOptions().getDeprecated())
+        || m.getEnumTypeList().stream().anyMatch(FileTable::hasDeprecated)
+        || m.getNestedTypeList().stream().anyMatch(FileTable::hasDeprecated);
+  }
+
+  private static boolean hasDeprecated(EnumDescriptorProto e) {
+    return e.getOptions().getDeprecated()
+        || e.getValueList().stream().anyMatch(v -> v.getOptions().getDeprecated());
   }
 
   /** The file for a filename, or null if not present. */

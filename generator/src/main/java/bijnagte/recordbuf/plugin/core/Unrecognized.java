@@ -279,6 +279,9 @@ final class Unrecognized {
 
   private static Method accessor(Field f, String name) {
     Method.Builder method = J.method(name).public_();
+    if (f.deprecated()) {
+      method.annotation(Annotation.DEPRECATED);
+    }
     if (isEnumMap(f)) {
       return method
           .javadoc(

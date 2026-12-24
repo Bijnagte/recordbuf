@@ -151,13 +151,15 @@ final class AvroClassParts {
   }
 
   /**
-   * The class-level {@code @SuppressWarnings("RefactorSwitch")}. The {@code get}, {@code put} and
-   * decode dispatch tables are written arm by arm, one slot per arm; Error Prone's suggestion to
-   * rewrite an all-assignment {@code switch} as a switch expression does not apply to them, and
-   * which tables it fires on depends on whether an arm needs a local, not on the table's shape.
+   * The class-level {@code @SuppressWarnings}. The {@code get}, {@code put} and decode dispatch
+   * tables are written arm by arm, one slot per arm; Error Prone's suggestion to rewrite an
+   * all-assignment {@code switch} as a switch expression does not apply to them, and which tables
+   * it fires on depends on whether an arm needs a local, not on the table's shape. {@code
+   * "deprecation"} joins it for a class that may read a deprecated part of a record.
    */
-  static Annotation suppressRefactorSwitch() {
-    return J.annotation(
-        TypeRef.of("java.lang.SuppressWarnings"), J.arg(null, J.str("RefactorSwitch")));
+  static Annotation suppressWarnings(boolean usesDeprecated) {
+    return usesDeprecated
+        ? J.suppressWarnings("RefactorSwitch", "deprecation")
+        : J.suppressWarnings("RefactorSwitch");
   }
 }

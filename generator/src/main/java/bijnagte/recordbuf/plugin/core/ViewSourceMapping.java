@@ -263,8 +263,9 @@ public final class ViewSourceMapping {
   static List<Method> leafSetters(Field f, TypeRef builderType) {
     FlattenedView flattened = Objects.requireNonNull(f.flattened(), f.name());
     List<Method> out = new ArrayList<>();
-    for (Param leaf : builderLeaves(flattened.view())) {
-      out.add(
+    for (BuilderLeaf builderLeaf : builderLeaves(flattened.view())) {
+      Param leaf = builderLeaf.param();
+      Method.Builder setter =
           J.method(leaf.name())
               .javadoc(
                   J.doc(
@@ -275,29 +276,36 @@ public final class ViewSourceMapping {
               .public_()
               .returns(builderType)
               .param(leaf)
-              .body(J.expr("@N0().@N1(@N1)", ViewNames.subBuilder(f), leaf.name()), J.ret("this"))
-              .build());
+              .body(J.expr("@N0().@N1(@N1)", ViewNames.subBuilder(f), leaf.name()), J.ret("this"));
+      if (builderLeaf.deprecated()) {
+        setter.annotation(Annotation.DEPRECATED);
+      }
+      out.add(setter.build());
     }
     return out;
   }
+
+  /** A leaf of a view as its builder's setter takes it. */
+  private record BuilderLeaf(Param param, boolean deprecated) {}
 
   /**
    * The leaves of {@code view} as its builder's setter parameters, in {@link #leaves} order: each
    * own field's and oneof's setter parameter, and the leaves of each view it flattens as that
    * view's builder takes them.
    */
-  private static List<Param> builderLeaves(Message view) {
-    List<Param> out = new ArrayList<>();
+  private static List<BuilderLeaf> builderLeaves(Message view) {
+    List<BuilderLeaf> out = new ArrayList<>();
     for (Field f : view.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened == null) {
-        out.add(RecordSourceMapping.setterParam(f));
+        out.add(new BuilderLeaf(RecordSourceMapping.setterParam(f), f.deprecated()));
       } else {
         out.addAll(builderLeaves(flattened.view()));
       }
     }
     for (Oneof oneof : view.oneofs()) {
-      out.add(J.param(oneof.iface(), oneof.componentName(), Annotation.NULLABLE));
+      Param param = J.param(oneof.iface(), oneof.componentName(), Annotation.NULLABLE);
+      out.add(new BuilderLeaf(param, false));
     }
     return out;
   }
@@ -315,6 +323,10 @@ public final class ViewSourceMapping {
     /** The leaf reached through a nullable view: {@code @Nullable}, boxed when primitive. */
     Leaf nullable() {
       return new Leaf(name, TypeRefs.boxed(type), true, field);
+    }
+
+    boolean isDeprecated() {
+      return field != null && field.deprecated();
     }
 
     /**
@@ -360,6 +372,9 @@ public final class ViewSourceMapping {
     if (leaf.isNullable()) {
       accessor.annotation(Annotation.NULLABLE);
     }
+    if (leaf.isDeprecated()) {
+      accessor.annotation(Annotation.DEPRECATED);
+    }
     leaf.fieldAnnotations().forEach(accessor::annotation);
     return accessor.build();
   }
@@ -379,6 +394,9 @@ public final class ViewSourceMapping {
     json.forEach(accessor::annotation);
     if (exposed.isNullable()) {
       accessor.annotation(Annotation.NULLABLE);
+    }
+    if (leaf.isDeprecated()) {
+      accessor.annotation(Annotation.DEPRECATED);
     }
     leaf.fieldAnnotations().forEach(accessor::annotation);
     Element body =

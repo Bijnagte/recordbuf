@@ -16,6 +16,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
@@ -88,7 +89,7 @@ public final class AvroConverterSourceMapping {
    * source string.
    *
    * @param protoRoot the proto message name (the record/converter base)
-   * @param protoFile the declaring {@code .proto} file name, for the source header
+   * @param file the {@code .proto} file whose document has the message
    * @param message the top-level message to generate a converter for
    * @param avroName the Avro specific record name for this message
    * @param specificRecordPkg the package of the generated Avro specific record
@@ -99,14 +100,14 @@ public final class AvroConverterSourceMapping {
    */
   public static String generate(
       String protoRoot,
-      String protoFile,
+      ProtoFile file,
       Message message,
       String avroName,
       String specificRecordPkg,
       String recordPkg,
       AvroRegistry registry,
       Formatter formatter) {
-    requireFreeAccessors(protoFile, message);
+    requireFreeAccessors(file.fileName(), message);
     TypeRef.Named recordClass = message.type();
     TypeRef.Named avroSpecific = TypeRef.named(specificRecordPkg, avroName);
     String className = avroName + "Converter";
@@ -130,7 +131,7 @@ public final class AvroConverterSourceMapping {
             .method(toRecord, fromRecord)
             .build();
 
-    return GeneratedFiles.javaSource(protoFile, recordPkg, converterClass, externalRefs, formatter);
+    return GeneratedFiles.javaSource(file, recordPkg, converterClass, externalRefs, formatter);
   }
 
   /** The runtime helper that maps an unknown field to and from its Avro entry record. */

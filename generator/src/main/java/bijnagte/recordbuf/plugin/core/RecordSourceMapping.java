@@ -96,6 +96,9 @@ public final class RecordSourceMapping {
     // and name; the other settings keep their defaults.
     for (Field f : m.fields()) {
       var comp = J.component(componentType(f), f.javaName());
+      if (f.deprecated()) {
+        comp.deprecated();
+      }
       jacksonAnnotation(comp, f, jackson, false);
       JacksonLeafSurface.temporalAnnotations(f, jackson).forEach(comp::annotation);
       JacksonLeafSurface.runtimeValueAnnotations(f, jackson).forEach(comp::annotation);
@@ -216,6 +219,9 @@ public final class RecordSourceMapping {
     Set<String> jsonNames = jackson ? jsonNames(m) : Set.of();
     for (Field f : m.fields()) {
       var comp = J.component(componentType(f), f.javaName());
+      if (f.deprecated()) {
+        comp.deprecated();
+      }
       if (jackson && f.flattened() != null) {
         // A flattened view is no JSON property: its leaves are, through the flat accessors.
         comp.annotation(hiddenFromJson(f.javaName(), jsonNames));
@@ -684,15 +690,17 @@ public final class RecordSourceMapping {
       // referenced record/enum's fully-typed name, or its boxed/reference scalar form (oneof
       // members always carry presence, so a present-able boxed form).
       TypeRef valType = TypeRefs.boxed(member.type());
-      RecordSpec wr =
+      var wr =
           J.record(valRef)
               .javadoc(J.doc("Record for the @S0 oneof value.", valName))
               .public_()
               .implement(TypeRef.of(ifaceName)) // in-package member: renders short
               .implement(TypeRefs.unwrapableOf(valType))
-              .component(oneofValueComponent(member, valType, jackson, micronautSerde))
-              .build();
-      iface.nested(wr);
+              .component(oneofValueComponent(member, valType, jackson, micronautSerde));
+      if (member.deprecated()) {
+        wr.deprecated();
+      }
+      iface.nested(wr.build());
     }
 
     return new OneofEmission(component, iface.build());
@@ -1188,6 +1196,9 @@ public final class RecordSourceMapping {
               .returns(builderType)
               .param(setterParam(f))
               .body(J.expr("this.@N0 = @N0", fieldName));
+      if (f.deprecated()) {
+        setter.annotation(Annotation.DEPRECATED);
+      }
       if (f.flattened() != null) {
         // A whole view replaces any leaf edits made so far.
         setter.body(J.expr("this.@N0 = null", ViewNames.subBuilder(f)));

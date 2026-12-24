@@ -28,6 +28,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@code viewNaming} is the file's {@code recordbuf.view_naming} rule for naming view
  * interfaces, or {@code null} when the file does not set one.
+ *
+ * <p>{@code usesDeprecated} is whether the file, or one it imports, marks anything {@code
+ * deprecated}: the Java generated from it may then use a deprecated member of another class.
  */
 @RecordBuilder
 public record ProtoFile(
@@ -42,7 +45,8 @@ public record ProtoFile(
     Map<Feature, Boolean> featureOptions,
     List<String> serviceRequestTypes,
     List<Service> services,
-    @Nullable ViewNaming viewNaming) {
+    @Nullable ViewNaming viewNaming,
+    boolean usesDeprecated) {
 
   /**
    * Take defensive copies of {@link #messages}, {@link #enums}, {@link #serviceRequestTypes},
