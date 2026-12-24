@@ -32,6 +32,11 @@ final class ProtocResolver {
    *
    * @throws MojoExecutionException when it cannot be resolved
    */
+  // Resolver 2.0 deprecates Artifact.getFile() in favour of getPath(), but the dependency is
+  // provided: at runtime the host Maven supplies its own resolver, and Maven 3.9 (the minimum
+  // this plugin supports) bundles resolver 1.9.x, which has no getPath(). Keep getFile() so the
+  // plugin runs on Maven 3.9; drop the suppression when the minimum Maven rises to 4.0.
+  @SuppressWarnings("deprecation")
   static File resolve(
       RepositorySystem system,
       RepositorySystemSession session,
