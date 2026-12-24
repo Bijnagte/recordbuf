@@ -192,7 +192,7 @@ class WellKnownTypeFormatMatrixTest {
           AvroSchemaGenerator.pretty(AvroSchemaGenerator.document(file, holder, registry));
           AvroConverterSourceMapping.generate(
               "Holder",
-              PROBE_FILE,
+              file,
               holder,
               "HolderAvro",
               PACKAGE + ".avro",
@@ -234,7 +234,7 @@ class WellKnownTypeFormatMatrixTest {
       GrpcServiceSourceMapping.generate(
           file.services().get(0),
           PACKAGE,
-          SERVICE_FILE,
+          file,
           GrpcDescriptorData.chunks(table, SERVICE_FILE),
           Formatter.IDENTITY);
     });

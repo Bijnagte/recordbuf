@@ -310,7 +310,7 @@ public final class AvroBridge implements FormatBridge {
       String converterName = AvroSchemaGenerator.specificRecordName(m.name()) + "Converter";
       String converterSource =
           AvroConverterSourceMapping.generate(
-              m.name(), file.fileName(), m, name, specPkg, mRecordPkg, registry, formatter);
+              m.name(), file, m, name, specPkg, mRecordPkg, registry, formatter);
       out.add(
           GeneratedFiles.file(GeneratedFiles.javaPath(mRecordPkg, converterName), converterSource));
     }
@@ -352,13 +352,7 @@ public final class AvroBridge implements FormatBridge {
           GeneratedFiles.file(
               GeneratedFiles.javaPath(namespace, name),
               WrapperSourceMapping.generate(
-                  m,
-                  file.fileName(),
-                  TypeRef.named(namespace, name),
-                  registry,
-                  record,
-                  types,
-                  formatter)));
+                  m, file, TypeRef.named(namespace, name), registry, record, types, formatter)));
       messageClasses.add(fullName);
       twinNames.add(fullName);
     }

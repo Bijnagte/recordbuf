@@ -51,7 +51,7 @@ final class CarrierSourceMapping {
             .final_()
             .extend(AvroTypes.SPECIFIC_RECORD_BASE)
             .annotation(AvroClassParts.nullMarked())
-            .annotation(AvroClassParts.suppressRefactorSwitch())
+            .annotation(AvroClassParts.suppressWarnings(false))
             .javadoc(
                 J.doc(
                     "Avro carrier of the @S0 record: its fields, for the indexed access of Avro"

@@ -330,6 +330,9 @@ final class JacksonLeafSurface {
             .annotation(jsonProperty(member, micronautSerde))
             .annotation(Annotation.NULLABLE)
             .returns(type);
+    if (member.deprecated()) {
+      getter.annotation(Annotation.DEPRECATED);
+    }
     for (Annotation a : temporalAnnotations(member, !micronautSerde)) {
       getter.annotation(a);
     }

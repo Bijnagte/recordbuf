@@ -14,6 +14,7 @@ import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
@@ -78,7 +79,7 @@ final class WrapperSourceMapping {
    * The source of the wrapper of {@code message}.
    *
    * @param message the message
-   * @param protoFile the declaring {@code .proto} file name, for the source header
+   * @param file the {@code .proto} file whose document has the message
    * @param wrapper the wrapper class: the message's Avro namespace and name
    * @param registry the reachable-type registry
    * @param schema the record's schema from the parsed document
@@ -87,7 +88,7 @@ final class WrapperSourceMapping {
    */
   static String generate(
       Message message,
-      String protoFile,
+      ProtoFile file,
       TypeRef.Named wrapper,
       AvroRegistry registry,
       Schema schema,
@@ -96,9 +97,9 @@ final class WrapperSourceMapping {
     WrapperSourceMapping mapping =
         new WrapperSourceMapping(message, wrapper, registry, schema, types);
     return GeneratedFiles.javaSource(
-        protoFile,
+        file,
         wrapper.pkg(),
-        mapping.classSpec(),
+        mapping.classSpec(file.usesDeprecated()),
         Set.copyOf(AvroClassParts.conversionTypes(schema).values()),
         formatter);
   }
@@ -119,14 +120,14 @@ final class WrapperSourceMapping {
     return Math.min(slots.size(), firstOfPart(part + 1));
   }
 
-  private ClassSpec classSpec() {
+  private ClassSpec classSpec(boolean usesDeprecated) {
     ClassSpec.Builder out =
         J.classType(wrapper)
             .public_()
             .final_()
             .extend(AvroTypes.RECORD_WRAPPER.withGenerics(record, builder))
             .annotation(AvroClassParts.nullMarked())
-            .annotation(AvroClassParts.suppressRefactorSwitch())
+            .annotation(AvroClassParts.suppressWarnings(usesDeprecated))
             .javadoc(
                 J.doc(
                     "Avro wrapper of the @T0 record: a specific record whose coders read and write"

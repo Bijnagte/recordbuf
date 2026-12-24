@@ -7,6 +7,7 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.JavaFile;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.util.Set;
 
@@ -27,6 +28,8 @@ public final class GeneratedFiles {
       J.annotation(
           TypeRef.of("javax.annotation.processing.Generated"),
           J.arg(null, J.str("protoc-gen-recordbuf")));
+
+  private static final Annotation SUPPRESS = J.suppressWarnings("deprecation");
 
   private GeneratedFiles() {}
 
@@ -68,6 +71,28 @@ public final class GeneratedFiles {
   public static String javaSource(
       String protoFile, String javaPackage, Type top, Formatter formatter) {
     return javaSource(protoFile, javaPackage, top, Set.of(), formatter);
+  }
+
+  /**
+   * As {@link #javaSource(String, String, Type, Set, Formatter)}, for a type that reads the records
+   * of {@code file}. Using what the schema deprecates is no mistake of generated code, so it does
+   * not warn; code that calls it does.
+   */
+  public static String javaSource(
+      ProtoFile file,
+      String javaPackage,
+      Type top,
+      Set<TypeRef> externalRefs,
+      Formatter formatter) {
+    boolean quiet =
+        file.usesDeprecated()
+            && top.annotations().stream().noneMatch(a -> a.type().equals(SUPPRESS.type()));
+    return javaSource(
+        file.fileName(),
+        javaPackage,
+        quiet ? top.annotated(SUPPRESS) : top,
+        externalRefs,
+        formatter);
   }
 
   /**

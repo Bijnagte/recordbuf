@@ -119,6 +119,7 @@ public final class ModelLoader {
         .serviceRequestTypes(serviceRequestTypes(fdp))
         .services(loadServices(fdp))
         .viewNaming(ProtoOptions.viewNaming(options))
+        .usesDeprecated(table.usesDeprecated(fdp))
         .build();
   }
 

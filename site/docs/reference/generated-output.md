@@ -41,6 +41,7 @@ stubs over the records; see [gRPC stubs](grpc.md).
 | field name | lowerCamelCase record component; a name that camel-cases to an upper-case start lowers only its first letter (`FIELD_NAME11` → `fIELDNAME11`), while its JSON name stays protoc's |
 | enum field | the enum, never null: unset, it is the constant numbered 0, as in protobuf-java, and JSON writes it. An `optional` enum is `@Nullable` |
 | enum | Java `enum` with `getNumber()` / `forNumber(int)` / `forNumberOrNull(int)`; a number no constant has is kept in the unknown-field carrier, reported by the field's `Unrecognized` accessor and re-emitted, until [the field is set](../features/evolution.md#enum-values-the-reader-does-not-know) |
+| `deprecated = true` | `@Deprecated` on the message, enum or enum value; for a field, on its accessor and builder setter, also the flat ones of a [view](#views). Generated code that uses it does not warn |
 | `bytes` | `bijnagte.recordbuf.runtime.Bytes` (immutable, content-equal) |
 | `Timestamp` / `Duration` | `java.time.Instant` / `java.time.Duration` |
 | scalar wrappers | boxed primitives (`BytesValue` → `Bytes`) |

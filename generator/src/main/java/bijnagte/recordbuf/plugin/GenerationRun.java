@@ -236,15 +236,14 @@ final class GenerationRun {
               javaPkg,
               GeneratedFiles.javaPath(javaPkg, JavaNames.cap(m.name())),
               m,
-              fileName,
-              pf.jackson(),
+              pf,
               bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf),
               table.javaPackageWithoutSuffix(fdp),
               table.protobufJavaHost(fdp, m.name())));
       // A top-level view's interface is a top-level type of its own; a nested one is nested in
       // the enclosing record.
       if (m.viewInterface() != null) {
-        files.add(generateViewInterface(javaPkg, m, fileName));
+        files.add(generateViewInterface(javaPkg, m, pf));
       }
     }
     files.addAll(bridgeRegistry.emitAll(pf, bridgeContext));
@@ -278,28 +277,27 @@ final class GenerationRun {
       String javaPkg,
       String outName,
       Message m,
-      String sourceName,
-      boolean jackson,
+      ProtoFile file,
       boolean micronautSerde,
       String refPkg,
       @Nullable String refHost) {
     RecordSpec ast =
         RecordSourceMapping.toSourceForMode(
-            m, sourceName, jackson, micronautSerde, protoMode, refPkg, refHost);
+            m, file.fileName(), file.jackson(), micronautSerde, protoMode, refPkg, refHost);
     // In native and both modes a message has a protobuf-java adapter, so its own type is
     // registered as external and the protobuf-java class of the same short name is written fully
     // qualified.
     Set<TypeRef> externalRefs =
         protoMode == PluginParameters.ProtoMode.DIRECT ? Set.of() : Set.of(m.type());
-    String source = GeneratedFiles.javaSource(sourceName, javaPkg, ast, externalRefs, formatter);
+    String source = GeneratedFiles.javaSource(file, javaPkg, ast, externalRefs, formatter);
     return GeneratedFiles.file(outName, source);
   }
 
   /** Renders the view interface of the top-level view {@code m} as its own file. */
   private CodeGeneratorResponse.File generateViewInterface(
-      String javaPkg, Message m, String sourceName) {
+      String javaPkg, Message m, ProtoFile file) {
     InterfaceSpec ast = ViewSourceMapping.viewInterface(m);
-    String source = GeneratedFiles.javaSource(sourceName, javaPkg, ast, formatter);
+    String source = GeneratedFiles.javaSource(file, javaPkg, ast, Set.of(), formatter);
     return GeneratedFiles.file(GeneratedFiles.javaPath(javaPkg, ast.name().shortName()), source);
   }
 

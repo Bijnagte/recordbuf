@@ -15,6 +15,7 @@ import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.JavaNames;
+import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.model.Service;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
@@ -115,7 +116,7 @@ public final class GrpcServiceSourceMapping {
    *
    * @param service the service
    * @param javaPackage the Java package the class goes in (the proto file's)
-   * @param protoFileName the name of the {@code .proto} file declaring the service
+   * @param file the {@code .proto} file declaring the service
    * @param descriptorChunks the embedded descriptor data, see {@link GrpcDescriptorData}
    * @param formatter the formatter the rendered source passes through
    * @return the formatted Java source
@@ -124,13 +125,13 @@ public final class GrpcServiceSourceMapping {
   public static String generate(
       Service service,
       String javaPackage,
-      String protoFileName,
+      ProtoFile file,
       List<String> descriptorChunks,
       Formatter formatter) {
     return generate(
         service,
         javaPackage,
-        protoFileName,
+        file,
         descriptorChunks,
         formatter,
         PluginParameters.ProtoMode.DIRECT,
@@ -145,7 +146,7 @@ public final class GrpcServiceSourceMapping {
    *
    * @param service the service
    * @param javaPackage the Java package the class goes in (the proto file's)
-   * @param protoFileName the name of the {@code .proto} file declaring the service
+   * @param file the {@code .proto} file declaring the service
    * @param descriptorChunks the embedded descriptor data, see {@link GrpcDescriptorData}
    * @param formatter the formatter the rendered source passes through
    * @param mode the run-wide proto mode
@@ -156,7 +157,7 @@ public final class GrpcServiceSourceMapping {
   public static String generate(
       Service service,
       String javaPackage,
-      String protoFileName,
+      ProtoFile file,
       List<String> descriptorChunks,
       Formatter formatter,
       PluginParameters.ProtoMode mode,
@@ -196,7 +197,7 @@ public final class GrpcServiceSourceMapping {
             .private_()
             .static_()
             .final_()
-            .initializer(descriptorSource(protoFileName, descriptorChunks))
+            .initializer(descriptorSource(file.fileName(), descriptorChunks))
             .build());
     List<Formattable> serviceArgs = new ArrayList<>();
     serviceArgs.add(J.raw("SERVICE_NAME"));
@@ -261,7 +262,7 @@ public final class GrpcServiceSourceMapping {
     grpc.nested(
         implBase(service, implBase), stub(service, stub), blockingStub(service, blockingStub));
 
-    return GeneratedFiles.javaSource(protoFileName, javaPackage, grpc.build(), formatter);
+    return GeneratedFiles.javaSource(file, javaPackage, grpc.build(), Set.of(), formatter);
   }
 
   private static void requireSupported(

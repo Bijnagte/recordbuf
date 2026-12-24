@@ -155,7 +155,7 @@ public final class GraphQlWiringSourceMapping {
     }
     wiring.method(wireMethods.toArray(Method[]::new));
 
-    return GeneratedFiles.javaSource(file.fileName(), pkg, wiring.build(), formatter);
+    return GeneratedFiles.javaSource(file, pkg, wiring.build(), Set.of(), formatter);
   }
 
   /** Adds {@code wire<TypeName>(wiring)} to {@code configure} and its private method. */
