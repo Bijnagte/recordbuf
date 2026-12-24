@@ -1,0 +1,14 @@
+{
+  "petId": {
+    "id": "3f2b8c1e-9a4d-4e7b-8c21-5d6f0a1b2c3d"
+  },
+  "data": {
+    "name": "Rex",
+    "status": "PET_STATUS_AVAILABLE",
+    "tags": ["friendly"],
+    "priceCents": "12000"
+  },
+  "metadata": {
+    "addedAt": "2026-12-01T10:15:30Z"
+  }
+}

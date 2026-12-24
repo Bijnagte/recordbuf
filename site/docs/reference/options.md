@@ -131,31 +131,9 @@ The view rules are checked for the whole run at once, and one error lists every 
 
 ### Where views nest and where they flatten
 
-The nesting stays real where protobuf-java and Avro read the data, and is flattened where code and
-clients program against the fields:
-
-```mermaid
-flowchart LR
-  P["Pet { pet_id, data, metadata }<br/>flattened view fields"]
-  subgraph nested ["Nested: each view is a sub-message"]
-    W["Protobuf binary"]
-    PJ["proto3 JSON (Interop)"]
-    A["Avro"]
-  end
-  subgraph flat ["Flat: the view's fields are Pet's own"]
-    R["Java record accessors"]
-    J["Jackson JSON"]
-    S["JSON Schema"]
-    G["GraphQL types"]
-  end
-  P --> nested
-  P --> flat
-
-  classDef external fill:#ffffff,stroke:#333333,color:#000000
-  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
-  class P external
-  class W,PJ,A,R,J,S,G internal
-```
+Protobuf, proto3 JSON and Avro keep each view a nested message. The Java record, Jackson JSON, JSON
+Schema and GraphQL have the view's fields as the composite's own.
+[Views and composition](../features/views.md#one-shape-per-surface) shows both shapes of one pet.
 
 So a composite's protobuf bytes are the same as protobuf-java's, and its Jackson JSON and its proto3
 JSON have different shapes. Unknown data round-trips within the format it arrived in, as everywhere

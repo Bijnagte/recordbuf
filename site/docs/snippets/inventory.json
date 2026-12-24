@@ -20,6 +20,8 @@
   "json/petstore.schema.json": "build/generated/resources/recordbuf/main/jsonschema/io/github/bijnagte/petstore/model/petstore.schema.json",
   "json/RestExceptionHandler.java": "src/main/java/io/github/bijnagte/petstore/rest/RestExceptionHandler.java",
   "views/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "views/pet-flat.json": "src/test/resources/docs/views/pet-flat.json",
+  "views/pet-nested.json": "src/test/resources/docs/views/pet-nested.json",
   "views/PetDataView.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetDataView.java",
   "views/Pet.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/Pet.java",
   "views/PetId.java": "build/generated/sources/recordbuf/main/java/io/github/bijnagte/petstore/model/PetId.java",
