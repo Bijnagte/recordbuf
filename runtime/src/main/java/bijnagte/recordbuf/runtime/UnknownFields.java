@@ -268,9 +268,13 @@ public final class UnknownFields {
 
   /**
    * The captured fields in wire order, most-recently-seen last, without the names of unknown enum
-   * constants. The list is made anew by each call, so keep it rather than call this in a loop.
+   * constants. Unless it is empty, the list is made anew by each call, so keep it rather than call
+   * this in a loop.
    */
   public List<UnknownField> fields() {
+    if (wire.length == 0) {
+      return List.of();
+    }
     List<UnknownField> fields = new ArrayList<>();
     forEach((number, type, wire, start, end) ->
         fields.add(new UnknownField(number, type, Arrays.copyOfRange(wire, start, end))));
