@@ -4,7 +4,7 @@ The adopter docs for recordbuf, built with [Zensical](https://zensical.org/), pu
 
 ```text
 site/
-  mkdocs.yml        nav, theme, plugins
+  zensical.toml     nav, theme, plugins
   main.py           macros that resolve the latest release data
   requirements.txt  pinned Python dependencies
   docs/             the pages (Markdown)
