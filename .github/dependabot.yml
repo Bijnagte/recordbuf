@@ -29,6 +29,10 @@ updates:
     open-pull-requests-limit: 10
     ignore:
       - dependency-name: "io.github.bijnagte.recordbuf*"
+      # grpc 1.86.0 hangs the Spring sample's network-channel scenarios (see docs/known-findings.md);
+      # the catalog follows the version Spring Boot manages (1.84.1). Revisit when Spring moves.
+      - dependency-name: "io.grpc:*"
+        versions: [">= 1.85"]
     groups:
       protobuf:
         patterns: ["com.google.protobuf*"]
