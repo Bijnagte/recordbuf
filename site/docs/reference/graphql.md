@@ -6,17 +6,18 @@ icon: simple/graphql
 The bridge writes a GraphQL schema and its graphql-java wiring from your `.proto`. This page is the full set of rules; [GraphQL](../features/graphql.md) walks through one app.
 
 ```mermaid
+{{ flow_style }}
 flowchart LR
-  proto["pet.proto"] -->|generator| sdl["pet.graphqls<br/>types, inputs, unions, edges"]
+  proto(["pet.proto"]) -->|generator| sdl["pet.graphqls<br/>types, inputs, unions, edges"]
   proto -->|generator| wiring["PetGraphQlWiring<br/>fetchers, resolvers, lookups"]
   app["Your app<br/>root types, batch loaders"] --> engine
   sdl --> engine["graphql-java"]
   wiring --> rt["recordbuf-graphql<br/>shared scalars, edges"] --> engine
 
-  classDef external fill:#ffffff,stroke:#333333,color:#000000
-  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
-  class proto,app,engine external
-  class sdl,wiring,rt internal
+  class proto hub
+  class sdl,wiring,rt gql
+  class app,engine plain
+{{ flow_classes }}
 ```
 
 ## Turning it on

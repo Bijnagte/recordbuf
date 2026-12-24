@@ -33,6 +33,9 @@ theme:
         icon: material/weather-sunny
         name: Light mode
 
+extra_css:
+  - assets/diagrams.css
+
 plugins:
   - search
   - macros:

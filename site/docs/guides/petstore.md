@@ -22,8 +22,9 @@ The GraphQL schema and wiring come from the `graphql=on` [plugin parameter](../r
 The Spring Boot application serves **one set of generated records** over REST, gRPC, GraphQL and Avro. There are no DTOs and no mappers between the transports.
 
 ```mermaid
+{{ flow_style }}
 flowchart TB
-  proto["petstore.proto"] -->|"protoc + recordbuf"| rec["Records, Avro wrappers, gRPC stubs"]
+  proto(["petstore.proto"]) -->|"protoc + recordbuf"| rec["Records, Avro wrappers, gRPC stubs"]
   rec --> svc["PetService / OrderService"]
   svc --> rest["REST controllers (Jackson JSON)"]
   svc --> grpc["gRPC services (protobuf wire)"]
@@ -32,6 +33,15 @@ flowchart TB
   sdl --> gql
   svc -->|"order placed"| log["Avro event log"]
   log --> events["GET /events"]
+
+  class proto hub
+  class rec java
+  class svc plain
+  class rest,events json
+  class grpc grpc
+  class gql,sdl gql
+  class log avro
+{{ flow_classes }}
 ```
 
 ## Run it
@@ -91,14 +101,15 @@ The sample's own [README]({{ repo_url }}/blob/main/samples/petstore/README{{ ".m
 ## One proto, one scenario suite
 
 ```mermaid
+{{ flow_style }}
 flowchart LR
-  proto["petstore.proto"] --> spring["Spring Boot"] & dgs["Netflix DGS"] & mn["Micronaut"] & q["Quarkus"]
+  proto(["petstore.proto"]) --> spring["Spring Boot"] & dgs["Netflix DGS"] & mn["Micronaut"] & q["Quarkus"]
   spring & dgs & mn & q --> suite["Shared scenarios<br/>HTTP, gRPC, GraphQL"]
 
-  classDef external fill:#ffffff,stroke:#333333,color:#000000
-  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
-  class proto,suite internal
-  class spring,dgs,mn,q external
+  class proto hub
+  class spring,dgs,mn,q plain
+  class suite java
+{{ flow_classes }}
 ```
 
 All four samples generate from `samples/proto/petstore/v1/petstore.proto` (Quarkus from a copy with the same shapes plus annotation options, kept in step by a test). The black-box suite in [`samples/scenarios`]({{ repo_url }}/blob/main/samples/scenarios/README{{ ".md" }}) talks to a running pet store and knows nothing about the framework, so one set of assertions proves that every framework serves the same wire shapes, JSON, error bodies and GraphQL behaviour.

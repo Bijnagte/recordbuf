@@ -54,7 +54,7 @@ The JSON is the record's own, flat, with the oneof named by a discriminator:
 ## What one `.proto` produces
 
 ```mermaid
-%%{init: {'flowchart': {'curve': 'linear'}, 'themeVariables': {'fontSize': '15px'}}}%%
+{{ flow_style }}
 flowchart TB
   proto(["file.proto"]):::hub
   proto --> java & pb & grpc
@@ -68,13 +68,7 @@ flowchart TB
   json["<b>JSON</b><br/><i>on</i><br/>Jackson annotations"]:::json
   avro["<b>Avro</b><br/><i>on</i><br/>wrapper + .avsc"]:::avro
   gql["<b>GraphQL</b><br/><i>opt-in</i><br/>.graphqls + wiring"]:::gql
-  classDef hub fill:#ffffff,stroke:#00695c,stroke-width:3px
-  classDef java fill:#fffde7,stroke:#f9a825,stroke-width:2px
-  classDef pb fill:#f5f5f5,stroke:#9e9e9e,stroke-width:2px
-  classDef grpc fill:#e8f5f3,stroke:#26a69a,stroke-width:2px
-  classDef json fill:#e8eaf6,stroke:#7986cb,stroke-width:2px
-  classDef avro fill:#fbe9e7,stroke:#ff8a65,stroke-width:2px
-  classDef gql fill:#e0f2f1,stroke:#00897b,stroke-width:2px
+{{ flow_classes }}
 ```
 
 *Always* is part of every record. *On* is generated unless you turn it off. *Per service* is on for a

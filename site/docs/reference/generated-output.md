@@ -52,14 +52,14 @@ stubs over the records; see [gRPC stubs](grpc.md).
 A case is either its own generated type, which then implements the oneof's sealed interface, or a wrapper record:
 
 ```mermaid
+{{ flow_style }}
 flowchart LR
   a["A message or enum<br/>this run generates"] -->|and| b["In the same Java package<br/>as the oneof"] -->|and| c["The only case of its type,<br/>not the declaring message"] -->|all three| i["<b>Identity subtype</b><br/>the type itself"]
   a & b & c -->|otherwise| w["<b>Wrapper</b><br/>a MemberValue record"]
 
-  classDef external fill:#ffffff,stroke:#333333,color:#000000
-  classDef internal fill:#eeeeff,stroke:#6666aa,color:#000000
-  class a,b,c external
-  class i,w internal
+  class a,b,c plain
+  class i,w java
+{{ flow_classes }}
 ```
 
 ```proto
