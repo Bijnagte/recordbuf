@@ -37,5 +37,6 @@
   "index/greeting.proto": "src/test/proto/tutorial/v1/greeting.proto",
   "tutorial/greeting.proto": "src/test/proto/tutorial/v1/greeting.proto",
   "index/LandingPageExamplesTest.java": "src/test/java/io/github/bijnagte/petstore/LandingPageExamplesTest.java",
+  "index/Greeting.java": "src/test/resources/docs/landing/Greeting.java",
   "index/greeting.json": "src/test/resources/docs/landing/greeting.json"
 }

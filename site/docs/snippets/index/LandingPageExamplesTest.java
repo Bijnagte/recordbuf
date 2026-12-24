@@ -1,10 +1,12 @@
 package io.github.bijnagte.petstore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.greeting.Greeting;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.RecordComponent;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -63,6 +65,47 @@ class LandingPageExamplesTest {
     assertEquals(greeting, fromJson);
     assertEquals(greeting, fromAvro);
     assertEquals(resource("greeting.json"), pretty(greeting));
+  }
+
+  @Test
+  void anAudienceIsMatchedByItsType() {
+    Greeting greeting =
+        Greeting.builder().text("hello").audience(new Greeting.Audience.GroupValue("ops")).build();
+
+    // --8<-- [start:switch]
+    String to =
+        switch (greeting.audience()) {
+          case Greeting.Audience.UserValue user -> user.value();
+          case Greeting.Audience.GroupValue group -> "#" + group.value();
+          case null -> "nobody";
+        };
+    Instant sentAt = greeting.sentAt(); // null when it was not sent
+    // --8<-- [end:switch]
+
+    assertEquals("#ops", to);
+    assertEquals(null, sentAt);
+  }
+
+  /** The page shows the record without its annotations, so compare the shape, not the text. */
+  @Test
+  void theShownRecordHasTheShapeOfTheGeneratedOne() throws IOException {
+    String shown = resource("Greeting.java");
+    String header = shown.substring(0, shown.indexOf(") {"));
+    String[] components = header.substring(header.indexOf('(') + 1).split(",\\s*\\n");
+    RecordComponent[] generated = Greeting.class.getRecordComponents();
+
+    assertEquals(generated.length, components.length);
+    for (int i = 0; i < generated.length; i++) {
+      String expected = simpleType(generated[i]) + " " + generated[i].getName();
+      assertEquals(expected, components[i].strip().replace("@Nullable ", ""));
+    }
+    for (Class<?> member : Greeting.Audience.class.getPermittedSubclasses()) {
+      assertTrue(shown.contains("record " + member.getSimpleName() + "(String value)"));
+    }
+  }
+
+  private static String simpleType(RecordComponent component) {
+    return component.getGenericType().getTypeName().replaceAll("[\\w.]+[.$](\\w+)", "$1");
   }
 
   private static String pretty(Object value) {

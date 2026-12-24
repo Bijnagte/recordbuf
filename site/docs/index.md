@@ -1,10 +1,12 @@
 ---
 icon: material/home
 ---
-#:material-home: What you can do with recordbuf
+#:material-home: Java records from your `.proto` files
 
-recordbuf is a `protoc` plugin that turns your `.proto` files into validated Java records, with the
+recordbuf is a `protoc` plugin. It turns your `.proto` files into immutable Java records, with the
 codecs and schemas for each format you serve, so there is no hand-written adapter left to drift.
+
+[Try the tutorial](tutorial.md) in ten minutes, or [add it to your build](setup/index.md).
 
 <div style="text-align: center" markdown>
 :fontawesome-brands-java: __Java__ • :material-protocol: __protobuf__ • :custom-grpc: __gRPC__ • :simple-json: __JSON__ • :simple-apacheavro: __Avro__ • :simple-graphql: __GraphQL__
@@ -16,39 +18,7 @@ codecs and schemas for each format you serve, so there is no hand-written adapte
 [![License: MIT](https://img.shields.io/github/license/Bijnagte/recordbuf?color=009688)](https://github.com/Bijnagte/recordbuf/blob/main/LICENSE)
 </div>
 
-## What one `.proto` produces
-
-```mermaid
-%%{init: {'flowchart': {'curve': 'linear'}, 'themeVariables': {'fontSize': '15px'}}}%%
-flowchart TB
-  proto(["file.proto"]):::hub
-  proto --> java & pb & grpc
-  proto --> json & avro & gql
-  java ~~~ json
-  pb ~~~ avro
-  grpc ~~~ gql
-  java["<b>Java</b> · always<br/>record + Builder"]:::java
-  pb["<b>Protobuf</b> · always<br/>MessageCodec · unknownFields"]:::pb
-  grpc["<b>gRPC</b> · per service<br/>ServiceGrpc stubs"]:::grpc
-  json["<b>JSON</b> · on<br/>Jackson annotations"]:::json
-  avro["<b>Avro</b> · on<br/>MessageAvro wrapper"]:::avro
-  gql["<b>GraphQL</b> · opt-in<br/>.graphqls + wiring"]:::gql
-  classDef hub fill:#ffffff,stroke:#00695c,stroke-width:3px
-  classDef java fill:#fffde7,stroke:#f9a825,stroke-width:2px
-  classDef pb fill:#f5f5f5,stroke:#9e9e9e,stroke-width:2px
-  classDef grpc fill:#e8f5f3,stroke:#26a69a,stroke-width:2px
-  classDef json fill:#e8eaf6,stroke:#7986cb,stroke-width:2px
-  classDef avro fill:#fbe9e7,stroke:#ff8a65,stroke-width:2px
-  classDef gql fill:#e0f2f1,stroke:#00897b,stroke-width:2px
-```
-
-Each record also gets a sealed interface per oneof and a `MessageView` projection when one is declared.
-The protobuf codec carries `unknownFields`; JSON and Avro gain their `.schema.json` / `.avsc` files when
-opted in. *Always* is part of every record. *On* is generated unless you turn it off; *per service* is on for
-a `.proto` that declares a `service`; *opt-in* is off until you turn it on. Each switch is a
-[plugin parameter](reference/plugin-parameters.md) or a [file option](reference/options.md).
-
-## From a plain `.proto`
+## From a `.proto` to a record
 
 Any `.proto` works as it is. This one, from the [tutorial](tutorial.md), uses no recordbuf options:
 
@@ -56,8 +26,19 @@ Any `.proto` works as it is. This one, from the [tutorial](tutorial.md), uses no
 --8<-- "snippets/index/greeting.proto"
 ```
 
-`Greeting` becomes a Java record with a builder. `sent_at` is a `java.time.Instant`, `tags` a
-`List<String>`, and the `audience` oneof a sealed interface. One record goes to every format:
+It becomes this record, shown without its annotations and method bodies:
+
+``` java title="Greeting.java (generated)"
+--8<-- "snippets/index/Greeting.java"
+```
+{ .annotate }
+
+1. JSON properties this schema does not know. They are written back out as JSON.
+2. Protobuf fields this schema does not know. They are written back out on encode, so an older service
+   can pass on a newer message [without losing data](features/evolution.md).
+3. The oneof. Each case holds its own value.
+
+One record goes to every format:
 
 ``` java
 --8<-- "snippets/index/LandingPageExamplesTest.java:usage"
@@ -70,6 +51,68 @@ The JSON is the record's own, flat, with the oneof named by a discriminator:
 --8<-- "snippets/index/greeting.json"
 ```
 
+## What one `.proto` produces
+
+```mermaid
+%%{init: {'flowchart': {'curve': 'linear'}, 'themeVariables': {'fontSize': '15px'}}}%%
+flowchart TB
+  proto(["file.proto"]):::hub
+  proto --> java & pb & grpc
+  proto --> json & avro & gql
+  java ~~~ json
+  pb ~~~ avro
+  grpc ~~~ gql
+  java["<b>Java</b><br/><i>always</i><br/>record + builder"]:::java
+  pb["<b>Protobuf</b><br/><i>always</i><br/>codec"]:::pb
+  grpc["<b>gRPC</b><br/><i>per service</i><br/>server and client stubs"]:::grpc
+  json["<b>JSON</b><br/><i>on</i><br/>Jackson annotations"]:::json
+  avro["<b>Avro</b><br/><i>on</i><br/>wrapper + .avsc"]:::avro
+  gql["<b>GraphQL</b><br/><i>opt-in</i><br/>.graphqls + wiring"]:::gql
+  classDef hub fill:#ffffff,stroke:#00695c,stroke-width:3px
+  classDef java fill:#fffde7,stroke:#f9a825,stroke-width:2px
+  classDef pb fill:#f5f5f5,stroke:#9e9e9e,stroke-width:2px
+  classDef grpc fill:#e8f5f3,stroke:#26a69a,stroke-width:2px
+  classDef json fill:#e8eaf6,stroke:#7986cb,stroke-width:2px
+  classDef avro fill:#fbe9e7,stroke:#ff8a65,stroke-width:2px
+  classDef gql fill:#e0f2f1,stroke:#00897b,stroke-width:2px
+```
+
+*Always* is part of every record. *On* is generated unless you turn it off. *Per service* is on for a
+`.proto` that declares a `service`. *Opt-in* is off until you turn it on, and so are the
+[JSON Schema](reference/json-schema.md) files. Each switch is a
+[plugin parameter](reference/plugin-parameters.md) or a [file option](reference/options.md).
+
+## Compared with protobuf-java
+
+The same message, read with each. With recordbuf, matching the case gives you its value, and a
+`Timestamp` is an `Instant`:
+
+``` java title="recordbuf"
+--8<-- "snippets/index/LandingPageExamplesTest.java:switch"
+```
+
+With protobuf-java, the case and the value are separate, and a getter for the wrong case returns a
+default value:
+
+``` java title="protobuf-java"
+String to =
+    switch (greeting.getAudienceCase()) {
+      case USER -> greeting.getUser();
+      case GROUP -> "#" + greeting.getGroup();
+      case AUDIENCE_NOT_SET -> "nobody";
+    };
+Instant sentAt =
+    greeting.hasSentAt()
+        ? Instant.ofEpochSecond(
+            greeting.getSentAt().getSeconds(), greeting.getSentAt().getNanos())
+        : null;
+```
+
+**The wire is the same.** The codec writes the same bytes as protobuf-java, checked against golden files
+on every build, so recordbuf and protobuf-java services talk to each other.
+[Coming from protobuf-java](guides/protobuf-java.md) covers running both side by side, and
+[Performance](reference/performance.md) compares their speed and memory use.
+
 ## Pick a capability
 
 Each feature page follows the same worked example, the [pet store]({{ repo_url }}/blob/main/samples/proto/petstore/v1/petstore.proto)
@@ -81,7 +124,7 @@ schema, from its `.proto` to the generated code and the app that uses it.
 
     ---
 
-    Constrain your records at the boundary (required, not blank, in range) without a validation library.
+    Write constraints in the `.proto`. The record enforces required values, and your `Validator` checks the rest.
 
     [:octicons-arrow-right-24: Validation](features/validation.md)
 
@@ -135,20 +178,17 @@ schema, from its `.proto` to the generated code and the app that uses it.
 
 </div>
 
-## Compared with protobuf-java
+## Is it a good fit?
 
-- **Records, not message classes.** Immutable `record`s with a builder, `name()` accessors, and
-  `@Nullable` where a field can be absent.
-- **Java types.** `Timestamp` is an `Instant`, `Duration` a `java.time.Duration`, and a `java_type`
-  string field a `UUID` or any type you register.
-- **Sealed oneofs.** A oneof is a sealed interface, so a `switch` over it is exhaustive.
-- **The same wire.** The codec writes the same bytes as protobuf-java, checked against golden files
-  on every build, so recordbuf and protobuf-java services talk to each other.
+recordbuf suits a Java service that wants its `.proto` messages as its own model, above all one that
+serves them in more than one format. It is not for you if you need:
 
-[Coming from protobuf-java](guides/protobuf-java.md) covers running both side by side.
-
-recordbuf is at `{{ maven_version }}`, before 1.0. Read the [release notes]({{ release_url }}) when
-you upgrade.
+- **A Java version before 25.** The generated records and the libraries need Java 25.
+- **Protobuf reflection.** The records have no descriptors or `DynamicMessage`, and extensions have no
+  Java API. You can generate protobuf-java's classes [beside the records](guides/protobuf-java.md) for that.
+- **Jackson 2.** The JSON support is for Jackson 3.
+- **A stable API.** recordbuf is at `{{ maven_version }}`, before 1.0. Read the
+  [release notes]({{ release_url }}) when you upgrade.
 
 ## Next steps
 

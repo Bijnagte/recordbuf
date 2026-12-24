@@ -14,7 +14,7 @@ Use the Gradle plugin when you build with Gradle, and the Maven plugin when you 
 
 ## What every setup needs
 
-1. **protoc** itself, ideally the managed one the build plugin downloads (the recipes pin `4.36.2`).
+1. **protoc** itself, ideally the managed one the build plugin downloads (the recipes pin `{{ protobuf_version }}`).
 2. **The recordbuf generator.** The Gradle and Maven plugins resolve it from Maven Central (`recordbuf-generator`, the thin jar). Every other setup runs it as an executable, which protoc needs: the per-platform zip from the GitHub release, with a bundled Java runtime.
 3. **The runtime libraries** on the compile classpath. See the table below.
 4. **`recordbuf_options.proto`**, if your `.proto` files use `recordbuf.*` options. The Gradle plugin, the Maven plugin and the command line provide it. With `protoc` directly, put the [`recordbuf-options`](../modules/index.md#recordbuf-options) jar's content on protoc's include path.

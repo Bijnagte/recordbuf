@@ -7,7 +7,7 @@ recordbuf replaces the protobuf-java **message classes** with Java records, and 
 
 ## What stays the same
 
-- **The wire.** The generated codec is byte-identical to protobuf-java 4.36.2. A record's `toByteArray()` can be read by a protobuf-java message of the same schema, and the other way around. A golden-file compatibility suite checks this on every build, together with a protobuf conformance mirror.
+- **The wire.** The generated codec is byte-identical to protobuf-java {{ protobuf_version }}. A record's `toByteArray()` can be read by a protobuf-java message of the same schema, and the other way around. A golden-file compatibility suite checks this on every build, together with a protobuf conformance mirror.
 - **The `.proto` files.** The schema is the single source of truth, as before. No change to field numbers or `package` is needed.
 - **protoc.** The plugin runs next to the built-in generators, so you can adopt it one `.proto` at a time.
 

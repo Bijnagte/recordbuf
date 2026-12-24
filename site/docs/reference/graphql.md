@@ -54,7 +54,7 @@ flowchart TB
   proto["pet.proto<br/>(recordbuf.graphql, ref and entity options)"] -->|"generator, graphql on"| sdl["pet.graphqls<br/>(object and input types, unions, edges, @key)"]
   proto --> wiring["PetGraphQlWiring<br/>(fetchers, type resolvers, edge and entity lookups)"]
   wiring --> rt["recordbuf-graphql runtime<br/>(RecordbufGraphQl, shared scalars, edge and entity helpers)"]
-  app["App<br/>Query and Subscription SDL, one batch loader per referenced type"] --> rt
+  app["App<br/>Query, Mutation and Subscription SDL, one batch loader per referenced type"] --> rt
   app --> engine
   sdl --> engine["graphql-java<br/>(+ Apollo federation when entities exist)"]
   rt --> engine

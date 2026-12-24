@@ -12,7 +12,7 @@ There are four pet store samples, one per framework: [Spring Boot]({{ repo_url }
 | Transports served | REST, gRPC, GraphQL | GraphQL only | REST, gRPC, GraphQL | REST, gRPC, GraphQL |
 | GraphQL path | Generated schema and wiring | Generated schema and wiring | Generated schema and wiring | SmallRye, code-first: the records are the GraphQL types, annotated from an annotated copy of the proto |
 | Subscriptions transport | Server-sent events | Server-sent events | graphql-ws on a WebSocket | graphql-ws on a WebSocket |
-| Native image | No | No | Yes (`nativeScenarioTest`) | Yes (`nativeScenarioTest`) |
+| Native image | No | No | Yes (`./gradlew nativeScenarioTest`) | Yes (`./mvnw verify -Pnative`) |
 | Notable glue | Spring for GraphQL builder customizer; gRPC services extend the generated base classes | A `DgsFederationResolver` over recordbuf's entity helpers; DataLoaders named after the record classes | Jackson databind, not Micronaut Serde; a `GraphQL` bean; Hibernate Validator used directly | A `JsonMapperBuilderCustomizer`; `@GrpcService` on the generated base classes; `@Query` on the view fields through `field_java_annotation`; the `kind` oneof input is flat, not `@oneOf` |
 
 The GraphQL schema and wiring come from the `graphql=on` [plugin parameter](../reference/graphql.md) in every sample except Quarkus, which does not use them. The Micronaut and Quarkus samples need a framework release that runs on Jackson 3, because recordbuf's JSON support is a Jackson 3 module.
