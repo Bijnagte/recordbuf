@@ -6,31 +6,60 @@ icon: material/cog
 Import `recordbuf_options.proto` to use these. The [`recordbuf-options`](../modules/index.md#recordbuf-options) jar ships it, and [build setup](../setup/index.md) shows how to put it on protoc's include path.
 Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recordbuf.java_interface)`.
 
+## All options
+
+**Turning output on and off**
+
+| Option | Scope | Effect |
+|---|---|---|
+| `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
+| `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
+| `avro_logical_types = true\|false` | file | Switches Avro logical types for the file's [format fields](#format-fields) (default: the `avro_logical_types` plugin parameter, else **on**). `false` opts out. See [Avro logical types](#avro-logical-types) |
+| `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |
+| `grpc = true\|false` | file | Generates gRPC stubs for the file's services (default: the `grpc` plugin parameter, else **on**). `false` opts out. See [gRPC stubs](grpc.md) |
+| `json_schema = true\|false` | file | Opts the file into the JSON Schema bridge (default: the `jsonschema` plugin parameter, else **off**). Needs the Jackson surface. See [JSON Schema bridge](json-schema.md) |
+
+**Java types**
+
 | Option | Scope | Effect |
 |---|---|---|
 | `java_interface` (repeated) | message | Adds `implements <fqn>` to the record |
 | `java_enum_interface` (repeated) | enum | Adds `implements <fqn>` to the enum |
-| `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
-| `avro_logical_types = true\|false` | file | Switches Avro logical types for the file's [format fields](#format-fields) (default: the `avro_logical_types` plugin parameter, else **on**). `false` opts out. See [Avro logical types](#avro-logical-types) |
-| `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
-| `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |
-| `grpc = true\|false` | file | Generates gRPC stubs for the file's services (default: the `grpc` plugin parameter, else **on**). `false` opts out. See [gRPC stubs](grpc.md) |
-| `json_schema = true\|false` | file | Opts the file into the JSON Schema bridge (default: the `jsonschema` plugin parameter, else **off**). Needs the Jackson surface. See [JSON Schema bridge](json-schema.md) |
-| `jackson_format = "json"\|"canonical"` | field | Renders a `Timestamp` / `Duration` as ISO-8601 (default) or in the proto3 JSON mapping |
-| `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field and its input field |
-| `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
 | `java_type = "<FQCN>"` | field | The record component becomes that Java type instead of `String` (a `string` field only). Wire, JSON and Avro stay string; conversion resolves through the format registry. See [Format fields](#format-fields) |
 | `key_java_type = "<FQCN>"` / `value_java_type = "<FQCN>"` | field (map) | The map's keys / values become that Java type instead of `String` (a `string` key / value only; set either or both). Same string-on-every-surface rule and registry as `java_type`. See [Format fields](#format-fields) |
+
+**JSON**
+
+| Option | Scope | Effect |
+|---|---|---|
+| `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
+| `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field and its input field |
+| `jackson_format = "json"\|"canonical"` | field | Renders a `Timestamp` / `Duration` as ISO-8601 (default) or in the proto3 JSON mapping |
+
+**Validation and views**
+
+| Option | Scope | Effect |
+|---|---|---|
 | `constraints = {...}` | field | Jakarta Bean Validation constraints: the record component carries the matching `jakarta.validation` annotations, and `not_null` is enforced at construction and decode. See [Validation](#validation) |
-| `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. The id field is a scalar id, or an [id view](graphql.md#id-views) field, singular or repeated. See [GraphQL bridge](graphql.md) |
-| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`, a scalar field or a `not_null` flattened [id view](graphql.md#id-views) field; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
 | `view = {}` / `view = {name: "<Interface>"}` | message | Declares the message a [view](#views): other messages can flatten it, and it gets a generated view interface (`<Message>View` by default, or `name`) |
 | `flatten = {}` | field | Flattens a singular view-typed field into its message (a composite). The view is required unless `{nullable: true}`. See [Views](#views) |
 | `view_naming = {prefix, suffix}` | file | The file's rule for naming the view interfaces it declares: `<prefix><Message><suffix>`. See [Naming the view interface](#naming-the-view-interface) |
+
+**GraphQL**
+
+| Option | Scope | Effect |
+|---|---|---|
 | `graphql_usage = RECORDBUF_GRAPHQL_DEFAULT\|OUTPUT\|INPUT\|BOTH` | message | Sets the GraphQL types of the message. Default: an object type, plus an input type when an input root reaches it. `INPUT` gives an input type only, `BOTH` gives both, and `OUTPUT` forbids input use. See [Input types](graphql.md#input-types) |
+| `ref = {type, edge, key}` | field (id) | Adds an edge field to another message, next to the id field. The id field is a scalar id, or an [id view](graphql.md#id-views) field, singular or repeated. See [GraphQL bridge](graphql.md) |
+| `entity = {key, resolvable}` | message | Makes the message a Federation v2 entity keyed on `key`, a scalar field or a `not_null` flattened [id view](graphql.md#id-views) field; `resolvable: false` marks a stub for an entity owned by another subgraph. See [GraphQL bridge](graphql.md) |
+
+**Your own annotations**
+
+| Option | Scope | Effect |
+|---|---|---|
 | `java_annotation = {type: "<FQCN>", element {...}}` (repeated) | message | Adds a Java annotation to the message's record. See [Adding your own annotations](#adding-your-own-annotations) |
-| `oneof_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | oneof | Adds a Java annotation to the oneof's sealed interface |
 | `field_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | field | Adds a Java annotation to the field's record component (not on a oneof member). On a view's field it also goes on the view interface method and every composite's flat accessor of it |
+| `oneof_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | oneof | Adds a Java annotation to the oneof's sealed interface |
 | `carrier_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | file | Adds a Java annotation to every synthetic carrier component of every record in the file: the oneof holders, `jsonExtras` and `unknownFields` |
 
 `json_oneof_values` is reserved: it is declared but not yet read.
@@ -79,17 +108,18 @@ shape.
 
 ### Flattening a field
 
-- `[(recordbuf.flatten) = {}]` goes on a singular message field whose type is a view. A repeated,
+| | `[(recordbuf.flatten) = {}]` | `[(recordbuf.flatten) = {nullable: true}]` |
+|---|---|---|
+| The view | required, as if it had `not_null`. Its component carries `@NotNull` and is never null | optional: null exactly when it is absent on the wire |
+| An absent view | a violation on decode and at construction | the flat accessors return null |
+| A present but empty view | kept | kept, and re-encodes as present |
+| The composite | implements the view's interface | does not implement it |
+
+How flat JSON reads an absent view is in [Generated output](generated-output.md#views). Combining `nullable` with
+`not_null` fails generation.
+
+- `flatten` goes on a singular message field whose type is a view. A repeated,
   map or oneof-member field, and a scalar, enum or well-known-type field, fails generation.
-- A flattened view is required: the field is `not_null` without writing
-  `(recordbuf.constraints) = {not_null: true}`. Its component is never null, an absent view is a
-  violation on decode and at construction, and the composite implements the view's interface. The
-  component carries `@NotNull`, like any `not_null` field. How flat JSON reads an absent view is in
-  [Generated output](generated-output.md#views).
-- `[(recordbuf.flatten) = {nullable: true}]` makes the view optional: it is null exactly when it is
-  absent on the wire, and its flat accessors then return null, so the composite does not implement
-  the view's interface. A present but empty view is kept, and re-encodes as present. Combining
-  `nullable` with `not_null` fails generation.
 - A composite implements a view's interface only when every flattened field on the path to it is
   required: a view that a nullable view requires is nullable in the composite too.
 - A composite may mix flattened views with fields of its own.
@@ -172,8 +202,21 @@ message Pet {
 }
 ```
 
-The record `Pet` gets `@Type` and `@Key(fields = @FieldSet("id"))`, its `id` component gets `@Id`, the
-sealed interface `Pet.Kind` gets `@Union`, and every carrier component gets `@Ignore`.
+The generated record has them beside recordbuf's own annotations, which are left out here:
+
+```java
+@Type
+@Key(fields = @FieldSet("id"))
+public record Pet(
+    @Id String id,
+    @Ignore Kind kind,
+    @Ignore Map<String, JsonNode> jsonExtras,
+    @Ignore UnknownFields unknownFields) {
+
+  @Union
+  public sealed interface Kind permits Kind.DogValue, Kind.CatValue { ... }
+}
+```
 
 An `element` without a `name` is the `value` element, and it is written without its name when it is
 the only element (`@FieldSet("id")`). Each element sets exactly one value, and the value names its
@@ -203,40 +246,49 @@ Java kind. Only validated names (type names, element names and enum constants) a
   annotation type: primitive and array class literals (`int.class`, `String[].class`) are not supported.
 - **Arrays.** Array items have no `name`, all items of an array are of one kind, and an array cannot
   hold an array. A one-item array is still written with braces.
-- **Placement.** `java_annotation` goes on the message's own record, not on its map-entry or oneof value
-  records. `oneof_java_annotation` goes on the oneof's sealed interface (`Pet.Kind`).
-  `field_java_annotation` goes on the field's record component, which Java also copies to the accessor,
-  field and canonical-constructor parameter where the annotation's `@Target` allows. A oneof member
-  cannot take it: annotate the oneof instead. On a field of a [view](#views), recordbuf also writes the
-  annotation on the view interface's method and on the flat accessor of every composite that flattens
-  the view, so the annotation's `@Target` must allow `METHOD`.
-- **Carriers.** The oneof holder component (`kind`, named `kind$` in Jackson), `jsonExtras` and
-  `unknownFields` are not proto fields. A framework that builds a schema from the canonical constructor
-  has to be told to skip them, and `@JsonIgnore` cannot target a parameter, so
-  `carrier_java_annotation` puts one annotation list on all of them, in every record of the file. A
-  framework that instead reads a public `@JsonCreator` (SmallRye GraphQL does, for an input type) finds
-  the record's `fromJson`, which has no carrier parameter: its parameters are the proto fields, each
-  oneof's discriminator and one parameter per oneof member.
+- **Placement:**
+
+    | Option | Goes on |
+    |---|---|
+    | `java_annotation` | the message's own record, not its map-entry or oneof value records |
+    | `oneof_java_annotation` | the oneof's sealed interface (`Pet.Kind`) |
+    | `field_java_annotation` | the field's record component, which Java also copies to the accessor, field and canonical-constructor parameter where the annotation's `@Target` allows. A oneof member cannot take it: annotate the oneof instead |
+    | `field_java_annotation` on a field of a [view](#views) | also the view interface's method and the flat accessor of every composite that flattens the view, so the annotation's `@Target` must allow `METHOD` |
+    | `carrier_java_annotation` | the oneof holder component (`kind`, named `kind$` in Jackson), `jsonExtras` and `unknownFields`, in every record of the file |
+
+- **Why carriers need their own option.** They are not proto fields, so a framework that builds a schema from
+  the canonical constructor has to be told to skip them, and `@JsonIgnore` cannot target a parameter. A
+  framework that instead reads a public `@JsonCreator` (SmallRye GraphQL does, for an input type) finds the
+  record's `fromJson`, which has no carrier parameter: its parameters are the proto fields, each oneof's
+  discriminator and one parameter per oneof member.
 - **Order.** Your annotations come after the ones recordbuf writes itself, in the order you declare
   them, and their elements keep the order you give. The Javadoc stays first.
-- **Imports.** Every type the annotation names is imported: the annotation type, nested annotation
-  types, class literals and enum types. A type is written fully qualified instead, and not imported,
-  when its import would change what a simple name means in the generated file: when another type the
-  file uses has the same simple name (then both are written fully qualified); when the file declares a
-  type with that simple name, such as the record itself, a nested message or enum, a oneof's sealed
-  interface or the record's `Builder`; or when it has the simple name of a `java.lang` type, such as
-  `String` or `Override`.
-- **Checks.** Generation fails, naming the option, where it is set, which of the option's values it is
-  (`value 2 (com.example.Key)`) and the part of the value at fault, when a type name is missing, is not
-  a canonical fully-qualified Java name, holds a `$` or a reserved word, or ends in a name a type cannot
-  have (`var`, `record`, `yield`, `sealed`, `permits`); when an element name or enum constant is not a
-  Java identifier; when a name holds a character Java ignores in identifiers, such as a zero-width space;
-  when two elements of one annotation share a name (remember that an unnamed element is `value`); when
-  an element sets no value; when an array item has a name, an array holds an array or its items are of
-  different kinds; when a `char` is not exactly one UTF-16 code unit; when a `float` or `double` is NaN
-  or infinite; or when an `enum` value lacks its type or constant. recordbuf does not check
-  that the annotation exists, that its elements and their types match, or that its target allows the
-  declaration: `javac` does.
+- **Imports.** Every type the annotation names is imported: the annotation type, nested annotation types,
+  class literals and enum types. A type is written fully qualified instead when its import would change what a
+  simple name means in the generated file:
+    - another type the file uses has the same simple name (then both are written fully qualified);
+    - the file declares a type with that simple name, such as the record itself, a nested message or enum, a
+      oneof's sealed interface or the record's `Builder`;
+    - it is the simple name of a `java.lang` type, such as `String` or `Override`.
+
+### What an annotation value must be
+
+Generation fails for these. The error names the option, where it is set, which of the option's values it is
+(`value 2 (com.example.Key)`) and the part of the value at fault:
+
+| Part | Fails when it |
+|---|---|
+| type name | is missing, is not a canonical fully-qualified Java name, holds a `$` or a reserved word, or ends in a name a type cannot have (`var`, `record`, `yield`, `sealed`, `permits`) |
+| element name, enum constant | is not a Java identifier |
+| any name | holds a character Java ignores in identifiers, such as a zero-width space |
+| element | sets no value, or shares its name with another element of the annotation (an unnamed element is `value`) |
+| `array` | has an item with a name, holds an array, or has items of different kinds |
+| `char` | is not exactly one UTF-16 code unit |
+| `float`, `double` | is NaN or infinite |
+| `enum` | lacks its type or constant |
+
+recordbuf does not check that the annotation exists, that its elements and their types match, or that its
+target allows the declaration: `javac` does.
 
 ## Format fields
 
@@ -262,6 +314,8 @@ Pet.builder().id(UUID.randomUUID()).build();   // the component is a UUID
   `recordbuf-runtime` ships `UUID` and `URI` formats and seeds the registry from
   `java.util.ServiceLoader`.
 
+### Your own format
+
 A custom format is one class implementing `Format<T>` — `type()`, `format(T)`, `parse(String)`
 (plus an optional constant `wireBytes` override for fixed-size forms):
 
@@ -286,7 +340,9 @@ Provide it either way:
 A type with no resolvable format fails loud when the generated code first asks the registry —
 generation itself succeeds, so a forgotten provider is a runtime error, not a codegen error.
 
-**Built-in types.** These JDK types work with no registration, and every `enum` does too. The
+### Built-in types
+
+These JDK types work with no registration, and every `enum` does too. The
 string is what travels on the wire, in JSON and in Avro:
 
 | Java type | String form | Notes |
@@ -345,7 +401,9 @@ The setting of the file that declares a root message applies to that message's w
 `avro_logical_types=off` to turn it off for the whole run. A format field is then a plain nullable string
 in Avro again. A file option overrides the plugin parameter either way.
 
-**Map keys and values.** A map field takes `key_java_type` and/or `value_java_type`, each naming a
+### Map keys and values
+
+A map field takes `key_java_type` and/or `value_java_type`, each naming a
 format type for that side; the map is then `Map<UUID, String>`, `Map<String, URI>` or
 `Map<UUID, URI>`:
 
@@ -408,29 +466,29 @@ An element takes the members a singular field of its type takes, except two: `no
 is always present) and `valid` (set it on the field, where it already cascades). A file that uses no
 constraint generates no Jakarta annotation.
 
-recordbuf never runs a `Validator`. Spring validates a `@Valid @RequestBody` itself; a gRPC service
-or any other host calls `Validator.validate` on the decoded record. What recordbuf does enforce, on
-every surface, is bad data it can see:
+### What recordbuf enforces
 
-- **Null is not a value.** A generated constructor (and so the builder) throws for a null on a
-  non-`@Nullable` component (a plain `string` or `bytes`) and for a missing `not_null` field. A field
-  that is merely absent still takes its proto3 default; only `not_null` makes absence an error, where
-  absence is observable (a message, a well-known type, an `optional` scalar, a oneof member, a JSON
-  null or missing property). A plain proto3 scalar is never flagged on the wire, where its absence is
+recordbuf never runs a `Validator`. Spring validates a `@Valid @RequestBody` itself; a gRPC service or any
+other host calls `Validator.validate` on the decoded record. What recordbuf does enforce, on every surface, is
+bad data it can see:
+
+| | Rejects | Reports | Paths use |
+|---|---|---|---|
+| Constructor and builder | a null on a non-`@Nullable` component (a plain `string` or `bytes`), a missing `not_null` field | all of them, in one exception | Java component names |
+| Wire decode | the same, and a `java_type` value that does not parse, in nested records too | all of them, up to `ViolationCollector.MAX_VIOLATIONS` (100), such as `owner.at`, `history[2].ref` or `byId[k].at` | Java component names |
+| JSON | the same, and values Jackson cannot bind | the first failure, because Jackson stops there. `JsonViolations.translate(e)` (recordbuf-json) turns it into the same exception | JSON property names, which the client sent |
+
+- **Absent is not null.** A field that is merely absent takes its proto3 default. Only `not_null` makes absence
+  an error, where absence is observable: a message, a well-known type, an `optional` scalar, a oneof member, a
+  JSON null or missing property. A plain proto3 scalar is never flagged on the wire, where its absence is
   invisible. Empty lists and maps are never a violation.
-- **Wire decode collects.** An unparseable `java_type` value, a nested record's violations and a
-  missing `not_null` field are thrown together, up to `ViolationCollector.MAX_VIOLATIONS` (100), with
-  property paths such as `owner.at`, `history[2].ref` or `byId[k].at`. Valid input allocates nothing for
-  this. Truncated or hostile input stays an `IOException` (`InvalidProtocolBufferException`), so it
-  can map to a different status. A known field number with an unexpected wire type is kept as an
-  unknown field, as protobuf-java does.
-- **JSON reports the first failure.** Jackson stops at the first error; pass it to
-  `JsonViolations.translate(e)` (recordbuf-json) to get the same exception with a JSON-property path.
-- **Paths use the names of their surface.** JSON paths use JSON property names, which the client sent;
-  wire decode, the constructor and a `Validator` use the Java component names. The two differ only for
-  a field with `json_name`.
-  An explicit JSON `null` on an unconstrained field still means the proto3 default, as the proto3 JSON
+- **An explicit JSON `null`** on an unconstrained field still means the proto3 default, as the proto3 JSON
   mapping requires.
+- **Malformed bytes are not violations.** Truncated or hostile input stays an `IOException`
+  (`InvalidProtocolBufferException`), so it can map to a different status. A known field number with an
+  unexpected wire type is kept as an unknown field, as protobuf-java does.
+- **Valid input** allocates nothing for any of this.
+- **Java and JSON names** differ only for a field with `json_name`.
 
 Every one of these is a `jakarta.validation.ConstraintViolationException` (the runtime's
 `RecordViolationException`), the type a `Validator` result is reported as, so one handler serves

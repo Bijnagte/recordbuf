@@ -148,14 +148,34 @@ Settings live in a `recordbuf` block. The ones in the block itself apply to ever
     }
     ```
 
-- **Typed properties.** Each [plugin parameter](../reference/plugin-parameters.md) with a switch or a value has a property of the same meaning: `avro`, `avroLogicalTypes`, `avroMode`, `protoMode`, `graphql`, `graphqlPlainTypes`, `grpc`, `jsonSchema`, `jsonSchemaVersion`, `micronautSerde`, `nativeImage`, `packageSuffix`, `viewPrefix` and `viewSuffix`. Switches take `true` and `false`, not `on` and `off`. A property you do not set passes nothing, so the generator's own default applies. The [parameter table](../reference/plugin-parameters.md) names the property for each parameter.
-- **`option("key=value")`.** Passes a plugin parameter as it is written in the table, for any parameter the typed properties do not cover. A raw option wins over a typed property with the same key, and a source set's own options win over the project-wide ones.
-- **`protoMode`.** `direct` (the default), `native` or `both`. `both` also writes protoc's built-in Java classes for your protos and a nested `Interop` converter per message, for the [protobuf-java interop](../guides/protobuf-java.md); `native` writes those without the recordbuf codec. When unset, `native` and `both` default `packageSuffix` to `.rec` so the records and those classes do not share a package.
-- **`avroMode`.** `direct` (the default) or `native`: Avro wrappers, or Avro's own `SpecificCompiler` classes plus converters.
-- **`srcDir(...)` and `setSrcDirs(...)`.** A source set's protos default to `src/<sourceSet>/proto`. Each directory is an import root. A directory that does not exist is skipped.
-- **`protocVersion`.** The `protoc` the plugin runs, as `recordbuf { protocVersion = "..." }`. It defaults to the protobuf version this plugin release was built with. With `protoMode` `native` or `both`, set it to match an older protobuf-java on your classpath; see [protobuf-java versions](../guides/protobuf-java.md#protobuf-java-versions).
-- **Include-only protos.** To import protos you do not want to generate, add a directory with `include(...)` inside a source set, or put a dependency on the source set's import configuration: `recordbufImport` for `main` and `<sourceSet>RecordbufImport` (`testRecordbufImport`) for the others. A jar on it has its `.proto` files extracted and put on the include path.
-- **A different generator or `protoc`.** The plugin resolves the `recordbuf-generator` that matches its own version and the `protoc` executable for the build machine's platform. Declaring a dependency on `recordbufGenerator` or `recordbufProtoc` replaces the default: a generator version of your own, a project dependency, or a `protoc` you installed.
+**Generator settings** go in the block itself or in a source set. Every [plugin parameter](../reference/plugin-parameters.md) with a switch or a value has a typed property; that table names it and gives its default. Switches take `true` and `false`, not `on` and `off`. A property you do not set passes nothing, so the generator's own default applies. The two that change what else is generated:
+
+| Property | Values | Effect |
+|---|---|---|
+| `protoMode` | `direct` (default) | records with the recordbuf codec |
+| | `native` | records, protoc's built-in Java classes and a nested `Interop` converter per message, without the recordbuf codec |
+| | `both` | everything: use it for the [protobuf-java interop](../guides/protobuf-java.md) |
+| `avroMode` | `direct` (default) | Avro wrappers |
+| | `native` | Avro's own `SpecificCompiler` classes plus converters |
+
+When `packageSuffix` is unset, `protoMode` `native` and `both` default it to `.rec`, so the records and protoc's classes do not share a package.
+
+**Build settings:**
+
+| Setting | Where | Default | Effect |
+|---|---|---|---|
+| `option("key=value")` | block or source set | | Passes a plugin parameter as the table writes it, for one without a typed property. It wins over a typed property with the same key, and a source set's own options win over the project-wide ones |
+| `srcDir(...)`, `setSrcDirs(...)` | source set | `src/<sourceSet>/proto` | Adds or replaces proto directories. Each is an import root. One that does not exist is skipped |
+| `include(...)` | source set | | A directory of protos to import but not generate |
+| `protocVersion` | block | the protobuf version this plugin release was built with | The `protoc` to run. With `protoMode` `native` or `both`, set it to match an older protobuf-java on your classpath; see [protobuf-java versions](../guides/protobuf-java.md#protobuf-java-versions) |
+
+**Dependencies** on the plugin's own configurations:
+
+| Configuration | Default | Effect |
+|---|---|---|
+| `recordbufImport` for `main`, `<sourceSet>RecordbufImport` (`testRecordbufImport`) for the others | | Protos to import but not generate. A jar has its `.proto` files extracted and put on the include path |
+| `recordbufGenerator` | the `recordbuf-generator` that matches the plugin's version | Another generator version, or a project |
+| `recordbufProtoc` | the `protoc` for the build machine's platform | A `protoc` you installed |
 
 === "Kotlin DSL"
 

@@ -158,7 +158,7 @@ schema, from its `.proto` to the generated code and the app that uses it.
 
     Server base classes and client stubs for each `service`, with the records as the messages.
 
-    [:octicons-arrow-right-24: gRPC stubs](reference/grpc.md)
+    [:octicons-arrow-right-24: gRPC](features/grpc.md)
 
 -   :material-layers-triple-outline:{ .lg .middle } __Views and composition__
 

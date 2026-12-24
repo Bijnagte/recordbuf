@@ -24,7 +24,7 @@ The path is the file's Java package (with any `package_suffix`) and its stem, so
 - the value record of each oneof case that is not a message or enum of its own, and
 - the entry record of each map field.
 
-When the Avro bridge is on for the file, it also registers each generated Avro wrapper (and the carrier classes for the shared unknown-field, oneof-value, map-entry and dynamic well-known-type records) with its constructors and its `MODEL$` and `SCHEMA$` fields. In [native mode](bindings.md#native-mode) the same is done for the `SpecificCompiler` classes, with constructors only.
+When the Avro bridge is on for the file, it also registers each generated Avro wrapper (and the carrier classes for the shared unknown-field, oneof-value, map-entry and dynamic well-known-type records) with its constructors and its `MODEL$` and `SCHEMA$` fields. In [native mode](avro.md#native-mode) the same is done for the `SpecificCompiler` classes, with constructors only.
 
 `native-image.properties` is written only when the Avro bridge is on. Each wrapper and carrier builds its Avro model, and a native-mode class a `SpecificDatumReader`, in its static initializer, and GraalVM would run that initializer while it builds the image, which fails on the reader's build-time thread. The file therefore carries `--initialize-at-run-time` for each of those classes, by its class name (not its package, which would also reach every subpackage and every other class in it).
 

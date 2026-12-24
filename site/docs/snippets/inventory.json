@@ -40,5 +40,15 @@
   "tutorial/greeting.proto": "src/test/proto/tutorial/v1/greeting.proto",
   "index/LandingPageExamplesTest.java": "src/test/java/io/github/bijnagte/petstore/LandingPageExamplesTest.java",
   "index/Greeting.java": "src/test/resources/docs/landing/Greeting.java",
-  "index/greeting.json": "src/test/resources/docs/landing/greeting.json"
+  "index/greeting.json": "src/test/resources/docs/landing/greeting.json",
+  "grpc/petstore.proto": "../proto/petstore/v1/petstore.proto",
+  "grpc/PetGrpcService.java": "src/main/java/io/github/bijnagte/petstore/grpc/PetGrpcService.java",
+  "grpc/GrpcCalls.java": "src/main/java/io/github/bijnagte/petstore/grpc/GrpcCalls.java",
+  "grpc/GrpcApiTest.java": "src/test/java/io/github/bijnagte/petstore/grpc/GrpcApiTest.java",
+  "guides-petstore/RecordbufDgsWiring.java": "../petstore-dgs/src/main/java/io/github/bijnagte/petstore/graphql/RecordbufDgsWiring.java",
+  "guides-petstore/MicronautJsonConfig.java": "../petstore-micronaut/src/main/java/io/github/bijnagte/petstore/config/JsonConfig.java",
+  "guides-petstore/MicronautGraphQlConfig.java": "../petstore-micronaut/src/main/java/io/github/bijnagte/petstore/graphql/GraphQlConfig.java",
+  "guides-petstore/QuarkusJsonConfig.java": "../petstore-quarkus/src/main/java/io/github/bijnagte/petstore/config/JsonConfig.java",
+  "guides-petstore/quarkus-petstore.proto": "../petstore-quarkus/src/main/recordbuf-proto/petstore/v1/petstore.proto",
+  "guides-petstore/PetGraphQlApi.java": "../petstore-quarkus/src/main/java/io/github/bijnagte/petstore/graphql/PetGraphQlApi.java"
 }

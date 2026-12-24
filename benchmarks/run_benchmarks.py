@@ -248,12 +248,17 @@ SECTIONS = [
 ]
 
 
-def charts(scores):
+def headline(scores):
+    """The first section's speed charts, which the docs page opens with."""
+    return charts(scores, SECTIONS[:1], [SPEED]).split("\n\n", 2)[2]
+
+
+def charts(scores, sections=SECTIONS, metrics=(SPEED, MEMORY)):
     """Speed and allocation as multiples of the alternative a user would otherwise pick."""
     out = []
-    for heading, explanation, baseline, prefix, directions in SECTIONS:
+    for heading, explanation, baseline, prefix, directions in sections:
         out += [f"### {heading}", explanation]
-        for metric, reading in [SPEED, MEMORY]:
+        for metric, reading in metrics:
             what = "speed" if metric == 0 else "memory allocated"
             for direction, ours, theirs in directions:
                 values = ratios(scores, prefix, ours, theirs, metric)
@@ -339,7 +344,9 @@ def report():
         f"{run['primaryMetric']['score']:.0f} +- {float(run['primaryMetric']['scoreError']):.0f} ops/s"
         for run in runs
     )
-    page = replace_region(PAGE.read_text(), "benchmarks-summary", graphs + "\n\n" + head)
+    page = replace_region(PAGE.read_text(), "benchmarks-summary", headline(scores) + "\n\n" + head)
+    memory = charts(scores, SECTIONS[:1], [MEMORY])
+    page = replace_region(page, "benchmarks-charts", memory + "\n\n" + charts(scores, SECTIONS[1:]))
     page = replace_region(page, "benchmarks-tables", env + "\n\n" + body)
     RESULTS.write_text(
         "# Workload benchmarks\n\nWritten by `python3 benchmarks/run_benchmarks.py`.\n\n"

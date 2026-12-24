@@ -9,15 +9,11 @@ options, and measure your own messages before relying on an absolute number.
 
 ## Summary
 
-Each chart shows one path as a multiple of the alternative, with a line at 1.0 where the two are
-equal. For speed a longer bar is better. For memory allocated a shorter bar is better. The table at
-the end gives the protobuf speed multiples as numbers.
+How many times protobuf-java's speed the generated codec reaches, with a line at 1.0 where the two are equal. A
+longer bar is better, and the table has the same multiples as numbers. [More charts](#more-charts) compare the
+memory use, the path through protobuf-java classes, and Avro.
 
 <!-- benchmarks-summary:start -->
-
-### recordbuf against protobuf-java
-
-The generated codec compared with protobuf-java encoding and decoding its own classes.
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
@@ -38,6 +34,74 @@ xychart-beta horizontal
     bar [1.32, 1.73, 1.21, 1.14, 1.02, 1.10, 1.48, 1.37]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
+
+| Message | Protobuf bytes | Encode | Decode |
+| --- | ---: | ---: | ---: |
+| Small (3 fields) | - | 4.31x | 1.32x |
+| Conformance (all field types) | - | 1.40x | 1.73x |
+| Order, small | 228 | 1.71x | 1.21x |
+| Order, large | 5152 | 1.04x | 1.14x |
+| Event, small | 101 | 0.88x | 1.02x |
+| Event, large | 3754 | 1.51x | 1.10x |
+| Config, small | 132 | 1.01x | 1.48x |
+| Config, large | 19702 | 1.69x | 1.37x |
+
+<!-- benchmarks-summary:end -->
+
+## What is measured
+
+| Message | Shape |
+| --- | --- |
+| Small | an `int32`, a string and three repeated strings |
+| Conformance | protobuf's `TestAllTypesProto3` schema with five fields set |
+| Order | a wide message: nested customer and addresses, line items, a metadata map, timestamps |
+| Event | a UUID id, a timestamp, an enum, a `oneof` payload and a tags map |
+| Config | a recursive tree of maps and enums |
+
+Every compared path encodes the same values, and each benchmark checks before it runs that they
+produce the same bytes.
+
+**protobuf-java and reused instances.** A protobuf-java message remembers its serialized size after
+the first encode, so encoding the same instance again skips that work. A service usually encodes a
+message once, so the comparison clears the remembered size before each encode. The reused-instance
+column in the tables shows the number without that step: it is the case to look at if you encode one
+message many times.
+
+**Avro.** *Wrapper* is the generated `<Record>Avro` class (the default). *Converter* copies the
+record into Avro's generated class and writes that (`avro_mode=native`). *Native* writes a prebuilt
+Avro object, with no record involved.
+
+## Targets
+
+- Protobuf: at least protobuf-java's throughput, faster than converting through protobuf-java, and
+  no more than 20% more memory allocated.
+- Avro encode: the wrapper closes at least 80% of the gap from the converter to native.
+- Avro decode: the wrapper is at least 1.25x the converter.
+
+The tables mark where a target is missed.
+
+## Slower cases
+
+The messages above do not cover these, where recordbuf is behind protobuf-java. The figures are from
+short exploratory runs, so read them as rough.
+
+- **`google.protobuf.Any` with a payload of your own message type**, at about 0.4x for encode and
+  decode. The record holds the payload as base64 text in a Jackson node, so that it prints as JSON
+  and compares equal however it was read. protobuf-java keeps the raw bytes. An `Any` holding a
+  `Struct`, `Value` or `ListValue` is kept as a node tree and does not pay this.
+- **Long lists of numbers, enums or booleans**, at about 0.4x to 0.7x for decode. A record holds a
+  `List<Integer>` and the like, so each value is boxed, where protobuf-java keeps primitive arrays.
+
+## More charts
+
+Each chart shows one path as a multiple of the alternative. For speed a longer bar is better. For memory
+allocated a shorter bar is better.
+
+<!-- benchmarks-charts:start -->
+
+### recordbuf against protobuf-java
+
+The generated codec compared with protobuf-java encoding and decoding its own classes.
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#009688, #616161"}}}}%%
@@ -147,62 +211,7 @@ xychart-beta horizontal
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
-| Message | Protobuf bytes | Encode | Decode |
-| --- | ---: | ---: | ---: |
-| Small (3 fields) | - | 4.31x | 1.32x |
-| Conformance (all field types) | - | 1.40x | 1.73x |
-| Order, small | 228 | 1.71x | 1.21x |
-| Order, large | 5152 | 1.04x | 1.14x |
-| Event, small | 101 | 0.88x | 1.02x |
-| Event, large | 3754 | 1.51x | 1.10x |
-| Config, small | 132 | 1.01x | 1.48x |
-| Config, large | 19702 | 1.69x | 1.37x |
-
-<!-- benchmarks-summary:end -->
-
-## What is measured
-
-| Message | Shape |
-| --- | --- |
-| Small | an `int32`, a string and three repeated strings |
-| Conformance | protobuf's `TestAllTypesProto3` schema with five fields set |
-| Order | a wide message: nested customer and addresses, line items, a metadata map, timestamps |
-| Event | a UUID id, a timestamp, an enum, a `oneof` payload and a tags map |
-| Config | a recursive tree of maps and enums |
-
-Every compared path encodes the same values, and each benchmark checks before it runs that they
-produce the same bytes.
-
-**protobuf-java and reused instances.** A protobuf-java message remembers its serialized size after
-the first encode, so encoding the same instance again skips that work. A service usually encodes a
-message once, so the comparison clears the remembered size before each encode. The reused-instance
-column in the tables shows the number without that step: it is the case to look at if you encode one
-message many times.
-
-**Avro.** *Wrapper* is the generated `<Record>Avro` class (the default). *Converter* copies the
-record into Avro's generated class and writes that (`avro_mode=native`). *Native* writes a prebuilt
-Avro object, with no record involved.
-
-## Targets
-
-- Protobuf: at least protobuf-java's throughput, faster than converting through protobuf-java, and
-  no more than 20% more memory allocated.
-- Avro encode: the wrapper closes at least 80% of the gap from the converter to native.
-- Avro decode: the wrapper is at least 1.25x the converter.
-
-The tables mark where a target is missed.
-
-## Slower cases
-
-The messages above do not cover these, where recordbuf is behind protobuf-java. The figures are from
-short exploratory runs, so read them as rough.
-
-- **`google.protobuf.Any` with a payload of your own message type**, at about 0.4x for encode and
-  decode. The record holds the payload as base64 text in a Jackson node, so that it prints as JSON
-  and compares equal however it was read. protobuf-java keeps the raw bytes. An `Any` holding a
-  `Struct`, `Value` or `ListValue` is kept as a node tree and does not pay this.
-- **Long lists of numbers, enums or booleans**, at about 0.4x to 0.7x for decode. A record holds a
-  `List<Integer>` and the like, so each value is boxed, where protobuf-java keeps primitive arrays.
+<!-- benchmarks-charts:end -->
 
 ## Results
 

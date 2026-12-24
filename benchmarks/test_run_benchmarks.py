@@ -44,6 +44,17 @@ class ReportTest(unittest.TestCase):
         self.assertIn("bar [2.00, 0.50]", chart)
         self.assertIn("line [1.00, 1.00]", chart)
 
+    def test_headline_is_the_protobuf_speed_charts_only(self):
+        scores = {
+            (name, method, size): score(1)
+            for _, name, size in bench.ROWS
+            for method in ["encode", "decode", "protoEncodeUncached", "protoDecode"]
+        }
+        headline = bench.headline(scores)
+        self.assertEqual(2, headline.count("```mermaid"))
+        self.assertTrue(headline.startswith("```mermaid"))
+        self.assertNotIn("memory", headline)
+
     def test_missing_result_is_an_error(self):
         with self.assertRaises(SystemExit):
             bench.get({}, "Order", "encode", "small")

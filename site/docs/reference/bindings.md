@@ -3,97 +3,43 @@ icon: material/link
 ---
 #:material-link: Bindings
 
-- **Protobuf wire.** Always on. The codec is byte-identical to protobuf-java {{ protobuf_version }}, and
-  `runtime.ProtobufMarshaller` adapts any record to a gRPC-style marshaller.
-- **gRPC.** Default on for files that declare a `service`. Each service gets a `<Service>Grpc`
-  class (server base class, blocking and async stubs) over the records, served by
-  `recordbuf-grpc`. See [gRPC stubs](grpc.md).
-- **protobuf-java interop.** Generated for every message when `proto_mode` is `native` or `both`. `Sub.Interop.from(x)` / `Sub.Interop.to(r)`
-  convert field by field, including oneofs.
-- **Avro.** Default on. For each message it emits a `.avsc` schema and a generated **wrapper**,
-  `SubAvro`, in the message's proto package: a specific record that wraps the record and writes and
-  reads it directly on Avro's encoder and decoder. The Avro output is a *structural* mapping: maps,
-  oneofs (unions), nested messages, enums and `uint64` map structurally, and the unknown-field carrier
-  travels as an `unknownFields` array, so unknown fields survive an Avro round trip. See
-  [Avro wrappers](#avro-wrappers) below, and [Avro](../features/avro.md) for a walkthrough.
-- **JSON (Jackson 3).** Default on. Adds `@JsonProperty` wire names, keeps unknown JSON properties
-  in a `jsonExtras` map (JSON only: never written to the wire), flattens oneofs with a `<oneofName>` discriminator, and
-  (de)serializes temporal fields per `jackson_format`. Generated records need no module
-  registration (each field carries its own (de)serializer annotations): use a plain `JsonMapper`.
-  Your own classes holding `Bytes`, `FieldMask` or `Empty` need
-  `JsonMapper.builder().findAndAddModules()` (Jackson 3 discovery is opt-in) or `addModule(new
-  RecordbufJsonModule())`. A `FieldMask` is a JSON array of lowerCamel paths, and
-  `JsonFieldMaskFilter` projects a JSON tree onto a mask. [JSON](../features/json.md) shows the
-  generated surface and the JSON it produces.
+What each format adds to a record, and where its rules are.
 
-- **GraphQL.** Off by default. For each enabled file it emits a `.graphqls` schema and a wiring class for graphql-java, served by `recordbuf-graphql`. It needs the Jackson surface. See [GraphQL bridge](graphql.md).
+| Format | Generated | Default | Runtime | Rules |
+|---|---|---|---|---|
+| Protobuf wire | a codec in each record | always | `recordbuf-runtime` | [Generated output](generated-output.md) |
+| protobuf-java interop | an `Interop` converter in each record | off: `proto_mode` `native` or `both` | `recordbuf-runtime` | [Coming from protobuf-java](../guides/protobuf-java.md) |
+| JSON | Jackson 3 annotations on the record | on | `recordbuf-json` | [below](#json) |
+| JSON Schema | a `.schema.json` per file | off | none | [JSON Schema bridge](json-schema.md) |
+| Avro | a `.avsc` schema and an `<Name>Avro` wrapper per message | on | `recordbuf-avro` | [Avro wrappers](avro.md) |
+| GraphQL | a `.graphqls` schema and a wiring class per file | off | `recordbuf-graphql` | [GraphQL bridge](graphql.md) |
+| gRPC | a `<Service>Grpc` class per service: server base class, blocking and async stubs | on, for a file with a `service` | `recordbuf-grpc` | [gRPC stubs](grpc.md) |
 
-## Avro wrappers
+The [plugin parameters](plugin-parameters.md) turn a format on or off for a run, and the
+[file options](options.md) for one file. GraphQL and JSON Schema need the Jackson surface.
 
-With the Avro bridge on (the default), each message gets `<protoPackage>.<Name>Avro`, named exactly as
-its Avro schema names the record. It extends `bijnagte.recordbuf.avro.wrapper.RecordWrapper`, which
-extends Avro's `SpecificRecordBase`, and the generated record itself gains nothing Avro-specific.
+## What each format keeps
+
+| | Protobuf wire | JSON | Avro |
+|---|---|---|---|
+| Shape | protobuf's | flat: a oneof is a `<oneofName>` discriminator and its member, and views are flattened | structural: nested records, a oneof is a union |
+| Wire fields the schema does not know | kept in `unknownFields` | not written | kept, as an `unknownFields` array |
+| JSON properties the schema does not know | not written | kept in `jsonExtras` | not written |
+
+The codec is byte-identical to protobuf-java {{ protobuf_version }}, and `runtime.ProtobufMarshaller` adapts any record to a
+gRPC-style marshaller.
+
+## JSON
+
+[JSON](../features/json.md) shows the generated surface and the JSON it produces. The rules:
+
+- **Names.** Each component has a `@JsonProperty` with its JSON name.
+- **Temporal fields** are written as `jackson_format` says: ISO-8601, or the proto3 JSON form.
+- **`FieldMask`** is a JSON array of lowerCamel paths, and `JsonFieldMaskFilter` projects a JSON tree onto a mask.
+- **No module for generated records.** Each field carries its own serializer annotations, so a plain
+  `JsonMapper` works. Your own classes holding `Bytes`, `FieldMask` or `Empty` need the module:
 
 ```java
-SubAvro avro = SubAvro.of(sub);                 // wrap a record
-Sub back = avro.record();                       // unwrap it
-
-ByteBuffer bytes = avro.toByteBuffer();         // single-object encoding
-Sub decoded = SubAvro.fromByteBuffer(bytes).record();
-
-SubAvro.getEncoder();                           // the BinaryMessageEncoder and
-SubAvro.getDecoder();                           // BinaryMessageDecoder for this class
-SubAvro.createDecoder(schemaStore);             // a decoder that finds writer schemas in a SchemaStore
-Schema schema = SubAvro.getClassSchema();
+JsonMapper mapper = JsonMapper.builder().addModule(new RecordbufJsonModule()).build();
+// or .findAndAddModules(), since Jackson 3 discovers modules only when asked
 ```
-
-A wrapper works anywhere Avro takes a specific record: `SpecificDatumWriter`, `SpecificDatumReader`,
-`DataFileWriter` and `DataFileReader`, and the Confluent and Apicurio serdes. Its schema, record names
-and namespaces are the ones the earlier `SpecificCompiler` classes had, so the bytes (single-object
-encoding included, whose header holds the schema's fingerprint) are identical to what those classes
-wrote.
-
-**Fast path.** Each wrapper has its own Avro model with custom coders on. A writer or reader built from
-the class (`new SpecificDatumWriter<>(SubAvro.class)`, or from its schema, the way the serdes do) takes
-that model, so the wrapper writes the record straight to the encoder and reads straight into the
-record's builder, with no intermediate copy. Code that uses Avro's default model, such as
-`SpecificData.get()`, takes the indexed `get` and `put` path instead, which produces the same bytes.
-
-**Shared records.** Records that are not messages (the unknown-field entry, the oneof value record,
-the dynamic well-known-type envelope, map pair entries, and the `bijnagte.recordbuf.avro.wkt`
-`Duration` and `Empty`) get small generated carrier classes, so Avro can find them by name. You never
-use one directly.
-
-**Trusting the package.** Avro refuses to instantiate a class it was not told to trust. Trust the
-proto package, which is the Avro namespace and the package the wrappers and carriers are generated
-into: not the `java_package` and not the `package_suffix` package (`.rec` by default), which hold the
-records. Also trust `bijnagte.recordbuf.avro.wkt` if you use `Duration` or `Empty`, with
-`-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<package>[,<package>]` or `ClassSecurityValidator.setGlobal(...)`.
-This is the same requirement the earlier classes had.
-
-**Cross-package graphs.** A message may refer to a message from another proto package: the wrappers of
-both packages are generated. A graph that cannot be mapped fails generation with an error naming the
-file and the message, instead of silently producing no Avro output. A oneof with two cases of the same
-message type gets a dedicated value record for that oneof.
-
-### Native mode
-
-`avro_mode=native` (plugin parameter; `--avro-mode native` on the [command line](../setup/cli.md);
-`avroMode = "native"` in the [Gradle plugin](../setup/gradle.md)) switches the whole run to Avro's own
-classes: the `SpecificCompiler` output `SubAvro`, plus a `SubAvroConverter` (`toRecord` /
-`fromRecord`) next to the record. The wire output is identical. The switch is run-wide and has no file
-option, because a wrapper and a native class would claim the same name; the per-file `avro` option
-still turns the bridge on or off. See [Plugin parameters](plugin-parameters.md).
-
-### Migrating from the converters
-
-| Before | Now |
-|---|---|
-| `SubAvroConverter.fromRecord(r)` | `SubAvro.of(r)` |
-| `SubAvroConverter.toRecord(a)` | `a.record()` |
-| `a.toByteBuffer()`, `SubAvro.fromByteBuffer(b)` | the same calls, on the wrapper |
-
-Or set `avroMode = "native"` to keep the previous classes and converters.
-
-Throughput of the wrappers against the converter path and native Avro classes is recorded in
-[`benchmarks/results/avro-wrappers.md`]({{ repo_url }}/blob/main/benchmarks/results/avro-wrappers{{ ".md" }}).
