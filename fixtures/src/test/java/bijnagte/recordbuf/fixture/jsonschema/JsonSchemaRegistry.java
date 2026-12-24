@@ -21,6 +21,9 @@ import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -111,31 +114,67 @@ final class JsonSchemaRegistry {
   }
 
   /**
-   * The schema of the message or enum a generated record class stands for.
+   * The output definition of the message a generated record class stands for: what the record
+   * writes.
    *
    * @throws IllegalStateException when no schema, or more than one, names the class
    */
-  Schema forRecord(Class<?> recordType) {
+  Schema outputOf(Class<?> recordType) {
+    return validator.getSchema(SchemaLocation.of("classpath:" + locate(recordType, "").orElseThrow()));
+  }
+
+  /** The input definition of the message: what the record reads. Empty when it is no input. */
+  Optional<Schema> inputOf(Class<?> recordType) {
+    return locate(recordType, "Input")
+        .map(location -> validator.getSchema(SchemaLocation.of("classpath:" + location)));
+  }
+
+  /** The names of the properties that the output definition always has, those of its views too. */
+  Set<String> requiredOutput(Class<?> recordType) {
+    Set<String> names = new TreeSet<>();
+    addRequired(locate(recordType, "").orElseThrow(), names);
+    return names;
+  }
+
+  private void addRequired(String location, Set<String> names) {
+    int hash = location.indexOf('#');
+    String path = location.substring(0, hash);
+    JsonNode definition = document(path).at(location.substring(hash + 1));
+    definition.path("required").forEach(name -> names.add(name.asString()));
+    for (JsonNode part : definition.path("allOf")) {
+      if (part.has("$ref")) {
+        addRequired(resolve(path, part.path("$ref").asString()), names);
+      }
+    }
+  }
+
+  /** The location {@code ref} points at, from the document at {@code path}. */
+  private static String resolve(String path, String ref) {
+    return ref.startsWith("#") ? path + ref : URI.create(path).resolve(ref).toString();
+  }
+
+  /** The {@code <path>#/$defs/<name>} of a record class's definition, with a name suffix. */
+  private Optional<String> locate(Class<?> recordType, String suffix) {
     String pkg = recordType.getPackageName();
     String dir = ROOT + "/" + pkg.replace('.', '/') + "/";
     String name = recordType.getName().substring(pkg.length() + 1).replace('$', '.');
-    // A definition has the proto name, which may start with a lower-case letter.
-    String protoName = Character.toLowerCase(name.charAt(0)) + name.substring(1);
     List<String> found = new ArrayList<>();
-    for (Map.Entry<String, JsonNode> entry : documents.entrySet()) {
-      String path = entry.getKey();
-      boolean sameDirectory = path.startsWith(dir) && path.indexOf('/', dir.length()) < 0;
-      for (String definition : List.of(name, protoName)) {
-        if (sameDirectory && entry.getValue().path("$defs").has(definition)) {
-          found.add("classpath:" + path + "#/$defs/" + definition);
-        }
-      }
-    }
-    if (found.size() != 1) {
+    documents.forEach(
+        (path, document) -> {
+          if (path.startsWith(dir) && path.indexOf('/', dir.length()) < 0) {
+            for (String definition : document.path("$defs").propertyNames()) {
+              // A definition has the proto name, whose parts may start with a lower-case letter.
+              if (definition.equalsIgnoreCase(name + suffix)) {
+                found.add(path + "#/$defs/" + definition);
+              }
+            }
+          }
+        });
+    if (found.size() > 1 || (found.isEmpty() && suffix.isEmpty())) {
       throw new IllegalStateException(
           "expected exactly one schema holding " + name + " under " + dir + " but found " + found);
     }
-    return validator.getSchema(SchemaLocation.of(found.get(0)));
+    return found.stream().findFirst();
   }
 
   /** The validation messages for {@code json}, one per error, each prefixed by its location. */

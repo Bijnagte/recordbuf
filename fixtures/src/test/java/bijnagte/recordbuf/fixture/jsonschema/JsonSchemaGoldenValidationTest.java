@@ -1,5 +1,8 @@
 package bijnagte.recordbuf.fixture.jsonschema;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
@@ -15,11 +18,16 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The JSON the fixture records produce validates against their generated schemas: the frozen
- * Jackson goldens (R11) and the live output of the built records (R12). A case whose Jackson
+ * The JSON the fixture records produce, frozen in the Jackson goldens and live, validates against
+ * their output definitions, and against their input definitions, because a record reads what it
+ * writes. A case whose Jackson
  * outcome is not applicable (a record generated with the Jackson surface off) has no schema and is
  * skipped.
  *
@@ -30,6 +38,7 @@ class JsonSchemaGoldenValidationTest {
 
   private static final JsonSchemaRegistry SCHEMAS = JsonSchemaRegistry.instance();
   private static final GoldenStore STORE = GoldenStore.classpath();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   @TestFactory
   Stream<DynamicNode> jacksonOutputValidatesAgainstTheGeneratedSchema() {
@@ -50,14 +59,15 @@ class JsonSchemaGoldenValidationTest {
                 () -> {
                   String golden =
                       STORE.loadText(goldenCase.family(), goldenCase.name(), "jackson.json");
-                  assertValid(SCHEMAS.forRecord(goldenCase.record().getClass()), golden, label);
+                  assertValid(goldenCase.record().getClass(), golden, label);
+                  assertRequiredIsStrict(goldenCase.record().getClass(), golden, label);
                 }));
         nodes.add(
             DynamicTest.dynamicTest(
                 label + " live",
                 () ->
                     assertValid(
-                        SCHEMAS.forRecord(goldenCase.record().getClass()),
+                        goldenCase.record().getClass(),
                         jackson.serialize(goldenCase.record()),
                         label)));
       }
@@ -75,8 +85,50 @@ class JsonSchemaGoldenValidationTest {
     return null;
   }
 
+  /** A new top-level message of the main fixtures belongs in {@code schema_inputs.proto}. */
+  @Test
+  void everyMainFixtureMessageIsAnInput() {
+    List<String> missing = new ArrayList<>();
+    int inputs = 0;
+    for (String path : SCHEMAS.paths()) {
+      JsonNode definitions = SCHEMAS.document(path).path("$defs");
+      // Test protos and the editions run are other runs, which schema_inputs.proto cannot reach.
+      boolean reached = Stream.of("/graphql", "/editions", "/legacy/").noneMatch(path::contains);
+      if (!reached || definitions.propertyNames().stream().noneMatch(n -> n.endsWith("Input"))) {
+        continue;
+      }
+      for (String name : definitions.propertyNames()) {
+        if (name.endsWith("Input")) {
+          inputs++;
+        } else if (!name.contains(".")
+            && definitions.path(name).path("type").asString().equals("object")
+            && !definitions.has(name + "Input")) {
+          missing.add(path + " " + name);
+        }
+      }
+    }
+    assertTrue(inputs > 100, "expected an input for each message, got " + inputs);
+    assertEquals(List.of(), missing);
+  }
+
+  private static void assertValid(Class<?> record, String json, String label) {
+    assertValid(SCHEMAS.outputOf(record), json, label + " output");
+    SCHEMAS.inputOf(record).ifPresent(input -> assertValid(input, json, label + " input"));
+  }
+
   private static void assertValid(Schema schema, String json, String label) {
     List<String> errors = JsonSchemaRegistry.errors(schema, json);
     assertTrue(errors.isEmpty(), label + " does not validate: " + errors + "\n" + json);
+  }
+
+  /** The output definition misses each required property when it is gone. */
+  private static void assertRequiredIsStrict(Class<?> record, String json, String label) {
+    for (String name : SCHEMAS.requiredOutput(record)) {
+      ObjectNode without = (ObjectNode) MAPPER.readTree(json);
+      assertNotNull(without.remove(name), label + " has no " + name);
+      assertFalse(
+          JsonSchemaRegistry.errors(SCHEMAS.outputOf(record), without.toString()).isEmpty(),
+          label + " validates without " + name);
+    }
   }
 }

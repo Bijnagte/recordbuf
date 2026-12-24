@@ -108,7 +108,7 @@ class LegacySettingsTest {
     assertEquals("retries", retries.value());
     assertEquals("3", retries.defaultValue());
 
-    JsonNode properties = schema().at("/$defs/Defaults/properties");
+    JsonNode properties = schema().at("/$defs/DefaultsInput/properties");
     assertEquals(3, properties.at("/retries/default").asInt());
     // As the JSON has it, which writes a uint64 as the Java long.
     assertEquals(-1, properties.at("/high/default").asLong());
@@ -117,6 +117,7 @@ class LegacySettingsTest {
     assertEquals("AP9h", properties.at("/raw/default").asString());
     assertEquals("CLOSED_TWO", properties.at("/closed/default").asString());
     assertTrue(properties.at("/undeclared/default").isMissingNode());
+    assertTrue(schema().at("/$defs/Defaults/properties/retries/default").isMissingNode());
   }
 
   /** Acceptance example 4 of the editions plan. */
