@@ -336,7 +336,8 @@
               <systemPropertyVariables>
                 <recordbuf.stubGeneratorSource>${project.basedir}/src/functionalTest/stub-generator</recordbuf.stubGeneratorSource>
                 <recordbuf.pluginJar>${project.build.directory}/${project.build.finalName}.jar</recordbuf.pluginJar>
-                <recordbuf.pluginPom>${project.basedir}/.flattened-pom.xml</recordbuf.pluginPom>
+                <!-- flatten-maven-plugin 1.10 writes the flattened POM under target/ (before 1.10 it was next to pom.xml). -->
+                <recordbuf.pluginPom>${project.build.directory}/.flattened-pom.xml</recordbuf.pluginPom>
                 <recordbuf.pluginVersion>${project.version}</recordbuf.pluginVersion>
                 <recordbuf.protocVersion>${protobuf.version}</recordbuf.protocVersion>
                 <recordbuf.mvnw>${project.basedir}/mvnw</recordbuf.mvnw>
