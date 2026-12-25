@@ -300,14 +300,14 @@ A missing loader fails with a message that names the exact loader name it expect
 
 A message gets an input type when an input root reaches it. An input type is named `<Name>Input`: the input of `Pet` is `PetInput`. A mutation takes it as an argument, and the app reads the argument into the same `Pet` record, so there are no separate input classes.
 
-An input root is a message declared as one, or the request type of an rpc in a `service` of a generated file. Declare the message's use with `(recordbuf.graphql_usage)`:
+An input root is a message declared as one, or the request type of an rpc in a `service` of a generated file. Declare the message's use with `(recordbuf.usage)`, which also decides its [JSON Schema definitions](json-schema.md#output-and-input):
 
 | Declaration | Object type | Input type |
 |---|---|---|
-| none, or `RECORDBUF_GRAPHQL_DEFAULT` | yes | only when an input root reaches it |
-| `RECORDBUF_GRAPHQL_OUTPUT` | yes | no; an input root that reaches it fails generation |
-| `RECORDBUF_GRAPHQL_INPUT` | no | yes |
-| `RECORDBUF_GRAPHQL_BOTH` | yes | yes |
+| none, or `RECORDBUF_USAGE_DEFAULT` | yes | only when an input root reaches it |
+| `RECORDBUF_USAGE_OUTPUT` | yes | no; an input root that reaches it fails generation |
+| `RECORDBUF_USAGE_INPUT` | no | yes |
+| `RECORDBUF_USAGE_BOTH` | yes | yes |
 
 ```proto
 --8<-- "snippets/reference-graphql/petstore.proto:placeorder"
@@ -317,13 +317,13 @@ An input root is a message declared as one, or the request type of an rpc in a `
 
 - `CreatePet(PetData)` makes `PetData` an input root, and `PetDataInput` is generated next to `PetData`.
 - A well-known request type such as `google.protobuf.Empty` is skipped, since it maps to a scalar.
-- A request type declared `RECORDBUF_GRAPHQL_OUTPUT` fails generation.
+- A request type declared `RECORDBUF_USAGE_OUTPUT` fails generation.
 - The bridge reads the `service` for its request types only and writes no GraphQL resolvers for it. The [gRPC stubs](grpc.md), on by default, are generated from the same declaration.
 
 **Rules:**
 
-- **Reach.** An input root gives an input type to every message it reaches through message fields, map values and oneof members. A reached message keeps its object type unless it is declared `RECORDBUF_GRAPHQL_INPUT`. The walk does not follow well-known types.
-- **Breaking.** Declaring a message `RECORDBUF_GRAPHQL_INPUT` removes its object type. A regular type that names it then fails generation, so an existing schema changes wherever such a declaration applies.
+- **Reach.** An input root gives an input type to every message it reaches through message fields, map values and oneof members. A reached message keeps its object type unless it is declared `RECORDBUF_USAGE_INPUT`. The walk does not follow well-known types.
+- **Breaking.** Declaring a message `RECORDBUF_USAGE_INPUT` removes its object type. A regular type that names it then fails generation, so an existing schema changes wherever such a declaration applies.
 - **Same run.** Everything an input root reaches must be generated in the same protoc run, with the GraphQL bridge on. Otherwise generation fails, naming the message and its file, so a schema never refers to an input type it does not define. Every such conflict is reported in one error.
 - **Names.** A nested message joins its outer names, as on the object type (`Order.Line` is `OrderLineInput`). A oneof's input is `<Owner><Oneof>Input` and a map's entry input is `<Owner><Field>EntryInput`. Object and input types share one name space.
 - **Oneofs.** A oneof is one field of type `<Owner><Oneof>Input`, an input object marked `@oneOf` with one nullable field per member. The client sets exactly one member.
@@ -390,7 +390,7 @@ Match the outer exception, not its cause. The cause is the underlying violation,
 
 A composite, a message that flattens [views](options.md#views), is flat in GraphQL as it is in Jackson JSON, and each view becomes an interface:
 
-- **Interfaces.** A view that has an object type and at least one field gets an SDL `interface`, named like its Java view interface (`PetIdView`), in its own file's schema only. Its fields are the view's fields and oneof unions, without edges. A view declared `RECORDBUF_GRAPHQL_INPUT` has no object type and gets no interface.
+- **Interfaces.** A view that has an object type and at least one field gets an SDL `interface`, named like its Java view interface (`PetIdView`), in its own file's schema only. Its fields are the view's fields and oneof unions, without edges. A view declared `RECORDBUF_USAGE_INPUT` has no object type and gets no interface.
 - **Views without a schema.** When a view's file has the GraphQL bridge off (in this run, or `option (recordbuf.graphql) = false` on an imported file), no schema declares its interface. A composite in another file then implements no interface for it and declares the view's union and map entry types itself, named after the composite, as for an input-only view. A view of an imported file without that option keeps its interface, so the view's module must generate its GraphQL schema.
 - **Flat object types.** A composite's object type has every field of its view tree as its own field, and the views' edges too. A field reached through a nullable view is nullable, though an unset enum of a present view still resolves to its zero value, as on the view's own type. The type implements the interface of each view it requires through required flattened fields (no `nullable`), and the interfaces those views require in turn, as GraphQL wants them all listed. A view's own object type implements its interface.
 - **Flat input types.** A composite's input type is flat as well (`UpdatePetRequestInput` has `id`, `name`, `kind` and the rest), with no interfaces, since GraphQL input types have none. `Inputs.argument` reads it into the composite record through its flat JSON.

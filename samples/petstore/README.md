@@ -40,7 +40,7 @@ flowchart TB
 | GraphQL schema and wiring generated from the same proto | `graphql = true` in the `recordbuf` block of `build.gradle.kts`, `graphql/` |
 | A graph edge from a relationship option (`Order.pets`), keyed by the `PetId` id view | `(recordbuf.ref)` on `OrderData.pet_ids`, `graphql/GraphQlConfig` |
 | GraphQL mutations with generated input types (`PetDataInput`, the flat `UpdatePetRequestInput`, a `@oneOf` `kind`) read straight into the records | `Mutation` in `src/main/resources/graphql/schema.graphqls`, `Inputs.argument` in `graphql/PetGraphQlController` and `OrderGraphQlController`, `GraphQlMutationScenarios` |
-| `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_GRAPHQL_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.graphql_usage)` in the proto |
+| `service` declarations as GraphQL input roots, with request-only messages marked `RECORDBUF_USAGE_INPUT` | `service PetService` and `service OrderService` and `(recordbuf.usage)` in the proto |
 | Apollo Federation entities (`@key` on Pet and Order), keyed by their id views | `(recordbuf.entity) = {key: "pet_id"}` in the proto, `GraphQlFederationScenarios` |
 | GraphQL subscription over server-sent events | `watchOrder` in `graphql/OrderGraphQlController`, `GraphQlSubscriptionScenarios` |
 | Validation constraints, enforced by Spring on REST and by the app on gRPC and GraphQL mutations | `(recordbuf.constraints)` in the proto, `rest/RestExceptionHandler`, `grpc/PetGrpcService`, `graphql/GraphQlValidation` |
@@ -178,7 +178,8 @@ the JSON it prints against `src/test/resources/docs/landing/`, which the page em
 component schemas come from the proto: `jsonSchema = true` in `build.gradle.kts` generates
 `petstore.schema.json`, the [JSON Schema](https://bijnagte.github.io/recordbuf/reference/json-schema/)
 of the records' Jackson JSON, and `openapi/OpenApiConfig` puts those definitions in place of the
-ones springdoc infers from the record classes. OpenAPI 3.1 schemas are JSON Schema 2020-12, so only
+ones springdoc infers from the record classes. A request body refers to the input definition of its
+message (`PetDataInput`), a response to the output one (`Pet`). OpenAPI 3.1 schemas are JSON Schema 2020-12, so only
 the `$ref` paths change.
 
 The inferred schemas have the right property names but lose rules the model has: the required fields
@@ -187,9 +188,9 @@ that at most one of `dog`, `cat` and `bird` is set. The shared `OpenApiScenarios
 equal the generated ones, that each operation uses the right one, and that real responses validate
 against them.
 
-The schemas describe what the records can read, so they are a little wider than what the app writes:
-an unset field may be `null`, though responses leave it out. The document
-does not describe the error responses.
+The two kinds hold the same limits. An input definition does not require what has a default, and the
+output definition requires every property the app always writes, so generated TypeScript types need no
+needless null checks. The document does not describe the error responses.
 
 ## How the gRPC side works
 

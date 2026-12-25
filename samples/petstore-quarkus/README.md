@@ -129,7 +129,8 @@ the handler drops them to report `name`, as the other samples do.
 **OpenAPI: a build-time `OASFilter`.** `quarkus-smallrye-openapi` describes the resources and infers
 schemas from the records, which lose the required fields and constraints of `Pet` and `Order` (they sit
 in the flattened views) and the rules of the `kind` oneof. `openapi/RecordbufSchemaFilter` puts the
-definitions of the generated `petstore.schema.json` in their place. It runs while Quarkus builds the
+definitions of the generated `petstore.schema.json` in their place, the input definitions for request
+bodies. It runs while Quarkus builds the
 app, so the native executable needs nothing extra. SmallRye does not read RESTEasy's
 `@ResponseStatus`, so the two creates declare their 201 again with `@APIResponseSchema`, which takes its
 media type from the class's `@Produces`.

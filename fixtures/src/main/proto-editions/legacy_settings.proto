@@ -48,6 +48,9 @@ message HoldsRequired {
 }
 
 message Defaults {
+  // An input definition has the defaults; an output definition does not.
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+
   int32 retries = 1 [default = 3];
   int64 low = 2 [default = -9223372036854775808];
   uint64 high = 3 [default = 18446744073709551615];

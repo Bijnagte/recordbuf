@@ -385,7 +385,7 @@ public final class ModelLoader {
         .comment(commentAtPath(basePath))
         .interfaces(ProtoOptions.interfaces(m.getOptions()))
         .entity(entity)
-        .graphqlUsage(ProtoOptions.graphqlUsage(m.getOptions()))
+        .usage(ProtoOptions.usage(m.getOptions()))
         .javaAnnotations(
             javaAnnotations(
                 JAVA_ANNOTATION,

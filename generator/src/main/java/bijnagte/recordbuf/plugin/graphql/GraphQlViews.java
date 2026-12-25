@@ -6,9 +6,9 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
-import bijnagte.recordbuf.plugin.model.GraphQlUsage;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.Message;
+import bijnagte.recordbuf.plugin.model.MessageUsage;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
@@ -26,7 +26,7 @@ final class GraphQlViews {
 
   private final ProtoFile file;
   private final FileTable table;
-  private final GraphQlInputs graphqlInputs;
+  private final InputTypes graphqlInputs;
 
   /**
    * @param file the file whose schema is built, so a view declared in it keeps its interface
@@ -34,7 +34,7 @@ final class GraphQlViews {
    * @param graphqlInputs the request's input index, which knows the files generated with the
    *     GraphQL bridge off
    */
-  GraphQlViews(ProtoFile file, FileTable table, GraphQlInputs graphqlInputs) {
+  GraphQlViews(ProtoFile file, FileTable table, InputTypes graphqlInputs) {
     this.file = file;
     this.table = table;
     this.graphqlInputs = graphqlInputs;
@@ -42,12 +42,12 @@ final class GraphQlViews {
 
   /**
    * The GraphQL interface of {@code view}, named like its Java view interface, or {@code null} when
-   * it has none: it is no view, it is declared {@link GraphQlUsage#INPUT} (it has no object type to
+   * it has none: it is no view, it is declared {@link MessageUsage#INPUT} (it has no object type to
    * declare the interface's union and entry types), or it has no field (an interface needs one).
    */
   static @Nullable String interfaceName(Message view) {
     TypeRef.Named iface = view.viewInterface();
-    if (iface == null || view.graphqlUsage() == GraphQlUsage.INPUT || !hasLeaves(view)) {
+    if (iface == null || view.usage() == MessageUsage.INPUT || !hasLeaves(view)) {
       return null;
     }
     List<String> path = new ArrayList<>(iface.enclosing());
@@ -84,7 +84,7 @@ final class GraphQlViews {
     if (name == null || fileName == null || fileName.equals(file.fileName())) {
       return name;
     }
-    if (graphqlInputs.graphqlOff(fileName)) {
+    if (graphqlInputs.off(fileName)) {
       return null;
     }
     FileDescriptorProto declaring = table.byName(fileName);

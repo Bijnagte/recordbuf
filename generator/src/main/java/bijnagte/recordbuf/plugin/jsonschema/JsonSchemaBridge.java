@@ -65,7 +65,8 @@ public final class JsonSchemaBridge implements FormatBridge {
               + " or java_package, or turn recordbuf.json_schema off for one");
     }
     String content =
-        JsonSchemaGenerator.generate(file, ctx.table(), version, other -> emitsSchema(other, ctx));
+        JsonSchemaGenerator.generate(
+            file, ctx.table(), version, other -> emitsSchema(other, ctx), ctx.jsonSchemaInputs());
     return List.of(GeneratedFiles.file(path, content));
   }
 

@@ -12,17 +12,21 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The constraints of the {@code validation.proto} fixture as the generated schemas enforce them:
+ * The constraints of the {@code validation.proto} fixture as the generated input definitions enforce them:
  * each emitted constraint rejects a violating payload and accepts its boundary (R13), the ones with
  * no JSON Schema equivalent let their payloads through (R10), unknown properties are fine (R7), and
  * a presence field accepts {@code null} where a plain scalar does not (KTD8).
  */
 class JsonSchemaConstraintTest {
 
-  private static final Schema ACCOUNT = JsonSchemaRegistry.instance().forRecord(Account.class);
-  private static final Schema ELEMENTS = JsonSchemaRegistry.instance().forRecord(Elements.class);
-  private static final Schema LEDGER = JsonSchemaRegistry.instance().forRecord(Ledger.class);
-  private static final Schema PLAIN = JsonSchemaRegistry.instance().forRecord(Plain.class);
+  private static final Schema ACCOUNT = input(Account.class);
+  private static final Schema ELEMENTS = input(Elements.class);
+  private static final Schema LEDGER = input(Ledger.class);
+  private static final Schema PLAIN = input(Plain.class);
+
+  private static Schema input(Class<?> recordType) {
+    return JsonSchemaRegistry.instance().inputOf(recordType).orElseThrow();
+  }
 
   private static final String VALID =
       """

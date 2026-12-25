@@ -14,7 +14,7 @@ import bijnagte.recordbuf.plugin.core.GeneratedFiles;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
@@ -83,7 +83,7 @@ public final class GraphQlWiringSourceMapping {
    */
   public static String generate(
       ProtoFile file, FileTable table, Set<String> plainTypes, Formatter formatter) {
-    return generate(file, table, plainTypes, GraphQlInputs.none(), formatter);
+    return generate(file, table, plainTypes, InputTypes.none(), formatter);
   }
 
   /**
@@ -94,7 +94,7 @@ public final class GraphQlWiringSourceMapping {
       ProtoFile file,
       FileTable table,
       Set<String> plainTypes,
-      GraphQlInputs graphqlInputs,
+      InputTypes graphqlInputs,
       Formatter formatter) {
     return render(file, GraphQlModel.of(file, table, plainTypes, graphqlInputs), formatter);
   }

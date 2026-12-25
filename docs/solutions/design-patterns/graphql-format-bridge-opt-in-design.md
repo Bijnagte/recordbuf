@@ -28,7 +28,7 @@ tags:
 
 ## Context
 
-recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in PR #34). For each enabled `.proto` file it emits a `graphql/<java pkg path>/<stem>.graphqls` (object types, plus input types for input roots) and a `<Stem>GraphQlWiring` class next to the records. The wiring implements `bijnagte.recordbuf.graphql.GraphQlFileWiring` from the `:recordbuf-graphql` runtime module (`graphql/`). The entry point is `generator/src/main/java/bijnagte/recordbuf/plugin/graphql/GraphQlBridge.java`. The pieces are `GraphQlModel` (proto to GraphQL model), `GraphQlSchemaGenerator` (SDL) and `GraphQlWiringSourceMapping` (Java), all in `generator/src/main/java/bijnagte/recordbuf/plugin/graphql/`. Relationship validation lives in `generator/src/main/java/bijnagte/recordbuf/plugin/model/Relations.java`. The options are `graphql` (file, 50014), `entity` (message, 50015), `ref` (field, 50016) and `graphql_usage` (message, 50019), in `options/src/main/proto/recordbuf_options.proto`. Read this before adding another bridge or changing this one. The decisions below were each paid for by a failed or rejected attempt.
+recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in PR #34). For each enabled `.proto` file it emits a `graphql/<java pkg path>/<stem>.graphqls` (object types, plus input types for input roots) and a `<Stem>GraphQlWiring` class next to the records. The wiring implements `bijnagte.recordbuf.graphql.GraphQlFileWiring` from the `:recordbuf-graphql` runtime module (`graphql/`). The entry point is `generator/src/main/java/bijnagte/recordbuf/plugin/graphql/GraphQlBridge.java`. The pieces are `GraphQlModel` (proto to GraphQL model), `GraphQlSchemaGenerator` (SDL) and `GraphQlWiringSourceMapping` (Java), all in `generator/src/main/java/bijnagte/recordbuf/plugin/graphql/`. Relationship validation lives in `generator/src/main/java/bijnagte/recordbuf/plugin/model/Relations.java`. The options are `graphql` (file, 50014), `entity` (message, 50015), `ref` (field, 50016) and `usage` (message, 50019), in `options/src/main/proto/recordbuf_options.proto`. Read this before adding another bridge or changing this one. The decisions below were each paid for by a failed or rejected attempt.
 
 ## Guidance
 
@@ -93,7 +93,7 @@ recordbuf has an opt-in GraphQL `FormatBridge` (added in PR #27, input types in 
 - The JaCoCo gate was kept (line about 0.81 against the 0.8 minimum, as reported by the fixtures run in this work) after adding the runtime module to scope.
 
 **9. Input types: one request-wide index, built before any file is written.**
-- `GraphQlInputs` is built once per request in `GenerationRun`, next to `IdentityCases`, from the plain (pre-identity) models of every generated file. It reaches the bridge through `BridgeContext`, and each file asks it which of its own messages emit an input type.
+- `InputTypes` is built once per request in `GenerationRun`, next to `IdentityCases`, from the plain (pre-identity) models of every generated file. It reaches the bridge through `BridgeContext`, and each file asks it which of its own messages emit an input type.
 - Input reach crosses files: a root in one file reaches a message in another, and no single file's model can see that. This is the same reason the identity-subtype index is built first.
 - Its conflicts are collected into one `IllegalStateException` that lists every pair, so one pass fixes them all.
 

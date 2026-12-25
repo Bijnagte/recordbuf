@@ -1,0 +1,150 @@
+// Makes every message of the main fixtures an input, by the rule that the request type of an rpc is one,
+// so each gets a JSON Schema input definition beside its output definition and the tests can check the
+// goldens against both. It declares no message, and turns the bridges off that would generate from the
+// service itself. A new fixture message belongs here (JsonSchemaGoldenValidationTest says so when one is
+// missing). It imports nothing from proto-editions, which some compatibility runs leave out.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.schemainputs;
+
+option java_package = "bijnagte.recordbuf.fixture.schemainputs";
+option java_multiple_files = true;
+option (.recordbuf.graphql) = false;
+option (.recordbuf.grpc) = false;
+
+import "all_cases.proto";
+import "doc_comments.proto";
+import "format.proto";
+import "google/protobuf/empty.proto";
+import "grpc_messages.proto";
+import "identity.proto";
+import "identity_far.proto";
+import "odd_names.proto";
+import "proto2_cases.proto";
+import "recordbuf_options.proto";
+import "reserved_carriers.proto";
+import "reserved_names.proto";
+import "test_messages_proto2.proto";
+import "test_messages_proto3.proto";
+import "unrecognized_enums.proto";
+import "validation.proto";
+import "view.proto";
+import "view_cross.proto";
+import "view_far.proto";
+import "view_remote.proto";
+import "wide_shapes.proto";
+
+service SchemaInputs {
+  // all_cases.proto
+  rpc AllCasesPart(.bijnagte.recordbuf.fixture.all.Part) returns (google.protobuf.Empty);
+  rpc AllCasesScalars(.bijnagte.recordbuf.fixture.all.Scalars) returns (google.protobuf.Empty);
+  rpc AllCasesScrambledNumbers(.bijnagte.recordbuf.fixture.all.ScrambledNumbers) returns (google.protobuf.Empty);
+  rpc AllCasesPresence(.bijnagte.recordbuf.fixture.all.Presence) returns (google.protobuf.Empty);
+  rpc AllCasesLists(.bijnagte.recordbuf.fixture.all.Lists) returns (google.protobuf.Empty);
+  rpc AllCasesNesting(.bijnagte.recordbuf.fixture.all.Nesting) returns (google.protobuf.Empty);
+  rpc AllCasesMaps(.bijnagte.recordbuf.fixture.all.Maps) returns (google.protobuf.Empty);
+  rpc AllCasesMapKeys(.bijnagte.recordbuf.fixture.all.MapKeys) returns (google.protobuf.Empty);
+  rpc AllCasesCombined(.bijnagte.recordbuf.fixture.all.Combined) returns (google.protobuf.Empty);
+  rpc AllCasesEnums(.bijnagte.recordbuf.fixture.all.Enums) returns (google.protobuf.Empty);
+  rpc AllCasesSelection(.bijnagte.recordbuf.fixture.all.Selection) returns (google.protobuf.Empty);
+  rpc AllCasesSnakeOneof(.bijnagte.recordbuf.fixture.all.SnakeOneof) returns (google.protobuf.Empty);
+  rpc AllCasesOneofInterleaved(.bijnagte.recordbuf.fixture.all.OneofInterleaved) returns (google.protobuf.Empty);
+  rpc AllCasesOneofWkt(.bijnagte.recordbuf.fixture.all.OneofWkt) returns (google.protobuf.Empty);
+  rpc AllCasesDigitOneof(.bijnagte.recordbuf.fixture.all.DigitOneof) returns (google.protobuf.Empty);
+  rpc AllCasesHappening(.bijnagte.recordbuf.fixture.all.Happening) returns (google.protobuf.Empty);
+  rpc AllCasesWkts(.bijnagte.recordbuf.fixture.all.Wkts) returns (google.protobuf.Empty);
+  rpc AllCasesRepeatedWkts(.bijnagte.recordbuf.fixture.all.RepeatedWkts) returns (google.protobuf.Empty);
+  rpc AllCasesDynamics(.bijnagte.recordbuf.fixture.all.Dynamics) returns (google.protobuf.Empty);
+  rpc AllCasesPayload(.bijnagte.recordbuf.fixture.all.Payload) returns (google.protobuf.Empty);
+  rpc AllCasesNameEdges(.bijnagte.recordbuf.fixture.all.NameEdges) returns (google.protobuf.Empty);
+  rpc AllCasesNode(.bijnagte.recordbuf.fixture.all.Node) returns (google.protobuf.Empty);
+  rpc AllCasesPing(.bijnagte.recordbuf.fixture.all.Ping) returns (google.protobuf.Empty);
+  rpc AllCasesPong(.bijnagte.recordbuf.fixture.all.Pong) returns (google.protobuf.Empty);
+  rpc AllCasesJsonKnobs(.bijnagte.recordbuf.fixture.all.JsonKnobs) returns (google.protobuf.Empty);
+  rpc AllCasesFormatted(.bijnagte.recordbuf.fixture.all.Formatted) returns (google.protobuf.Empty);
+  rpc AllCasesRepeatedFormatted(.bijnagte.recordbuf.fixture.all.RepeatedFormatted) returns (google.protobuf.Empty);
+  rpc AllCasesMapFormatted(.bijnagte.recordbuf.fixture.all.MapFormatted) returns (google.protobuf.Empty);
+  rpc AllCasesJdkValues(.bijnagte.recordbuf.fixture.all.JdkValues) returns (google.protobuf.Empty);
+  rpc AllCasesJdkTemporals(.bijnagte.recordbuf.fixture.all.JdkTemporals) returns (google.protobuf.Empty);
+  rpc AllCasesAnnotated(.bijnagte.recordbuf.fixture.all.Annotated) returns (google.protobuf.Empty);
+  rpc AllCasesCanonical(.bijnagte.recordbuf.fixture.all.Canonical) returns (google.protobuf.Empty);
+  // doc_comments.proto
+  rpc DocCommentsDocumented(.bijnagte.recordbuf.fixture.doccomments.Documented) returns (google.protobuf.Empty);
+  // format.proto
+  rpc FormatFormatFields(.bijnagte.recordbuf.fixture.javatype.FormatFields) returns (google.protobuf.Empty);
+  rpc FormatRepeatedFormatFields(.bijnagte.recordbuf.fixture.javatype.RepeatedFormatFields) returns (google.protobuf.Empty);
+  rpc FormatMapFormatFields(.bijnagte.recordbuf.fixture.javatype.MapFormatFields) returns (google.protobuf.Empty);
+  rpc FormatMapValue(.bijnagte.recordbuf.fixture.javatype.MapValue) returns (google.protobuf.Empty);
+  rpc FormatJdkValueFields(.bijnagte.recordbuf.fixture.javatype.JdkValueFields) returns (google.protobuf.Empty);
+  rpc FormatJdkTemporalFields(.bijnagte.recordbuf.fixture.javatype.JdkTemporalFields) returns (google.protobuf.Empty);
+  rpc FormatJdkPatternField(.bijnagte.recordbuf.fixture.javatype.JdkPatternField) returns (google.protobuf.Empty);
+  // grpc_messages.proto
+  rpc GrpcMessagesNote(.bijnagte.recordbuf.fixture.grpc.Note) returns (google.protobuf.Empty);
+  // identity.proto
+  rpc IdentityPart(.bijnagte.recordbuf.fixture.identity.Part) returns (google.protobuf.Empty);
+  rpc IdentityNode(.bijnagte.recordbuf.fixture.identity.Node) returns (google.protobuf.Empty);
+  rpc IdentityHolder(.bijnagte.recordbuf.fixture.identity.Holder) returns (google.protobuf.Empty);
+  rpc IdentityShelter(.bijnagte.recordbuf.fixture.identity.Shelter) returns (google.protobuf.Empty);
+  // identity_far.proto
+  rpc IdentityFarFar(.identityfar.Far) returns (google.protobuf.Empty);
+  // odd_names.proto
+  rpc OddNamesPet(.bijnagte.recordbuf.fixture.odd.pet) returns (google.protobuf.Empty);
+  rpc OddNamesWire(.bijnagte.recordbuf.fixture.odd.Wire) returns (google.protobuf.Empty);
+  rpc OddNamesRecordViolationException(.bijnagte.recordbuf.fixture.odd.RecordViolationException) returns (google.protobuf.Empty);
+  rpc OddNamesOptionalBytes(.bijnagte.recordbuf.fixture.odd.OptionalBytes) returns (google.protobuf.Empty);
+  // proto2_cases.proto
+  rpc Proto2CasesLegacy(.bijnagte.recordbuf.fixture.proto2.Legacy) returns (google.protobuf.Empty);
+  // reserved_carriers.proto
+  rpc ReservedCarriersReservedCarriers(.bijnagte.recordbuf.fixture.reserved.ReservedCarriers) returns (google.protobuf.Empty);
+  // reserved_names.proto
+  rpc ReservedNamesPlain(.bijnagte.recordbuf.fixture.reserved.Plain) returns (google.protobuf.Empty);
+  rpc ReservedNamesReservedNames(.bijnagte.recordbuf.fixture.reserved.ReservedNames) returns (google.protobuf.Empty);
+  // test_messages_proto2.proto
+  rpc TestMessagesProto2TestAllTypesProto2(.protobuf_test_messages.proto2.TestAllTypesProto2) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2ForeignMessageProto2(.protobuf_test_messages.proto2.ForeignMessageProto2) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2UnknownToTestAllTypes(.protobuf_test_messages.proto2.UnknownToTestAllTypes) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2NullHypothesisProto2(.protobuf_test_messages.proto2.NullHypothesisProto2) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2EnumOnlyProto2(.protobuf_test_messages.proto2.EnumOnlyProto2) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2OneStringProto2(.protobuf_test_messages.proto2.OneStringProto2) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2ProtoWithKeywords(.protobuf_test_messages.proto2.ProtoWithKeywords) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2TestAllRequiredTypesProto2(.protobuf_test_messages.proto2.TestAllRequiredTypesProto2) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2TestLargeOneof(.protobuf_test_messages.proto2.TestLargeOneof) returns (google.protobuf.Empty);
+  rpc TestMessagesProto2GroupField(.protobuf_test_messages.proto2.GroupField) returns (google.protobuf.Empty);
+  // test_messages_proto3.proto
+  rpc TestMessagesProto3TestAllTypesProto3(.protobuf_test_messages.proto3.TestAllTypesProto3) returns (google.protobuf.Empty);
+  rpc TestMessagesProto3ForeignMessage(.protobuf_test_messages.proto3.ForeignMessage) returns (google.protobuf.Empty);
+  rpc TestMessagesProto3NullHypothesisProto3(.protobuf_test_messages.proto3.NullHypothesisProto3) returns (google.protobuf.Empty);
+  rpc TestMessagesProto3EnumOnlyProto3(.protobuf_test_messages.proto3.EnumOnlyProto3) returns (google.protobuf.Empty);
+  // unrecognized_enums.proto
+  rpc UnrecognizedEnumsLevels(.bijnagte.recordbuf.fixture.unrecognized.Levels) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsReport(.bijnagte.recordbuf.fixture.unrecognized.Report) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsGradeData(.bijnagte.recordbuf.fixture.unrecognized.GradeData) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsGraded(.bijnagte.recordbuf.fixture.unrecognized.Graded) returns (google.protobuf.Empty);
+  // validation.proto
+  rpc ValidationAccount(.bijnagte.recordbuf.fixture.validation.Account) returns (google.protobuf.Empty);
+  rpc ValidationAddress(.bijnagte.recordbuf.fixture.validation.Address) returns (google.protobuf.Empty);
+  rpc ValidationPlain(.bijnagte.recordbuf.fixture.validation.Plain) returns (google.protobuf.Empty);
+  rpc ValidationLedger(.bijnagte.recordbuf.fixture.validation.Ledger) returns (google.protobuf.Empty);
+  rpc ValidationStamp(.bijnagte.recordbuf.fixture.validation.Stamp) returns (google.protobuf.Empty);
+  rpc ValidationElements(.bijnagte.recordbuf.fixture.validation.Elements) returns (google.protobuf.Empty);
+  // view.proto
+  rpc ViewItemId(.bijnagte.recordbuf.fixture.view.ItemId) returns (google.protobuf.Empty);
+  rpc ViewGadget(.bijnagte.recordbuf.fixture.view.Gadget) returns (google.protobuf.Empty);
+  rpc ViewItemData(.bijnagte.recordbuf.fixture.view.ItemData) returns (google.protobuf.Empty);
+  rpc ViewItemMetadata(.bijnagte.recordbuf.fixture.view.ItemMetadata) returns (google.protobuf.Empty);
+  rpc ViewItem(.bijnagte.recordbuf.fixture.view.Item) returns (google.protobuf.Empty);
+  rpc ViewLineId(.bijnagte.recordbuf.fixture.view.LineId) returns (google.protobuf.Empty);
+  rpc ViewLine(.bijnagte.recordbuf.fixture.view.Line) returns (google.protobuf.Empty);
+  // view_cross.proto
+  rpc ViewCrossParcel(.bijnagte.recordbuf.fixture.viewcross.Parcel) returns (google.protobuf.Empty);
+  // view_far.proto
+  rpc ViewFarAudit(.bijnagte.recordbuf.fixture.view.Audit) returns (google.protobuf.Empty);
+  // view_remote.proto
+  rpc ViewRemoteOrigin(.bijnagte.recordbuf.fixture.viewremote.Origin) returns (google.protobuf.Empty);
+  // wide_shapes.proto
+  rpc WideShapesLeaf(.bijnagte.recordbuf.fixture.wideshapes.Leaf) returns (google.protobuf.Empty);
+  rpc WideShapesWide(.bijnagte.recordbuf.fixture.wideshapes.Wide) returns (google.protobuf.Empty);
+  rpc WideShapesNarrowA(.bijnagte.recordbuf.fixture.wideshapes.NarrowA) returns (google.protobuf.Empty);
+  rpc WideShapesNarrowB(.bijnagte.recordbuf.fixture.wideshapes.NarrowB) returns (google.protobuf.Empty);
+  rpc WideShapesLocalNames(.bijnagte.recordbuf.fixture.wideshapes.LocalNames) returns (google.protobuf.Empty);
+}

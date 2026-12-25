@@ -16,8 +16,9 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>A hint is only emitted where it is valid for every value the format renders. {@code LocalTime}
  * and {@code LocalDateTime} have no offset, so the RFC 3339 {@code time} and {@code date-time}
  * formats would be wrong; {@code ZonedDateTime} renders a bracketed zone id that is not RFC 3339
- * either. Those, and any type this table does not know, stay a plain string. This is the only place
- * the plugin knows a Java type by name: records and codecs stay catalog-free.
+ * either. {@code Duration} and {@code Period} print fractions and signs that the {@code duration}
+ * format lacks. Those, and any type this table does not know, stay a plain string. This is the only
+ * place the plugin knows a Java type by name: records and codecs stay catalog-free.
  */
 final class JsonSchemaFormatHints {
 
@@ -31,8 +32,6 @@ final class JsonSchemaFormatHints {
           Map.entry("java.time.LocalDate", "date"),
           Map.entry("java.time.Instant", "date-time"),
           Map.entry("java.time.OffsetDateTime", "date-time"),
-          Map.entry("java.time.Duration", "duration"),
-          Map.entry("java.time.Period", "duration"),
           Map.entry("java.util.regex.Pattern", "regex"));
 
   private JsonSchemaFormatHints() {}

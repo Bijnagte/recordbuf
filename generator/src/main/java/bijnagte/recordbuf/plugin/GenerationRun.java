@@ -22,8 +22,8 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.JavaTypeNames;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -106,9 +106,10 @@ final class GenerationRun {
             .filter(f -> !CodeGenerator.OPTIONS_FILE.equals(f))
             .toList();
 
-    // Identity subtypes, views and GraphQL input types are indexed over every generated file
+    // Identity subtypes, views and input types are indexed over every generated file
     // before any file is written, because their closures cross files. Each file is loaded once;
-    // the GraphQL inputs are indexed from the plain models, and generation uses the models with
+    // the inputs of each format are indexed from the plain models, and generation uses the models
+    // with
     // the identity decisions, then the view facts, applied. The views are indexed from the
     // identity-applied models, so the view model a flattened field holds carries its identity
     // decisions too.
@@ -139,9 +140,20 @@ final class GenerationRun {
     this.models = new LinkedHashMap<>();
     identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
     table.setGenerated(models);
-    GraphQlInputs graphqlInputs =
-        GraphQlInputs.of(table, plainModels, file -> params.enabled(Feature.GRAPHQL, file));
-    this.bridgeContext = new BridgeContext(params, table, formatter, graphqlInputs);
+    InputTypes graphqlInputs =
+        InputTypes.of(
+            table,
+            plainModels,
+            InputTypes.Format.GRAPHQL,
+            file -> params.enabled(Feature.GRAPHQL, file));
+    InputTypes jsonSchemaInputs =
+        InputTypes.of(
+            table,
+            plainModels,
+            InputTypes.Format.JSON_SCHEMA,
+            file -> params.enabled(Feature.JSON_SCHEMA, file) && file.jackson());
+    this.bridgeContext =
+        new BridgeContext(params, table, formatter, graphqlInputs, jsonSchemaInputs);
     // Bridges keep per-run state (output-path ownership), so each run gets its own.
     this.bridgeRegistry =
         new BridgeRegistry(

@@ -158,8 +158,14 @@ The `(recordbuf.entity)` key of a message: the singular scalar field that makes 
 ### Stub entity
 An entity owned by another subgraph, declared as a non-resolvable `(recordbuf.entity)` on a proto message in this service's own package that holds only its key field. The generator never synthesizes one. The schema marks it `resolvable: false`, the wiring never loads it, and an edge to it resolves to a key-only record built from the id. *Avoid:* "external entity" (the stub is local code standing in for a remote entity, and this service never resolves it).
 
-### GraphQL input root
-A message that the GraphQL bridge gives an input type, because its GraphQL usage is declared as input or both, or because it is the request type of an rpc in a `service` of a generated file (a well-known request type is skipped). Its closure is the root and every message it reaches through message fields, map values and oneof members, not following well-known types; each message in the closure emits an input type named `<Name>Input`. The closure is computed once per run, and every message in it must be generated in the same run with the GraphQL bridge on. The record stays the input: an argument is read into the record itself, so there is no separate input class. *Avoid:* "DTO" or "input message" (the message is still the record; a root only decides which GraphQL types exist).
+### Message usage
+Whether clients send a message, receive it, or both: the `(recordbuf.usage)` option, undeclared by default. It decides which GraphQL types and JSON Schema definitions the message gets. It says nothing about the record, which is the same class in every use. *Avoid:* "direction" for the option (an output or input *definition* has a direction).
+
+### Input root
+A message that is an input of a schema format (GraphQL or JSON Schema), because its usage is declared as input or both, or because it is the request type of an rpc in a `service` of a generated file (a well-known request type is skipped). Its closure is the root and every message it reaches through message fields, map values and oneof members, not following well-known types; each message in the closure gets an input named `<Name>Input`. The closure is computed once per run and format, from the files that have the format on. For JSON Schema it also follows the required views a message flattens. GraphQL needs every message in it to be generated in the same run. The record stays the input: an argument or body is read into the record itself, so there is no separate input class. *Avoid:* "DTO" or "input message" (the message is still the record; a root only decides which schema types exist).
+
+### Output and input definition
+The two JSON Schema definitions a message can have. The output definition, `Pet`, is the JSON its record writes. The input definition, `PetInput`, is the JSON a client sends: the same properties and limits, but a property with a default and a oneof's discriminator may be left out, and an unset field may be `null`. *Avoid:* "strict and lenient schema" (they describe different JSON, not one JSON at two levels of care).
 
 ## Validation
 

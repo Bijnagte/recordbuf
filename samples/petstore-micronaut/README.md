@@ -108,7 +108,8 @@ processor that writes the document and the Swagger UI pages at compile time (`op
 holds its settings, including OpenAPI 3.1, which is off by default). The operations are right, but the
 schemas it infers from the records are not: a set `status` or `dog` is described as
 `"type": "null"` with a `$ref`, which nothing satisfies. So `openapi/OpenApiController` reads that
-document, puts the definitions of the generated `petstore.schema.json` in place of the inferred ones,
+document, puts the definitions of the generated `petstore.schema.json` in place of the inferred ones (the input
+definitions for request bodies),
 and serves the result at `/openapi.json`, which Swagger UI loads. The processor can merge extra OpenAPI
 files itself (`micronaut.openapi.additional.files`), but in 5.2.9 that merge drops two of the three
 `if`/`then` rules of the `kind` oneof.

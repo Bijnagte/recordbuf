@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.plugin.graphql.GraphQlFixtures;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
@@ -43,8 +44,6 @@ class JsonSchemaFormatHintsTest {
     assertEquals("date", hinted("java.time.LocalDate").path("format").asString());
     assertEquals("date-time", hinted("java.time.Instant").path("format").asString());
     assertEquals("date-time", hinted("java.time.OffsetDateTime").path("format").asString());
-    assertEquals("duration", hinted("java.time.Duration").path("format").asString());
-    assertEquals("duration", hinted("java.time.Period").path("format").asString());
     assertEquals("regex", hinted("java.util.regex.Pattern").path("format").asString());
   }
 
@@ -74,6 +73,8 @@ class JsonSchemaFormatHintsTest {
   void typesWithNoValidKeywordStayPlain() {
     for (String type :
         List.of(
+            "java.time.Duration",
+            "java.time.Period",
             "java.time.LocalTime",
             "java.time.LocalDateTime",
             "java.time.ZonedDateTime",
@@ -117,10 +118,10 @@ class JsonSchemaFormatHintsTest {
     ProtoFile model = GraphQlFixtures.load(file, file);
     JsonNode doc =
         MAPPER.readTree(
-            JsonSchemaGenerator.generate(model, table, JsonSchemaVersion.latest(), f -> true));
+            JsonSchemaGenerator.generate(
+                model, table, JsonSchemaVersion.latest(), f -> true, InputTypes.none()));
     JsonNode props = doc.path("$defs").path("Event").path("properties");
     JsonNode day = props.path("day");
-    // `optional` also accepts null, so the leaf sits under anyOf.
     assertTrue(day.toString().contains("\"format\":\"date\""), day.toString());
     assertEquals(7, props.path("days").path("items").path("enum").size());
     assertFalse(props.path("plain").toString().contains("format"), props.toString());

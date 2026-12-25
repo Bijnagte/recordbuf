@@ -135,22 +135,22 @@ never do.
 ## Publishing the shape: JSON Schema and OpenAPI
 
 The `.proto` decides the JSON, so it can also describe it. With `jsonSchema = true` in the build plugin,
-recordbuf writes a [JSON Schema](../reference/json-schema.md) of the JSON the records read, constraints
-included. Excerpts from the pet store's:
+recordbuf writes a [JSON Schema](../reference/json-schema.md) with two definitions for a message that clients
+both send and receive. `PetData` is what the record writes:
 
 ``` json title="petstore.schema.json (generated)"
---8<-- "snippets/json/petstore.schema.json:name"
-
---8<-- "snippets/json/petstore.schema.json:kind"
-
---8<-- "snippets/json/petstore.schema.json:dogrule"
-
---8<-- "snippets/json/petstore.schema.json:pet"
+--8<-- "snippets/json/petstore.schema.json:output"
 ```
 
-In order: `name` carries its `not_blank` and `size` constraints; `kind` lists the oneof's members; a
-`kind` of `"dog"` requires a `dog`; and `Pet` is the views it flattens, with their required fields and
-constraints.
+Every property is always there, so all are required, and a `kind` of `"dog"` comes with a `dog`. `PetDataInput` is
+what a client sends. It has the same properties and limits, but only `name` is required, and `kind` may be left out:
+
+``` json title="petstore.schema.json (generated)"
+--8<-- "snippets/json/petstore.schema.json:input"
+```
+
+A message is an input when an rpc takes it or its `.proto` says so; see
+[Output and input](../reference/json-schema.md#output-and-input).
 
 **Use it for your OpenAPI document.** OpenAPI libraries infer schemas from Java classes, and that is not
 enough for these records. springdoc and SmallRye get the property names right but miss the required
@@ -164,10 +164,11 @@ ones. In Spring, with springdoc:
 ```
 { .annotate }
 
-1. springdoc still builds the paths and operations from the controllers.
+1. springdoc still builds the paths and operations from the controllers. A request body refers to its input
+   definition, and responses keep the output one.
 2. Only the `$ref` paths change, from `#/$defs/` to `#/components/schemas/`.
-3. The generated definition replaces the inferred one of the same name.
-4. The definitions it refers to come along; messages no endpoint uses stay out.
+3. The generated definition replaces the inferred one of the same name. The definitions it refers to come along;
+   messages no endpoint uses stay out.
 
 The [pet store samples](../guides/petstore.md) do this in three frameworks, and one shared test checks
 that each serves exactly the generated schemas and that real responses match them:
@@ -178,8 +179,8 @@ that each serves exactly the generated schemas and that real responses match the
 | Quarkus | SmallRye OpenAPI | an `OASFilter` that runs at build time (`openapi/RecordbufSchemaFilter`) |
 | Micronaut | Micronaut OpenAPI | a controller that serves the compiled document (`openapi/OpenApiController`) |
 
-Serve OpenAPI 3.1, not 3.0, which has no `if`/`then` or `"type": "null"`. The schema describes what the
-records can read, so it is slightly wider than what they write: an unset field may be `null`.
+Serve OpenAPI 3.1, not 3.0, which has no `const` or `"type": "null"`. Front ends can generate
+[TypeScript types](../reference/json-schema.md#typescript-types) from the document.
 
 ## The failure shape
 

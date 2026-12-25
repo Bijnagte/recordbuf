@@ -69,7 +69,9 @@ class JsonSchemaViewTest {
   /** Generates the JSON Schemas of {@code generating}: output path -> schema text. */
   private static Map<String, String> schemas(
       List<FileDescriptorProto> files, String... generating) {
-    Map<String, String> out = ViewSchemas.generate("avro=off,jsonschema=on", files, generating);
+    List<FileDescriptorProto> withInputs = files.stream().map(JsonSchemaTests::allInputs).toList();
+    Map<String, String> out =
+        ViewSchemas.generate("avro=off,grpc=off,jsonschema=on", withInputs, generating);
     out.keySet().removeIf(path -> !path.endsWith(".schema.json"));
     return out;
   }
@@ -109,6 +111,10 @@ class JsonSchemaViewTest {
     assertEquals(List.of("addedAt", "version"), names(pet.path("properties")));
     assertTrue(pet.path("required").isMissingNode(), pet.toString());
     assertTrue(pet.path("additionalProperties").isMissingNode(), pet.toString());
+
+    JsonNode input = shopDef(shop(), "PetInput");
+    assertEquals(List.of("#/$defs/PetIdInput", "#/$defs/PetDataInput"), refs(input.path("allOf")));
+    assertEquals(List.of("addedAt", "version"), names(input.path("properties")));
   }
 
   @Test
@@ -131,11 +137,10 @@ class JsonSchemaViewTest {
 
   @Test
   void aNullableViewsOneofIsInlinedWithItsDiscriminatorAndRules() {
-    JsonNode draft = shopDef(shopWithDraft(), "Draft");
-    JsonNode data = shopDef(shopWithDraft(), "PetData");
+    JsonNode draft = shopDef(shopWithDraft(), "DraftInput");
+    JsonNode data = shopDef(shopWithDraft(), "PetDataInput");
 
-    assertEquals(
-        List.of("name", "legs", "kind", "sku", "tagNumber"), names(draft.path("properties")));
+    assertEquals(List.of("name", "legs"), names(draft.path("properties")));
     assertEquals(data.path("properties"), draft.path("properties"));
     assertEquals(data.path("allOf"), draft.path("allOf"));
     assertTrue(draft.path("required").isMissingNode(), draft.toString());
@@ -163,11 +168,10 @@ class JsonSchemaViewTest {
 
   @Test
   void aViewsOwnDefinitionKeepsItsForm() {
-    JsonNode data = shopDef(shop(), "PetData");
+    JsonNode data = shopDef(shop(), "PetDataInput");
 
-    assertEquals(
-        List.of("name", "legs", "kind", "sku", "tagNumber"), names(data.path("properties")));
-    assertEquals(3, data.path("allOf").size());
+    assertEquals(List.of("name", "legs"), names(data.path("properties")));
+    assertEquals(1, data.path("allOf").size());
     assertTrue(refs(data.path("allOf")).isEmpty());
   }
 
@@ -211,6 +215,9 @@ class JsonSchemaViewTest {
     Schema schema = schemaOf(schemas, "jsonschema/uses/uses.schema.json", "Thing");
     assertValid(schema, "{\"key\":\"k\",\"note\":\"n\"}");
     assertInvalid(schema, "{\"note\":\"n\"}");
+
+    JsonNode input = def(schemas, "jsonschema/uses/uses.schema.json", "ThingInput");
+    assertEquals(List.of("../ids/ids.schema.json#/$defs/PetKeyInput"), refs(input.path("allOf")));
   }
 
   @Test
@@ -248,7 +255,7 @@ class JsonSchemaViewTest {
   }
 
   private static Schema petSchema(FileDescriptorProto shop) {
-    return schemaOf(schemas(List.of(shop), SHOP), SHOP_SCHEMA, "Pet");
+    return schemaOf(schemas(List.of(shop), SHOP), SHOP_SCHEMA, "PetInput");
   }
 
   private static void assertValid(Schema schema, String json) {
@@ -289,8 +296,8 @@ class JsonSchemaViewTest {
   @Test
   void theFlatJacksonOrderLineAndDraftValidate() {
     Map<String, String> schemas = schemas(List.of(shopWithDraft()), SHOP);
-    Schema line = schemaOf(schemas, SHOP_SCHEMA, "OrderLine");
-    Schema draft = schemaOf(schemas, SHOP_SCHEMA, "Draft");
+    Schema line = schemaOf(schemas, SHOP_SCHEMA, "OrderLineInput");
+    Schema draft = schemaOf(schemas, SHOP_SCHEMA, "DraftInput");
 
     assertValid(line, "{\"order\":\"o1\",\"line\":2,\"quantity\":5}");
     assertInvalid(line, "{\"order\":7,\"line\":2,\"quantity\":5}");

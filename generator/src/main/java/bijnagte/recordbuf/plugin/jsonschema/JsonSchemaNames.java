@@ -43,6 +43,16 @@ public final class JsonSchemaNames {
     return String.join(".", path);
   }
 
+  /** The {@code $defs} name of the input definition beside the output definition {@code name}. */
+  static String inputName(String name) {
+    return name + "Input";
+  }
+
+  /** The {@code $defs} name of the input definition of the message {@code protoFqn}. */
+  static String inputNameOf(FileTable table, String protoFqn) {
+    return inputName(defNameOf(table, protoFqn));
+  }
+
   /**
    * The {@code $defs} name of the message or enum with proto FQN {@code protoFqn}, which may be
    * declared in another file of the request.

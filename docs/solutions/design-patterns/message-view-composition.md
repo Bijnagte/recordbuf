@@ -104,7 +104,7 @@ idea that compiled.
   GraphQL names. A clash in either fails generation naming both owners.
 - Interface names are checked against every type of the request, enclosing records, oneof interfaces,
   the view's nested types and other views' interfaces.
-- Like `IdentityCases` and `GraphQlInputs`, `Views` is built once per request in `GenerationRun` and
+- Like `IdentityCases` and `InputTypes`, `Views` is built once per request in `GenerationRun` and
   collects every conflict (undeclared view, bad name, cycle, diamond, nested required view, collision)
   into one `IllegalStateException`. It records the results on the model (`Message.viewInterface`,
   `Field.flattened`), so no writer re-derives them.

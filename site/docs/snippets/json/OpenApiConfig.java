@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -19,7 +20,9 @@ import tools.jackson.databind.JsonNode;
  * Serves the JSON Schema recordbuf generates as the OpenAPI document's component schemas. springdoc
  * describes the endpoints, but what it infers from a record class is weaker than the model: it
  * leaves out the rules of the {@code kind} oneof, and the required fields and constraints of a
- * message that flattens views ({@code Pet}, {@code Order}).
+ * message that flattens views ({@code Pet}, {@code Order}). It also has one schema per class, where
+ * a request and a response differ: {@code PetDataInput} is what a client may send, {@code PetData}
+ * what the app writes.
  */
 @Configuration(proxyBeanMethods = false)
 class OpenApiConfig {
@@ -29,15 +32,18 @@ class OpenApiConfig {
   private static final String DEFINITIONS = "#/$defs/";
   private static final String COMPONENTS = "#/components/schemas/";
 
-  /**
-   * Replaces each schema springdoc inferred from a record with the generated one of the same name,
-   * and adds the schemas those refer to. Messages that no endpoint uses stay out of the document.
-   */
-// --8<-- [start:schemas]
+  // --8<-- [start:schemas]
   @Bean
   OpenApiCustomizer recordbufSchemas() throws IOException {
     JsonNode definitions = definitions();
-    return openApi -> replaceSchemas(openApi, definitions); // (1)
+    return openApi -> {
+      openApi.getPaths().values().stream()
+          .flatMap(path -> path.readOperations().stream())
+          .filter(operation -> operation.getRequestBody() != null)
+          .flatMap(operation -> operation.getRequestBody().getContent().values().stream())
+          .forEach(body -> useInput(body.getSchema(), definitions)); // (1)
+      openApi.getComponents().setSchemas(schemas(openApi, definitions));
+    };
   }
 
   private static JsonNode definitions() throws IOException {
@@ -47,24 +53,51 @@ class OpenApiConfig {
     return Json31.mapper().readTree(json.replace(DEFINITIONS, COMPONENTS)).required("$defs"); // (2)
   }
 
-  private static void replaceSchemas(OpenAPI openApi, JsonNode definitions) {
-    Map<String, Schema> schemas = new TreeMap<>(openApi.getComponents().getSchemas());
-    Deque<String> pending = new ArrayDeque<>(schemas.keySet());
+  /**
+   * Points a request body, or the items of a list, at the input definition of its message.
+   * Operations can share one schema object, which is then an input already.
+   */
+  private static void useInput(Schema<?> body, JsonNode definitions) {
+    if (body.getItems() != null) {
+      useInput(body.getItems(), definitions);
+    }
+    if (body.get$ref() == null) {
+      return;
+    }
+    String name = body.get$ref().substring(COMPONENTS.length());
+    if (definitions.has(name + "Input")) {
+      body.set$ref(COMPONENTS + name + "Input");
+    } else if (definitions.has(name) && !name.endsWith("Input")) {
+      throw new IllegalStateException(
+          name + " is a request body: declare (recordbuf.usage) INPUT or BOTH in its .proto");
+    }
+  }
+
+  /**
+   * The schemas the operations refer to, and those they refer to in turn: the generated definition
+   * where there is one. Messages that no endpoint uses stay out of the document.
+   */
+  private static Map<String, Schema> schemas(OpenAPI openApi, JsonNode definitions) {
+    Map<String, Schema> inferred = openApi.getComponents().getSchemas();
+    Map<String, Schema> schemas = new TreeMap<>();
+    Deque<String> pending = new ArrayDeque<>(references(openApi.getPaths()));
     while (!pending.isEmpty()) {
       String name = pending.remove();
-      JsonNode definition = definitions.get(name);
-      if (definition == null) {
-        continue; // Not a generated record: springdoc's own schema stands.
-      }
-      schemas.put(name, Json31.mapper().convertValue(definition, Schema.class)); // (3)
-      for (String reference : definition.findValuesAsString("$ref")) {
-        String target = reference.substring(COMPONENTS.length());
-        if (!schemas.containsKey(target)) {
-          pending.add(target); // (4)
-        }
+      if (!schemas.containsKey(name)) {
+        // Not a generated message: springdoc's own schema stands.
+        Object schema = definitions.has(name) ? definitions.get(name) : inferred.get(name); // (3)
+        schemas.put(name, Json31.mapper().convertValue(schema, Schema.class));
+        pending.addAll(references(schema));
       }
     }
-    openApi.getComponents().setSchemas(schemas);
+    return schemas;
   }
-// --8<-- [end:schemas]
+
+  /** The names of the component schemas that {@code part} of the document refers to. */
+  private static List<String> references(Object part) {
+    return Json31.mapper().<JsonNode>valueToTree(part).findValuesAsString("$ref").stream()
+        .map(reference -> reference.substring(COMPONENTS.length()))
+        .toList();
+  }
+  // --8<-- [end:schemas]
 }

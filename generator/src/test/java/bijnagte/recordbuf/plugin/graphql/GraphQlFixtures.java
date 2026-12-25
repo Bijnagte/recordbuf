@@ -11,8 +11,8 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
 
 import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.GraphQlInputs;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
+import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.model.Protos;
 import com.google.protobuf.ByteString;
@@ -87,7 +87,7 @@ public final class GraphQlFixtures {
     return m.addField(f.setProto3Optional(true).setOneofIndex(index));
   }
 
-  /** Sets {@code recordbuf.graphql_usage} on {@code m}: 1 OUTPUT, 2 INPUT, 3 BOTH. */
+  /** Sets {@code recordbuf.usage} on {@code m}: 1 OUTPUT, 2 INPUT, 3 BOTH. */
   public static DescriptorProto.Builder withUsage(DescriptorProto.Builder m, long usage) {
     UnknownFieldSet option =
         UnknownFieldSet.newBuilder(m.getOptions().getUnknownFields())
@@ -336,13 +336,13 @@ public final class GraphQlFixtures {
   }
 
   /** The input index of a request that generates every file of {@code files} with the bridge on. */
-  public static GraphQlInputs inputs(FileDescriptorProto... files) {
+  public static InputTypes inputs(FileDescriptorProto... files) {
     FileTable table = table(files);
     Map<String, ProtoFile> models = new LinkedHashMap<>();
     for (FileDescriptorProto f : files) {
       models.put(f.getName(), load(f, files));
     }
-    return GraphQlInputs.of(table, models, f -> true);
+    return InputTypes.of(table, models, InputTypes.Format.GRAPHQL, f -> true);
   }
 
   /** A generation request for {@code toGenerate}, with every file of {@code all} in scope. */
@@ -409,9 +409,7 @@ public final class GraphQlFixtures {
         .build();
   }
 
-  /**
-   * {@code file} with {@code recordbuf.graphql_usage} set on its top-level message {@code name}.
-   */
+  /** {@code file} with {@code recordbuf.usage} set on its top-level message {@code name}. */
   public static FileDescriptorProto withMessageUsage(
       FileDescriptorProto file, String name, long usage) {
     FileDescriptorProto.Builder out = file.toBuilder();

@@ -5,10 +5,12 @@ import static bijnagte.recordbuf.plugin.model.RelationDescriptors.file;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.message;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.stringField;
 import static bijnagte.recordbuf.plugin.model.RelationDescriptors.withRef;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
@@ -23,18 +25,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * U2 of the GraphQL input types plan: the request-wide input index. Files are hand-built; a file is
- * generated with the bridge on when {@link #on} builds it, and with the bridge off via {@link
- * #off}.
+ * The request-wide input index of each format. Files are hand-built; {@link #on} builds one with
+ * the GraphQL bridge on, {@link #off} with it off. The JSON Schema tests give the files whose
+ * bridge is off by name.
  */
 @SuppressWarnings("BadImport")
-class GraphQlInputsTest {
+class InputTypesTest {
 
-  private static final int GRAPHQL_USAGE_TAG = 50019;
+  private static final int USAGE_TAG = 50019;
   private static final long OUTPUT = 1;
   private static final long INPUT = 2;
   private static final long BOTH = 3;
@@ -44,8 +48,7 @@ class GraphQlInputsTest {
   private static DescriptorProto.Builder declared(DescriptorProto.Builder m, long usage) {
     UnknownFieldSet option =
         UnknownFieldSet.newBuilder()
-            .addField(
-                GRAPHQL_USAGE_TAG, UnknownFieldSet.Field.newBuilder().addVarint(usage).build())
+            .addField(USAGE_TAG, UnknownFieldSet.Field.newBuilder().addVarint(usage).build())
             .build();
     return m.setOptions(MessageOptions.newBuilder().setUnknownFields(option));
   }
@@ -105,8 +108,11 @@ class GraphQlInputsTest {
   /**
    * The index of a request that generates {@code generated} and also knows {@code dependencies}.
    */
-  private static GraphQlInputs index(
-      List<FileDescriptorProto> generated, FileDescriptorProto... dependencies) {
+  private static InputTypes index(
+      InputTypes.Format format,
+      Predicate<ProtoFile> enabled,
+      List<FileDescriptorProto> generated,
+      FileDescriptorProto... dependencies) {
     List<FileDescriptorProto> request =
         Protos.complete(Stream.concat(generated.stream(), Stream.of(dependencies)).toList());
     FileTable table = new FileTable("");
@@ -118,11 +124,20 @@ class GraphQlInputsTest {
       loading.addAll(request);
       models.put(fdp.getName(), Protos.load(loading, table.javaPackage(fdp), fdp));
     }
-    return GraphQlInputs.of(
-        table, models, pf -> Boolean.TRUE.equals(pf.featureOption(Feature.GRAPHQL)));
+    return InputTypes.of(table, models, format, enabled);
   }
 
-  private static GraphQlInputs index(FileDescriptorProto... generated) {
+  /** The GraphQL index of a request. */
+  private static InputTypes index(
+      List<FileDescriptorProto> generated, FileDescriptorProto... dependencies) {
+    return index(
+        InputTypes.Format.GRAPHQL,
+        pf -> Boolean.TRUE.equals(pf.featureOption(Feature.GRAPHQL)),
+        generated,
+        dependencies);
+  }
+
+  private static InputTypes index(FileDescriptorProto... generated) {
     return index(List.of(generated));
   }
 
@@ -135,7 +150,7 @@ class GraphQlInputsTest {
 
   @Test
   void noIndexMeansEveryMessageEmitsOnlyOutput() {
-    GraphQlInputs none = GraphQlInputs.none();
+    InputTypes none = InputTypes.none();
 
     assertFalse(none.emitsInput("shop.Order"));
     assertTrue(none.emitsOutput("shop.Order"));
@@ -143,7 +158,7 @@ class GraphQlInputsTest {
 
   @Test
   void undeclaredMessagesOutsideAnyRootEmitOnlyOutput() {
-    GraphQlInputs inputs = index(on("shop.proto", message("Order", stringField("id", 1))));
+    InputTypes inputs = index(on("shop.proto", message("Order", stringField("id", 1))));
 
     assertFalse(inputs.emitsInput("shop.Order"));
     assertTrue(inputs.emitsOutput("shop.Order"));
@@ -151,7 +166,7 @@ class GraphQlInputsTest {
 
   @Test
   void inputRootMarksItselfAndAnUndeclaredNestedMessage() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             on(
                 "shop.proto",
@@ -166,7 +181,7 @@ class GraphQlInputsTest {
 
   @Test
   void bothRootEmitsBothTypes() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(on("shop.proto", declared(message("Pet", stringField("id", 1)), BOTH)));
 
     assertTrue(inputs.emitsInput("shop.Pet"));
@@ -175,7 +190,7 @@ class GraphQlInputsTest {
 
   @Test
   void nestedMessageDeclaredInputIsARoot() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             on(
                 "shop.proto",
@@ -190,7 +205,7 @@ class GraphQlInputsTest {
 
   @Test
   void serviceRequestTypeIsARootWithoutADeclaration() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             withService(
                 on(
@@ -208,7 +223,7 @@ class GraphQlInputsTest {
 
   @Test
   void rootReachesAMessageInAnotherGeneratedFile() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             on("order.proto", declared(message("Order", ref("line", 1, ".shop.Line")), INPUT)),
             on("line.proto", message("Line", stringField("sku", 1))));
@@ -233,7 +248,7 @@ class GraphQlInputsTest {
             "gift",
             ".shop.Gift");
 
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             on(
                 "shop.proto",
@@ -250,7 +265,7 @@ class GraphQlInputsTest {
 
   @Test
   void bridgeOffFileContributesNoRootsEvenWhenItDeclaresInput() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             off("order.proto", declared(message("Order", ref("line", 1, ".shop.Line")), INPUT)),
             on("line.proto", message("Line", stringField("sku", 1))));
@@ -261,7 +276,7 @@ class GraphQlInputsTest {
 
   @Test
   void messageReachedTwiceAndThroughARecursiveFieldIsVisitedOnce() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             withService(
                 on(
@@ -360,7 +375,7 @@ class GraphQlInputsTest {
 
   @Test
   void regularTypeInAFileWithTheBridgeOffMayReferenceAnInputMessage() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             off("reply.proto", message("Reply", ref("order", 1, ".shop.Order"))),
             on("order.proto", declared(message("Order", stringField("id", 1)), INPUT)));
@@ -370,7 +385,7 @@ class GraphQlInputsTest {
 
   @Test
   void inputOnlyMessageMayReferenceAnotherInputOnlyMessage() {
-    GraphQlInputs inputs =
+    InputTypes inputs =
         index(
             on(
                 "shop.proto",
@@ -450,5 +465,208 @@ class GraphQlInputsTest {
     assertTrue(m.contains("OUTPUT") && m.contains("shop.Line"), m);
     assertTrue(m.contains("shop.Reply") && m.contains("INPUT"), m);
     assertTrue(m.contains("shop.Missing"), m);
+  }
+
+  // --- JSON Schema ---
+
+  /** The JSON Schema index, with the bridge on for every file not named in {@code off}. */
+  private static InputTypes schemaIndex(
+      Set<String> off, List<FileDescriptorProto> generated, FileDescriptorProto... dependencies) {
+    return index(
+        InputTypes.Format.JSON_SCHEMA, pf -> !off.contains(pf.fileName()), generated, dependencies);
+  }
+
+  private static InputTypes schemaIndex(
+      List<FileDescriptorProto> generated, FileDescriptorProto... dependencies) {
+    return schemaIndex(Set.of(), generated, dependencies);
+  }
+
+  private static FieldDescriptorProto.Builder view(
+      String name, int number, String type, boolean required) {
+    return ViewSchemas.flat(name, number, "View", required).setTypeName(type);
+  }
+
+  @Test
+  void aRequiredViewIsAnInputForJsonSchemaOnly() {
+    FileDescriptorProto shop =
+        withService(
+            on(
+                "shop.proto",
+                message("Status", ref("by", 1, ".shop.User")),
+                message("User", stringField("name", 1)),
+                message("Advance", view("change", 1, ".shop.Status", true)),
+                message("Reply")),
+            ".shop.Advance");
+
+    InputTypes schema = schemaIndex(List.of(shop));
+    InputTypes graphql = index(shop);
+
+    assertTrue(schema.emitsInput("shop.Status"));
+    assertTrue(schema.emitsInput("shop.User"));
+    assertFalse(graphql.emitsInput("shop.Status"));
+    assertTrue(graphql.emitsInput("shop.User"));
+  }
+
+  @Test
+  void aNullableViewIsNoInputButWhatItsFieldsReachIs() {
+    InputTypes schema =
+        schemaIndex(
+            List.of(
+                on(
+                    "shop.proto",
+                    message("Status", ref("by", 1, ".shop.User")),
+                    message("User", stringField("name", 1)),
+                    declared(
+                        message("Advance", view("change", 1, ".shop.Status", false)), INPUT))));
+
+    assertFalse(schema.emitsInput("shop.Status"));
+    assertTrue(schema.emitsInput("shop.User"));
+  }
+
+  @Test
+  void anInputThatFlattensAnOutputViewInlinesItAndReachesItsFields() {
+    InputTypes schema =
+        schemaIndex(
+            List.of(
+                on(
+                    "shop.proto",
+                    declared(message("Status", ref("by", 1, ".shop.User")), OUTPUT),
+                    message("User", stringField("name", 1)),
+                    declared(message("Advance", view("change", 1, ".shop.Status", true)), INPUT))));
+
+    assertFalse(schema.emitsInput("shop.Status"));
+    assertTrue(schema.emitsInput("shop.User"));
+  }
+
+  @Test
+  void anOutputThatFlattensAnInputViewChecksItsFieldsAsItsOwn() {
+    DescriptorProto.Builder order = message("Order", view("change", 1, ".shop.Status", true));
+    DescriptorProto.Builder secret = declared(message("Secret", stringField("s", 1)), INPUT);
+
+    InputTypes schema =
+        schemaIndex(
+            List.of(
+                on(
+                    "shop.proto",
+                    declared(message("Status", stringField("name", 1)), INPUT),
+                    order)));
+    String message =
+        failure(() ->
+            schemaIndex(
+                List.of(
+                    on(
+                        "shop.proto",
+                        declared(message("Status", ref("secret", 1, ".shop.Secret")), INPUT),
+                        order,
+                        secret))));
+
+    assertFalse(schema.emitsOutput("shop.Status"));
+    assertTrue(message.contains("JSON Schema input types have conflicts"), message);
+    assertTrue(message.contains("shop.Order references shop.Secret"), message);
+  }
+
+  @Test
+  void aRefToAnInputMessageIsNoJsonSchemaReference() {
+    InputTypes schema =
+        schemaIndex(
+            List.of(
+                on(
+                    "shop.proto",
+                    declared(message("Pet", stringField("id", 1)), INPUT),
+                    message("Order", withRef(stringField("pet_id", 1), "Pet", "pet", "id")))));
+
+    assertTrue(schema.emitsOutput("shop.Order"));
+  }
+
+  @Test
+  void aMessageGeneratedElsewhereIsLocalUnlessItDeclaresThatItIsAnInput() {
+    FileDescriptorProto shared =
+        file(
+            "shared.proto",
+            true,
+            message("Money", ref("currency", 1, ".shop.Currency")),
+            message("Currency", stringField("code", 1)),
+            declared(message("Address", ref("country", 1, ".shop.Country")), BOTH),
+            message("Country", stringField("code", 1)));
+    FileDescriptorProto shop =
+        on(
+            "shop.proto",
+            declared(
+                message("Order", ref("total", 1, ".shop.Money"), ref("to", 2, ".shop.Address")),
+                INPUT));
+
+    InputTypes schema = schemaIndex(List.of(shop), shared);
+
+    assertEquals(
+        List.of("shop.Money", "shop.Currency"), List.copyOf(schema.localInputs("shop.proto")));
+    assertFalse(schema.emitsInput("shop.Money"));
+    assertTrue(schema.emitsInput("shop.Address"));
+    assertEquals(Set.of(), schema.localInputs("shared.proto"));
+  }
+
+  @Test
+  void eachReferringDocumentGetsItsOwnLocalDefinition() {
+    FileDescriptorProto shared =
+        file("shared.proto", true, message("Money", stringField("amount", 1)));
+
+    InputTypes schema =
+        schemaIndex(
+            List.of(
+                on("a.proto", declared(message("A", ref("m", 1, ".shop.Money")), INPUT)),
+                on("b.proto", declared(message("B", ref("m", 1, ".shop.Money")), INPUT))),
+            shared);
+
+    assertEquals(Set.of("shop.Money"), schema.localInputs("a.proto"));
+    assertEquals(Set.of("shop.Money"), schema.localInputs("b.proto"));
+  }
+
+  @Test
+  void aViewGeneratedElsewhereNeverFails() {
+    for (long usage : new long[] {0, OUTPUT, INPUT, BOTH}) {
+      FileDescriptorProto shared =
+          file("shared.proto", true, declared(message("Status", stringField("name", 1)), usage));
+      InputTypes schema =
+          schemaIndex(
+              List.of(
+                  on(
+                      "shop.proto",
+                      declared(message("Advance", view("change", 1, ".shop.Status", true)), BOTH))),
+              shared);
+
+      assertEquals(usage == INPUT || usage == BOTH, schema.emitsInput("shop.Status"), "" + usage);
+      assertEquals(usage != INPUT, schema.emitsOutput("shop.Status"), "" + usage);
+      assertEquals(Set.of(), schema.localInputs("shop.proto"));
+    }
+  }
+
+  @Test
+  void aRequestTypeThisRunWritesNoSchemaForIsSkipped() {
+    FileDescriptorProto shop =
+        withService(on("shop.proto", message("Reply")), ".shop.Off", ".shop.Elsewhere");
+    FileDescriptorProto off = on("off.proto", message("Off", stringField("a", 1)));
+    FileDescriptorProto elsewhere =
+        file("elsewhere.proto", true, message("Elsewhere", stringField("a", 1)));
+
+    InputTypes schema = schemaIndex(Set.of("off.proto"), List.of(shop, off), elsewhere);
+
+    assertFalse(schema.emitsInput("shop.Off"));
+    assertFalse(schema.emitsInput("shop.Elsewhere"));
+  }
+
+  @Test
+  void anInputThatReachesAFileWithTheSchemaOffFails() {
+    FileDescriptorProto shop =
+        on("shop.proto", declared(message("Order", ref("a", 1, ".shop.Off")), INPUT));
+    FileDescriptorProto off = file("off.proto", true, message("Off", stringField("a", 1)));
+
+    for (boolean generated : new boolean[] {true, false}) {
+      String message =
+          failure(() ->
+              schemaIndex(
+                  Set.of("off.proto"),
+                  generated ? List.of(shop, off) : List.of(shop),
+                  generated ? new FileDescriptorProto[0] : new FileDescriptorProto[] {off}));
+      assertTrue(message.contains("off.proto has the JSON Schema bridge off"), message);
+    }
   }
 }
