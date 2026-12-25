@@ -42,8 +42,7 @@ format protobuf tools speak) is available separately through the protobuf-java i
 
 1. In JSON, the oneof is a `"kind"` discriminator plus a `"dog"`, `"cat"` or `"bird"` property.
 2. An `int64` is a JSON number (not the string proto3 JSON uses).
-3. A `Timestamp` is an ISO-8601 string. `jackson_format = "canonical"` switches a field to the proto3
-   JSON form.
+3. A `Timestamp` is an ISO-8601 string, and so is a `Duration`: `"PT1.5S"`, not the `"1.5s"` of proto3 JSON.
 
 ## The JSON
 
@@ -143,13 +142,11 @@ both send and receive. `PetData` is what the record writes:
 --8<-- "snippets/json/petstore.schema.json:output"
 ```
 
-Every property is there, so all are required, and a `kind` of `"dog"` comes with a `dog`. `PetDataInput` is what
-the record reads. Only `name` is required, and the constraints apply:
+Every property is always there, so all are required, and a `kind` of `"dog"` comes with a `dog`. `PetDataInput` is
+what a client sends. It has the same properties and limits, but only `name` is required, and `kind` may be left out:
 
 ``` json title="petstore.schema.json (generated)"
 --8<-- "snippets/json/petstore.schema.json:input"
-
---8<-- "snippets/json/petstore.schema.json:inputrequired"
 ```
 
 A message is an input when an rpc takes it or its `.proto` says so; see
@@ -182,7 +179,7 @@ that each serves exactly the generated schemas and that real responses match the
 | Quarkus | SmallRye OpenAPI | an `OASFilter` that runs at build time (`openapi/RecordbufSchemaFilter`) |
 | Micronaut | Micronaut OpenAPI | a controller that serves the compiled document (`openapi/OpenApiController`) |
 
-Serve OpenAPI 3.1, not 3.0, which has no `const`, `if`/`then` or `"type": "null"`. Front ends can generate
+Serve OpenAPI 3.1, not 3.0, which has no `const` or `"type": "null"`. Front ends can generate
 [TypeScript types](../reference/json-schema.md#typescript-types) from the document.
 
 ## The failure shape
@@ -238,7 +235,7 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
 
 ## What it does not do
 
-- **Not proto3 JSON.** Numbers stay numbers, oneofs are flat, timestamps are ISO-8601 by default and
+- **Not proto3 JSON.** Numbers stay numbers, oneofs are flat, durations are ISO-8601 and
   views are flattened. Use the protobuf-java interop when you need the canonical mapping.
 - **One error at a time.** Jackson stops at the first failure; wire decode collects them all.
 - **No Jackson 2.** The generated serializer annotations and `recordbuf-json` are Jackson 3
@@ -248,5 +245,5 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
 
 - [Bindings](../reference/bindings.md#json) for the JSON rules and the module.
 - [JSON Schema bridge](../reference/json-schema.md) for what each proto type and constraint becomes.
-- [Options](../reference/options.md) for `json_name`, `json_oneof` and `jackson_format`.
+- [Options](../reference/options.md) for `json_name` and `json_oneof`.
 - [Evolution and compatibility](evolution.md), for what `jsonExtras` does across versions.

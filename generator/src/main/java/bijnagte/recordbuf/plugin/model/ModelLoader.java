@@ -589,7 +589,6 @@ public final class ModelLoader {
                     : mapValueType(valP.getType(), valProtoType)))
         .comment(synthetic.comment())
         .deprecated(synthetic.deprecated())
-        .jacksonFormat(synthetic.jacksonFormat())
         .jsonName(synthetic.jsonName())
         .constraints(synthetic.constraints())
         .javaAnnotations(synthetic.javaAnnotations())
@@ -739,14 +738,6 @@ public final class ModelLoader {
           default -> scalarTypeName(f.getType());
         };
 
-    // Per-field temporal rendering for a Timestamp or Duration (recordbuf.jackson_format).
-    JacksonTemporalFormat jacksonFormat = ProtoOptions.jacksonFormat(f.getOptions());
-    if (jacksonFormat != null && !jacksonEnabled) {
-      throw new IllegalStateException(
-          "recordbuf.jackson_format is set on field \""
-              + f.getName()
-              + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
-    }
     // (recordbuf.json_ignored) was removed in v0.4.0; its tag (50007) is reserved. A descriptor
     // built against an older recordbuf_options.proto still carries it as an unknown field, so fail
     // loud with the migration story instead of silently dropping the setting.
@@ -813,7 +804,6 @@ public final class ModelLoader {
         .facts(facts)
         .comment(commentAtPath(path))
         .deprecated(f.getOptions().getDeprecated())
-        .jacksonFormat(jacksonFormat)
         .jsonName(jsonName)
         .constraints(ProtoOptions.fieldConstraints(f, facts.required()))
         .ref(ref)

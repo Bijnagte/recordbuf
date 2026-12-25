@@ -107,7 +107,10 @@
       "description" : "What a client says about a pet: CreatePet takes just this.",
       "properties" : {
         "name" : {
-          "type" : "string"
+          "type" : "string",
+          "minLength" : 1,
+          "maxLength" : 64,
+          "pattern" : "\\S"
         },
         "status" : {
           "$ref" : "#/$defs/PetStatus"
@@ -116,10 +119,12 @@
           "type" : "array",
           "items" : {
             "type" : "string"
-          }
+          },
+          "maxItems" : 10
         },
         "priceCents" : {
-          "type" : "integer"
+          "type" : "integer",
+          "minimum" : 0
         }
       },
       "required" : [ "name", "status", "tags", "priceCents" ],
@@ -132,7 +137,9 @@
             },
             "dog" : {
               "$ref" : "#/$defs/Dog"
-            }
+            },
+            "cat" : false,
+            "bird" : false
           },
           "required" : [ "kind", "dog" ]
 // --8<-- [end:output]
@@ -142,9 +149,11 @@
             "kind" : {
               "const" : "cat"
             },
+            "dog" : false,
             "cat" : {
               "$ref" : "#/$defs/Cat"
-            }
+            },
+            "bird" : false
           },
           "required" : [ "kind", "cat" ]
         }, {
@@ -153,6 +162,8 @@
             "kind" : {
               "const" : "bird"
             },
+            "dog" : false,
+            "cat" : false,
             "bird" : {
               "$ref" : "#/$defs/Bird"
             }
@@ -169,7 +180,6 @@
         } ]
       } ]
     },
-// --8<-- [start:input]
     "PetDataInput" : {
       "type" : "object",
       "description" : "What a client says about a pet: CreatePet takes just this.",
@@ -193,160 +203,80 @@
         "priceCents" : {
           "type" : "integer",
           "minimum" : 0
-        },
-// --8<-- [end:input]
-        "kind" : {
-          "type" : "string",
-          "enum" : [ "dog", "cat", "bird" ]
-        },
-        "dog" : {
-          "anyOf" : [ {
-            "$ref" : "#/$defs/DogInput"
-          }, {
-            "type" : "null"
-          } ]
-        },
-        "cat" : {
-          "anyOf" : [ {
-            "$ref" : "#/$defs/CatInput"
-          }, {
-            "type" : "null"
-          } ]
-        },
-        "bird" : {
-          "anyOf" : [ {
-            "$ref" : "#/$defs/BirdInput"
-          }, {
-            "type" : "null"
-          } ]
         }
       },
-// --8<-- [start:inputrequired]
+// --8<-- [start:input]
       "required" : [ "name" ],
-// --8<-- [end:inputrequired]
       "allOf" : [ {
-        "not" : {
-          "allOf" : [ {
-            "required" : [ "dog" ],
-            "properties" : {
-              "dog" : {
-                "not" : {
-                  "type" : "null"
-                }
-              }
-            }
-          }, {
-            "required" : [ "cat" ],
-            "properties" : {
-              "cat" : {
-                "not" : {
-                  "type" : "null"
-                }
-              }
-            }
-          } ]
-        }
-      }, {
-        "not" : {
-          "allOf" : [ {
-            "required" : [ "dog" ],
-            "properties" : {
-              "dog" : {
-                "not" : {
-                  "type" : "null"
-                }
-              }
-            }
-          }, {
-            "required" : [ "bird" ],
-            "properties" : {
-              "bird" : {
-                "not" : {
-                  "type" : "null"
-                }
-              }
-            }
-          } ]
-        }
-      }, {
-        "not" : {
-          "allOf" : [ {
-            "required" : [ "cat" ],
-            "properties" : {
-              "cat" : {
-                "not" : {
-                  "type" : "null"
-                }
-              }
-            }
-          }, {
-            "required" : [ "bird" ],
-            "properties" : {
-              "bird" : {
-                "not" : {
-                  "type" : "null"
-                }
-              }
-            }
-          } ]
-        }
-      }, {
-        "if" : {
+        "oneOf" : [ {
+          "type" : "object",
           "properties" : {
             "kind" : {
               "const" : "dog"
+            },
+            "dog" : {
+              "$ref" : "#/$defs/DogInput"
+            },
+            "cat" : {
+              "type" : "null"
+            },
+            "bird" : {
+              "type" : "null"
             }
           },
-          "required" : [ "kind" ]
-        },
-        "then" : {
-          "required" : [ "dog" ],
-          "properties" : {
-            "dog" : {
-              "not" : {
-                "type" : "null"
-              }
-            }
-          }
-        }
-      }, {
-        "if" : {
+          "required" : [ "dog" ]
+// --8<-- [end:input]
+        }, {
+          "type" : "object",
           "properties" : {
             "kind" : {
               "const" : "cat"
+            },
+            "dog" : {
+              "type" : "null"
+            },
+            "cat" : {
+              "$ref" : "#/$defs/CatInput"
+            },
+            "bird" : {
+              "type" : "null"
             }
           },
-          "required" : [ "kind" ]
-        },
-        "then" : {
-          "required" : [ "cat" ],
-          "properties" : {
-            "cat" : {
-              "not" : {
-                "type" : "null"
-              }
-            }
-          }
-        }
-      }, {
-        "if" : {
+          "required" : [ "cat" ]
+        }, {
+          "type" : "object",
           "properties" : {
             "kind" : {
               "const" : "bird"
+            },
+            "dog" : {
+              "type" : "null"
+            },
+            "cat" : {
+              "type" : "null"
+            },
+            "bird" : {
+              "$ref" : "#/$defs/BirdInput"
             }
           },
-          "required" : [ "kind" ]
-        },
-        "then" : {
-          "required" : [ "bird" ],
+          "required" : [ "bird" ]
+        }, {
+          "type" : "object",
           "properties" : {
+            "kind" : {
+              "type" : "null"
+            },
+            "dog" : {
+              "type" : "null"
+            },
+            "cat" : {
+              "type" : "null"
+            },
             "bird" : {
-              "not" : {
-                "type" : "null"
-              }
+              "type" : "null"
             }
           }
-        }
+        } ]
       } ]
     },
     "PetMetadata" : {

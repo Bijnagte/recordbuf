@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.jsonschema;
 
 import static bijnagte.recordbuf.plugin.jsonschema.JsonSchemaTests.allInputs;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -13,9 +14,12 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
@@ -115,11 +119,9 @@ class JsonSchemaGeneratorTest {
 
   @Test
   void aReferenceToAnotherFileIsRelativeToThisSchema() {
-    JsonNode badge = prop(schema(), "PetInput", "badge");
+    JsonNode badge = schema().at("/$defs/PetInput/allOf/0/oneOf/5/properties/badge");
 
-    assertEquals(
-        "../other/other.schema.json#/$defs/BadgeInput",
-        badge.path("anyOf").path(0).path("$ref").asString());
+    assertEquals("../other/other.schema.json#/$defs/BadgeInput", badge.path("$ref").asString());
   }
 
   @Test
@@ -161,26 +163,51 @@ class JsonSchemaGeneratorTest {
 
     assertEquals(List.of("string", "null"), types(prop(doc, "PetInput", "nickname")));
     assertEquals(List.of("string"), types(prop(doc, "PetInput", "tags").path("items")));
-    JsonNode addedAt = prop(doc, "PetInput", "addedAt").path("anyOf");
-    assertEquals("null", addedAt.get(addedAt.size() - 1).path("type").asString());
-    JsonNode badge = prop(doc, "PetInput", "badge").path("anyOf");
-    assertEquals("null", badge.path(1).path("type").asString());
+    assertEquals(List.of("string", "null"), types(prop(doc, "PetInput", "addedAt")));
   }
 
   @Test
-  void wellKnownTypesAllowEachFormJacksonReads() {
+  void wellKnownTypesHaveOneForm() {
     JsonNode doc = schema();
 
-    JsonNode timestamp = prop(doc, "PetInput", "addedAt").path("anyOf");
-    assertEquals("date-time", timestamp.path(0).path("format").asString());
-    assertEquals("integer", timestamp.path(1).path("type").asString());
-    JsonNode duration = prop(doc, "SpecimenInput", "lifespan").path("anyOf");
-    assertEquals(
-        List.of("string", "integer", "object", "null"),
-        duration.valueStream().map(n -> n.path("type").asString()).toList());
+    JsonNode timestamp = prop(doc, "PetInput", "addedAt");
+    assertEquals(List.of("string", "null"), types(timestamp));
+    assertEquals("date-time", timestamp.path("format").asString());
+    JsonNode duration = prop(doc, "SpecimenInput", "lifespan");
+    assertEquals(List.of("string", "null"), types(duration));
+    assertTrue(duration.path("format").isMissingNode());
     assertEquals(List.of("array", "null"), types(prop(doc, "SpecimenInput", "mask")));
     assertEquals(List.of("object", "null"), types(prop(doc, "SpecimenInput", "extra")));
     assertEquals(List.of("integer", "null"), types(prop(doc, "SpecimenInput", "rating")));
+  }
+
+  /** Everything Java writes, and nothing that Java does not read. */
+  @Test
+  void theDurationPatternIsWhatJavaWrites() {
+    Pattern pattern =
+        Pattern.compile(prop(schema(), "Specimen", "lifespan").path("pattern").asString());
+
+    for (Duration written :
+        List.of(
+            Duration.ZERO,
+            Duration.ofDays(2),
+            Duration.ofSeconds(3605),
+            Duration.ofMillis(1500),
+            Duration.ofMillis(-500),
+            Duration.ofSeconds(-3661),
+            Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
+            Duration.ofSeconds(Long.MIN_VALUE))) {
+      assertTrue(pattern.matcher(written.toString()).find(), written.toString());
+    }
+    for (String read : List.of("P1D", "P1DT1H", "PT1H5S", "P-1DT-0.5S")) {
+      assertTrue(pattern.matcher(read).find(), read);
+      assertDoesNotThrow(() -> Duration.parse(read), read);
+    }
+    for (String other :
+        List.of("", "P", "PT", "P1DT", "1.5s", "1", "PT1.5M", "P1W", "xPT1S", "PT1Sx")) {
+      assertFalse(pattern.matcher(other).find(), other);
+      assertThrows(DateTimeParseException.class, () -> Duration.parse(other), other);
+    }
   }
 
   @Test
@@ -214,29 +241,23 @@ class JsonSchemaGeneratorTest {
             .build();
     JsonNode doc = JsonSchemaTests.document(allInputs(file), OTHER);
     JsonNode count = doc.path("$defs").path("U64HolderInput").path("properties").path("count");
-    JsonNode number = count.path("anyOf").path(0);
-    assertEquals("integer", number.path("type").asString());
-    assertEquals(0L, number.path("minimum").asLong());
-    assertEquals(new BigDecimal("18446744073709551615"), number.path("maximum").decimalValue());
-    JsonNode quoted = count.path("anyOf").path(1);
-    assertEquals("string", quoted.path("type").asString());
-    assertEquals("^[0-9]+$", quoted.path("pattern").asString());
+    assertEquals(List.of("integer", "null"), types(count));
+    assertEquals(0L, count.path("minimum").asLong());
+    assertEquals(new BigDecimal("18446744073709551615"), count.path("maximum").decimalValue());
   }
 
   @Test
-  void aOneofIsFlatWithADiscriminatorAndAtMostOneMember() {
+  void aOneofIsFlatWithOneAlternativePerMemberAndOneForNone() {
     JsonNode pet = schema().path("$defs").path("PetInput");
-    JsonNode properties = pet.path("properties");
+    JsonNode alternatives = pet.path("allOf").path(0).path("oneOf");
 
+    assertFalse(pet.path("properties").has("kind"));
     assertEquals(
-        List.of("dog", "cat", "bird", "sku", "condition", "badge"),
-        properties.path("kind").path("enum").valueStream().map(JsonNode::asString).toList());
-    assertTrue(properties.has("dog") && properties.has("sku") && properties.has("badge"));
-    JsonNode allOf = pet.path("allOf");
-    // 6 members: 15 pairs that exclude each other and 6 discriminator rules.
-    assertEquals(15 + 6, allOf.size());
-    assertTrue(allOf.get(0).has("not"));
-    assertEquals("kind", allOf.get(15).path("if").path("required").path(0).asString());
+        List.of("dog", "cat", "bird", "sku", "condition", "badge", ""),
+        alternatives
+            .valueStream()
+            .map(a -> a.path("properties").path("kind").path("const").asString(""))
+            .toList());
   }
 
   @Test

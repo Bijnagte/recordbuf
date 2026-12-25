@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
  * Pins the {@link ArgValue} rendering on the {@link SourceRenderer}: a string value renders quoted;
  * a type-reference value renders through the file's {@link TypeCollector} (imported as a short
  * name, or fully-qualified at every site on a short-name collision) plus the value's suffix -- the
- * mechanism the jackson custom (de)serializer pair rides on ({@code using = JsonTemporal.X.class}).
- * Strings and refs may mix within one argument list.
+ * mechanism the jackson custom (de)serializer pair rides on ({@code using =
+ * JsonFieldMask.X.class}). Strings and refs may mix within one argument list.
  */
 class AnnotationArgRefTest {
 
@@ -46,17 +46,17 @@ class AnnotationArgRefTest {
                 J.component(TypeRef.of("java.time.Instant"), "ts")
                     .annotations(
                         List.of(
-                            jsonSerialize("bijnagte.recordbuf.json.JsonTemporal"),
+                            jsonSerialize("bijnagte.recordbuf.json.JsonFieldMask"),
                             Annotation.SUPPRESS_ALL))
                     .build())
             .build();
 
     String out = render(rec);
     assertTrue(
-        out.contains("import bijnagte.recordbuf.json.JsonTemporal;"),
+        out.contains("import bijnagte.recordbuf.json.JsonFieldMask;"),
         "the class-literal's type must be imported: " + out);
-    assertTrue(out.contains("using=JsonTemporal.class"), out);
-    assertTrue(out.contains("contentUsing=JsonTemporal.class"), out);
+    assertTrue(out.contains("using=JsonFieldMask.class"), out);
+    assertTrue(out.contains("contentUsing=JsonFieldMask.class"), out);
     // String-argument regression pin: still quoted, unaffected by the Ref form.
     assertTrue(out.contains("@SuppressWarnings(\"all\")"), out);
   }
@@ -68,19 +68,19 @@ class AnnotationArgRefTest {
             .public_()
             .component(
                 J.component(TypeRef.of("java.time.Instant"), "a")
-                    .annotations(List.of(jsonSerialize("com.x.JsonTemporal")))
+                    .annotations(List.of(jsonSerialize("com.x.JsonFieldMask")))
                     .build())
             .component(
                 J.component(TypeRef.of("java.time.Instant"), "b")
-                    .annotations(List.of(jsonSerialize("com.y.JsonTemporal")))
+                    .annotations(List.of(jsonSerialize("com.y.JsonFieldMask")))
                     .build())
             .build();
 
     String out = render(rec);
-    assertFalse(out.contains("import com.x.JsonTemporal;"), out);
-    assertFalse(out.contains("import com.y.JsonTemporal;"), out);
-    assertTrue(out.contains("using=com.x.JsonTemporal.class"), out);
-    assertTrue(out.contains("using=com.y.JsonTemporal.class"), out);
+    assertFalse(out.contains("import com.x.JsonFieldMask;"), out);
+    assertFalse(out.contains("import com.y.JsonFieldMask;"), out);
+    assertTrue(out.contains("using=com.x.JsonFieldMask.class"), out);
+    assertTrue(out.contains("using=com.y.JsonFieldMask.class"), out);
   }
 
   @Test

@@ -8,7 +8,6 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.InputTypes;
-import bijnagte.recordbuf.plugin.model.JacksonTemporalFormat;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
@@ -28,20 +27,24 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.BooleanNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The JSON Schema of one proto file: a single document whose {@code $defs} describe the JSON of the
  * file's records in both directions, through the Jackson surface.
  *
- * <p>An <em>output</em> definition, {@code Pet}, says what a record writes. A property is {@code
- * required} when every record writes it, a value has the one form that is written, a oneof is one
- * alternative per member, and nothing is said about limits, which a record does not enforce.
+ * <p>An <em>output</em> definition, {@code Pet}, says what a record writes, and an <em>input</em>
+ * definition, {@code PetInput}, what a client sends. {@link InputTypes} decides which messages have
+ * which. They are the same but for what a client may leave out:
  *
- * <p>An <em>input</em> definition, {@code PetInput}, says what a record reads. A property is {@code
- * required} only when a {@code recordbuf.constraints} option demands a value, every form that reads
- * is allowed, a field that tracks presence also allows {@code null}, and the constraints apply.
- * {@link InputTypes} decides which messages have which.
+ * <ul>
+ *   <li>A record writes a component that is never null every time, so an output requires it. An
+ *       input requires a property only when a {@code recordbuf.constraints} option demands a value.
+ *   <li>A record leaves out what is null. An input may also have an explicit {@code null} for it.
+ *   <li>A oneof is one alternative per member and one with none set. An input may leave out the
+ *       discriminator.
+ * </ul>
  *
  * <p>Objects never set {@code additionalProperties: false}, because records retain unknown
  * properties. An enum has one definition for both directions.
@@ -211,6 +214,15 @@ public final class JsonSchemaGenerator {
     }
   }
 
+  /**
+   * What {@code Duration.toString()} writes, and days. JSON Schema's {@code duration} format has no
+   * fractions and no signs, and seconds only after minutes, so it rejects {@code PT1.5S}, {@code
+   * PT-1S} and {@code PT1H5S}.
+   */
+  private static final String DURATION_PATTERN =
+      "^P(?=[-0-9T])(-?[0-9]+D)?"
+          + "(T(?=[-0-9])(-?[0-9]+H)?(-?[0-9]+M)?(-?[0-9]+(\\.[0-9]{1,9})?S)?)?$";
+
   /** The keyword that holds named definitions in the selected spec version. */
   private String defsKeyword() {
     return switch (version) {
@@ -274,23 +286,16 @@ public final class JsonSchemaGenerator {
       }
     }
     for (Oneof oneof : m.oneofs()) {
-      if (input) {
-        addInputOneof(oneof, into);
-      } else {
-        addOutputOneof(oneof, into);
-      }
+      into.allOf().addObject().set("oneOf", oneofAlternatives(oneof));
     }
   }
 
   /**
-   * Whether the property is always there. A record writes a component that is never null, and one
-   * whose field is {@code not_null}: {@code not_blank} and {@code not_empty} do not keep a nullable
-   * component from being null.
+   * Whether the property has to be there: a constraint demands a value, or, in an output, the
+   * record's component is never null and so is always written.
    */
   private boolean isRequired(Field f) {
-    return input
-        ? JsonSchemaConstraints.requiresValue(f.constraints())
-        : !f.isNullable() || isNotNull(f);
+    return JsonSchemaConstraints.requiresValue(f.constraints()) || (!input && !f.isNullable());
   }
 
   private static boolean isNotNull(Field f) {
@@ -305,81 +310,52 @@ public final class JsonSchemaGenerator {
   // --- oneofs ---
 
   /**
-   * A oneof is flat: each member is a property under its JSON name, next to a discriminator
-   * property naming the set member. An input may leave the discriminator out. At most one member
-   * may be present, and a discriminator that names a member needs that member.
+   * A oneof is flat: the set member is a property under its JSON name, next to a discriminator
+   * property that names it. So it is one alternative per member, and one with nothing set. A code
+   * generator can turn that into a union that the discriminator tells apart. A record writes the
+   * discriminator with every member; an input may leave it out.
    */
-  private void addInputOneof(Oneof oneof, Members into) {
-    List<Field> members = oneof.members();
+  private ArrayNode oneofAlternatives(Oneof oneof) {
     String discriminator = oneof.jsonProperty();
-    ObjectNode disc = into.properties().putObject(discriminator);
-    disc.put("type", "string");
-    ArrayNode names = disc.putArray("enum");
-    for (Field member : members) {
-      names.add(member.jsonName());
-      // A oneof member tracks presence: an explicit null reads as unset.
-      into.properties().set(member.jsonName(), propertySchema(member, true));
-    }
-    for (int i = 0; i < members.size(); i++) {
-      for (int j = i + 1; j < members.size(); j++) {
-        ObjectNode both = mapper.createObjectNode();
-        ArrayNode pair = both.putArray("allOf");
-        pair.add(present(members.get(i)));
-        pair.add(present(members.get(j)));
-        into.allOf().addObject().set("not", both);
-      }
-    }
-    for (Field member : members) {
-      ObjectNode rule = into.allOf().addObject();
-      ObjectNode when = rule.putObject("if");
-      when.putObject("properties").putObject(discriminator).put("const", member.jsonName());
-      when.putArray("required").add(discriminator);
-      rule.set("then", present(member));
-    }
-  }
-
-  /**
-   * A schema that holds when the member is set: its property is there and not null. Of a member
-   * that holds any JSON, null is a value like any other.
-   */
-  private ObjectNode present(Field member) {
-    ObjectNode schema = mapper.createObjectNode();
-    schema.putArray("required").add(member.jsonName());
-    boolean holdsNull =
-        member.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
-            && (wkt == WellKnownType.VALUE || wkt == WellKnownType.ANY);
-    if (!holdsNull) {
-      schema
-          .putObject("properties")
-          .putObject(member.jsonName())
-          .putObject("not")
-          .put("type", "null");
-    }
-    return schema;
-  }
-
-  /**
-   * A record writes the discriminator and the member it names, or neither, so the oneof is one
-   * alternative per member and one with nothing. A code generator can turn that into a union that
-   * the discriminator tells apart.
-   */
-  private void addOutputOneof(Oneof oneof, Members into) {
-    String discriminator = oneof.jsonProperty();
-    ArrayNode alternatives = into.allOf().addObject().putArray("oneOf");
-    ObjectNode unset = mapper.createObjectNode();
-    unset.put(discriminator, false);
-    for (Field member : oneof.members()) {
+    ArrayNode alternatives = mapper.createArrayNode();
+    for (Field set : oneof.members()) {
       ObjectNode alternative = alternatives.addObject();
       alternative.put("type", "object");
       ObjectNode properties = alternative.putObject("properties");
-      properties.putObject(discriminator).put("const", member.jsonName());
-      properties.set(member.jsonName(), propertySchema(member, true));
-      alternative.putArray("required").add(discriminator).add(member.jsonName());
-      unset.put(member.jsonName(), false);
+      properties.putObject(discriminator).put("const", set.jsonName());
+      for (Field member : oneof.members()) {
+        properties.set(member.jsonName(), unset(member));
+      }
+      properties.set(set.jsonName(), propertySchema(set, false));
+      ArrayNode required = alternative.putArray("required");
+      if (!input) {
+        required.add(discriminator);
+      }
+      required.add(set.jsonName());
     }
     ObjectNode none = alternatives.addObject();
     none.put("type", "object");
-    none.set("properties", unset);
+    ObjectNode properties = none.putObject("properties");
+    properties.set(discriminator, input ? nullOnly() : BooleanNode.FALSE);
+    for (Field member : oneof.members()) {
+      properties.set(member.jsonName(), unset(member));
+    }
+    return alternatives;
+  }
+
+  /**
+   * The schema of a member that is not set. A record leaves it out, and an input may have it as
+   * null, except when null is a value of the member: then it is set.
+   */
+  private JsonNode unset(Field member) {
+    boolean nullIsAValue =
+        member.shape() instanceof FieldShape.Wkt(WellKnownType wkt)
+            && (wkt == WellKnownType.VALUE || wkt == WellKnownType.ANY);
+    return input && !nullIsAValue ? nullOnly() : BooleanNode.FALSE;
+  }
+
+  private ObjectNode nullOnly() {
+    return mapper.createObjectNode().put("type", "null");
   }
 
   // --- fields ---
@@ -397,16 +373,13 @@ public final class JsonSchemaGenerator {
   }
 
   private ObjectNode fieldSchema(Field f, boolean presence) {
-    // A record does not enforce limits, so its output can break them.
-    Constraints c = input ? f.constraints() : null;
+    Constraints c = f.constraints();
     ObjectNode schema;
     FieldShape shape = f.shape();
     if (shape instanceof FieldShape.Map map) {
       schema = mapper.createObjectNode();
       schema.put("type", "object");
-      schema.set(
-          "additionalProperties",
-          elementSchema(map.value(), c == null ? null : c.values(), Temporal.MAP_VALUE));
+      schema.set("additionalProperties", elementSchema(map.value(), c == null ? null : c.values()));
       // A property name is always a string, so only a string key's constraints carry over.
       if (c != null && c.keys() != null && map.key().proto() == ProtoScalar.STRING) {
         ObjectNode names = mapper.createObjectNode();
@@ -418,16 +391,14 @@ public final class JsonSchemaGenerator {
       JsonSchemaConstraints.applyToMap(c, schema);
       return schema;
     }
-    Temporal temporal =
-        f.jacksonFormat() == JacksonTemporalFormat.CANONICAL ? Temporal.CANONICAL : Temporal.ISO;
     if (f.isRepeated()) {
       schema = mapper.createObjectNode();
       schema.put("type", "array");
-      schema.set("items", elementSchema(shape, c == null ? null : c.items(), temporal));
+      schema.set("items", elementSchema(shape, c == null ? null : c.items()));
       JsonSchemaConstraints.applyToList(c, schema);
       return schema;
     }
-    ObjectNode leaf = elementSchema(shape, c, temporal);
+    ObjectNode leaf = elementSchema(shape, c);
     if (input && presence && !JsonSchemaConstraints.requiresValue(c)) {
       leaf = nullable(leaf);
     }
@@ -443,13 +414,12 @@ public final class JsonSchemaGenerator {
    * The schema of one value. {@code constraints} are applied only when the element is a plain
    * scalar, the one place a recordbuf constraint can hold.
    */
-  private ObjectNode elementSchema(
-      FieldShape shape, @Nullable Constraints constraints, Temporal temporal) {
+  private ObjectNode elementSchema(FieldShape shape, @Nullable Constraints constraints) {
     return switch (shape) {
       case FieldShape.Scalar scalar -> scalar(scalar, constraints);
       case FieldShape.Enum(String protoFqn) -> enumRef(protoFqn);
       case FieldShape.Message(String protoFqn) -> ref(protoFqn);
-      case FieldShape.Wkt(WellKnownType wkt) -> wktSchema(wkt, temporal);
+      case FieldShape.Wkt(WellKnownType wkt) -> wktSchema(wkt);
       case FieldShape.Map _ ->
           throw new IllegalStateException("JSON Schema: a map is not an element type");
     };
@@ -508,30 +478,17 @@ public final class JsonSchemaGenerator {
     return refTo(typeUrl, JsonSchemaNames.defNameOf(table, typeUrl));
   }
 
-  /** How a {@code Timestamp} or {@code Duration} is written where it stands. */
-  private enum Temporal {
-    /** ISO-8601 text. */
-    ISO,
-    /** The {@code {seconds, nanos}} object: {@code jackson_format = "canonical"}. */
-    CANONICAL,
-    /** ISO-8601 text, read by Jackson itself: the record puts no deserializer on a map value. */
-    MAP_VALUE
-  }
-
-  private ObjectNode wktSchema(WellKnownType wkt, Temporal temporal) {
+  private ObjectNode wktSchema(WellKnownType wkt) {
     ObjectNode schema = mapper.createObjectNode();
     switch (wkt) {
       case TIMESTAMP -> {
-        ObjectNode text = mapper.createObjectNode();
-        text.put("type", "string");
-        text.put("format", "date-time");
-        return temporalSchema(text, temporal);
+        schema.put("type", "string");
+        schema.put("format", "date-time");
       }
       case DURATION -> {
-        // No format: duration, which has neither the fractions nor the signs of an ISO duration.
-        ObjectNode text = mapper.createObjectNode();
-        text.put("type", "string");
-        return temporalSchema(text, temporal);
+        schema.put("type", "string");
+        schema.put("description", "An ISO 8601 duration, such as PT1.5S.");
+        schema.put("pattern", DURATION_PATTERN);
       }
       case FIELD_MASK -> {
         schema.put("type", "array");
@@ -552,35 +509,15 @@ public final class JsonSchemaGenerator {
         schema.put("minimum", 0L);
         schema.put("maximum", 0xFFFFFFFFL);
       }
-      case INT64_VALUE -> {
-        if (!input) {
-          schema.put("type", "integer");
-          return schema;
-        }
-        // Int64Value reads a JSON number or a quoted number.
-        ArrayNode any = schema.putArray("anyOf");
-        any.addObject().put("type", "integer");
-        ObjectNode quoted = any.addObject();
-        quoted.put("type", "string");
-        quoted.put("pattern", "^-?[0-9]+$");
-      }
+      case INT64_VALUE -> schema.put("type", "integer");
       case UINT64_VALUE -> {
         // Unsigned: the JSON surface renders the stored bits re-interpreted as
         // 0..18446744073709551615 through the :recordbuf-json JsonUInt64 pair, so the
         // schema pins the proto3 JSON range. The maximum exceeds Long.MAX_VALUE, so it is
         // a BigDecimal (which serializes as the exact integer literal).
-        ObjectNode number = mapper.createObjectNode();
-        number.put("type", "integer");
-        number.put("minimum", 0L);
-        number.put("maximum", new BigDecimal("18446744073709551615"));
-        if (!input) {
-          return number;
-        }
-        ArrayNode any = schema.putArray("anyOf");
-        any.add(number);
-        ObjectNode quoted = any.addObject();
-        quoted.put("type", "string");
-        quoted.put("pattern", "^[0-9]+$");
+        schema.put("type", "integer");
+        schema.put("minimum", 0L);
+        schema.put("maximum", new BigDecimal("18446744073709551615"));
       }
       case FLOAT_VALUE, DOUBLE_VALUE -> {
         ArrayNode any = schema.putArray("anyOf");
@@ -596,52 +533,15 @@ public final class JsonSchemaGenerator {
       case STRUCT -> schema.put("type", "object");
       case LIST_VALUE -> schema.put("type", "array");
       case ANY -> {
-        if (!input) {
-          schema.put("type", "object");
-          ObjectNode properties = schema.putObject("properties");
-          properties.putObject("typeUrl").put("type", "string");
-          properties.putObject("value");
-          schema.putArray("required").add("typeUrl");
-        }
+        schema.put("type", "object");
+        ObjectNode properties = schema.putObject("properties");
+        properties.putObject("typeUrl").put("type", "string");
+        properties.putObject("value");
+        schema.putArray("required").add("typeUrl");
       }
       case VALUE, NULL_VALUE -> {
         // Value holds any JSON: the empty schema.
       }
-    }
-    return schema;
-  }
-
-  /** The form a temporal is written in, or every form it is read from. */
-  private ObjectNode temporalSchema(ObjectNode text, Temporal temporal) {
-    if (!input) {
-      return temporal == Temporal.CANONICAL ? secondsNanos() : text;
-    }
-    ObjectNode schema = mapper.createObjectNode();
-    ArrayNode any = schema.putArray("anyOf");
-    any.add(text);
-    if (temporal == Temporal.MAP_VALUE) {
-      any.addObject().put("type", "number");
-    } else {
-      any.addObject().put("type", "integer");
-      any.add(secondsNanos());
-    }
-    return schema;
-  }
-
-  private ObjectNode secondsNanos() {
-    ObjectNode schema = mapper.createObjectNode();
-    schema.put("type", "object");
-    ObjectNode properties = schema.putObject("properties");
-    ObjectNode seconds = properties.putObject("seconds");
-    ObjectNode nanos = properties.putObject("nanos");
-    nanos.put("type", "integer");
-    if (input) {
-      ArrayNode any = seconds.putArray("anyOf");
-      any.addObject().put("type", "integer");
-      any.addObject().put("type", "string");
-    } else {
-      seconds.put("type", "string");
-      schema.putArray("required").add("seconds").add("nanos");
     }
     return schema;
   }

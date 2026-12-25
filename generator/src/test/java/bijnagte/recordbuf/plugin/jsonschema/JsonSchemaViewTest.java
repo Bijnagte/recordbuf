@@ -140,8 +140,7 @@ class JsonSchemaViewTest {
     JsonNode draft = shopDef(shopWithDraft(), "DraftInput");
     JsonNode data = shopDef(shopWithDraft(), "PetDataInput");
 
-    assertEquals(
-        List.of("name", "legs", "kind", "sku", "tagNumber"), names(draft.path("properties")));
+    assertEquals(List.of("name", "legs"), names(draft.path("properties")));
     assertEquals(data.path("properties"), draft.path("properties"));
     assertEquals(data.path("allOf"), draft.path("allOf"));
     assertTrue(draft.path("required").isMissingNode(), draft.toString());
@@ -171,9 +170,8 @@ class JsonSchemaViewTest {
   void aViewsOwnDefinitionKeepsItsForm() {
     JsonNode data = shopDef(shop(), "PetDataInput");
 
-    assertEquals(
-        List.of("name", "legs", "kind", "sku", "tagNumber"), names(data.path("properties")));
-    assertEquals(3, data.path("allOf").size());
+    assertEquals(List.of("name", "legs"), names(data.path("properties")));
+    assertEquals(1, data.path("allOf").size());
     assertTrue(refs(data.path("allOf")).isEmpty());
   }
 

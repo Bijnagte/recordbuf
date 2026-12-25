@@ -130,7 +130,7 @@ Hibernate Validator. The pet store sample validates REST bodies with Spring's `@
 ## Generated config
 
 Validation adds no schema files of its own. The constraints do carry into the other surfaces: the
-[JSON Schema](../reference/json-schema.md#constraints) bridge emits the matching keywords in its input definitions, and a
+[JSON Schema](../reference/json-schema.md#constraints) bridge emits the matching keywords, and a
 `not_null` field is non-null (`!`) in a GraphQL [input type](../reference/graphql.md#input-types).
 On GraphQL, only `not_null` is checked when the input is read; run your `Validator` for the rest.
 

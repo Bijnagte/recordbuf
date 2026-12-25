@@ -28,9 +28,6 @@ import org.jspecify.annotations.Nullable;
  * @param comment the field's own leading doc comment, if captured
  * @param deprecated {@code option deprecated = true} on the field (rendered as a bare
  *     {@code @Deprecated} on the record component)
- * @param jacksonFormat the resolved {@code recordbuf.jackson_format} option (temporal rendering on
- *     a {@code recordbuf.jackson}-enabled file), or {@code null} when absent; the loader fails loud
- *     when set on a file without the toggle
  * @param constraints the resolved {@code recordbuf.constraints} option — the Jakarta Bean
  *     Validation constraints the generated record component carries — or {@code null} when absent
  *     or empty
@@ -55,7 +52,6 @@ public record Field(
     FieldFacts facts,
     @Nullable String comment,
     boolean deprecated,
-    @Nullable JacksonTemporalFormat jacksonFormat,
     String jsonName,
     @Nullable Constraints constraints,
     @Nullable Ref ref,

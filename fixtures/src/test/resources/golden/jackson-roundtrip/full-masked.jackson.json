@@ -3,8 +3,5 @@
   "inner" : {
     "label" : "in"
   },
-  "canonicalSpan" : {
-    "seconds" : "90",
-    "nanos" : 5
-  }
+  "canonicalSpan" : "PT1M30.000000005S"
 }

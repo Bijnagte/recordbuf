@@ -20,7 +20,6 @@ import bijnagte.recordbuf.plugin.core.ViewSchemas;
 import com.google.protobuf.AnyProto;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
-import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Type;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
@@ -58,8 +57,6 @@ class JsonSchemaDirectionTest {
 
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static final String BASE = "https://recordbuf.test/";
-  private static final String SECONDS_NANOS = "{\"seconds\":\"1\",\"nanos\":2}";
-  private static final String TEXT = "\"2026-01-01T00:00:00Z\"";
   private static final String PATH = "jsonschema/shop/shop.schema.json";
 
   private static final List<FileDescriptorProto> WELL_KNOWN =
@@ -90,10 +87,6 @@ class JsonSchemaDirectionTest {
   private static FieldDescriptorProto.Builder javaType(
       FieldDescriptorProto.Builder f, String type) {
     return options(f, o -> o.setExtension(RecordbufOptions.javaType, type));
-  }
-
-  private static FieldDescriptorProto.Builder canonical(FieldDescriptorProto.Builder f) {
-    return options(f, o -> o.setExtension(RecordbufOptions.jacksonFormat, "canonical"));
   }
 
   private static DescriptorProto.Builder usage(DescriptorProto.Builder m, MessageUsage usage) {
@@ -251,7 +244,7 @@ class JsonSchemaDirectionTest {
     JsonNode defs = defs(allInputs(shop(t)));
 
     assertEquals(
-        List.of("name", "count", "tags", "must", "key", "labels"),
+        List.of("name", "count", "tags", "must", "key", "labels", "nick"),
         strings(defs.path("T").path("required")));
     assertEquals(List.of("must", "key", "nick"), strings(defs.path("TInput").path("required")));
   }
@@ -271,7 +264,7 @@ class JsonSchemaDirectionTest {
   }
 
   @Test
-  void onlyAnInputHasLimitsAndDefaults() {
+  void bothHaveTheLimitsAndOnlyAnInputMayLeaveADefaultOut() {
     FileDescriptorProto file =
         shop(
             message(
@@ -279,40 +272,51 @@ class JsonSchemaDirectionTest {
                 constrained(scalar("price", 1, Type.TYPE_INT64), c -> c.setMin(0)),
                 constrained(stringField("name", 2), c -> c.setNotBlank(true))));
 
-    check(file, "{\"price\":-1,\"name\":\"\"}", true, false);
+    check(file, "{\"price\":1,\"name\":\"Rex\"}", true, true);
+    check(file, "{\"price\":-1,\"name\":\"Rex\"}", false, false);
+    check(file, "{\"price\":1,\"name\":\"\"}", false, false);
     check(file, "{\"name\":\"Rex\"}", false, true);
   }
 
   // --- forms ---
 
   @Test
-  void aTemporalHasOneFormInAnOutputAndEveryReadableOneInAnInput() {
+  void aWellKnownTypeHasOneFormInBoth() {
     FileDescriptorProto file =
         shop(
             message(
                 "T",
                 messageField("at", 1, TIMESTAMP),
-                canonical(messageField("exact", 2, TIMESTAMP)),
-                messageField("took", 3, ".google.protobuf.Duration"),
-                canonical(
-                    messageField("laps", 4, ".google.protobuf.Duration")
-                        .setLabel(Label.LABEL_REPEATED))));
+                messageField("took", 2, ".google.protobuf.Duration"),
+                messageField("i", 3, ".google.protobuf.Int64Value"),
+                messageField("u", 4, ".google.protobuf.UInt64Value"),
+                messageField("mask", 5, ".google.protobuf.FieldMask"),
+                messageField("any", 6, ".google.protobuf.Any"),
+                messageField("d", 7, ".google.protobuf.DoubleValue")));
 
-    check(file, "{\"laps\":[],\"at\":" + TEXT + "}", true, true);
-    check(file, "{\"laps\":[],\"at\":" + SECONDS_NANOS + "}", false, true);
-    check(file, "{\"laps\":[],\"at\":1}", false, true);
-    check(file, "{\"laps\":[],\"at\":1.5}", false, false);
-    check(file, "{\"laps\":[],\"exact\":" + SECONDS_NANOS + "}", true, true);
-    check(file, "{\"laps\":[],\"exact\":" + TEXT + "}", false, true);
-    check(file, "{\"laps\":[],\"exact\":{\"seconds\":1,\"nanos\":2}}", false, true);
-    check(file, "{\"laps\":[" + SECONDS_NANOS + "]}", true, true);
-    check(file, "{\"laps\":[\"PT1S\",1]}", false, true);
-    check(file, "{\"laps\":[],\"took\":\"PT-1.5S\"}", true, true);
+    for (String json :
+        List.of(
+            "{\"at\":\"2026-01-01T00:00:00Z\",\"took\":\"PT-1.5S\"}",
+            "{\"i\":1,\"u\":18446744073709551615,\"mask\":[\"a\"],\"d\":\"NaN\"}",
+            "{\"any\":{\"typeUrl\":\"t\",\"value\":null}}")) {
+      check(file, json, true, true);
+    }
+    for (String json :
+        List.of(
+            "{\"at\":1}",
+            "{\"at\":{\"seconds\":1}}",
+            "{\"took\":\"1.5s\"}",
+            "{\"i\":\"1\"}",
+            "{\"u\":\"1\"}",
+            "{\"mask\":\"a\"}",
+            "{\"any\":{\"value\":\"\"}}")) {
+      check(file, json, false, false);
+    }
   }
 
   /** The codec takes no such map, so only {@code proto_mode=native} gets here: no full run. */
   @Test
-  void aTemporalMapValueHasTheFormsOfJacksonItself() {
+  void aTemporalMapValueIsText() {
     DescriptorProto.Builder t = message("T");
     withMap(t, "times", 1, Type.TYPE_STRING, Type.TYPE_MESSAGE, TIMESTAMP);
     FileDescriptorProto timestamp = TimestampProto.getDescriptor().toProto();
@@ -321,39 +325,14 @@ class JsonSchemaDirectionTest {
     Map<String, String> schemas =
         Map.of(PATH, JsonSchemaTests.document(allInputs(file), timestamp).toString());
 
-    for (String definition : List.of("T", "TInput")) {
-      check(schemas, definition, true, "{\"times\":{\"a\":" + TEXT + "}}");
-      check(schemas, definition, false, "{\"times\":{\"a\":" + SECONDS_NANOS + "}}");
-    }
-    check(schemas, "T", false, "{\"times\":{\"a\":1.5}}");
-    check(schemas, "TInput", true, "{\"times\":{\"a\":1.5}}");
-  }
-
-  @Test
-  void otherWellKnownTypesHaveTheFormThatIsWritten() {
-    FileDescriptorProto file =
-        shop(
-            message(
-                "T",
-                messageField("i", 1, ".google.protobuf.Int64Value"),
-                messageField("u", 2, ".google.protobuf.UInt64Value"),
-                messageField("mask", 3, ".google.protobuf.FieldMask"),
-                messageField("any", 4, ".google.protobuf.Any"),
-                messageField("d", 5, ".google.protobuf.DoubleValue")));
-
-    check(file, "{\"i\":1,\"u\":18446744073709551615,\"mask\":[\"a\"]}", true, true);
-    check(file, "{\"i\":\"1\"}", false, true);
-    check(file, "{\"u\":\"1\"}", false, true);
-    check(file, "{\"mask\":\"a\"}", false, false);
-    check(file, "{\"any\":{\"typeUrl\":\"t\",\"value\":null}}", true, true);
-    check(file, "{\"any\":{\"value\":\"\"}}", false, true);
-    check(file, "{\"d\":\"NaN\"}", true, true);
+    check(schemas, "T", true, "{\"times\":{\"a\":\"2026-01-01T00:00:00Z\"}}");
+    check(schemas, "T", false, "{\"times\":{\"a\":1}}");
   }
 
   // --- oneofs ---
 
   @Test
-  void anOutputOneofIsTheDiscriminatorAndItsMemberOrNeither() {
+  void onlyAnInputOneofMayLeaveTheDiscriminatorOut() {
     DescriptorProto.Builder t = message("T");
     withOneof(t, "kind", stringField("dog", 1), stringField("cat", 2));
     withOneof(t, "size", stringField("cm", 3), messageField("any", 4, ".google.protobuf.Value"));
@@ -364,9 +343,19 @@ class JsonSchemaDirectionTest {
     check(file, "{\"kind\":\"dog\",\"dog\":\"\",\"size\":\"cm\",\"cm\":\"1\"}", true, true);
     check(file, "{\"size\":\"any\",\"any\":null}", true, true);
     check(file, "{\"dog\":\"\"}", false, true);
-    check(file, "{\"kind\":\"dog\"}", false, false);
-    check(file, "{\"kind\":\"dog\",\"cat\":\"\"}", false, false);
-    check(file, "{\"kind\":\"cow\"}", false, false);
+    check(file, "{\"any\":null}", false, true);
+    check(file, "{\"dog\":\"\",\"cat\":null}", false, true);
+    check(file, "{\"kind\":null,\"dog\":null}", false, true);
+    for (String json :
+        List.of(
+            "{\"kind\":\"dog\"}",
+            "{\"kind\":\"dog\",\"dog\":null}",
+            "{\"kind\":\"dog\",\"cat\":\"\"}",
+            "{\"kind\":\"dog\",\"dog\":\"\",\"cat\":\"\"}",
+            "{\"dog\":\"\",\"cat\":\"\"}",
+            "{\"kind\":\"cow\"}")) {
+      check(file, json, false, false);
+    }
   }
 
   // --- views and other runs ---

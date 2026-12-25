@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.runtime.Bytes;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
@@ -25,13 +29,15 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The {@code required} list of every output definition, against the record itself. A record with
- * nothing set but its {@code not_null} components writes exactly the properties that every record
+ * nothing set but the components that a constraint demands writes exactly the properties that every record
  * writes, so those are the ones the definition has to require: no fewer, and no more.
  */
 class JsonSchemaMinimalRecordTest {
 
   private static final JsonSchemaRegistry SCHEMAS = JsonSchemaRegistry.instance();
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
+  private static final Validator VALIDATOR =
+      Validation.buildDefaultValidatorFactory().getValidator();
 
   /** Records that no finite instance exists of: proto2 messages that require themselves. */
   private static final Set<String> IMPOSSIBLE =
@@ -62,12 +68,15 @@ class JsonSchemaMinimalRecordTest {
             DynamicTest.dynamicTest(
                 record.getName(),
                 () -> {
-                  JsonNode json = MAPPER.valueToTree(minimal(record));
+                  Object minimal = minimal(record);
+                  JsonNode json = MAPPER.valueToTree(minimal);
                   assertEquals(
                       SCHEMAS.requiredOutput(record), new TreeSet<>(json.propertyNames()));
-                  assertEquals(
-                      List.of(),
-                      JsonSchemaRegistry.errors(SCHEMAS.outputOf(record), json.toString()));
+                  // Defaults can break the record's own limits: an empty name that is not_blank.
+                  Set<?> violations = VALIDATOR.validate(minimal);
+                  List<String> errors =
+                      JsonSchemaRegistry.errors(SCHEMAS.outputOf(record), json.toString());
+                  assertEquals(violations.isEmpty(), errors.isEmpty(), violations + " " + errors);
                 }));
   }
 
@@ -100,8 +109,8 @@ class JsonSchemaMinimalRecordTest {
   private static Object minimal(Class<?> record) throws ReflectiveOperationException {
     Object builder = record.getMethod("builder").invoke(null);
     for (RecordComponent component : record.getRecordComponents()) {
-      if (component.getAccessor().isAnnotationPresent(NotNull.class)
-          || component.isAnnotationPresent(NotNull.class)) {
+      if (Stream.of(NotNull.class, NotBlank.class, NotEmpty.class)
+          .anyMatch(component.getAccessor()::isAnnotationPresent)) {
         set(builder, component);
       }
     }

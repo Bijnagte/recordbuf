@@ -13,11 +13,12 @@ One message can have two definitions, named as in the [GraphQL schema](graphql.m
 
 | | `Pet`, the output | `PetInput`, the input |
 |---|---|---|
-| Describes | what a record writes: a response | what a record reads: a request |
-| A property is `required` | when every record writes it | when a constraint demands a value |
-| `null` | never, except in a `google.protobuf.Value` | allowed for a field that tracks presence |
-| A value | has the one form that is written | may have the other forms that read |
-| Constraints such as `min` and `size` | left out: a record does not enforce them, so its JSON can break them | [included](#constraints) |
+| Describes | what a record writes: a response | what a client sends: a request |
+| A property that has a default | is `required`: a record always writes it | may be left out |
+| An unset field | is left out | is left out or `null` |
+| The discriminator of a [oneof](#what-the-schema-says) | is there when a member is set | may be left out |
+
+Everything else is the same in both, the [limits](#constraints) included. A record does not enforce limits when it writes, so a response that breaks one is bad data that the schema lets a client notice.
 
 So `{"name": "Rex"}` is a valid `PetDataInput`. It is not a valid `PetData`, because a record always writes `status`, `tags` and `priceCents` too.
 
@@ -41,8 +42,8 @@ message PlaceOrder {
 | `RECORDBUF_USAGE_BOTH` | yes | yes |
 
 !!! warning "A REST API without a `service` has to declare its requests"
-    A message that nothing marks as an input has only the output definition, which has no constraints and is too
-    strict for a request.
+    A message that nothing marks as an input has only the output definition, which is too strict for a request: it
+    requires properties that a client may leave out.
 
 An input reaches every message in its fields, map values and oneof members, and the [views](#views) it flattens. An enum has one definition for both directions. Two definitions of one name, such as a message `PetInput` beside the input of `Pet`, fail generation.
 
@@ -67,33 +68,30 @@ With the [Gradle plugin](../setup/gradle.md) the files are in the generated reso
 
 ## What the schema says
 
-| Proto | Output | Input, where it differs |
-|---|---|---|
-| `string` | `string` | |
-| `bool` | `boolean` | |
-| `bytes` | `string`, base64 | |
-| `int32` family | `integer`, within the signed 32-bit range (unsigned types render as their signed bit pattern) | |
-| `int64` family | `integer` | |
-| `float`, `double` | a number, or one of `"NaN"`, `"Infinity"`, `"-Infinity"` | |
-| enum | a string, one of the constant names, aliases included | |
-| `repeated` | `array` | |
-| `map<K, V>` | `object` whose values follow `V`; a `Timestamp` or `Duration` is always a string | a `Timestamp` or `Duration` is a string or a number |
-| `Timestamp`, `Duration` | an ISO-8601 string | also a whole number of seconds, or a `{seconds, nanos}` object |
-| the same with [`jackson_format`](options.md) `canonical` | a `{seconds, nanos}` object, with `seconds` as a string | also a string or a whole number |
-| `FieldMask` | an array of paths | |
-| `Empty` | `object` | |
-| `Struct`, `ListValue`, `Value` | `object`, `array`, and any JSON | |
-| `Any` | `object` with a `typeUrl` and a `value` | any JSON |
-| `Int64Value`, `UInt64Value` | `integer` | also a string of digits |
-| other wrappers | the wrapped scalar | |
+| Proto | Schema |
+|---|---|
+| `string` | `string` |
+| `bool` | `boolean` |
+| `bytes` | `string`, base64 |
+| `int32` family | `integer`, within the signed 32-bit range (unsigned types render as their signed bit pattern) |
+| `int64` family | `integer` |
+| `float`, `double` | a number, or one of `"NaN"`, `"Infinity"`, `"-Infinity"` |
+| enum | a string, one of the constant names, aliases included |
+| `repeated` | `array` |
+| `map<K, V>` | `object` whose values follow `V` |
+| `Timestamp` | an ISO-8601 string, `format: "date-time"` |
+| `Duration` | an ISO-8601 string such as `PT1.5S`, with a `pattern`: JSON Schema's `duration` format has no fractions or signs |
+| `FieldMask` | an array of paths |
+| `Empty` | `object` |
+| `Struct`, `ListValue`, `Value` | `object`, `array`, and any JSON |
+| `Any` | `object` with a `typeUrl` and a `value` |
+| wrappers | the wrapped scalar |
 
 - **Always written.** A record writes plain scalars, enums, lists, maps and `not_null` fields every time. It leaves out an unset message, `optional` field, wrapper or `java_type` field.
 - **Open objects.** Objects allow additional properties, because records retain unknown JSON properties and write them back.
-- **Oneofs** are flat: a property per member, and a discriminator property that names the set member.
-    - In an output they are a `oneOf`, with one alternative per member and one with nothing set. Each requires the discriminator and its member, so a code generator can make a union of them.
-    - In an input the discriminator may be left out. At most one member may be present, and a discriminator that names a member needs that member.
+- **Oneofs** are flat: the set member is a property, next to a discriminator property that names it. The schema is a `oneOf` with one alternative per member and one with nothing set, so a code generator can make a union of them.
 
-An app can write JSON that differs from the output definition: a mapper that [keeps unknown enum values](../features/evolution.md#passing-them-on-in-json) can write a name or number the schema does not list, a `JsonFieldMaskFilter` leaves properties out, and `micronaut_serde` replaces the serializers. A read also accepts an enum's number, and `null` for a plain scalar, enum or list, which the input definition does not say.
+An app can write JSON that differs from the output definition: a mapper that [keeps unknown enum values](../features/evolution.md#passing-them-on-in-json) can write a name or number the schema does not list, a `JsonFieldMaskFilter` leaves properties out, and `micronaut_serde` replaces the serializers. A read also accepts a little more than an input definition offers, such as an enum's number or a quoted `Int64Value`.
 
 `json_name` renames a property. A oneof's discriminator is `json_oneof` when set, else the oneof's name.
 
@@ -106,7 +104,7 @@ absent.
 
 ## Constraints
 
-`recordbuf.constraints` carries over into input definitions where JSON Schema can express it:
+`recordbuf.constraints` carries over where JSON Schema can express it:
 
 | Constraint | Keyword |
 |---|---|
@@ -218,7 +216,7 @@ function describe(pet: Pet): string {
   }
 }
 
-const request: PetDataInput = { name: "Rex" }; // priceCents may be left out
+const request: PetDataInput = { name: "Rex", dog: { breed: "Labrador" } }; // kind and priceCents may be left out
 const cents = (pet: Pet): number => pet.priceCents; // and is always in a response
 const copy = (pet: Pet): PetDataInput => pet; // what a record writes, it also reads
 ```

@@ -88,7 +88,7 @@ public final class SurfaceCases extends JacksonGoldenCases {
     return Annotated.builder().stage(Stage.STAGE_UNSET).build();
   }
 
-  /** The timestamp, the canonical duration and the repeated timestamps. */
+  /** The timestamp, the duration and the repeated timestamps. */
   public static JsonKnobs probe() {
     return JsonKnobs.builder()
         .at(NANOS_AT)

@@ -26,6 +26,18 @@ execution: code
 
 ---
 
+## Revision after the first implementation
+
+The owner simplified the design after seeing it. Where the text below differs, this section holds:
+
+- **Limits are in both definitions** (changes R12, AE5, KTD5 and KTD8 in part). They are declared on the message, a message that is only returned would lose them otherwise, and TypeScript cannot express them. `required` in an output therefore also follows `not_blank` and `not_empty`. A declared `default` stays in inputs only.
+- **A value has one form** (changes R10, R14 and R15). The `jackson_format` option and the other forms of a timestamp and duration were removed from the records first, in a pull request of their own. A duration has a `pattern`, because the `duration` format rejects fractions and signs. Quoted 64-bit wrappers still read, but the schema does not offer them.
+- **An input oneof has the shape of an output one** (changes R11 and KTD6), except that the discriminator may be left out and the other members may be `null`.
+
+So an input differs from its output in what a client may leave out, and in nothing else.
+
+---
+
 ## Product Contract
 
 ### Summary
