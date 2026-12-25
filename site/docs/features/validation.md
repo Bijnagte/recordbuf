@@ -114,8 +114,8 @@ under the field that holds it, and merged with the outer record's own:
 | `valid` | `@Valid` | your `Validator` (cascade) |
 | `items`, `keys`, `values` | the same annotations on the element type: `List<@Email String>` | your `Validator` |
 
-An enum value the schema does not know is not an error on the protobuf wire. A service that wants to reject
-it calls [`requireRecognizedEnums()`](evolution.md#rejecting-them-in-the-service-that-owns-the-schema),
+What the schema does not know, such as a new field or enum value, is not an error on the protobuf wire. A service
+that wants to reject it calls [`requireNoUnknowns()`](evolution.md#rejecting-unknowns-in-the-service-that-owns-the-schema),
 which throws the same exception.
 
 The full list, and which field types each member applies to, is in the

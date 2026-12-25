@@ -120,6 +120,12 @@ service SchemaInputs {
   rpc UnrecognizedEnumsReport(.bijnagte.recordbuf.fixture.unrecognized.Report) returns (google.protobuf.Empty);
   rpc UnrecognizedEnumsGradeData(.bijnagte.recordbuf.fixture.unrecognized.GradeData) returns (google.protobuf.Empty);
   rpc UnrecognizedEnumsGraded(.bijnagte.recordbuf.fixture.unrecognized.Graded) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsDog(.bijnagte.recordbuf.fixture.unrecognized.Dog) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsAnimalData(.bijnagte.recordbuf.fixture.unrecognized.AnimalData) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsAnimal(.bijnagte.recordbuf.fixture.unrecognized.Animal) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsHerd(.bijnagte.recordbuf.fixture.unrecognized.Herd) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsMaybeAnimal(.bijnagte.recordbuf.fixture.unrecognized.MaybeAnimal) returns (google.protobuf.Empty);
+  rpc UnrecognizedEnumsLeveled(.bijnagte.recordbuf.fixture.unrecognized.Leveled) returns (google.protobuf.Empty);
   // validation.proto
   rpc ValidationAccount(.bijnagte.recordbuf.fixture.validation.Account) returns (google.protobuf.Empty);
   rpc ValidationAddress(.bijnagte.recordbuf.fixture.validation.Address) returns (google.protobuf.Empty);

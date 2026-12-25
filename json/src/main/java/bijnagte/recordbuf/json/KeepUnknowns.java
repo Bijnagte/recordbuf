@@ -1,9 +1,11 @@
 package bijnagte.recordbuf.json;
 
-import bijnagte.recordbuf.runtime.EnumChecks;
+import bijnagte.recordbuf.runtime.Unknown;
+import bijnagte.recordbuf.runtime.UnknownChecks;
+import bijnagte.recordbuf.runtime.Unknowns;
+import bijnagte.recordbuf.runtime.Unknowns.Received;
 import bijnagte.recordbuf.runtime.UnrecognizedEnum;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Received;
+import bijnagte.recordbuf.runtime.UnrecognizedMember;
 import bijnagte.recordbuf.runtime.validation.RecordPath;
 import java.util.List;
 import java.util.Map;
@@ -23,24 +25,27 @@ import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.deser.ValueDeserializerModifier;
 import tools.jackson.databind.deser.std.DelegatingDeserializer;
+import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.ValueSerializerModifier;
+import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
 /**
- * The module of {@link RecordbufJsonModule#keepUnknownEnums}. While it reads a record it notes the
- * enum values {@link JsonEnum} has no constant for, and gives them to the record when that is
- * complete. When it writes a record that has some, it puts them back in their place.
+ * The module of {@link RecordbufJsonModule#keepUnknowns}. While it reads a record it notes the enum
+ * values and oneof members that {@link JsonEnum} and {@link JsonOneof} do not know, and gives them
+ * to the record when that is complete. When it writes a record that has some, it puts them back in
+ * their place.
  */
-final class KeepUnknownEnums extends SimpleModule {
+final class KeepUnknowns extends SimpleModule {
 
   private static final long serialVersionUID = 1L;
 
   /** The attribute of a read that holds the {@link Reading} of the innermost record. */
   static final Object READING = Reading.class;
 
-  KeepUnknownEnums(Consumer<UnrecognizedEnum> handler) {
-    super("RecordbufKeepUnknownEnums");
+  KeepUnknowns(Consumer<Unknown> handler) {
+    super("RecordbufKeepUnknowns");
     setDeserializerModifier(
         new ValueDeserializerModifier() {
           @Override
@@ -48,7 +53,7 @@ final class KeepUnknownEnums extends SimpleModule {
               DeserializationConfig config,
               BeanDescription.Supplier bean,
               ValueDeserializer<?> deserializer) {
-            return EnumChecks.class.isAssignableFrom(bean.getBeanClass())
+            return UnknownChecks.class.isAssignableFrom(bean.getBeanClass())
                 ? new RecordDeserializer(deserializer, handler)
                 : deserializer;
           }
@@ -61,7 +66,7 @@ final class KeepUnknownEnums extends SimpleModule {
               SerializationConfig config,
               BeanDescription.Supplier bean,
               ValueSerializer<?> serializer) {
-            return EnumChecks.class.isAssignableFrom(bean.getBeanClass())
+            return UnknownChecks.class.isAssignableFrom(bean.getBeanClass())
                 ? new RecordSerializer((ValueSerializer<Object>) serializer)
                 : serializer;
           }
@@ -72,8 +77,29 @@ final class KeepUnknownEnums extends SimpleModule {
   private record Reading(
       TokenStreamContext object,
       Received received,
-      Consumer<UnrecognizedEnum> handler,
+      Consumer<Unknown> handler,
       @Nullable Reading outer) {}
+
+  /**
+   * Notes the name of a oneof member that the schema does not have.
+   *
+   * @return whether the mapper keeps such names, and so the caller reads the oneof as not set
+   */
+  static boolean keepMember(
+      JsonParser p,
+      DeserializationContext ctxt,
+      @Nullable BeanProperty property,
+      String name,
+      List<String> members) {
+    Reading reading = (Reading) ctxt.getAttribute(READING);
+    if (reading == null || property == null || !same(p.streamReadContext(), reading.object())) {
+      return false;
+    }
+    reading.received().addMember(property.getName(), name);
+    RecordPath path = path(p.streamReadContext(), reading);
+    reading.handler().accept(new UnrecognizedMember(path, name, members, null));
+    return true;
+  }
 
   /**
    * Notes a value that {@code type} has no constant for.
@@ -142,9 +168,9 @@ final class KeepUnknownEnums extends SimpleModule {
 
   private static final class RecordDeserializer extends DelegatingDeserializer {
 
-    private final Consumer<UnrecognizedEnum> handler;
+    private final Consumer<Unknown> handler;
 
-    RecordDeserializer(ValueDeserializer<?> record, Consumer<UnrecognizedEnum> handler) {
+    RecordDeserializer(ValueDeserializer<?> record, Consumer<Unknown> handler) {
       super(record);
       this.handler = handler;
     }
@@ -168,9 +194,14 @@ final class KeepUnknownEnums extends SimpleModule {
       } finally {
         ctxt.setAttribute(READING, outer);
       }
-      return received.isEmpty() || !(value instanceof EnumChecks<?> record)
-          ? value
-          : UnrecognizedEnums.keep(record, received);
+      if (received.isEmpty() || !(value instanceof UnknownChecks<?> record)) {
+        return value;
+      }
+      try {
+        return Unknowns.keep(record, received);
+      } catch (IllegalArgumentException e) {
+        return ctxt.reportInputMismatch(this, "%s", e.getMessage());
+      }
     }
   }
 
@@ -200,6 +231,19 @@ final class KeepUnknownEnums extends SimpleModule {
       return record.handledType();
     }
 
+    /** Without the unknown values, whose place in the outer object is the app's to say. */
+    @Override
+    public ValueSerializer<Object> unwrappingSerializer(NameTransformer transformer) {
+      return record.unwrappingSerializer(transformer);
+    }
+
+    /** Without the unknown values, as {@link #unwrappingSerializer}. */
+    @Override
+    public void serializeWithType(
+        Object value, JsonGenerator gen, SerializationContext ctxt, TypeSerializer type) {
+      record.serializeWithType(value, gen, ctxt, type);
+    }
+
     @Override
     public boolean isEmpty(SerializationContext ctxt, Object value) {
       return record.isEmpty(ctxt, value);
@@ -207,7 +251,7 @@ final class KeepUnknownEnums extends SimpleModule {
 
     @Override
     public void serialize(Object value, JsonGenerator gen, SerializationContext ctxt) {
-      Map<String, Object> unknown = UnrecognizedEnums.byJsonProperty((EnumChecks<?>) value);
+      Map<String, Object> unknown = Unknowns.byJsonProperty((UnknownChecks<?>) value);
       if (unknown.isEmpty()) {
         record.serialize(value, gen, ctxt);
         return;
@@ -278,6 +322,12 @@ final class KeepUnknownEnums extends SimpleModule {
             writeValue((UnrecognizedEnum) element, gen);
           });
           gen.writeEndObject();
+        }
+        case Unknowns.MemberJson member -> {
+          if (known != null) {
+            known.skipChildren();
+          }
+          gen.writePOJO(member.json());
         }
         default -> {
           if (known != null) {

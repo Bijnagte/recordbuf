@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Annotation;
+import bijnagte.recordbuf.codegen.source.CommaList;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
@@ -14,12 +15,13 @@ import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Generated code around the enum numbers a schema has no constant for: the accessors that report
- * them, and the arguments the runtime's {@code UnrecognizedEnums} takes for a map.
+ * Generated code around what a schema does not know: the accessors that report enum numbers and
+ * oneof members, the walk over all unknowns, and the arguments the runtime takes for a map.
  */
 final class Unrecognized {
 
@@ -55,7 +57,7 @@ final class Unrecognized {
   static Element putClosed(Field f, String map) {
     return J.expr(
         "@T0.putClosed(@N1, unknown, @L2, @E3, _entry, @T4::forNumberOrNull, @E5)",
-        TypeRefs.UNRECOGNIZED_ENUMS,
+        TypeRefs.UNKNOWNS,
         map,
         f.number(),
         mapKey(f),
@@ -67,7 +69,7 @@ final class Unrecognized {
   static RawExpr recognized(Field f, RawExpr record) {
     return J.raw(
         "@T0.recognized(@E1.@N2(), @E1.unknownFields(), @L3, @E4)",
-        TypeRefs.UNRECOGNIZED_ENUMS,
+        TypeRefs.UNKNOWNS,
         record,
         f.javaName(),
         f.number(),
@@ -78,35 +80,49 @@ final class Unrecognized {
   static Element superseded(Field f) {
     return J.expr(
         "unknownFields = @T0.superseded(unknownFields, @L1, @E2, @N3, @E4)",
-        TypeRefs.UNRECOGNIZED_ENUMS,
+        TypeRefs.UNKNOWNS,
         f.number(),
         mapKey(f),
         f.javaName(),
         absent(f));
   }
 
-  /** One accessor per enum field, oneof member and map with enum values. */
-  static List<Method> accessors(Message m) {
+  /**
+   * Whether {@code m} can hold the name of a oneof member from JSON: its own, or for a view that of
+   * a composite, whose file may have Jackson on when the view's has not.
+   */
+  static boolean keepsMembers(Message m, boolean jackson) {
+    return jackson || m.viewInterface() != null;
+  }
+
+  /**
+   * One accessor per enum field, oneof member and map with enum values, and with {@code jackson}
+   * one per oneof, whose discriminator in JSON can be unknown.
+   */
+  static List<Method> accessors(Message m, boolean jackson) {
     Set<String> taken = DerivedNames.members(m);
     List<Method> out = new ArrayList<>();
     Stream.concat(
             m.fields().stream(), m.oneofs().stream().map(Oneof::members).flatMap(List::stream))
         .filter(f -> f.shape() instanceof FieldShape.Enum || isEnumMap(f))
         .forEach(f -> out.add(accessor(f, name(f, taken))));
+    if (keepsMembers(m, jackson)) {
+      m.oneofs().forEach(o -> out.add(accessor(o, name(o, taken))));
+    }
     return out;
   }
 
   /**
-   * The record's {@code collectUnrecognized}: it reports each enum field through its accessor, and
-   * hands each message field on, whose record reports its own.
+   * The record's {@code collectUnknowns}: it reports each enum field and oneof through its
+   * accessor, hands each message field on, whose record reports its own, and then the carriers.
    */
-  static Method collect(Message m, TypeRef.Named recordRef) {
+  static Method collect(Message m, TypeRef.Named recordRef, boolean jackson) {
     Set<String> taken = DerivedNames.members(m);
     Method.Builder method =
-        J.method("collectUnrecognized")
+        J.method("collectUnknowns")
             .annotation(Annotation.OVERRIDE)
             .public_()
-            .param(TypeRefs.UNRECOGNIZED_ENUMS_COLLECTOR, "found");
+            .param(TypeRefs.UNKNOWNS_COLLECTOR, "found");
     for (Field f : m.fields()) {
       if (isEnumMap(f)) {
         method.body(
@@ -130,6 +146,9 @@ final class Unrecognized {
       }
     }
     for (Oneof o : m.oneofs()) {
+      if (keepsMembers(m, jackson)) {
+        method.body(J.expr("found.oneof(@S0, @N1())", o.jsonProperty(), name(o, taken)));
+      }
       for (Field f : o.members()) {
         if (f.shape() instanceof FieldShape.Enum) {
           method.body(
@@ -161,7 +180,25 @@ final class Unrecognized {
         }
       }
     }
+    method.body(
+        J.expr(
+            "found.fields(unknownFields, @T0.of(@E1), @T0.of(@E2))",
+            TypeRefs.LIST,
+            numbers(m, f -> f.shape() instanceof FieldShape.Enum),
+            numbers(m, Unrecognized::isEnumMap)));
+    if (jackson) {
+      method.body(J.expr("found.properties(jsonExtras)"));
+    }
     return method.build();
+  }
+
+  /** The numbers of the fields and oneof members that pass {@code test}. */
+  private static CommaList numbers(Message m, Predicate<Field> test) {
+    return J.commaList(
+        Stream.concat(m.fields().stream(), m.oneofs().stream().flatMap(o -> o.members().stream()))
+            .filter(test)
+            .map(f -> J.raw("@L0", f.number()))
+            .toList());
   }
 
   private static boolean isMessageMap(Field f) {
@@ -169,13 +206,13 @@ final class Unrecognized {
   }
 
   /**
-   * The record's {@code rewriteUnrecognized}: a copy with each field that an unrecognized value
+   * The record's {@code rewriteUnknowns}: a copy with each field that an unrecognized value
    * concerns passed through the rewriter.
    */
-  static Method rewrite(Message m, TypeRef.Named recordRef) {
+  static Method rewrite(Message m, TypeRef.Named recordRef, boolean jackson) {
     List<Element> changes = new ArrayList<>();
     RawExpr unknown = J.raw("rewriter.unknown(unknownFields)");
-    boolean hasEnums = false;
+    boolean hasValues = false;
     for (Field f : m.fields()) {
       RawExpr changed = rewritten(f);
       if (changed != null) {
@@ -183,7 +220,7 @@ final class Unrecognized {
       }
       if (f.shape() instanceof FieldShape.Enum || isEnumMap(f)) {
         unknown = unknownValue(unknown, f);
-        hasEnums = true;
+        hasValues = true;
       }
     }
     for (Oneof o : m.oneofs()) {
@@ -193,7 +230,7 @@ final class Unrecognized {
         if (f.shape() instanceof FieldShape.Enum) {
           changed = J.raw("rewriter.optional(@S0, @E1)", f.jsonName(), changed);
           unknown = unknownValue(unknown, f);
-          hasEnums = true;
+          hasValues = true;
           change = true;
         }
       }
@@ -215,23 +252,30 @@ final class Unrecognized {
           change = true;
         }
       }
+      if (keepsMembers(m, jackson)) {
+        unknown = J.raw("@E0.oneof(@S1, @S2)", unknown, o.jsonProperty(), o.componentName());
+        hasValues = true;
+      }
       if (change) {
         changes.add(J.expr("b$.@N0(@E1)", o.componentName(), changed));
       }
     }
     Method.Builder method =
-        J.method("rewriteUnrecognized")
+        J.method("rewriteUnknowns")
             .annotation(Annotation.OVERRIDE)
             .public_()
             .returns(recordRef)
-            .param(TypeRefs.UNRECOGNIZED_ENUMS_REWRITER, "rewriter");
-    if (!hasEnums && changes.isEmpty()) {
+            .param(TypeRefs.UNKNOWNS_REWRITER, "rewriter");
+    if (!hasValues && changes.isEmpty()) {
       return method.body(J.ret("this")).build();
     }
     method.body(J.local(recordRef.sub("Builder"), "b$", "toBuilder()"));
+    if (jackson) {
+      method.body(J.expr("b$.jsonExtras(rewriter.extras(jsonExtras))"));
+    }
     changes.forEach(method::body);
-    if (hasEnums) {
-      // Last: setting an enum field drops what was kept for it.
+    if (hasValues) {
+      // Last: setting an enum field or a oneof drops what was kept for it.
       method.body(J.expr("b$.unknownFields(@E0.build())", unknown));
     }
     return method.body(J.ret("b$.build()")).build();
@@ -243,6 +287,9 @@ final class Unrecognized {
     if (f.shape() instanceof FieldShape.Enum) {
       if (f.isRepeated()) {
         return J.raw("rewriter.known(@S0, @N1)", f.jsonName(), name);
+      }
+      if (CodecTraits.isRequired(f)) {
+        return J.raw("rewriter.required(@S0, @N1)", f.jsonName(), name);
       }
       return RecordSourceMapping.isNullableComponent(f)
           ? J.raw("rewriter.optional(@S0, @N1)", f.jsonName(), name)
@@ -277,6 +324,30 @@ final class Unrecognized {
     return DerivedNames.of(f, SUFFIX, taken);
   }
 
+  private static String name(Oneof o, Set<String> taken) {
+    return DerivedNames.of(o.name(), SUFFIX, taken);
+  }
+
+  private static Method accessor(Oneof o, String name) {
+    return J.method(name)
+        .public_()
+        .javadoc(
+            J.doc(
+                "What the JSON named as the member of @N0 when the schema has no such member, else"
+                    + " null.",
+                o.componentName()))
+        .annotation(Annotation.NULLABLE)
+        .returns(TypeRefs.UNRECOGNIZED_MEMBER)
+        .body(
+            J.ret(
+                "@T0.member(unknownFields, @S1, @T2.of(@E3))",
+                TypeRefs.UNKNOWNS,
+                o.componentName(),
+                TypeRefs.LIST,
+                J.commaList(o.members().stream().map(f -> J.stringLiteral(f.jsonName())).toList())))
+        .build();
+  }
+
   private static Method accessor(Field f, String name) {
     Method.Builder method = J.method(name).public_();
     if (f.deprecated()) {
@@ -294,7 +365,7 @@ final class Unrecognized {
           .body(
               J.ret(
                   "@T0.values(unknownFields, @L1, @S2, @T3.class, @E4)",
-                  TypeRefs.UNRECOGNIZED_ENUMS,
+                  TypeRefs.UNKNOWNS,
                   f.number(),
                   f.javaName(),
                   f.mapValueType(),
@@ -312,7 +383,7 @@ final class Unrecognized {
           .body(
               J.ret(
                   "@T0.values(unknownFields, @L1, @S2, @T3.class)",
-                  TypeRefs.UNRECOGNIZED_ENUMS,
+                  TypeRefs.UNKNOWNS,
                   f.number(),
                   f.javaName(),
                   f.elementType()))
@@ -329,7 +400,7 @@ final class Unrecognized {
         .body(
             J.ret(
                 "@T0.value(unknownFields, @L1, @S2, @T3.class)",
-                TypeRefs.UNRECOGNIZED_ENUMS,
+                TypeRefs.UNKNOWNS,
                 f.number(),
                 f.javaName(),
                 f.type()))

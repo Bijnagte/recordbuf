@@ -149,7 +149,7 @@ Avro names stay the proto's. A violation path uses the Java name.
 | `int32 hash_code = 2;` | `hashCode_()` | A record already has a method of that name |
 
 The second kind is `builder`, `clone`, `finalize`, `getClass`, `hashCode`, `jsonExtras`, `notify`, `notifyAll`,
-`requireRecognizedEnums`, `toBuilder`, `toByteArray`, `toString`, `unknownFields`, `unrecognizedEnums`, `wait` and
+`requireNoUnknowns`, `toBuilder`, `toByteArray`, `toString`, `unknownFields`, `unknowns`, `wait` and
 `withoutUnrecognizedNames`.
 
 Three names still need your help, because another library uses them:

@@ -6,13 +6,22 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.unrecognized.rec.Animal;
+import bijnagte.recordbuf.fixture.unrecognized.rec.AnimalData;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Dog;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Graded;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Herd;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Level;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Leveled;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Levels;
+import bijnagte.recordbuf.fixture.unrecognized.rec.MaybeAnimal;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Report;
 import bijnagte.recordbuf.json.RecordbufJsonModule;
+import bijnagte.recordbuf.runtime.Unknown;
 import bijnagte.recordbuf.runtime.UnrecognizedEnum;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -25,16 +34,16 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Enum values the schema does not know in a service that passes JSON on: a mapper with {@code
- * keepUnknownEnums} reads them, reports them and writes them back.
+ * Enum values and oneof members the schema does not know in a service that passes JSON on: a mapper with {@code
+ * keepUnknowns} reads them, reports them and writes them back.
  */
-class KeepUnknownEnumsTest {
+class KeepUnknownsTest {
 
   private static final JsonMapper STRICT = JsonMapper.builder().build();
 
-  private final List<UnrecognizedEnum> reported = new ArrayList<>();
+  private final List<Unknown> reported = new ArrayList<>();
   private final JsonMapper mapper =
-      JsonMapper.builder().addModule(RecordbufJsonModule.keepUnknownEnums(reported::add)).build();
+      JsonMapper.builder().addModule(RecordbufJsonModule.keepUnknowns(reported::add)).build();
 
   @Test
   void aSingularNameReadsAsTheDefaultAndIsWrittenBack() {
@@ -105,10 +114,143 @@ class KeepUnknownEnumsTest {
     assertEquals(List.of(Level.LEVEL_LOW), graded.past());
     assertEquals(
         List.of("data.grade = NEW", "data.past = NEW"),
-        graded.unrecognizedEnums().stream().map(Object::toString).toList());
+        graded.unknowns().stream().map(Object::toString).toList());
     JsonNode written = write(graded);
     assertEquals("NEW", written.get("grade").asString());
     assertEquals("[\"LEVEL_LOW\",\"NEW\"]", written.get("past").toString());
+  }
+
+  private static final String FISH =
+      "{\"id\":\"1\",\"name\":\"Nemo\",\"kind\":\"fish\",\"fish\":{\"fins\":2}}";
+
+  @Test
+  void aMemberTheSchemaDoesNotHaveIsNotSetAndIsWrittenBack() {
+    AnimalData data = mapper.readValue(FISH, AnimalData.class);
+
+    assertNull(data.kind());
+    assertEquals("kind = fish", String.valueOf(data.kindUnrecognized()));
+    assertEquals(
+        "unknown member \"fish\", expected one of dog, sku",
+        Objects.requireNonNull(data.kindUnrecognized()).message());
+    assertEquals(STRICT.readTree(FISH), write(data));
+    assertThrows(JacksonException.class, () -> STRICT.readValue(FISH, AnimalData.class));
+  }
+
+  /** Without javac's -parameters too, which these fixtures are compiled without. */
+  @Test
+  void anyOtherMapperChecksTheDiscriminator() {
+    for (Class<?> type : List.of(AnimalData.class, Animal.class)) {
+      for (String json :
+          List.of(FISH, "{\"kind\":\"dog\"}", "{\"kind\":\"sku\",\"dog\":{\"breed\":\"Lab\"}}")) {
+        assertThrows(JacksonException.class, () -> STRICT.readValue(json, type), json);
+      }
+    }
+  }
+
+  @Test
+  void aFlattenedViewKeepsItsMember() {
+    Herd herd = mapper.readValue("{\"animals\":[{},%s]}".formatted(FISH), Herd.class);
+
+    Animal animal = herd.animals().get(1);
+    assertNull(animal.kind());
+    assertEquals("kind = fish", String.valueOf(animal.data().kindUnrecognized()));
+    assertEquals(
+        List.of("animals[1].kind = fish"), reported.stream().map(Object::toString).toList());
+    assertEquals(
+        List.of("animals[1].data.kind = fish"),
+        herd.unknowns().stream().map(Object::toString).toList());
+    assertEquals(STRICT.readTree(FISH), write(herd).at("/animals/1"));
+  }
+
+  /** Else a reader that knows the member would see two. */
+  @Test
+  void settingTheOneofDropsTheMemberAndItsJson() {
+    Dog dog = Dog.builder().breed("Lab").build();
+    AnimalData data = mapper.readValue(FISH, AnimalData.class);
+    Animal animal = mapper.readValue(FISH, Animal.class);
+    JsonNode expected =
+        STRICT.readTree(
+            "{\"id\":\"1\",\"name\":\"Nemo\",\"kind\":\"dog\",\"dog\":{\"breed\":\"Lab\"}}");
+
+    assertEquals(expected, write(data.toBuilder().kind(dog).build()));
+    assertEquals(expected, write(animal.toBuilder().kind(dog).build()));
+    assertEquals(expected, write(animal.toBuilder().name("Nemo").kind(dog).build()));
+    AnimalData whole = AnimalData.builder().name("Nemo").kind(dog).build();
+    assertEquals(expected, write(animal.toBuilder().data(whole).build()));
+  }
+
+  /** The member's JSON is with its name, wherever the view goes. */
+  @Test
+  void otherChangesAndMovingTheViewKeepTheMember() {
+    Animal animal = mapper.readValue(FISH, Animal.class);
+    JsonNode renamed = STRICT.readTree(FISH.replace("Nemo", "Dory"));
+
+    assertEquals(renamed, write(animal.toBuilder().name("Dory").build()));
+    AnimalData data = animal.data().toBuilder().name("Dory").build();
+    assertEquals(renamed, write(animal.toBuilder().data(data).build()));
+    assertEquals(renamed, write(Animal.builder().id("1").data(data).build()));
+    assertEquals(
+        STRICT.readTree("{\"name\":\"Nemo\",\"kind\":\"fish\",\"fish\":{\"fins\":2}}"),
+        write(animal.toAnimalData()));
+  }
+
+  @Test
+  void aNullableViewWithOnlyAnUnknownMemberIsThere() {
+    String json = "{\"id\":\"\",\"kind\":\"fish\",\"fish\":{\"fins\":2}}";
+    MaybeAnimal animal = mapper.readValue(json, MaybeAnimal.class);
+
+    assertEquals("fish", write(animal).get("kind").asString());
+    assertEquals(
+        List.of("data.kind = fish"), animal.unknowns().stream().map(Object::toString).toList());
+  }
+
+  /** As on the protobuf wire: there is no value to put in its place. */
+  @Test
+  void anUnknownValueOfARequiredEnumFailsTheRead() {
+    JacksonException e =
+        assertThrows(
+            JacksonException.class, () -> mapper.readValue("{\"level\":\"NEW\"}", Leveled.class));
+    assertTrue(String.valueOf(e.getMessage()).contains("level is required"), e::toString);
+    assertEquals(
+        Level.LEVEL_LOW, mapper.readValue("{\"level\":\"LEVEL_LOW\"}", Leveled.class).level());
+  }
+
+  private record Holder(@JsonUnwrapped Dog dog) {}
+
+  @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+  private interface Typed {}
+
+  /** The module wraps every record's serializer, so it must not lose what that can do. */
+  @Test
+  void anAppsOwnTypeCanUnwrapARecordAndGiveItATypeId() {
+    Dog dog = Dog.builder().breed("Lab").build();
+    JsonMapper.Builder typed = mapper.rebuild().addMixIn(Dog.class, Typed.class);
+
+    assertEquals("{\"breed\":\"Lab\"}", mapper.writeValueAsString(new Holder(dog)));
+    assertEquals(
+        STRICT.rebuild().addMixIn(Dog.class, Typed.class).build().writeValueAsString(dog),
+        typed.build().writeValueAsString(dog));
+  }
+
+  @Test
+  void anUnknownMemberBesideAKnownOneFails() {
+    String both = "{\"kind\":\"fish\",\"dog\":{\"breed\":\"Lab\"}}";
+
+    for (Class<?> type : List.of(AnimalData.class, Animal.class)) {
+      JacksonException e =
+          assertThrows(JacksonException.class, () -> mapper.readValue(both, type));
+      assertTrue(String.valueOf(e.getMessage()).contains("unknown member but \"dog\" is set"), e::toString);
+    }
+  }
+
+  @Test
+  void aMemberCannotBeWrittenToTheWireUntilItIsDropped() throws Exception {
+    Herd herd = mapper.readValue("{\"animals\":[%s]}".formatted(FISH), Herd.class);
+
+    IllegalStateException e = assertThrows(IllegalStateException.class, () -> toWire(herd));
+    assertTrue(String.valueOf(e.getMessage()).contains("member \"fish\" of kind"), e::toString);
+
+    toWire(herd.withoutUnrecognizedNames());
   }
 
   @Test
@@ -124,7 +266,7 @@ class KeepUnknownEnumsTest {
         reported.stream().map(Object::toString).toList());
     assertEquals(
         List.of("main.level = NEW", "parts[1].all = NEW", "named[k].byName[b] = 99", "gapped = 1"),
-        report.unrecognizedEnums().stream().map(Object::toString).toList());
+        report.unknowns().stream().map(Object::toString).toList());
     JsonNode written = write(report);
     assertEquals("NEW", written.at("/main/level").asString());
     assertEquals("NEW", written.at("/parts/1/all/1").asString());
@@ -137,7 +279,7 @@ class KeepUnknownEnumsTest {
     JsonMapper rejecting =
         JsonMapper.builder()
             .addModule(
-                RecordbufJsonModule.keepUnknownEnums(
+                RecordbufJsonModule.keepUnknowns(
                     e -> {
                       throw new IllegalArgumentException(e.message());
                     }))
@@ -163,7 +305,7 @@ class KeepUnknownEnumsTest {
             .byName(Map.of("a", Level.LEVEL_HIGH))
             .build();
 
-    assertEquals(List.of(), changed.unrecognizedEnums());
+    assertEquals(List.of(), changed.unknowns());
   }
 
   @Test
@@ -179,7 +321,7 @@ class KeepUnknownEnumsTest {
     Report sendable = report.withoutUnrecognizedNames();
     assertEquals(
         List.of("main.maybe = 99"),
-        sendable.unrecognizedEnums().stream().map(Object::toString).toList());
+        sendable.unknowns().stream().map(Object::toString).toList());
     toWire(sendable);
     assertSame(sendable, sendable.withoutUnrecognizedNames());
   }
@@ -189,7 +331,7 @@ class KeepUnknownEnumsTest {
     Levels levels = mapper.readValue("{\"level\":\"NEW\"}", Levels.class);
 
     RecordViolationException e =
-        assertThrows(RecordViolationException.class, levels::requireRecognizedEnums);
+        assertThrows(RecordViolationException.class, levels::requireNoUnknowns);
     assertTrue(
         String.valueOf(e.getMessage())
             .contains("level: unknown value \"NEW\", expected one of LEVEL_UNSET"),
@@ -208,16 +350,17 @@ class KeepUnknownEnumsTest {
   }
 
   /** Writes with the codec, or in native mode, which has none, through {@code Interop}. */
-  private static void toWire(Report report) throws Exception {
+  private static void toWire(Object record) throws Exception {
+    Class<?> type = record.getClass();
     try {
-      for (Class<?> nested : Report.class.getDeclaredClasses()) {
+      for (Class<?> nested : type.getDeclaredClasses()) {
         if (nested.getSimpleName().equals("Interop")) {
-          nested.getMethod("to", Report.class).invoke(null, report);
+          nested.getMethod("to", type).invoke(null, record);
         }
       }
-      for (Method method : Report.class.getMethods()) {
+      for (Method method : type.getMethods()) {
         if (method.getName().equals("toByteArray")) {
-          method.invoke(report);
+          method.invoke(record);
         }
       }
     } catch (InvocationTargetException e) {

@@ -71,7 +71,7 @@ public final class JsonEnum {
       Integer number = number(p, ctxt);
       if (number == null) {
         if (p.hasToken(JsonToken.VALUE_STRING)
-            && ctxt.getAttribute(KeepUnknownEnums.READING) != null
+            && ctxt.getAttribute(KeepUnknowns.READING) != null
             && !isKnown(p, ctxt)
             && keep(p, ctxt, p.getString())) {
           return absent();
@@ -106,8 +106,7 @@ public final class JsonEnum {
 
     @SuppressWarnings("unchecked") // The type is the enum this deserializer is for.
     private boolean keep(JsonParser p, DeserializationContext ctxt, Object value) {
-      return KeepUnknownEnums.keep(
-          p, ctxt, property, (Class<? extends Enum<?>>) handledType(), value);
+      return KeepUnknowns.keep(p, ctxt, property, (Class<? extends Enum<?>>) handledType(), value);
     }
 
     /** What a field holds in place of a value that is not known: its zero constant. */

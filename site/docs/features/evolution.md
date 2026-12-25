@@ -137,55 +137,6 @@ if (order.statusUnrecognized() != null) {
 A value is an `UnrecognizedEnum`: its path, what was received, and the enum. The accessor ends in an
 underscore when a field has its name.
 
-`order.unrecognizedEnums()` lists them all, those of nested messages included, each with its path, such as
-`items[2].status = 99`.
-
-### Rejecting them in the service that owns the schema
-
-Passing a value on is right for a service in the middle. The service that owns the schema has no newer
-version to wait for, so an unknown value is invalid input there. It says so where it reads a message:
-
-```java
-Order order = Order.fromBytes(bytes).requireRecognizedEnums();
-```
-
-This throws the `RecordViolationException` that a missing `not_null` field throws, with one violation per
-value: `items[2].status: unknown value 99, expected one of …`. For gRPC, one interceptor from
-`recordbuf-grpc` checks every request and answers `INVALID_ARGUMENT` before your service sees it:
-
-```java
-ServerBuilder.forPort(port).intercept(new RequireRecognizedEnums()).addService(orders);
-```
-
-JSON needs neither: a name or number the enum does not have already fails the read, and
-`JsonViolations.from` gives the same violation.
-
-Deploy the owner before anyone sends a new constant, or it rejects the value.
-
-### Passing them on in JSON
-
-JSON has the constant's name, and a name the schema does not know fails the read. That is what the owner
-wants, but a service in the middle can choose to pass such values on. The choice is made on its own
-`JsonMapper`, so it works with records from a jar someone else published:
-
-```java
-JsonMapper mapper =
-    JsonMapper.builder()
-        .addModule(
-            RecordbufJsonModule.keepUnknownEnums(e -> log.warn("Unknown enum value {}", e)))
-        .build();
-```
-
-The handler is called with each unknown value and its path, so that you notice when a sender is ahead of
-you. What it throws fails the read. The record then behaves as it does for a number from protobuf: the
-field has its default, `statusUnrecognized()` has the value, and the same mapper writes it back. In a list,
-unknown values are written last. A mapper without the module writes the default.
-
-**A name cannot go into protobuf or Avro**, because the schema does not say what its number is. Writing such
-a record there throws an `IllegalStateException` that names the field. Set the field, or drop the names and
-send the defaults: `order.withoutUnrecognizedNames().toByteArray()`.
-
-
 Setting the field replaces the number: after `order.toBuilder().status(SHIPPED).build()` every reader sees
 `SHIPPED`. The same goes for setting a oneof that had an unknown enum member, and for giving a map key
 another value or removing it. Two cases keep the number:
@@ -195,6 +146,79 @@ another value or removing it. Two cases keep the number:
 - A `repeated` enum: a Java list has no place for unknown numbers, so they are written after the known
   ones (`[NEW, RED]` is passed on as `[RED, NEW]`), also when the list is set. If the order matters, or
   readers edit the list, put the enum in a message.
+
+## Oneof members the reader does not know
+
+On the protobuf wire a new member is an unknown field: the oneof is not set, and the member is passed on. In JSON
+the discriminator names it, and the read fails, as it does for an unknown enum name. A service that passes
+messages on can [keep both](#passing-them-on-in-json).
+
+## Rejecting unknowns in the service that owns the schema
+
+Passing on what it does not know is right for a service in the middle. The service that owns the schema has no
+newer version to wait for, so anything unknown is invalid input there. One call checks the whole record, nested
+messages included:
+
+```java
+Order order = Order.fromBytes(bytes).requireNoUnknowns();
+```
+
+It throws the `RecordViolationException` that a missing `not_null` field throws, with one violation for each:
+
+| Unknown | Violation |
+|---|---|
+| enum value | `items[2].status: unknown value 99, expected one of …` |
+| oneof member in JSON | `kind: unknown member "fish", expected one of dog, cat, bird` |
+| JSON property | `colour: unknown property` |
+| protobuf field | `items[0].unknownFields[12]: unknown field 12` |
+
+`order.unknowns()` returns the same as a list, without throwing. For gRPC, one interceptor from `recordbuf-grpc`
+checks every request and answers `INVALID_ARGUMENT` before your service sees it:
+
+```java
+ServerBuilder.forPort(port).intercept(new RejectUnknowns()).addService(orders);
+```
+
+A plain `JsonMapper` already rejects unknown enum values and oneof members. It keeps unknown properties, so that a
+client does not break when a server adds one: call `requireNoUnknowns()` on a request to reject those too.
+
+- **Deploy the owner first.** It rejects what a newer sender adds.
+- **Proto2 extensions count as unknown**, because recordbuf has no Java API for them.
+- **Not covered:** unknown fields inside a map entry or a well-known type such as `Timestamp`. They are dropped when
+  the message is read, so there is nothing left to report.
+
+## Passing them on in JSON
+
+A service in the middle can choose to pass unknown enum values and oneof members on. The choice is made on its own
+`JsonMapper`, so it works with records from a jar someone else published:
+
+```java
+JsonMapper mapper =
+    JsonMapper.builder()
+        .addModule(
+            RecordbufJsonModule.keepUnknowns(u -> log.warn("{}: {}", u.path(), u.message())))
+        .build();
+```
+
+The handler is called with each such value and its path, so that you notice when a sender is ahead of you. What it
+throws fails the read. The same mapper writes the values back; a mapper without the module leaves them out.
+
+- **An enum field** has its default, and `statusUnrecognized()` has the value, as for a number from protobuf. In a
+  list, unknown values are written last.
+- **A oneof** is not set, and `kindUnrecognized()` has the name and the member's JSON. Setting the oneof drops them.
+- **A required enum field** cannot have an unknown value: the read fails, as it does for protobuf.
+
+```java
+// {"name": "Nemo", "kind": "fish", "fish": {"fins": 2}}
+PetData pet = mapper.readValue(json, PetData.class);
+pet.kind();                     // null
+pet.kindUnrecognized().value(); // "fish"
+pet.kindUnrecognized().json();  // {"fins":2}
+```
+
+**A name cannot go into protobuf or Avro**, because the schema does not say what its number is. Writing such a
+record there throws an `IllegalStateException` that names the field. Set the field, or drop the names and send the
+defaults: `order.withoutUnrecognizedNames().toByteArray()`.
 
 ## The failure shape
 

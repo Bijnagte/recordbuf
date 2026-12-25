@@ -89,7 +89,7 @@ final class MapCodec implements FieldCodec {
                   "@N0.put(_entry.key(), @T1.value(unknown, @L2, @E3, _entry, @T4::forNumberOrNull,"
                       + " @E5))",
                   local,
-                  TypeRefs.UNRECOGNIZED_ENUMS,
+                  TypeRefs.UNKNOWNS,
                   num,
                   Unrecognized.mapKey(f),
                   f.mapValueType(),

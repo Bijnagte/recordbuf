@@ -85,7 +85,7 @@ class LegacyCodecTest {
   @Test
   void theJsonHasTheKnownValue() throws IOException {
     JsonMapper mapper =
-        JsonMapper.builder().addModule(RecordbufJsonModule.keepUnknownEnums(e -> {})).build();
+        JsonMapper.builder().addModule(RecordbufJsonModule.keepUnknowns(e -> {})).build();
 
     ClosedEnums both = ClosedEnums.fromBytes(new byte[] {0x08, 1, 0x08, 99});
     ClosedEnums unknown = ClosedEnums.fromBytes(new byte[] {0x08, 99});

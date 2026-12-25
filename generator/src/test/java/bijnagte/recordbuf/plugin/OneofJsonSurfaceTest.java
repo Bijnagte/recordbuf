@@ -132,7 +132,7 @@ class OneofJsonSurfaceTest {
     String src = render(event(true, "kind", "when_type"));
 
     assertTrue(src.contains("@JsonProperty(\"kind\") @Nullable public String whenJsonType()"), src);
-    assertTrue(src.contains("@JsonProperty(\"kind\") @Nullable String whenJsonType,"), src);
+    assertTrue(src.contains("@Nullable String whenJsonType,"), src);
     assertTrue(src.contains("JsonOneof.select(\"when\", whenJsonType,"), src);
   }
 }

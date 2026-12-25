@@ -6,17 +6,18 @@ package io.github.bijnagte.petstore.legacy;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
+import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.UnknownFields;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter;
+import bijnagte.recordbuf.runtime.Unknowns.Collector;
+import bijnagte.recordbuf.runtime.Unknowns.Rewriter;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -46,7 +47,7 @@ public record LegacyPet(
     @JsonProperty("data") @Nullable LegacyPetData data,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras, // (1)
     @JsonIgnore UnknownFields unknownFields) // (2)
-    implements ProtobufMessage, EnumChecks<LegacyPet> {
+    implements ProtobufMessage, UnknownChecks<LegacyPet> {
 // --8<-- [end:record]
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
@@ -73,14 +74,17 @@ public record LegacyPet(
   }
 
   @Override
-  public void collectUnrecognized(Collector found) {
+  public void collectUnknowns(Collector found) {
     found.message("petId", petId);
     found.message("data", data);
+    found.fields(unknownFields, List.of(), List.of());
+    found.properties(jsonExtras);
   }
 
   @Override
-  public LegacyPet rewriteUnrecognized(Rewriter rewriter) {
+  public LegacyPet rewriteUnknowns(Rewriter rewriter) {
     Builder b$ = toBuilder();
+    b$.jsonExtras(rewriter.extras(jsonExtras));
     b$.petId(rewriter.optionalMessage(petId));
     b$.data(rewriter.optionalMessage(data));
     return b$.build();

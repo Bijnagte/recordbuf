@@ -206,6 +206,9 @@ null when it tracks presence) and the number stays with the record, to be writte
 a value. Each enum field has an accessor that returns it. *Avoid:* unknown enum (the enum is known; the
 number is not).
 
+### Unknown
+Anything a record received that its schema does not know: an unrecognized enum number or name, a oneof member that JSON names, a JSON property, or a protobuf field. A record keeps all of them and one check lists or rejects them. A service that passes messages on lets them through; the service that owns the schema rejects them. *Avoid:* "invalid field" (a newer schema may know it).
+
 ### Violation collector
 The bounded accumulator generated code reports field violations into: created on the first violation
 (valid input allocates nothing), capped at a fixed number of reported violations with the rest only counted, and

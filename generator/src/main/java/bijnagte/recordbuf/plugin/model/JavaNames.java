@@ -32,12 +32,12 @@ public final class JavaNames {
           "jsonExtras",
           "notify",
           "notifyAll",
-          "requireRecognizedEnums",
+          "requireNoUnknowns",
           "toBuilder",
           "toByteArray",
           "toString",
           "unknownFields",
-          "unrecognizedEnums",
+          "unknowns",
           "wait",
           "withoutUnrecognizedNames");
 

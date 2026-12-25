@@ -84,7 +84,7 @@ Which exception becomes which status is your app's policy. The pet store's:
 |---|---|---|
 | Bytes that do not decode into the record: a missing `not_null` field, an id that is not a UUID | `UNKNOWN` | grpc-java, before your method runs |
 | A broken constraint such as `not_blank` | `INVALID_ARGUMENT` | your service, as above |
-| An enum value the schema does not know | none, or `INVALID_ARGUMENT` with the [`RequireRecognizedEnums`](evolution.md#rejecting-them-in-the-service-that-owns-the-schema) interceptor | your server |
+| A field or enum value the schema does not know | none, or `INVALID_ARGUMENT` with the [`RejectUnknowns`](evolution.md#rejecting-unknowns-in-the-service-that-owns-the-schema) interceptor | your server |
 
 [Errors and validation](../reference/grpc.md#errors-and-validation) draws the order of a call.
 

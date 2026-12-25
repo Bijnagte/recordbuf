@@ -204,7 +204,7 @@ public final class RecordSourceMapping {
     if (withCodec) {
       result.implement(TypeRefs.PROTOBUF_MESSAGE);
     }
-    result.implement(TypeRefs.ENUM_CHECKS.withGenerics(recordRef));
+    result.implement(TypeRefs.UNKNOWN_CHECKS.withGenerics(recordRef));
     if (jackson) {
       requireFreeExtrasProperty(m, sourceName);
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
@@ -213,6 +213,17 @@ public final class RecordSourceMapping {
       if (micronautSerde) {
         result.annotation(jsonClassDescription(m));
       }
+    }
+    List<ArgValue> holders =
+        m.oneofs().stream()
+            .filter(o -> !o.identityMembers().isEmpty())
+            .map(o -> (ArgValue) J.str(holderName(o)))
+            .toList();
+    if (jackson && !micronautSerde && !holders.isEmpty()) {
+      result.annotation(
+          J.annotation(
+              TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnoreProperties"),
+              J.arg(null, J.arrayValue(holders.toArray(ArgValue[]::new)))));
     }
     result.annotations(javaAnnotations(m.javaAnnotations()));
     Set<String> jsonNames = jackson ? jsonNames(m) : Set.of();
@@ -391,9 +402,9 @@ public final class RecordSourceMapping {
                 .body(J.ret("new @N0.Builder(this)", m.type().shortName()))
                 .build());
     DeclaredDefaults.accessors(m, recordRef).forEach(result::method);
-    Unrecognized.accessors(m).forEach(result::method);
-    result.method(Unrecognized.collect(m, recordRef));
-    result.method(Unrecognized.rewrite(m, recordRef));
+    Unrecognized.accessors(m, jackson).forEach(result::method);
+    result.method(Unrecognized.collect(m, recordRef, jackson));
+    result.method(Unrecognized.rewrite(m, recordRef, jackson));
     if (withCodec) {
       result
           .method(
@@ -633,16 +644,22 @@ public final class RecordSourceMapping {
       // @JsonProperty name (the bare oneof name is reserved for the discriminator getter); because
       // @JsonUnwrapped never emits the component's own name, this is purely a model-level
       // disambiguation so the bare name can be the discriminator without a getter-name collision.
-      componentBuilder
-          // An identity oneof has no wrapper to unwrap: a subtype would flatten its own fields, so
-          // its component is ignored and each member gets its own getter instead. The Serde shape
-          // does the same for every oneof: Micronaut Serialization cannot introspect the sealed
-          // interface an unwrapped component has, so the members are written through getters.
-          .annotation(
-              oneof.identityMembers().isEmpty() && !micronautSerde
-                  ? J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped"))
-                  : JSON_IGNORE)
-          .annotation(JacksonLeafSurface.jsonProperty(componentName + "$"));
+      if (micronautSerde) {
+        // Micronaut Serialization cannot introspect the sealed interface an unwrapped component
+        // has, so the members are written through getters.
+        componentBuilder.annotation(JSON_IGNORE);
+      } else if (oneof.identityMembers().isEmpty()) {
+        componentBuilder.annotation(
+            J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped")));
+      } else {
+        // An identity oneof has no wrapper to unwrap: a subtype would flatten its own fields, so
+        // each member gets its own getter instead, and the record ignores the component by its
+        // JSON name. Since Jackson 3.2, a true @JsonIgnore here would also ignore the creator's
+        // discriminator, which has the component's name, in code compiled without parameter names.
+        // SmallRye GraphQL looks only for the annotation, so it stays, switched off.
+        componentBuilder.annotation(J.annotation(JSON_IGNORE.type(), J.arg(null, J.lit("false"))));
+      }
+      componentBuilder.annotation(JacksonLeafSurface.jsonProperty(holderName(oneof)));
     }
     // Jakarta constraints sit on the wrapper records' value components; @Valid here lets the
     // validator cascade from the record into whichever wrapper is set.
@@ -702,6 +719,11 @@ public final class RecordSourceMapping {
     }
 
     return new OneofEmission(component, iface.build());
+  }
+
+  /** The JSON name of a oneof's component, which is never written: no proto name has a dollar. */
+  private static String holderName(Oneof oneof) {
+    return oneof.componentName() + "$";
   }
 
   /**
@@ -1187,12 +1209,8 @@ public final class RecordSourceMapping {
     // NullAway error.
     for (Field f : m.fields()) {
       String fieldName = f.javaName();
-      var setter =
-          J.method(fieldName)
-              .public_()
-              .returns(builderType)
-              .param(setterParam(f))
-              .body(J.expr("this.@N0 = @N0", fieldName));
+      var setter = J.method(fieldName).public_().returns(builderType).param(setterParam(f));
+      setter.body(J.expr("this.@N0 = @N0", fieldName));
       if (f.deprecated()) {
         setter.annotation(Annotation.DEPRECATED);
       }
@@ -1228,6 +1246,13 @@ public final class RecordSourceMapping {
             J.expr(
                 "this.unknownFields = this.unknownFields.withoutVarints(@E0)",
                 numbers(enumMembers(oneof))));
+      }
+      if (Unrecognized.keepsMembers(m, jackson)) {
+        setter.body(
+            J.expr(
+                "this.unknownFields = @T0.memberSet(this.unknownFields, @S1)",
+                TypeRefs.UNKNOWNS,
+                compName));
       }
       builderClz.method(setter.body(J.ret("this")).build());
     }
