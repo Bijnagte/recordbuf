@@ -302,11 +302,9 @@ enum PatternFlag {
 // jackson-enabled file (the default is <oneofName>, e.g. "choice"). On a file with the GraphQL
 // bridge on, the same name is the oneof's union field in the generated schema: the field is
 // <json_oneof> when set, else <oneofName>.
-// (recordbuf.json_oneof_values) is reserved for a future discriminator value style. It is declared,
-// but the generator does not read it yet.
 extend google.protobuf.OneofOptions {
     optional string json_oneof = 50008;
-    optional string json_oneof_values = 50009;
+    // 50009 was (recordbuf.json_oneof_values), which never had an effect; removed — the tag is reserved.
     // (recordbuf.oneof_java_annotation) -- extra Java annotations on the oneof's generated sealed
     // interface (for example `Pet.Kind`), after the ones recordbuf emits itself, in the order given.
     // The value form and the import rules are those of (recordbuf.java_annotation). The oneof's

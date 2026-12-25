@@ -66,8 +66,6 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `oneof_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | oneof | Adds a Java annotation to the oneof's sealed interface |
 | `carrier_java_annotation = {type: "<FQCN>", element {...}}` (repeated) | file | Adds a Java annotation to every synthetic carrier component of every record in the file: the oneof holders, `jsonExtras` and `unknownFields` |
 
-`json_oneof_values` is reserved: it is declared but not yet read.
-
 ## Implementing your interfaces
 
 ```proto
