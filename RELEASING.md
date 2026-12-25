@@ -10,9 +10,11 @@ On the `main` commit to release:
    in three forks, and rewrites `benchmarks/results/2026-workloads.md` and the
    [performance page](https://bijnagte.github.io/recordbuf/reference/performance/). Compare with the previous numbers in the
    diff, look into anything that got clearly slower or allocates more, and merge the result.
-2. **Release workflow.** Run `release` by hand from the Actions tab. It builds and tests the zip of every platform and
+2. **Java version.** `release.yml` and `publish.yml` name one exact Temurin version, and the zips contain it. Raise all
+   three places to the newest Java 25 update. The workflows download it afresh and fail if its signature is not valid.
+3. **Release workflow.** Run `release` by hand from the Actions tab. It builds and tests the zip of every platform and
    releases nothing.
-3. **Library versions.** Run the `compat` workflow by hand, which tests the newest protobuf-java, Avro and grpc-java.
+4. **Library versions.** Run the `compat` workflow by hand, which tests the newest protobuf-java, Avro and grpc-java.
 
 ## Release
 
@@ -33,6 +35,10 @@ same tag.
 The same tag also triggers `.github/workflows/release.yml`, which creates the GitHub release and attaches the
 platform zips described under [the install page](https://bijnagte.github.io/recordbuf/install/). The two workflows are independent: a failure
 in one does not stop the other. The release workflow needs no secrets beyond the built-in `GITHUB_TOKEN`.
+
+**A published GitHub release is final.** The repository has immutable releases, so its zips and its tag cannot change, and
+the tag name cannot be used again even after deleting the release. JReleaser therefore uploads to a draft and publishes
+it last. If the release job fails halfway, delete the draft it left on the releases page and re-run the job.
 
 The zips are built by [JReleaser](https://jreleaser.org/guide/latest/reference/assemble/jlink.html) (its jlink
 assembler), configured at the end of `generator/build.gradle.kts`. Each platform's zip is built on a runner of that
@@ -76,6 +82,16 @@ These need no key and no credentials:
   deployment uploads.
 
 ## One-time setup
+
+Repository settings that protect a release:
+
+- **Immutable releases** are on (Settings → General → Releases). `immutableRelease` in `generator/build.gradle.kts` depends on it.
+- **The tag ruleset `release tags`** blocks moving and deleting `v*` tags, for admins too.
+- **Actions** must be pinned to a full commit SHA, and workflows from outside contributors need approval to run.
+
+The wrappers check the download of Gradle and Maven against `distributionSha256Sum`. When you raise a version by hand,
+take the new sum from `https://services.gradle.org/distributions/gradle-<version>-bin.zip.sha256`. Maven publishes only a
+SHA-512: check the zip against that, then use its `shasum -a 256`.
 
 Repository secrets, used by `.github/workflows/publish.yml`:
 

@@ -638,8 +638,10 @@ jreleaser {
             // CI checks out the tag (a detached HEAD), so name the branch instead of letting JReleaser
             // read it from git.
             branch.set("main")
-            // Re-running a failed release updates it instead of failing on the existing one.
-            overwrite.set(true)
+            // The repository's releases are immutable once published: upload to a draft, then publish it.
+            immutableRelease.set(true)
+            // Overwriting would delete a published release, and GitHub never allows its tag again.
+            overwrite.set(false)
             changelog {
                 formatted.set(Active.ALWAYS)
                 preset.set("conventional-commits")

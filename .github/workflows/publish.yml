@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Derive the version from the tag and refuse anything that is not a plain version, so a
       # mistyped tag can never publish a wrong coordinate. Central refuses to overwrite a version,
@@ -40,9 +42,16 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "25"
+          # An exact version, raised by hand (RELEASING.md), and always a fresh download: the copy a runner already
+          # has is used without checking its signature.
+          java-version: "25.0.5.1+2"
+          force-download: true
+          verify-signature: true
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # A release does not use what other builds cached.
+          cache-disabled: true
 
       - uses: ./.github/actions/maven-wrapper
 
