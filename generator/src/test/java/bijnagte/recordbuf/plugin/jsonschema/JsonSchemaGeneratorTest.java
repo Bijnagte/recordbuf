@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.plugin.jsonschema;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -13,9 +14,12 @@ import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -172,8 +176,7 @@ class JsonSchemaGeneratorTest {
 
     assertEquals(List.of("string", "null"), types(prop(doc, "Pet", "nickname")));
     assertEquals(List.of("string"), types(prop(doc, "Pet", "tags").path("items")));
-    JsonNode addedAt = prop(doc, "Pet", "addedAt").path("anyOf");
-    assertEquals("null", addedAt.get(addedAt.size() - 1).path("type").asString());
+    assertEquals(List.of("string", "null"), types(prop(doc, "Pet", "addedAt")));
     JsonNode badge = prop(doc, "Pet", "badge").path("anyOf");
     assertEquals("null", badge.path(1).path("type").asString());
   }
@@ -182,18 +185,46 @@ class JsonSchemaGeneratorTest {
   void wellKnownTypesAllowEachFormJacksonReads() {
     JsonNode doc = schema();
 
-    JsonNode timestamp = prop(doc, "Pet", "addedAt").path("anyOf");
-    assertEquals("date-time", timestamp.path(0).path("format").asString());
-    assertEquals("number", timestamp.path(1).path("type").asString());
-    JsonNode duration = prop(doc, "Specimen", "lifespan").path("anyOf");
-    assertEquals(
-        List.of("string", "number", "object", "null"),
-        duration.valueStream().map(n -> n.path("type").asString()).toList());
+    JsonNode timestamp = prop(doc, "Pet", "addedAt");
+    assertEquals(List.of("string", "null"), types(timestamp));
+    assertEquals("date-time", timestamp.path("format").asString());
+    JsonNode duration = prop(doc, "Specimen", "lifespan");
+    assertEquals(List.of("string", "null"), types(duration));
+    assertTrue(duration.path("format").isMissingNode());
     JsonNode mask = prop(doc, "Specimen", "mask").path("anyOf");
     assertEquals("array", mask.path(0).path("type").asString());
     assertEquals("string", mask.path(1).path("type").asString());
     assertEquals(List.of("object", "null"), types(prop(doc, "Specimen", "extra")));
     assertEquals(List.of("integer", "null"), types(prop(doc, "Specimen", "rating")));
+  }
+
+  /** Everything Java writes, and nothing that Java does not read. */
+  @Test
+  void theDurationPatternIsWhatJavaWrites() {
+    Pattern pattern =
+        Pattern.compile(prop(schema(), "Specimen", "lifespan").path("pattern").asString());
+
+    for (Duration written :
+        List.of(
+            Duration.ZERO,
+            Duration.ofDays(2),
+            Duration.ofSeconds(3605),
+            Duration.ofMillis(1500),
+            Duration.ofMillis(-500),
+            Duration.ofSeconds(-3661),
+            Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
+            Duration.ofSeconds(Long.MIN_VALUE))) {
+      assertTrue(pattern.matcher(written.toString()).find(), written.toString());
+    }
+    for (String read : List.of("P1D", "P1DT1H", "PT1H5S", "P-1DT-0.5S")) {
+      assertTrue(pattern.matcher(read).find(), read);
+      assertDoesNotThrow(() -> Duration.parse(read), read);
+    }
+    for (String other :
+        List.of("", "P", "PT", "P1DT", "1.5s", "1", "PT1.5M", "P1W", "xPT1S", "PT1Sx")) {
+      assertFalse(pattern.matcher(other).find(), other);
+      assertThrows(DateTimeParseException.class, () -> Duration.parse(other), other);
+    }
   }
 
   @Test

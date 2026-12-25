@@ -100,7 +100,6 @@ public final class RecordSourceMapping {
         comp.deprecated();
       }
       jacksonAnnotation(comp, f, jackson, false);
-      JacksonLeafSurface.temporalAnnotations(f, jackson).forEach(comp::annotation);
       JacksonLeafSurface.runtimeValueAnnotations(f, jackson).forEach(comp::annotation);
       constraintAnnotations(f).forEach(comp::annotation);
       if (isNullableComponent(f)) {
@@ -228,7 +227,6 @@ public final class RecordSourceMapping {
       } else {
         jacksonAnnotation(comp, f, jackson, micronautSerde);
       }
-      JacksonLeafSurface.temporalAnnotations(f, serializers).forEach(comp::annotation);
       JacksonLeafSurface.runtimeValueAnnotations(f, serializers).forEach(comp::annotation);
       constraintAnnotations(f).forEach(comp::annotation);
       if (isNullableComponent(f)) {
@@ -796,7 +794,6 @@ public final class RecordSourceMapping {
     if (jackson) {
       comp.annotation(JacksonLeafSurface.jsonProperty(member.jsonName()));
       comp.annotations(JacksonLeafSurface.jsonAliases(member));
-      JacksonLeafSurface.temporalAnnotations(member, !micronautSerde).forEach(comp::annotation);
       JacksonLeafSurface.runtimeValueAnnotations(member, !micronautSerde).forEach(comp::annotation);
     }
     constraintAnnotations(member).forEach(comp::annotation);

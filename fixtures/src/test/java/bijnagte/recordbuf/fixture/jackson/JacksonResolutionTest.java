@@ -81,8 +81,7 @@ class JacksonResolutionTest {
   }
 
   @Test
-  void temporalsKeepNanosecondsInBothRenderings() {
-    // at: ISO string; span: the canonical {seconds, nanos} object; whens: ISO strings.
+  void temporalsKeepNanoseconds() {
     JsonKnobs p =
         JsonKnobs.builder()
             .at(Instant.ofEpochSecond(-62_135_596_800L, 1))
@@ -113,36 +112,5 @@ class JacksonResolutionTest {
 
     assertEquals(defaults, M.readValue("{}", Scalars.class));
     assertEquals(defaults, M.readValue("{\"i64\":null,\"dbl\":null,\"flt\":null}", Scalars.class));
-  }
-
-  /** The canonical {seconds, nanos} Duration renders at any length, not just under ~292 years. */
-  @Test
-  void canonicalDurationsKeepTheirFullRange() {
-    for (Duration span :
-        List.of(
-            Duration.ofSeconds(Long.MIN_VALUE),
-            Duration.ofSeconds(Long.MAX_VALUE, 999_999_999),
-            Duration.ofDays(365 * 1000L),
-            Duration.ofMillis(-1500))) {
-      JsonKnobs p = JsonKnobs.builder().at(Instant.EPOCH).span(span).whens(List.of()).build();
-
-      assertEquals(p, roundTrip(p, JsonKnobs.class), span.toString());
-    }
-  }
-
-  /** The canonical Duration object is the proto same-sign pair, as on the wire. */
-  @Test
-  void canonicalDurationIsTheSameSignPair() {
-    JsonKnobs p =
-        JsonKnobs.builder().at(Instant.EPOCH).span(Duration.ofMillis(-1500)).whens(List.of()).build();
-
-    var span = M.readTree(M.writeValueAsString(p)).get("span");
-
-    assertEquals("-1", span.get("seconds").asString());
-    assertEquals(-500_000_000, span.get("nanos").asInt());
-    // ... and the floor pair a previous version wrote still reads back to the same value.
-    assertEquals(
-        Duration.ofMillis(-1500),
-        M.readValue("{\"span\":{\"seconds\":\"-2\",\"nanos\":500000000}}", JsonKnobs.class).span());
   }
 }

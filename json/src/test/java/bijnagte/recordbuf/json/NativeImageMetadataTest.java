@@ -3,7 +3,6 @@ package bijnagte.recordbuf.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,7 +10,6 @@ import java.lang.reflect.Modifier;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -38,19 +36,6 @@ class NativeImageMetadataTest {
   @Test
   void everyInstantiableSerdeClassIsRegisteredForReflection() throws Exception {
     assertEquals(instantiableSerdeClasses(), registeredReflectionTypes());
-  }
-
-  @Test
-  void everyTemporalSerdeForTypeReturnsIsRegistered() throws Exception {
-    Set<String> registered = registeredReflectionTypes();
-    for (String wkt : List.of("google.protobuf.Timestamp", "google.protobuf.Duration")) {
-      for (JacksonTemporalFormat format : JacksonTemporalFormat.values()) {
-        JsonTemporal.Coords coords = Objects.requireNonNull(JavaTimeTemporal.forType(wkt, format));
-        assertTrue(registered.contains(coords.serializer.getName()), coords.serializer.getName());
-        assertTrue(
-            registered.contains(coords.deserializer.getName()), coords.deserializer.getName());
-      }
-    }
   }
 
   private static Set<String> registeredReflectionTypes() throws IOException {

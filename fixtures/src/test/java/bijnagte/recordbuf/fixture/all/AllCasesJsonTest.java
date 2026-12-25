@@ -31,22 +31,6 @@ class AllCasesJsonTest {
   }
 
   @Test
-  void readersAcceptTheOtherFormat() throws Exception {
-    // `at` (an ISO writer by default) read as the canonical object; `span` (a canonical writer)
-    // read as an ISO duration string: each reader accepts all renderings.
-    JsonKnobs back =
-        M.readValue(
-            "{\"at\": {\"seconds\": \"1763614896\", \"nanos\": 789012345},"
-                + "\"span\": \"PT3661.5S\","
-                + "\"whens\": [\"1970-01-01T00:00:00Z\", \"1970-01-01T00:00:01.25Z\"]}",
-            JsonKnobs.class);
-
-    assertEquals(Instant.ofEpochSecond(1_763_614_896L, 789_012_345), back.at());
-    assertEquals(Duration.ofSeconds(3661, 500_000_000), back.span());
-    assertEquals(Instant.ofEpochSecond(1, 250_000_000), back.whens().get(1));
-  }
-
-  @Test
   void jsonName_replacesTheCamelCaseName() {
     JsonNode json = M.valueToTree(SurfaceCases.knobs());
 

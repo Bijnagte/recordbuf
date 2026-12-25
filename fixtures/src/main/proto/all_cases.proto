@@ -426,16 +426,16 @@ message Pong {
 // Jackson
 // ---------------------------------------------------------------------------------------------
 
-// The per-field JSON knobs: json_name renames a property, jackson_format picks the canonical
-// Duration object, and the temporal fields render their default ISO form.
+// The per-field JSON knobs: json_name renames a property, and the temporal fields render as
+// ISO text.
 message JsonKnobs {
   string label = 1;
   string display_text = 2 [(.recordbuf.json_name) = "shown_as"];
   string secret = 3;
-  // Default jackson_format: an RFC 3339 / ISO 8601 string.
+  // An RFC 3339 / ISO 8601 string.
   google.protobuf.Timestamp at = 4;
-  // Explicit canonical: the proto3 {seconds, nanos} object.
-  google.protobuf.Duration span = 5 [(.recordbuf.jackson_format) = "canonical"];
+  // An ISO 8601 duration.
+  google.protobuf.Duration span = 5;
   // Repeated: the element rendering rides on contentUsing.
   repeated google.protobuf.Timestamp whens = 6;
 }

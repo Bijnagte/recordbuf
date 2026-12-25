@@ -27,7 +27,7 @@ tags:
 
 ## Guidance
 
-- **The schema describes what Jackson accepts, not what the proto allows.** Objects stay open, `required` comes only from `not_null`/`not_blank`/`not_empty`, and every form Jackson reads is allowed (a Duration as text, number or object; a FieldMask as array or string). A presence field and every oneof member also accept `null`.
+- **The schema describes what Jackson accepts, not what the proto allows.** Objects stay open, `required` comes only from `not_null`/`not_blank`/`not_empty`, and every form Jackson reads is allowed (a FieldMask as array or string). A Duration is text with a `pattern`, because the `duration` format has no fractions or signs. A presence field and every oneof member also accept `null`.
 - **The golden suite is the oracle.** `JsonSchemaGoldenValidationTest` validates each applicable `.jackson.json` golden and the live output of the built record against its schema. Goldens are frozen, so a failure there is a schema bug. No schema goldens exist: validation catches a wrong schema without a reviewed file per fixture.
 - **`@Pattern` matches the whole value, JSON Schema `pattern` searches it.** A compatible pattern is wrapped as `^(?:...)$`. A flagged pattern, or one using Java-only syntax (`JsonSchemaConstraints.isEcmaCompatible`), is dropped. `past`, `future` and `valid` produce nothing. The record's Jakarta validation stays authoritative for all of them.
 - **Oneofs are flat, with a discriminator.** At-most-one is `not(allOf(present(a), present(b)))` per pair and the discriminator rule is `if/then` per member; `present` means required and not `null`. The pair count grows with the square of the member count.

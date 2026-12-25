@@ -5,17 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.Duration;
 import com.google.protobuf.ListValue;
 import com.google.protobuf.NullValue;
 import com.google.protobuf.Struct;
-import com.google.protobuf.Timestamp;
 import com.google.protobuf.Value;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -108,64 +105,6 @@ class JsonModuleTest {
     assertEquals("\"{\\\"x\\\":1}\"", json);
     JsonPayload back = M.readValue(json, JsonPayload.class);
     assertEquals(p, back);
-  }
-
-  // --- temporal (de)serializers ---
-
-  private static ObjectMapper isoMapper() {
-    SimpleModule m = new SimpleModule();
-    m.addSerializer(new JsonTemporal.TimestampIsoSerializer());
-    m.addSerializer(new JsonTemporal.DurationIsoSerializer());
-    m.addDeserializer(Timestamp.class, new JsonTemporal.TimestampIsoDeserializer());
-    m.addDeserializer(Duration.class, new JsonTemporal.DurationIsoDeserializer());
-    return new ObjectMapper().rebuild().addModule(m).build();
-  }
-
-  @Test
-  void timestampIsoRoundTrips() throws Exception {
-    Timestamp t = Timestamp.newBuilder().setSeconds(1_763_614_896L).setNanos(789_012_345).build();
-    String rendered = isoMapper().writeValueAsString(t);
-    assertEquals("\"2025-11-20T05:01:36.789012345Z\"", rendered);
-    assertEquals(t, isoMapper().readValue(rendered, Timestamp.class));
-  }
-
-  @Test
-  void timestampCanonicalRoundTripsThroughObject() throws Exception {
-    Timestamp t = Timestamp.newBuilder().setSeconds(1_763_614_896L).setNanos(42).build();
-    SimpleModule m = new SimpleModule();
-    m.addSerializer(new JsonTemporal.TimestampCanonicalSerializer());
-    m.addDeserializer(Timestamp.class, new JsonTemporal.TimestampCanonicalDeserializer());
-    ObjectMapper om = new ObjectMapper().rebuild().addModule(m).build();
-    String json = om.writeValueAsString(t);
-    // the documented proto3 canonical shape: seconds as an int64-as-string, nanos as a number.
-    JsonNode node = M.readTree(json);
-    assertEquals("1763614896", node.get("seconds").stringValue());
-    assertEquals(42, node.get("nanos").intValue());
-    assertEquals(t, om.readValue(json, Timestamp.class));
-  }
-
-  @Test
-  void isoReaderAcceptsCanonicalAndViceVersa() throws Exception {
-    // the readers accept BOTH renderings regardless of the writer format selected:
-    SimpleModule m = new SimpleModule();
-    m.addSerializer(new JsonTemporal.TimestampCanonicalSerializer());
-    m.addSerializer(new JsonTemporal.DurationIsoSerializer());
-    m.addDeserializer(Timestamp.class, new JsonTemporal.TimestampIsoDeserializer());
-    m.addDeserializer(Duration.class, new JsonTemporal.DurationCanonicalDeserializer());
-    ObjectMapper om = new ObjectMapper().rebuild().addModule(m).build();
-    assertEquals(
-        Timestamp.newBuilder().setSeconds(1_763_614_896L).setNanos(42).build(),
-        om.readValue("{\"seconds\":\"1763614896\",\"nanos\":42}", Timestamp.class));
-    // the canonical writer emits the canonical object even for a plain timestamp:
-    Timestamp t = Timestamp.newBuilder().setSeconds(1_763_614_896L).setNanos(789_012_345).build();
-    assertTrue(om.writeValueAsString(t).startsWith("{"));
-  }
-
-  @Test
-  void durationIsoRoundTrips() throws Exception {
-    Duration d = Duration.newBuilder().setSeconds(3661L).setNanos(1_000).build();
-    String rendered = isoMapper().writeValueAsString(d);
-    assertEquals(d, isoMapper().readValue(rendered, Duration.class));
   }
 
   // --- U5: the wire dispatch the generated codec arms call (node <-> WKT bytes) ---

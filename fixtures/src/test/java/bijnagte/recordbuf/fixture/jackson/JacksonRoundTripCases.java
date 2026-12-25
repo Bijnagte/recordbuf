@@ -18,7 +18,7 @@ import bijnagte.recordbuf.fixture.all.rec.Wkts;
 
 /**
  * The golden cases of family {@code jackson-roundtrip}, migrated from {@code JacksonRoundTripTest}:
- * the {@code Full} record (ISO temporals, the canonical knob, base64 bytes, dynamic WKT nodes, the
+ * the {@code Full} record (ISO temporals, base64 bytes, dynamic WKT nodes, the
  * nested message, the proto3 camelCase names), the same record with a retained unknown JSON
  * property, and the main-source-set {@code bytes} sample rendered through Jackson. The
  * well-known samples are the {@code all-wkt} cases of {@code WktCases}, with the same values.

@@ -241,22 +241,12 @@
       "description" : "What the server records about a pet.",
       "properties" : {
         "addedAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          } ]
+          "type" : "string",
+          "format" : "date-time"
         },
         "updatedAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          }, {
-            "type" : "null"
-          } ]
+          "type" : [ "string", "null" ],
+          "format" : "date-time"
         }
       },
       "required" : [ "addedAt" ]
@@ -298,12 +288,8 @@
       "description" : "What the server records about an order.",
       "properties" : {
         "placedAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          } ]
+          "type" : "string",
+          "format" : "date-time"
         }
       },
       "required" : [ "placedAt" ]
@@ -423,14 +409,8 @@
           "$ref" : "#/$defs/OrderStatus"
         },
         "at" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          }, {
-            "type" : "null"
-          } ]
+          "type" : [ "string", "null" ],
+          "format" : "date-time"
         }
       },
       "allOf" : [ {
@@ -445,14 +425,8 @@
           "$ref" : "#/$defs/OrderStatus"
         },
         "occurredAt" : {
-          "anyOf" : [ {
-            "type" : "string",
-            "format" : "date-time"
-          }, {
-            "type" : "number"
-          }, {
-            "type" : "null"
-          } ]
+          "type" : [ "string", "null" ],
+          "format" : "date-time"
         },
         "order" : {
           "anyOf" : [ {

@@ -49,7 +49,7 @@ class JacksonRoundTripTest {
   }
 
   /**
-   * ISO temporals, the canonical knob's {seconds, nanos}, base64 bytes (singular + repeated), the
+   * ISO temporals, base64 bytes (singular + repeated), the
    * dynamic WKT nodes verbatim, the nested message, and the proto3 camelCase names; the retained
    * unknown property; the bytes and well-known samples; and absent values omitted, not written as
    * null.
