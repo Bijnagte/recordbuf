@@ -42,7 +42,11 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "25"
+          # An exact version, raised by hand (RELEASING.md), and always a fresh download: the copy a runner already
+          # has is used without checking its signature.
+          java-version: "25.0.5.1+2"
+          force-download: true
+          verify-signature: true
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:

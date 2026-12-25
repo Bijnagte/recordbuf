@@ -10,9 +10,11 @@ On the `main` commit to release:
    in three forks, and rewrites `benchmarks/results/2026-workloads.md` and the
    [performance page](https://bijnagte.github.io/recordbuf/reference/performance/). Compare with the previous numbers in the
    diff, look into anything that got clearly slower or allocates more, and merge the result.
-2. **Release workflow.** Run `release` by hand from the Actions tab. It builds and tests the zip of every platform and
+2. **Java version.** `release.yml` and `publish.yml` name one exact Temurin version, and the zips contain it. Raise all
+   three places to the newest Java 25 update. The workflows download it afresh and fail if its signature is not valid.
+3. **Release workflow.** Run `release` by hand from the Actions tab. It builds and tests the zip of every platform and
    releases nothing.
-3. **Library versions.** Run the `compat` workflow by hand, which tests the newest protobuf-java, Avro and grpc-java.
+4. **Library versions.** Run the `compat` workflow by hand, which tests the newest protobuf-java, Avro and grpc-java.
 
 ## Release
 
