@@ -1,0 +1,69 @@
+# plugins-macos: the Gradle plugin and the Maven plugin on macOS. build.yml runs them on Linux and Windows.
+#
+# macOS runners are few, and a job can wait ten minutes for one, so a pull request runs this only when it changes a
+# plugin. Every push to main runs it, which finds a change elsewhere that breaks a plugin on macOS only.
+
+name: plugins-macos
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "gradle-plugin/**"
+      - "maven-plugin/**"
+      - ".github/actions/maven-wrapper/**"
+      - ".github/workflows/plugins-macos.yml"
+  workflow_dispatch:
+
+# A new push to a pull request cancels the run of the one before it. Runs on main all finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Both plugins on macOS, in one job: GitHub cancels a job that gets no macOS runner within 15 minutes, and
+  # one job needs one runner. A failed check does not skip the ones after it.
+  plugins-macos:
+    name: gradle-plugin and maven-plugin (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The runner has Java 25, but setup-java does not find it there and asks Adoptium's API for a download. This
+      # job needs no particular build of it, so it does not depend on that API.
+      - name: Use the runner's Java 25
+        run: |
+          if [ ! -x "${JAVA_HOME_25_arm64:-}/bin/java" ]; then
+            echo "This runner image has no Java 25 in JAVA_HOME_25_arm64" >&2
+            exit 1
+          fi
+          echo "JAVA_HOME=$JAVA_HOME_25_arm64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_25_arm64/bin" >> "$GITHUB_PATH"
+          "$JAVA_HOME_25_arm64/bin/java" -version
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: "Gradle plugin: tests"
+        run: ./gradlew -p gradle-plugin check
+
+      - name: "Gradle plugin: smoke build"
+        if: ${{ !cancelled() }}
+        run: ./gradlew -p gradle-plugin/smoke check
+
+      - uses: ./.github/actions/maven-wrapper
+        if: ${{ !cancelled() }}
+
+      - name: "Maven plugin: install the in-repo modules"
+        id: modules
+        if: ${{ !cancelled() }}
+        run: ./gradlew --console=plain publishToMavenLocal
+
+      - name: "Maven plugin: build"
+        if: ${{ !cancelled() && steps.modules.outcome == 'success' }}
+        working-directory: maven-plugin
+        run: ./mvnw verify --batch-mode --no-transfer-progress

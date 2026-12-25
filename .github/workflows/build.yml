@@ -71,7 +71,7 @@ jobs:
 
       - run: ./gradlew compatTest -Pcompat=oldest --continue
 
-  # The Gradle plugin on Linux and Windows (macOS: plugins-macos below): its unit and functional tests (TestKit runs the real protoc),
+  # The Gradle plugin on Linux and Windows (macOS: plugins-macos.yml): its unit and functional tests (TestKit runs the real protoc),
   # then the smoke build, a standalone project that applies the plugin and runs the real generator in a
   # Java 25 worker. The Linux job above already covers the root build, which includes the plugin's `check`.
   gradle-plugin:
@@ -101,7 +101,7 @@ jobs:
         shell: bash
         run: ./gradlew -p gradle-plugin/smoke check
 
-  # The Maven plugin on Linux and Windows (macOS: plugins-macos below): its unit tests, quality gates and functional tests, which
+  # The Maven plugin on Linux and Windows (macOS: plugins-macos.yml): its unit tests, quality gates and functional tests, which
   # run the real plugin through its own Maven Wrapper against a stub generator. The Linux job above
   # already covers the root build, which includes the plugin's `install` and the Quarkus sample built
   # with it. The plugin runs the generator from the local Maven repository, so the in-repo modules are
@@ -144,39 +144,3 @@ jobs:
         working-directory: maven-plugin
         shell: cmd
         run: mvnw.cmd verify --batch-mode --no-transfer-progress
-
-  # Both plugins on macOS, in one job: GitHub cancels a job that gets no macOS runner within 15 minutes, and
-  # one job needs one runner. A failed check does not skip the ones after it.
-  plugins-macos:
-    name: gradle-plugin and maven-plugin (macos-latest)
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "25"
-
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
-      - name: "Gradle plugin: tests"
-        run: ./gradlew -p gradle-plugin check
-
-      - name: "Gradle plugin: smoke build"
-        if: ${{ !cancelled() }}
-        run: ./gradlew -p gradle-plugin/smoke check
-
-      - uses: ./.github/actions/maven-wrapper
-        if: ${{ !cancelled() }}
-
-      - name: "Maven plugin: install the in-repo modules"
-        id: modules
-        if: ${{ !cancelled() }}
-        run: ./gradlew --console=plain publishToMavenLocal
-
-      - name: "Maven plugin: build"
-        if: ${{ !cancelled() && steps.modules.outcome == 'success' }}
-        working-directory: maven-plugin
-        run: ./mvnw verify --batch-mode --no-transfer-progress
