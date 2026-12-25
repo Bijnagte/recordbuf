@@ -59,8 +59,7 @@ class CompositeBuilderTest {
 
     assertTrue(
         flat.contains(
-            "public Builder data(@Nullable PetData data) {"
-                + " Unknowns.viewMemberSet(this.jsonExtras, this.data, null); this.data = data;"
+            "public Builder data(@Nullable PetData data) { this.data = data;"
                 + " this.dataBuilder = null; return this; }"),
         flat);
   }
@@ -83,9 +82,7 @@ class CompositeBuilderTest {
         flat);
     assertTrue(
         flat.contains(
-            "public Builder kind(@Nullable Kind kind) {"
-                + " Unknowns.viewMemberSet(this.jsonExtras, this.data, \"kind\");"
-                + " dataBuilder().kind(kind);"
+            "public Builder kind(@Nullable Kind kind) { dataBuilder().kind(kind);"
                 + " return this; }"),
         flat);
   }

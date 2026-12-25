@@ -1,0 +1,42 @@
+{
+  "animals" : [ {
+    "id" : "1",
+    "data" : {
+      "bijnagte.recordbuf.fixture.unrecognized.AnimalDataAvro" : {
+        "name" : "Rex",
+        "kind" : {
+          "bijnagte.recordbuf.fixture.unrecognized.DogAvro" : {
+            "breed" : "Lab",
+            "unknownFields" : [ ]
+          }
+        },
+        "unknownFields" : [ ]
+      }
+    },
+    "unknownFields" : [ ]
+  }, {
+    "id" : "2",
+    "data" : {
+      "bijnagte.recordbuf.fixture.unrecognized.AnimalDataAvro" : {
+        "name" : "Fins",
+        "kind" : {
+          "bijnagte.recordbuf.fixture.unrecognized.RecordbufOneofValue" : {
+            "tag" : 3,
+            "value" : {
+              "string" : "F-1"
+            }
+          }
+        },
+        "unknownFields" : [ ]
+      }
+    },
+    "unknownFields" : [ ]
+  } ],
+  "level" : "LEVEL_HIGH",
+  "levels" : {
+    "k" : "LEVEL_LOW"
+  },
+  "unknowns" : "u",
+  "require_no_unknowns" : "r",
+  "unknownFields" : [ ]
+}

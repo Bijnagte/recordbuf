@@ -5,11 +5,11 @@ import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.Unknowns;
 import bijnagte.recordbuf.runtime.Unknowns.Received;
 import bijnagte.recordbuf.runtime.UnrecognizedEnum;
+import bijnagte.recordbuf.runtime.UnrecognizedMember;
 import bijnagte.recordbuf.runtime.validation.RecordPath;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
@@ -25,8 +25,10 @@ import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.deser.ValueDeserializerModifier;
 import tools.jackson.databind.deser.std.DelegatingDeserializer;
+import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.ValueSerializerModifier;
+import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
 /**
@@ -79,18 +81,38 @@ final class KeepUnknowns extends SimpleModule {
       @Nullable Reading outer) {}
 
   /**
-   * Notes a value that the schema does not have.
+   * Notes the name of a oneof member that the schema does not have.
+   *
+   * @return whether the mapper keeps such names, and so the caller reads the oneof as not set
+   */
+  static boolean keepMember(
+      JsonParser p,
+      DeserializationContext ctxt,
+      @Nullable BeanProperty property,
+      String name,
+      List<String> members) {
+    Reading reading = (Reading) ctxt.getAttribute(READING);
+    if (reading == null || property == null || !same(p.streamReadContext(), reading.object())) {
+      return false;
+    }
+    reading.received().addMember(property.getName(), name);
+    RecordPath path = path(p.streamReadContext(), reading);
+    reading.handler().accept(new UnrecognizedMember(path, name, members, null));
+    return true;
+  }
+
+  /**
+   * Notes a value that {@code type} has no constant for.
    *
    * @param value the name, or the number as an {@code Integer}
-   * @param unknown what the handler gets, from the path of the value
    * @return whether the mapper keeps such values, and so the caller reads it as the default
    */
   static boolean keep(
       JsonParser p,
       DeserializationContext ctxt,
       @Nullable BeanProperty property,
-      Object value,
-      Function<RecordPath, Unknown> unknown) {
+      Class<? extends Enum<?>> type,
+      Object value) {
     Reading reading = (Reading) ctxt.getAttribute(READING);
     if (reading == null || property == null) {
       return false;
@@ -106,7 +128,7 @@ final class KeepUnknowns extends SimpleModule {
     } else {
       received.add(property.getName(), at.currentName(), value);
     }
-    reading.handler().accept(unknown.apply(path(at, reading)));
+    reading.handler().accept(new UnrecognizedEnum(path(at, reading), value, type));
     return true;
   }
 
@@ -209,6 +231,19 @@ final class KeepUnknowns extends SimpleModule {
       return record.handledType();
     }
 
+    /** Without the unknown values, whose place in the outer object is the app's to say. */
+    @Override
+    public ValueSerializer<Object> unwrappingSerializer(NameTransformer transformer) {
+      return record.unwrappingSerializer(transformer);
+    }
+
+    /** Without the unknown values, as {@link #unwrappingSerializer}. */
+    @Override
+    public void serializeWithType(
+        Object value, JsonGenerator gen, SerializationContext ctxt, TypeSerializer type) {
+      record.serializeWithType(value, gen, ctxt, type);
+    }
+
     @Override
     public boolean isEmpty(SerializationContext ctxt, Object value) {
       return record.isEmpty(ctxt, value);
@@ -287,6 +322,12 @@ final class KeepUnknowns extends SimpleModule {
             writeValue((UnrecognizedEnum) element, gen);
           });
           gen.writeEndObject();
+        }
+        case Unknowns.MemberJson member -> {
+          if (known != null) {
+            known.skipChildren();
+          }
+          gen.writePOJO(member.json());
         }
         default -> {
           if (known != null) {

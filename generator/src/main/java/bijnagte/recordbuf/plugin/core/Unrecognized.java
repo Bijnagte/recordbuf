@@ -88,6 +88,14 @@ final class Unrecognized {
   }
 
   /**
+   * Whether {@code m} can hold the name of a oneof member from JSON: its own, or for a view that of
+   * a composite, whose file may have Jackson on when the view's has not.
+   */
+  static boolean keepsMembers(Message m, boolean jackson) {
+    return jackson || m.viewInterface() != null;
+  }
+
+  /**
    * One accessor per enum field, oneof member and map with enum values, and with {@code jackson}
    * one per oneof, whose discriminator in JSON can be unknown.
    */
@@ -98,7 +106,7 @@ final class Unrecognized {
             m.fields().stream(), m.oneofs().stream().map(Oneof::members).flatMap(List::stream))
         .filter(f -> f.shape() instanceof FieldShape.Enum || isEnumMap(f))
         .forEach(f -> out.add(accessor(f, name(f, taken))));
-    if (jackson) {
+    if (keepsMembers(m, jackson)) {
       m.oneofs().forEach(o -> out.add(accessor(o, name(o, taken))));
     }
     return out;
@@ -138,7 +146,7 @@ final class Unrecognized {
       }
     }
     for (Oneof o : m.oneofs()) {
-      if (jackson) {
+      if (keepsMembers(m, jackson)) {
         method.body(J.expr("found.oneof(@S0, @N1())", o.jsonProperty(), name(o, taken)));
       }
       for (Field f : o.members()) {
@@ -244,11 +252,9 @@ final class Unrecognized {
           change = true;
         }
       }
-      if (jackson) {
-        changed = J.raw("rewriter.oneof(@S0, @E1)", o.jsonProperty(), changed);
+      if (keepsMembers(m, jackson)) {
         unknown = J.raw("@E0.oneof(@S1, @S2)", unknown, o.jsonProperty(), o.componentName());
         hasValues = true;
-        change = true;
       }
       if (change) {
         changes.add(J.expr("b$.@N0(@E1)", o.componentName(), changed));
@@ -264,6 +270,9 @@ final class Unrecognized {
       return method.body(J.ret("this")).build();
     }
     method.body(J.local(recordRef.sub("Builder"), "b$", "toBuilder()"));
+    if (jackson) {
+      method.body(J.expr("b$.jsonExtras(rewriter.extras(jsonExtras))"));
+    }
     changes.forEach(method::body);
     if (hasValues) {
       // Last: setting an enum field or a oneof drops what was kept for it.
@@ -278,6 +287,9 @@ final class Unrecognized {
     if (f.shape() instanceof FieldShape.Enum) {
       if (f.isRepeated()) {
         return J.raw("rewriter.known(@S0, @N1)", f.jsonName(), name);
+      }
+      if (CodecTraits.isRequired(f)) {
+        return J.raw("rewriter.required(@S0, @N1)", f.jsonName(), name);
       }
       return RecordSourceMapping.isNullableComponent(f)
           ? J.raw("rewriter.optional(@S0, @N1)", f.jsonName(), name)

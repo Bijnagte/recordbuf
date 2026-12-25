@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
@@ -96,7 +97,8 @@ public final class Unknowns {
       UnknownFields unknown, String property, List<String> members) {
     for (UnknownFields.UnknownName name : unknown.names()) {
       if (isMember(name, property)) {
-        return new UnrecognizedMember(RecordPath.property(property), name.name(), members);
+        return new UnrecognizedMember(
+            RecordPath.property(property), name.name(), members, name.json());
       }
     }
     return null;
@@ -115,39 +117,9 @@ public final class Unknowns {
     return name.field() == NO_FIELD && name.property().equals(property);
   }
 
-  /**
-   * {@code unknown} after a oneof is set: without the name kept for it. The JSON of the member it
-   * names leaves {@code jsonExtras}, or a reader that knows the member would see two.
-   */
-  public static UnknownFields memberSet(
-      UnknownFields unknown, String property, @Nullable Map<String, ?> jsonExtras) {
-    return unknown.withoutNames(name -> {
-      boolean replaced = isMember(name, property);
-      if (replaced && jsonExtras != null) {
-        jsonExtras.remove(name.name());
-      }
-      return replaced;
-    });
-  }
-
-  /**
-   * As {@link #memberSet}, for a oneof of a view that is about to change: its composite has the
-   * JSON of the member.
-   *
-   * @param discriminator the oneof's JSON property, or null for every oneof of the view
-   */
-  public static void viewMemberSet(
-      @Nullable Map<String, ?> jsonExtras, @Nullable Object view, @Nullable String discriminator) {
-    if (jsonExtras == null || jsonExtras.isEmpty() || !(view instanceof UnknownChecks<?> record)) {
-      return;
-    }
-    byJsonProperty(record)
-        .forEach((property, value) -> {
-          if (value instanceof String name
-              && (discriminator == null || discriminator.equals(property))) {
-            jsonExtras.remove(name);
-          }
-        });
+  /** {@code unknown} after a oneof is set: without the name kept for it. */
+  public static UnknownFields memberSet(UnknownFields unknown, String property) {
+    return unknown.withoutNames(name -> isMember(name, property));
   }
 
   /** The numbers kept for a repeated enum field, in the order they were received. */
@@ -368,6 +340,9 @@ public final class Unknowns {
         found.add(value);
         if (byProperty != null) {
           byProperty.put(json, value.value());
+          if (value.json() != null) {
+            byProperty.put(value.value(), new MemberJson(value.json()));
+          }
         }
       }
     }
@@ -457,7 +432,8 @@ public final class Unknowns {
           found.add(
               switch (e) {
                 case UnrecognizedEnum v -> new UnrecognizedEnum(path, v.value(), v.type());
-                case UnrecognizedMember v -> new UnrecognizedMember(path, v.value(), v.members());
+                case UnrecognizedMember v ->
+                    new UnrecognizedMember(path, v.value(), v.members(), v.json());
                 case UnknownProperty v -> new UnknownProperty(path, v.value());
                 case UnknownNumber v -> new UnknownNumber(path, v.value());
               });
@@ -468,13 +444,21 @@ public final class Unknowns {
 
   /**
    * The unrecognized values of a record itself, for writing them to JSON: by property, an {@link
-   * UnrecognizedEnum}, a list of them, a map of them by key, or for a oneof the name of its member.
+   * UnrecognizedEnum}, a list of them, a map of them by key, or for a oneof the name of its member
+   * and, under that name, its {@link MemberJson}.
    */
   public static Map<String, Object> byJsonProperty(UnknownChecks<?> record) {
     Map<String, Object> byProperty = new LinkedHashMap<>();
     record.collectUnknowns(new Collector(byProperty));
     return byProperty;
   }
+
+  /**
+   * The JSON of a oneof member the schema does not have.
+   *
+   * @param json a Jackson {@code JsonNode}
+   */
+  public record MemberJson(Object json) {}
 
   /** The unrecognized values in the JSON of one record, for {@link #keep}. */
   public static final class Received {
@@ -484,14 +468,15 @@ public final class Unknowns {
 
     private final Map<String, List<Item>> items = new LinkedHashMap<>();
 
+    /** The names of oneof members, each with its JSON once {@link #withoutMembers} has it. */
+    private final Map<String, Optional<Object>> members = new LinkedHashMap<>();
+
     /** Whether nothing was received. */
     public boolean isEmpty() {
       return items.isEmpty();
     }
 
-    /**
-     * A singular field, whose value is a name or an {@code Integer}, or a oneof's discriminator.
-     */
+    /** A singular field; the value is a name or an {@code Integer}. */
     public void add(String property, Object value) {
       items.put(property, List.of(new Item(0, null, value)));
     }
@@ -504,6 +489,20 @@ public final class Unknowns {
     /** The value of a key of a map field. */
     public void add(String property, String key, Object value) {
       items.computeIfAbsent(property, p -> new ArrayList<>()).add(new Item(0, key, value));
+    }
+
+    /** The discriminator of a oneof. */
+    public void addMember(String property, String name) {
+      add(property, name);
+      members.put(name, Optional.empty());
+    }
+
+    /** {@code extras} without the JSON of the members, which this takes. */
+    private <V> Map<String, V> withoutMembers(Map<String, V> extras) {
+      Map<String, V> others = new LinkedHashMap<>(extras);
+      members.replaceAll(
+          (name, json) -> json.isPresent() ? json : Optional.ofNullable(others.remove(name)));
+      return others;
     }
 
     private List<Item> of(String property) {
@@ -580,23 +579,29 @@ public final class Unknowns {
     }
 
     /**
-     * A oneof, which is not set when its discriminator is not known.
-     *
-     * @throws IllegalArgumentException if a member is set that the discriminator does not name
+     * The record's unknown JSON properties, without the JSON of a oneof member, which goes with its
+     * name. This comes before the fields.
      */
-    public <V> @Nullable V oneof(String json, @Nullable V value) {
-      if (received == null || received.of(json).isEmpty()) {
-        return value;
-      }
-      if (value != null) {
+    public <V> @Nullable Map<String, V> extras(@Nullable Map<String, V> jsonExtras) {
+      return received == null || jsonExtras == null
+          ? jsonExtras
+          : received.withoutMembers(jsonExtras);
+    }
+
+    /**
+     * An enum field that cannot be without a value.
+     *
+     * @throws IllegalArgumentException if its value is not known, as on the protobuf wire
+     */
+    public <V> V required(String json, V value) {
+      if (received != null && !received.of(json).isEmpty()) {
         throw new IllegalArgumentException(
-            "oneof "
-                + json
-                + ": the discriminator names \""
+            json
+                + " is required, and its value \""
                 + received.of(json).getFirst().value()
-                + "\" but another member is set");
+                + "\" is not known");
       }
-      return null;
+      return value;
     }
 
     /** A repeated enum field, without the elements that stand for a value that is not known. */
@@ -638,7 +643,8 @@ public final class Unknowns {
             numbers.addVarint(field, number);
           } else {
             names.add(
-                new UnknownFields.UnknownName(field, null, property, item.value().toString()));
+                new UnknownFields.UnknownName(
+                    field, null, property, item.value().toString(), null));
           }
         }
       }
@@ -646,11 +652,12 @@ public final class Unknowns {
     }
 
     /** A oneof. */
-    public UnknownValues oneof(String json, String property) {
+    public UnknownValues oneof(String discriminator, String property) {
       if (received != null) {
-        for (Received.Item item : received.of(json)) {
-          names.add(
-              new UnknownFields.UnknownName(NO_FIELD, null, property, item.value().toString()));
+        for (Received.Item item : received.of(discriminator)) {
+          String name = item.value().toString();
+          Object json = received.members.getOrDefault(name, Optional.empty()).orElse(null);
+          names.add(new UnknownFields.UnknownName(NO_FIELD, null, property, name, json));
         }
       }
       return this;
@@ -664,7 +671,8 @@ public final class Unknowns {
           if (item.value() instanceof Integer number) {
             numbers.enumEntry(field, type, new EnumEntry<>(key, number), false);
           } else {
-            names.add(new UnknownFields.UnknownName(field, key, property, item.value().toString()));
+            names.add(
+                new UnknownFields.UnknownName(field, key, property, item.value().toString(), null));
           }
         }
       }

@@ -84,6 +84,7 @@ public record LegacyPet(
   @Override
   public LegacyPet rewriteUnknowns(Rewriter rewriter) {
     Builder b$ = toBuilder();
+    b$.jsonExtras(rewriter.extras(jsonExtras));
     b$.petId(rewriter.optionalMessage(petId));
     b$.data(rewriter.optionalMessage(data));
     return b$.build();

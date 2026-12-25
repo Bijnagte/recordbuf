@@ -138,14 +138,13 @@ public record PetData(
   @Override
   public PetData rewriteUnknowns(Rewriter rewriter) {
     Builder b$ = toBuilder();
+    b$.jsonExtras(rewriter.extras(jsonExtras));
     b$.kind(
-        rewriter.oneof(
-            "kind",
-            kind instanceof Bird m$
+        kind instanceof Bird m$
+            ? rewriter.message(m$)
+            : kind instanceof Cat m$
                 ? rewriter.message(m$)
-                : kind instanceof Cat m$
-                    ? rewriter.message(m$)
-                    : kind instanceof Dog m$ ? rewriter.message(m$) : kind));
+                : kind instanceof Dog m$ ? rewriter.message(m$) : kind);
     b$.unknownFields(
         rewriter.unknown(unknownFields).field("status", "status", 5).oneof("kind", "kind").build());
     return b$.build();
@@ -299,7 +298,7 @@ public record PetData(
 
     public Builder kind(@Nullable Kind kind) {
       this.kind = kind;
-      this.unknownFields = Unknowns.memberSet(this.unknownFields, "kind", this.jsonExtras);
+      this.unknownFields = Unknowns.memberSet(this.unknownFields, "kind");
       return this;
     }
 

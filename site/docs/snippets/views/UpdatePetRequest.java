@@ -22,7 +22,6 @@ import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
 import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.UnknownFields;
-import bijnagte.recordbuf.runtime.Unknowns;
 import bijnagte.recordbuf.runtime.Unknowns.Collector;
 import bijnagte.recordbuf.runtime.Unknowns.Rewriter;
 import bijnagte.recordbuf.runtime.Wire;
@@ -101,6 +100,7 @@ public record UpdatePetRequest(
   @Override
   public UpdatePetRequest rewriteUnknowns(Rewriter rewriter) {
     Builder b$ = toBuilder();
+    b$.jsonExtras(rewriter.extras(jsonExtras));
     b$.petId(rewriter.view(petId));
     b$.data(rewriter.view(data));
     return b$.build();
@@ -291,7 +291,6 @@ public record UpdatePetRequest(
     }
 
     public Builder data(@Nullable PetData data) {
-      Unknowns.viewMemberSet(this.jsonExtras, this.data, null);
       this.data = data;
       this.dataBuilder = null;
       return this;
@@ -354,7 +353,6 @@ public record UpdatePetRequest(
      * one.
      */
     public Builder kind(@Nullable Kind kind) {
-      Unknowns.viewMemberSet(this.jsonExtras, this.data, "kind");
       dataBuilder().kind(kind);
       return this;
     }

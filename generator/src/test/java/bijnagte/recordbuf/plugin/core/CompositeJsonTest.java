@@ -439,4 +439,52 @@ class CompositeJsonTest {
     // A nested not_null view with none of its properties reads as empty too.
     assertEquals(true, out.get("lineWithoutOrder"));
   }
+
+  /** The composite's mapper reads the oneof of a view whose own file has no Jackson. */
+  @Test
+  void aViewWithoutJacksonKeepsAnUnknownMemberOfItsComposite() throws Exception {
+    FileDescriptorProto.Builder views =
+        FileDescriptorProto.newBuilder()
+            .setName("views.proto")
+            .setPackage("shop")
+            .setSyntax("proto3")
+            .addMessageType(withOneof(view("Kinds"), "kind", field("dog", 1, Type.TYPE_STRING)));
+    views.getOptionsBuilder().setExtension(RecordbufOptions.jackson, false);
+    FileDescriptorProto shop =
+        FileDescriptorProto.newBuilder()
+            .setName(SHOP)
+            .setPackage("shop")
+            .setSyntax("proto3")
+            .addDependency("views.proto")
+            .addMessageType(message("Item", flat("kinds", 1, "Kinds", true)))
+            .build();
+
+    Map<?, ?> out =
+        compileAndRun(
+            generate("avro=off", List.of(views.build(), shop), "views.proto", SHOP),
+            """
+            package e2e;
+
+            import bijnagte.recordbuf.json.RecordbufJsonModule;
+            import java.util.Map;
+            import shop.Item;
+            import tools.jackson.databind.json.JsonMapper;
+
+            public class Driver {
+              public static Map<String, String> run() {
+                JsonMapper mapper =
+                    JsonMapper.builder()
+                        .addModule(RecordbufJsonModule.keepUnknowns(u -> {}))
+                        .build();
+                Item item = mapper.readValue("{\\"kind\\":\\"fish\\",\\"fish\\":1}", Item.class);
+                return Map.of(
+                    "json", mapper.writeValueAsString(item),
+                    "unknowns", item.unknowns().toString());
+              }
+            }
+            """);
+
+    assertEquals("{\"kind\":\"fish\",\"fish\":1}", out.get("json"));
+    assertEquals("[kinds.kind = fish]", out.get("unknowns"));
+  }
 }

@@ -1,7 +1,6 @@
 package bijnagte.recordbuf.json;
 
 import bijnagte.recordbuf.runtime.ProtobufEnum;
-import bijnagte.recordbuf.runtime.UnrecognizedEnum;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -107,9 +106,7 @@ public final class JsonEnum {
 
     @SuppressWarnings("unchecked") // The type is the enum this deserializer is for.
     private boolean keep(JsonParser p, DeserializationContext ctxt, Object value) {
-      Class<? extends Enum<?>> type = (Class<? extends Enum<?>>) handledType();
-      return KeepUnknowns.keep(
-          p, ctxt, property, value, path -> new UnrecognizedEnum(path, value, type));
+      return KeepUnknowns.keep(p, ctxt, property, (Class<? extends Enum<?>>) handledType(), value);
     }
 
     /** What a field holds in place of a value that is not known: its zero constant. */

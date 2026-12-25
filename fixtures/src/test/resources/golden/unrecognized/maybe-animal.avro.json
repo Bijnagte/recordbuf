@@ -1,0 +1,16 @@
+{
+  "id" : "1",
+  "data" : {
+    "bijnagte.recordbuf.fixture.unrecognized.AnimalDataAvro" : {
+      "name" : "Rex",
+      "kind" : {
+        "bijnagte.recordbuf.fixture.unrecognized.DogAvro" : {
+          "breed" : "Lab",
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

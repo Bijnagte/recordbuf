@@ -5,6 +5,12 @@ import bijnagte.recordbuf.fixture.unrecognized.rec.Report;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Gapped;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.jackson.JacksonGoldenCases;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Animal;
+import bijnagte.recordbuf.fixture.unrecognized.rec.AnimalData;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Dog;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Herd;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Leveled;
+import bijnagte.recordbuf.fixture.unrecognized.rec.MaybeAnimal;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Level;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Levels;
 import bijnagte.recordbuf.runtime.UnknownField;
@@ -22,6 +28,8 @@ import java.util.Map;
  *       protobuf-java writes it too.
  *   <li>{@code report}: every field of a message that holds messages with enums, and enums whose
  *       numbers have gaps.
+ *   <li>{@code herd}, {@code maybe-animal}: flattened views that hold a oneof, with each member.
+ *   <li>{@code leveled}: a required enum field.
  * </ul>
  */
 public final class UnrecognizedCases extends JacksonGoldenCases {
@@ -68,8 +76,29 @@ public final class UnrecognizedCases extends JacksonGoldenCases {
             .unrecognizedEnums("u")
             .requireRecognizedEnums("r")
             .build();
+    AnimalData rex =
+        AnimalData.builder().name("Rex").kind(Dog.builder().breed("Lab").build()).build();
+    AnimalData fins =
+        AnimalData.builder().name("Fins").kind(new AnimalData.Kind.SkuValue("F-1")).build();
+    Herd herd =
+        Herd.builder()
+            .animals(
+                List.of(
+                    Animal.builder().id("1").data(rex).build(),
+                    Animal.builder().id("2").data(fins).build()))
+            .level(Level.LEVEL_HIGH)
+            .levels(Map.of("k", Level.LEVEL_LOW))
+            .unknowns_("u")
+            .requireNoUnknowns_("r")
+            .build();
     return List.of(
         build(jacksonLossless(FAMILY, "report", report)),
+        build(jacksonLossless(FAMILY, "herd", herd)),
+        build(
+            jacksonLossless(
+                FAMILY, "maybe-animal", MaybeAnimal.builder().id("1").data(rex).build())),
+        build(
+            jacksonLossless(FAMILY, "leveled", Leveled.builder().level(Level.LEVEL_LOW).build())),
         build(
             jacksonExpectedAfterTrip(
                 FAMILY, "map-entry", known.toBuilder().unknownFields(numbers).build(), known)));

@@ -92,6 +92,17 @@ message Animal {
   AnimalData data = 2 [(.recordbuf.flatten) = {}];
 }
 
+// The view is there when any of its properties is, an unknown kind too.
+message MaybeAnimal {
+  string id = 1;
+  AnimalData data = 2 [(.recordbuf.flatten) = {nullable: true}];
+}
+
+// An enum field that cannot be without a value.
+message Leveled {
+  optional Level level = 1 [(.recordbuf.constraints) = {not_null: true}];
+}
+
 message Herd {
   repeated Animal animals = 1;
   Level level = 2;

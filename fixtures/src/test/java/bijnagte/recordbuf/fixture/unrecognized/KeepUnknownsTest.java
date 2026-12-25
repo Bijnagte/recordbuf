@@ -12,12 +12,16 @@ import bijnagte.recordbuf.fixture.unrecognized.rec.Dog;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Graded;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Herd;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Level;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Leveled;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Levels;
+import bijnagte.recordbuf.fixture.unrecognized.rec.MaybeAnimal;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Report;
 import bijnagte.recordbuf.json.RecordbufJsonModule;
 import bijnagte.recordbuf.runtime.Unknown;
 import bijnagte.recordbuf.runtime.UnrecognizedEnum;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -153,7 +157,7 @@ class KeepUnknownsTest {
     assertEquals(
         List.of("animals[1].kind = fish"), reported.stream().map(Object::toString).toList());
     assertEquals(
-        List.of("animals[1].data.kind = fish", "animals[1].fish"),
+        List.of("animals[1].data.kind = fish"),
         herd.unknowns().stream().map(Object::toString).toList());
     assertEquals(STRICT.readTree(FISH), write(herd).at("/animals/1"));
   }
@@ -173,7 +177,59 @@ class KeepUnknownsTest {
     assertEquals(expected, write(animal.toBuilder().name("Nemo").kind(dog).build()));
     AnimalData whole = AnimalData.builder().name("Nemo").kind(dog).build();
     assertEquals(expected, write(animal.toBuilder().data(whole).build()));
-    assertEquals(STRICT.readTree(FISH), write(animal.toBuilder().name("Nemo").build()));
+  }
+
+  /** The member's JSON is with its name, wherever the view goes. */
+  @Test
+  void otherChangesAndMovingTheViewKeepTheMember() {
+    Animal animal = mapper.readValue(FISH, Animal.class);
+    JsonNode renamed = STRICT.readTree(FISH.replace("Nemo", "Dory"));
+
+    assertEquals(renamed, write(animal.toBuilder().name("Dory").build()));
+    AnimalData data = animal.data().toBuilder().name("Dory").build();
+    assertEquals(renamed, write(animal.toBuilder().data(data).build()));
+    assertEquals(renamed, write(Animal.builder().id("1").data(data).build()));
+    assertEquals(
+        STRICT.readTree("{\"name\":\"Nemo\",\"kind\":\"fish\",\"fish\":{\"fins\":2}}"),
+        write(animal.toAnimalData()));
+  }
+
+  @Test
+  void aNullableViewWithOnlyAnUnknownMemberIsThere() {
+    String json = "{\"id\":\"\",\"kind\":\"fish\",\"fish\":{\"fins\":2}}";
+    MaybeAnimal animal = mapper.readValue(json, MaybeAnimal.class);
+
+    assertEquals("fish", write(animal).get("kind").asString());
+    assertEquals(
+        List.of("data.kind = fish"), animal.unknowns().stream().map(Object::toString).toList());
+  }
+
+  /** As on the protobuf wire: there is no value to put in its place. */
+  @Test
+  void anUnknownValueOfARequiredEnumFailsTheRead() {
+    JacksonException e =
+        assertThrows(
+            JacksonException.class, () -> mapper.readValue("{\"level\":\"NEW\"}", Leveled.class));
+    assertTrue(String.valueOf(e.getMessage()).contains("level is required"), e::toString);
+    assertEquals(
+        Level.LEVEL_LOW, mapper.readValue("{\"level\":\"LEVEL_LOW\"}", Leveled.class).level());
+  }
+
+  private record Holder(@JsonUnwrapped Dog dog) {}
+
+  @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+  private interface Typed {}
+
+  /** The module wraps every record's serializer, so it must not lose what that can do. */
+  @Test
+  void anAppsOwnTypeCanUnwrapARecordAndGiveItATypeId() {
+    Dog dog = Dog.builder().breed("Lab").build();
+    JsonMapper.Builder typed = mapper.rebuild().addMixIn(Dog.class, Typed.class);
+
+    assertEquals("{\"breed\":\"Lab\"}", mapper.writeValueAsString(new Holder(dog)));
+    assertEquals(
+        STRICT.rebuild().addMixIn(Dog.class, Typed.class).build().writeValueAsString(dog),
+        typed.build().writeValueAsString(dog));
   }
 
   @Test
@@ -183,7 +239,7 @@ class KeepUnknownsTest {
     for (Class<?> type : List.of(AnimalData.class, Animal.class)) {
       JacksonException e =
           assertThrows(JacksonException.class, () -> mapper.readValue(both, type));
-      assertTrue(String.valueOf(e.getMessage()).contains("names \"fish\" but"), e::toString);
+      assertTrue(String.valueOf(e.getMessage()).contains("unknown member but \"dog\" is set"), e::toString);
     }
   }
 

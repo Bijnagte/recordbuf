@@ -63,8 +63,10 @@ public final class UnknownFields {
    * @param key the key of the entry the name is the value of, null when the field is no map
    * @param property the Java name of the field or oneof
    * @param name the name as it was received
+   * @param json the JSON of a oneof member, null when there is none
    */
-  record UnknownName(int field, @Nullable Object key, String property, String name) {}
+  record UnknownName(
+      int field, @Nullable Object key, String property, String name, @Nullable Object json) {}
 
   private static UnknownFields of(byte[] wire, List<UnknownName> names) {
     return wire.length == 0 && names.isEmpty() ? EMPTY : new UnknownFields(wire, names);

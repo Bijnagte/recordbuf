@@ -1,6 +1,5 @@
 package bijnagte.recordbuf.json;
 
-import bijnagte.recordbuf.runtime.UnrecognizedMember;
 import com.fasterxml.jackson.annotation.JacksonAnnotationsInside;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -25,6 +24,13 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  * property and the discriminator as parameters and asks {@link #select} which member is set.
  */
 public final class JsonOneof {
+
+  /**
+   * What {@link DiscriminatorDeserializer} gives for a name that the mapper keeps, so that the
+   * creator sees a property. Compared by identity: no text in the JSON is this object.
+   */
+  @SuppressWarnings("StringOperationCanBeSimplified") // A string of its own.
+  private static final String KEPT = new String("(kept)");
 
   private JsonOneof() {}
 
@@ -75,9 +81,8 @@ public final class JsonOneof {
       String name = StringDeserializer.instance.deserialize(p, ctxt);
       return name != null
               && !members.contains(name)
-              && KeepUnknowns.keep(
-                  p, ctxt, property, name, path -> new UnrecognizedMember(path, name, members))
-          ? null
+              && KeepUnknowns.keepMember(p, ctxt, property, name, members)
+          ? KEPT
           : name;
     }
   }
@@ -121,6 +126,17 @@ public final class JsonOneof {
     if (discriminator == null) {
       return set;
     }
+    if (isKept(discriminator)) {
+      if (set >= 0) {
+        throw new IllegalArgumentException(
+            "oneof "
+                + oneof
+                + ": the discriminator names an unknown member but \""
+                + names.get(set)
+                + "\" is set");
+      }
+      return -1;
+    }
     int named = names.indexOf(discriminator);
     if (named < 0) {
       throw new IllegalArgumentException(
@@ -141,5 +157,10 @@ public final class JsonOneof {
               + (set < 0 ? "no member is set" : "\"" + names.get(set) + "\" is set"));
     }
     return set;
+  }
+
+  @SuppressWarnings("ReferenceEquality")
+  private static boolean isKept(String discriminator) {
+    return discriminator == KEPT;
   }
 }

@@ -12,12 +12,12 @@ import jakarta.validation.ConstraintViolation;
 import java.util.stream.Collectors;
 
 /**
- * Rejects a request that has an enum value the schema has no constant for, in the request itself or
- * in a message in it. The call ends with {@code INVALID_ARGUMENT} and a description that lists the
- * values by path, before the service sees the request.
+ * Rejects a request that holds something the schema does not know, in the request itself or in a
+ * message in it: a protobuf field, or an enum value. The call ends with {@code INVALID_ARGUMENT}
+ * and a description that lists them by path, before the service sees the request.
  *
  * <p>It is for the service that owns the schema. A service that passes requests on should leave it
- * out: a value it does not know may be known to the next one.
+ * out: what it does not know may be known to the next one.
  *
  * <pre>{@code
  * ServerBuilder.forPort(port).intercept(new RejectUnknowns()).addService(orders);

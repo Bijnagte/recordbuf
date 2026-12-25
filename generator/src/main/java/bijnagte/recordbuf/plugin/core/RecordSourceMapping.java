@@ -1210,13 +1210,6 @@ public final class RecordSourceMapping {
     for (Field f : m.fields()) {
       String fieldName = f.javaName();
       var setter = J.method(fieldName).public_().returns(builderType).param(setterParam(f));
-      if (jackson && ViewSourceMapping.hasOneof(f)) {
-        setter.body(
-            J.expr(
-                "@T0.viewMemberSet(this.jsonExtras, this.@N1, null)",
-                TypeRefs.UNKNOWNS,
-                fieldName));
-      }
       setter.body(J.expr("this.@N0 = @N0", fieldName));
       if (f.deprecated()) {
         setter.annotation(Annotation.DEPRECATED);
@@ -1235,7 +1228,7 @@ public final class RecordSourceMapping {
     // A flattened view's flat leaf setters and the accessor that creates its sub-builder.
     for (Field f : m.fields()) {
       if (f.flattened() != null) {
-        ViewSourceMapping.leafSetters(f, builderType, jackson).forEach(builderClz::method);
+        ViewSourceMapping.leafSetters(f, builderType).forEach(builderClz::method);
         builderClz.method(ViewSourceMapping.subBuilderAccessor(f));
       }
     }
@@ -1254,10 +1247,10 @@ public final class RecordSourceMapping {
                 "this.unknownFields = this.unknownFields.withoutVarints(@E0)",
                 numbers(enumMembers(oneof))));
       }
-      if (jackson) {
+      if (Unrecognized.keepsMembers(m, jackson)) {
         setter.body(
             J.expr(
-                "this.unknownFields = @T0.memberSet(this.unknownFields, @S1, this.jsonExtras)",
+                "this.unknownFields = @T0.memberSet(this.unknownFields, @S1)",
                 TypeRefs.UNKNOWNS,
                 compName));
       }

@@ -1,0 +1,23 @@
+{
+  "animals": [{
+    "id": "1",
+    "data": {
+      "name": "Rex",
+      "dog": {
+        "breed": "Lab"
+      }
+    }
+  }, {
+    "id": "2",
+    "data": {
+      "name": "Fins",
+      "sku": "F-1"
+    }
+  }],
+  "level": "LEVEL_HIGH",
+  "levels": {
+    "k": "LEVEL_LOW"
+  },
+  "unknowns": "u",
+  "requireNoUnknowns": "r"
+}

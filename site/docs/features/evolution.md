@@ -184,6 +184,8 @@ client does not break when a server adds one: call `requireNoUnknowns()` on a re
 
 - **Deploy the owner first.** It rejects what a newer sender adds.
 - **Proto2 extensions count as unknown**, because recordbuf has no Java API for them.
+- **Not covered:** unknown fields inside a map entry or a well-known type such as `Timestamp`. They are dropped when
+  the message is read, so there is nothing left to report.
 
 ## Passing them on in JSON
 
@@ -203,14 +205,15 @@ throws fails the read. The same mapper writes the values back; a mapper without 
 
 - **An enum field** has its default, and `statusUnrecognized()` has the value, as for a number from protobuf. In a
   list, unknown values are written last.
-- **A oneof** is not set, and `kindUnrecognized()` has the name. The member itself is in `jsonExtras`, as any unknown
-  property. Setting the oneof drops both.
+- **A oneof** is not set, and `kindUnrecognized()` has the name and the member's JSON. Setting the oneof drops them.
+- **A required enum field** cannot have an unknown value: the read fails, as it does for protobuf.
 
 ```java
 // {"name": "Nemo", "kind": "fish", "fish": {"fins": 2}}
-pet.kind();             // null
-pet.kindUnrecognized(); // kind = fish
-pet.jsonExtras();       // {fish={"fins":2}}
+PetData pet = mapper.readValue(json, PetData.class);
+pet.kind();                     // null
+pet.kindUnrecognized().value(); // "fish"
+pet.kindUnrecognized().json();  // {"fins":2}
 ```
 
 **A name cannot go into protobuf or Avro**, because the schema does not say what its number is. Writing such a
