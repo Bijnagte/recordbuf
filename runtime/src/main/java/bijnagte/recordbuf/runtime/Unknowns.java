@@ -9,26 +9,29 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The enum values a record received but its schema has no constant for. They are kept in the
- * record's {@link UnknownFields}, so that writing the record passes them on: a number of a singular
- * or repeated field as that field, a number in a map as an entry with its key, and a name from
- * JSON, which only JSON can carry, beside them.
+ * What a record received that its schema does not know: enum values, and a oneof's discriminator in
+ * JSON. (Unknown properties and fields are in the record's carriers.) They are kept in the record's
+ * {@link UnknownFields}, so that writing the record passes them on: a number of a singular or
+ * repeated field as that field, a number in a map as an entry with its key, and a name from JSON,
+ * which only JSON can carry, beside them.
  *
  * <p>Generated records call this class for their {@code Unrecognized} accessors, and to drop a
  * number once its field or key has another value.
  */
-public final class UnrecognizedEnums {
+public final class Unknowns {
 
-  private UnrecognizedEnums() {}
+  private Unknowns() {}
 
   /**
    * The value kept for a singular enum field or oneof member.
@@ -79,6 +82,72 @@ public final class UnrecognizedEnums {
             new UnrecognizedEnum(
                 RecordPath.root().underKey(property, Objects.requireNonNull(k)), value, type)));
     return Collections.unmodifiableMap(out);
+  }
+
+  /** The field number of the name of a oneof member, which has none. */
+  private static final int NO_FIELD = 0;
+
+  /**
+   * The name kept for a oneof whose JSON named a member the schema does not have.
+   *
+   * @return the name, or {@code null} when the oneof was understood or not sent
+   */
+  public static @Nullable UnrecognizedMember member(
+      UnknownFields unknown, String property, List<String> members) {
+    for (UnknownFields.UnknownName name : unknown.names()) {
+      if (isMember(name, property)) {
+        return new UnrecognizedMember(RecordPath.property(property), name.name(), members);
+      }
+    }
+    return null;
+  }
+
+  /** Whether {@code unknown} is a name of an enum constant or oneof member. */
+  static boolean isUnrecognizedName(Unknown unknown) {
+    return switch (unknown) {
+      case UnrecognizedEnum e -> e.value() instanceof String;
+      case UnrecognizedMember _ -> true;
+      case UnknownProperty _, UnknownNumber _ -> false;
+    };
+  }
+
+  private static boolean isMember(UnknownFields.UnknownName name, String property) {
+    return name.field() == NO_FIELD && name.property().equals(property);
+  }
+
+  /**
+   * {@code unknown} after a oneof is set: without the name kept for it. The JSON of the member it
+   * names leaves {@code jsonExtras}, or a reader that knows the member would see two.
+   */
+  public static UnknownFields memberSet(
+      UnknownFields unknown, String property, @Nullable Map<String, ?> jsonExtras) {
+    return unknown.withoutNames(name -> {
+      boolean replaced = isMember(name, property);
+      if (replaced && jsonExtras != null) {
+        jsonExtras.remove(name.name());
+      }
+      return replaced;
+    });
+  }
+
+  /**
+   * As {@link #memberSet}, for a oneof of a view that is about to change: its composite has the
+   * JSON of the member.
+   *
+   * @param discriminator the oneof's JSON property, or null for every oneof of the view
+   */
+  public static void viewMemberSet(
+      @Nullable Map<String, ?> jsonExtras, @Nullable Object view, @Nullable String discriminator) {
+    if (jsonExtras == null || jsonExtras.isEmpty() || !(view instanceof UnknownChecks<?> record)) {
+      return;
+    }
+    byJsonProperty(record)
+        .forEach((property, value) -> {
+          if (value instanceof String name
+              && (discriminator == null || discriminator.equals(property))) {
+            jsonExtras.remove(name);
+          }
+        });
   }
 
   /** The numbers kept for a repeated enum field, in the order they were received. */
@@ -205,29 +274,31 @@ public final class UnrecognizedEnums {
     }
   }
 
-  /** Throws the unrecognized values of a record as violations; see {@link EnumChecks}. */
-  static void require(EnumChecks<?> record) {
+  /** Throws what a record does not know as violations; see {@link UnknownChecks}. */
+  static void require(UnknownChecks<?> record) {
     ViolationCollector violations = null;
-    for (UnrecognizedEnum e : record.unrecognizedEnums()) {
+    for (Unknown e : record.unknowns()) {
       violations =
           ViolationCollector.add(
               violations,
               record.getClass(),
               e.path(),
               e.message(),
-              RecordViolation.UNRECOGNIZED_ENUM_TEMPLATE,
+              e instanceof UnrecognizedEnum
+                  ? RecordViolation.UNRECOGNIZED_ENUM_TEMPLATE
+                  : RecordViolation.UNKNOWN_TEMPLATE,
               e.value());
     }
     ViolationCollector.throwIfAny(violations);
   }
 
   /**
-   * Gathers the unrecognized values of a record. Generated code hands it what the accessor of each
-   * enum field returns, and each field that can hold a message with one.
+   * Gathers what a record does not know. Generated code hands it what the accessor of each enum
+   * field returns, and each field that can hold a message with one.
    */
   public static final class Collector {
 
-    private final List<UnrecognizedEnum> found = new ArrayList<>();
+    private final List<Unknown> found = new ArrayList<>();
 
     /** The values by JSON property, or null when that is not asked for. */
     private final @Nullable Map<String, Object> byProperty;
@@ -240,7 +311,7 @@ public final class UnrecognizedEnums {
       this.byProperty = byProperty;
     }
 
-    List<UnrecognizedEnum> values() {
+    List<Unknown> values() {
       return Collections.unmodifiableList(found);
     }
 
@@ -291,6 +362,47 @@ public final class UnrecognizedEnums {
       }
     }
 
+    /** A oneof; {@code value} is null when its discriminator was understood. */
+    public void oneof(String json, @Nullable UnrecognizedMember value) {
+      if (value != null) {
+        found.add(value);
+        if (byProperty != null) {
+          byProperty.put(json, value.value());
+        }
+      }
+    }
+
+    /**
+     * The record's unknown protobuf fields, each number once. The numbers of its enum fields are
+     * values without a constant, which are reported as such.
+     */
+    public void fields(UnknownFields unknown, List<Integer> enums, List<Integer> enumMaps) {
+      if (byProperty != null || unknown.isEmpty()) {
+        return;
+      }
+      Set<Integer> numbers = new LinkedHashSet<>();
+      unknown.forEach((number, type, wire, start, end) -> {
+        boolean isEnumValue =
+            (type == WireType.VARINT && enums.contains(number))
+                || (type == WireType.LENGTH_DELIMITED && enumMaps.contains(number));
+        if (!isEnumValue) {
+          numbers.add(number);
+        }
+      });
+      for (Integer number : numbers) {
+        found.add(new UnknownNumber(RecordPath.root().underKey("unknownFields", number), number));
+      }
+    }
+
+    /** The record's unknown JSON properties. */
+    public void properties(@Nullable Map<String, ?> jsonExtras) {
+      if (byProperty == null && jsonExtras != null) {
+        for (String name : jsonExtras.keySet()) {
+          found.add(new UnknownProperty(RecordPath.property(name), name));
+        }
+      }
+    }
+
     /** A repeated field. */
     public void values(String json, List<UnrecognizedEnum> values) {
       found.addAll(values);
@@ -313,8 +425,8 @@ public final class UnrecognizedEnums {
     public void view(String field, @Nullable Object view) {
       if (byProperty == null) {
         message(field, view);
-      } else if (view instanceof EnumChecks<?> record) {
-        record.collectUnrecognized(this);
+      } else if (view instanceof UnknownChecks<?> record) {
+        record.collectUnknowns(this);
       }
     }
 
@@ -339,9 +451,16 @@ public final class UnrecognizedEnums {
 
     /** A record of an earlier generator has no such check, and is passed over. */
     private void nested(@Nullable Object message, UnaryOperator<RecordPath> prefix) {
-      if (byProperty == null && message instanceof EnumChecks<?> record) {
-        for (UnrecognizedEnum e : record.unrecognizedEnums()) {
-          found.add(e.at(prefix.apply(e.path())));
+      if (byProperty == null && message instanceof UnknownChecks<?> record) {
+        for (Unknown e : record.unknowns()) {
+          RecordPath path = prefix.apply(e.path());
+          found.add(
+              switch (e) {
+                case UnrecognizedEnum v -> new UnrecognizedEnum(path, v.value(), v.type());
+                case UnrecognizedMember v -> new UnrecognizedMember(path, v.value(), v.members());
+                case UnknownProperty v -> new UnknownProperty(path, v.value());
+                case UnknownNumber v -> new UnknownNumber(path, v.value());
+              });
         }
       }
     }
@@ -349,12 +468,11 @@ public final class UnrecognizedEnums {
 
   /**
    * The unrecognized values of a record itself, for writing them to JSON: by property, an {@link
-   * UnrecognizedEnum}, a list of them, a map of them by key, or for a oneof the name of the member
-   * that is set.
+   * UnrecognizedEnum}, a list of them, a map of them by key, or for a oneof the name of its member.
    */
-  public static Map<String, Object> byJsonProperty(EnumChecks<?> record) {
+  public static Map<String, Object> byJsonProperty(UnknownChecks<?> record) {
     Map<String, Object> byProperty = new LinkedHashMap<>();
-    record.collectUnrecognized(new Collector(byProperty));
+    record.collectUnknowns(new Collector(byProperty));
     return byProperty;
   }
 
@@ -371,7 +489,9 @@ public final class UnrecognizedEnums {
       return items.isEmpty();
     }
 
-    /** A singular field; the value is a name or an {@code Integer}. */
+    /**
+     * A singular field, whose value is a name or an {@code Integer}, or a oneof's discriminator.
+     */
     public void add(String property, Object value) {
       items.put(property, List.of(new Item(0, null, value)));
     }
@@ -396,8 +516,8 @@ public final class UnrecognizedEnums {
    * default in their place: in a list at their index, which this removes, and in a map at their
    * key.
    */
-  public static Object keep(EnumChecks<?> record, Received received) {
-    return Objects.requireNonNull(record.rewriteUnrecognized(new Rewriter(received)));
+  public static Object keep(UnknownChecks<?> record, Received received) {
+    return Objects.requireNonNull(record.rewriteUnknowns(new Rewriter(received)));
   }
 
   /**
@@ -418,8 +538,8 @@ public final class UnrecognizedEnums {
     /** A message field, which JSON has read as a record of its own. */
     @SuppressWarnings("unchecked") // A record rewrites to its own type.
     public <M> M message(M message) {
-      return received == null && message instanceof EnumChecks<?> record
-          ? (M) record.rewriteUnrecognized(this)
+      return received == null && message instanceof UnknownChecks<?> record
+          ? (M) record.rewriteUnknowns(this)
           : message;
     }
 
@@ -431,7 +551,7 @@ public final class UnrecognizedEnums {
     /** A flattened view, whose JSON is part of the record's. */
     @SuppressWarnings("unchecked") // A record rewrites to its own type.
     public <M> M view(M view) {
-      return view instanceof EnumChecks<?> record ? (M) record.rewriteUnrecognized(this) : view;
+      return view instanceof UnknownChecks<?> record ? (M) record.rewriteUnknowns(this) : view;
     }
 
     /** As {@link #view}, for a view that may not be set. */
@@ -457,6 +577,26 @@ public final class UnrecognizedEnums {
     /** A field or oneof that is not set when the value of {@code json} is not known. */
     public <V> @Nullable V optional(String json, @Nullable V value) {
       return received == null || received.of(json).isEmpty() ? value : null;
+    }
+
+    /**
+     * A oneof, which is not set when its discriminator is not known.
+     *
+     * @throws IllegalArgumentException if a member is set that the discriminator does not name
+     */
+    public <V> @Nullable V oneof(String json, @Nullable V value) {
+      if (received == null || received.of(json).isEmpty()) {
+        return value;
+      }
+      if (value != null) {
+        throw new IllegalArgumentException(
+            "oneof "
+                + json
+                + ": the discriminator names \""
+                + received.of(json).getFirst().value()
+                + "\" but another member is set");
+      }
+      return null;
     }
 
     /** A repeated enum field, without the elements that stand for a value that is not known. */
@@ -500,6 +640,17 @@ public final class UnrecognizedEnums {
             names.add(
                 new UnknownFields.UnknownName(field, null, property, item.value().toString()));
           }
+        }
+      }
+      return this;
+    }
+
+    /** A oneof. */
+    public UnknownValues oneof(String json, String property) {
+      if (received != null) {
+        for (Received.Item item : received.of(json)) {
+          names.add(
+              new UnknownFields.UnknownName(NO_FIELD, null, property, item.value().toString()));
         }
       }
       return this;

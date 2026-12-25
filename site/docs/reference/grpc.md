@@ -97,6 +97,6 @@ sequenceDiagram
 - **A request that breaks another constraint** does reach your method. Run your `Validator` there and map your
   own exceptions to statuses, as the [pet store sample]({{ repo_url }}/tree/main/samples/petstore) does in
   `grpc/GrpcCalls`.
-- **An enum value the schema does not know** is not an error by default. The `RequireRecognizedEnums` interceptor
-  [rejects it](../features/evolution.md#rejecting-them-in-the-service-that-owns-the-schema) with
+- **A field or enum value the schema does not know** is not an error by default. The `RejectUnknowns` interceptor
+  [rejects it](../features/evolution.md#rejecting-unknowns-in-the-service-that-owns-the-schema) with
   `INVALID_ARGUMENT`.

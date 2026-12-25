@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Enum numbers without a constant through the codec, with protobuf-java as the reference. */
-class UnrecognizedEnumsTest {
+class UnknownsTest {
 
   private static final UUID ID = UUID.fromString("2d7eec83-fbc0-4d95-a5f6-fcdea0c49bca");
 
@@ -180,7 +180,7 @@ class UnrecognizedEnumsTest {
   @Test
   void theKeepingMapperAndTheOtherFormatsAgreeOnWhatCanBeCarried() throws Exception {
     JsonMapper mapper =
-        JsonMapper.builder().addModule(RecordbufJsonModule.keepUnknownEnums(e -> {})).build();
+        JsonMapper.builder().addModule(RecordbufJsonModule.keepUnknowns(e -> {})).build();
     Levels fromWire = decode(b -> b.setLevelValue(99).putByNameValue("k", 98).setPickedValue(97));
 
     String json = mapper.writeValueAsString(fromWire);

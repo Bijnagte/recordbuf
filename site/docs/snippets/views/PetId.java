@@ -6,19 +6,20 @@ package io.github.bijnagte.petstore.model;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import bijnagte.recordbuf.json.FormatDeserializer;
 import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
+import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.UnknownFields;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter;
+import bijnagte.recordbuf.runtime.Unknowns.Collector;
+import bijnagte.recordbuf.runtime.Unknowns.Rewriter;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.format.FormatRegistry;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
@@ -49,7 +50,7 @@ public record PetId(
         UUID id,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements PetIdView, ProtobufMessage, EnumChecks<PetId> {
+    implements PetIdView, ProtobufMessage, UnknownChecks<PetId> {
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
    * builder, the JSON creator and decode): a null non-nullable or not_null component is a
@@ -82,10 +83,13 @@ public record PetId(
   }
 
   @Override
-  public void collectUnrecognized(Collector found) {}
+  public void collectUnknowns(Collector found) {
+    found.fields(unknownFields, List.of(), List.of());
+    found.properties(jsonExtras);
+  }
 
   @Override
-  public PetId rewriteUnrecognized(Rewriter rewriter) {
+  public PetId rewriteUnknowns(Rewriter rewriter) {
     return this;
   }
 

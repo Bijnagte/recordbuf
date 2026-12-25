@@ -51,7 +51,7 @@ message Report {
   Gapped gapped = 6;
   repeated Gapped gaps = 7;
   map<string, Gapped> gap_by_name = 8;
-  // The names of the record's own checks.
+  // The names an earlier version gave to the checks. The goldens have them.
   string unrecognized_enums = 9;
   string require_recognized_enums = 10;
 }
@@ -71,4 +71,32 @@ message GradeData {
 message Graded {
   string id = 1;
   GradeData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message Dog {
+  string breed = 1;
+}
+
+// A view with a oneof: JSON can name a member of it that the schema does not have.
+message AnimalData {
+  option (.recordbuf.view) = {};
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    string sku = 3;
+  }
+}
+
+message Animal {
+  string id = 1;
+  AnimalData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message Herd {
+  repeated Animal animals = 1;
+  Level level = 2;
+  map<string, Level> levels = 3;
+  // The names of the record's own checks.
+  string unknowns = 4;
+  string require_no_unknowns = 5;
 }

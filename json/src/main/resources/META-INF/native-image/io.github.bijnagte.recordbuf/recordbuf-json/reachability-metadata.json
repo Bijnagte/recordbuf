@@ -136,6 +136,15 @@
       ]
     },
     {
+      "type": "bijnagte.recordbuf.json.JsonOneof$DiscriminatorDeserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "bijnagte.recordbuf.json.JsonUInt32$Deserializer",
       "methods": [
         {

@@ -1,8 +1,21 @@
 package bijnagte.recordbuf.json;
 
+import bijnagte.recordbuf.runtime.UnrecognizedMember;
+import com.fasterxml.jackson.annotation.JacksonAnnotationsInside;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.BeanProperty;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.deser.jdk.StringDeserializer;
+import tools.jackson.databind.deser.std.StdDeserializer;
 
 /**
  * Reading a oneof back from its flat JSON rendering (U7 of the 2026-11-20 Jackson plan). A
@@ -14,6 +27,60 @@ import org.jspecify.annotations.Nullable;
 public final class JsonOneof {
 
   private JsonOneof() {}
+
+  /**
+   * On the parameter of a record's creator that takes a oneof's discriminator: the JSON names of
+   * the members. A mapper with {@link RecordbufJsonModule#keepUnknowns} then keeps another name and
+   * reads the oneof as not set. Any other mapper passes it to {@link #select}, which fails.
+   */
+  @Target(ElementType.PARAMETER)
+  @Retention(RetentionPolicy.RUNTIME)
+  @JacksonAnnotationsInside
+  @JsonDeserialize(using = DiscriminatorDeserializer.class)
+  public @interface Discriminator {
+
+    /** The JSON names of the members. */
+    String[] value();
+  }
+
+  /** Reads the string that a {@link Discriminator} parameter takes. */
+  public static final class DiscriminatorDeserializer extends StdDeserializer<String> {
+
+    private final List<String> members;
+    private final @Nullable BeanProperty property;
+
+    /** For Jackson, which then asks for the deserializer of the parameter at hand. */
+    public DiscriminatorDeserializer() {
+      this(List.of(), null);
+    }
+
+    private DiscriminatorDeserializer(List<String> members, @Nullable BeanProperty property) {
+      super(String.class);
+      this.members = members;
+      this.property = property;
+    }
+
+    @Override
+    public ValueDeserializer<?> createContextual(
+        DeserializationContext ctxt, @Nullable BeanProperty property) {
+      Discriminator declared =
+          property == null ? null : property.getAnnotation(Discriminator.class);
+      return declared == null
+          ? this
+          : new DiscriminatorDeserializer(List.of(declared.value()), property);
+    }
+
+    @Override
+    public @Nullable String deserialize(JsonParser p, DeserializationContext ctxt) {
+      String name = StringDeserializer.instance.deserialize(p, ctxt);
+      return name != null
+              && !members.contains(name)
+              && KeepUnknowns.keep(
+                  p, ctxt, property, name, path -> new UnrecognizedMember(path, name, members))
+          ? null
+          : name;
+    }
+  }
 
   /**
    * The index of the set member, or {@code -1} when the oneof is unset.

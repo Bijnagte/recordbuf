@@ -260,7 +260,7 @@ public final class ViewSourceMapping {
    * sets the leaf on that view's sub-builder through the view builder's own setter of the same
    * name, which for a leaf of a nested view is itself a flat setter (R31).
    */
-  static List<Method> leafSetters(Field f, TypeRef builderType) {
+  static List<Method> leafSetters(Field f, TypeRef builderType, boolean jackson) {
     FlattenedView flattened = Objects.requireNonNull(f.flattened(), f.name());
     List<Method> out = new ArrayList<>();
     for (BuilderLeaf builderLeaf : builderLeaves(flattened.view())) {
@@ -275,8 +275,17 @@ public final class ViewSourceMapping {
                       f.javaName()))
               .public_()
               .returns(builderType)
-              .param(leaf)
-              .body(J.expr("@N0().@N1(@N1)", ViewNames.subBuilder(f), leaf.name()), J.ret("this"));
+              .param(leaf);
+      if (jackson && builderLeaf.discriminator() != null) {
+        // The JSON of a member the schema does not have is with the composite's extras.
+        setter.body(
+            J.expr(
+                "@T0.viewMemberSet(this.jsonExtras, this.@N1, @S2)",
+                TypeRefs.UNKNOWNS,
+                f.javaName(),
+                builderLeaf.discriminator()));
+      }
+      setter.body(J.expr("@N0().@N1(@N1)", ViewNames.subBuilder(f), leaf.name()), J.ret("this"));
       if (builderLeaf.deprecated()) {
         setter.annotation(Annotation.DEPRECATED);
       }
@@ -285,8 +294,18 @@ public final class ViewSourceMapping {
     return out;
   }
 
-  /** A leaf of a view as its builder's setter takes it. */
-  private record BuilderLeaf(Param param, boolean deprecated) {}
+  /** Whether {@code f} flattens a view that has a oneof, itself or in a view it flattens. */
+  static boolean hasOneof(Field f) {
+    FlattenedView flattened = f.flattened();
+    return flattened != null
+        && builderLeaves(flattened.view()).stream().anyMatch(leaf -> leaf.discriminator() != null);
+  }
+
+  /**
+   * A leaf of a view as its builder's setter takes it, with the JSON discriminator when it is a
+   * oneof.
+   */
+  private record BuilderLeaf(Param param, boolean deprecated, @Nullable String discriminator) {}
 
   /**
    * The leaves of {@code view} as its builder's setter parameters, in {@link #leaves} order: each
@@ -298,14 +317,14 @@ public final class ViewSourceMapping {
     for (Field f : view.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened == null) {
-        out.add(new BuilderLeaf(RecordSourceMapping.setterParam(f), f.deprecated()));
+        out.add(new BuilderLeaf(RecordSourceMapping.setterParam(f), f.deprecated(), null));
       } else {
         out.addAll(builderLeaves(flattened.view()));
       }
     }
     for (Oneof oneof : view.oneofs()) {
       Param param = J.param(oneof.iface(), oneof.componentName(), Annotation.NULLABLE);
-      out.add(new BuilderLeaf(param, false));
+      out.add(new BuilderLeaf(param, false, oneof.jsonProperty()));
     }
     return out;
   }

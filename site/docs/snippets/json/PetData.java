@@ -12,18 +12,20 @@ import java.util.Map;
 import java.util.Objects;
 
 import bijnagte.recordbuf.json.JsonOneof;
+import bijnagte.recordbuf.json.JsonOneof.Discriminator;
 import bijnagte.recordbuf.runtime.CodecDefaults;
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
+import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.UnknownFields;
+import bijnagte.recordbuf.runtime.Unknowns;
+import bijnagte.recordbuf.runtime.Unknowns.Collector;
+import bijnagte.recordbuf.runtime.Unknowns.Rewriter;
 import bijnagte.recordbuf.runtime.UnrecognizedEnum;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter;
+import bijnagte.recordbuf.runtime.UnrecognizedMember;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -31,6 +33,7 @@ import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -47,16 +50,17 @@ import tools.jackson.databind.JsonNode;
 /** What a client says about a pet: CreatePet takes just this. */
 @Generated("protoc-gen-recordbuf")
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@JsonIgnoreProperties({"kind$"})
 // --8<-- [start:record]
 public record PetData(
     @JsonProperty("name") @NotBlank @Size(max = 64) String name, // (1)
     @JsonProperty("status") PetStatus status,
     @JsonProperty("tags") @Size(max = 10) List<String> tags,
     @JsonProperty("priceCents") @JsonSetter(nulls = Nulls.AS_EMPTY) @Min(0L) long priceCents, // (2)
-    @JsonIgnore @JsonProperty("kind$") @Nullable Kind kind, // (3)
+    @JsonIgnore(false) @JsonProperty("kind$") @Nullable Kind kind, // (3)
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras, // (4)
     @JsonIgnore UnknownFields unknownFields)
-    implements PetDataView, ProtobufMessage, EnumChecks<PetData> {
+    implements PetDataView, ProtobufMessage, UnknownChecks<PetData> {
 // --8<-- [end:record]
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
@@ -100,12 +104,22 @@ public record PetData(
   /** The value of {@code status} when {@code PetStatus} has no constant for it, else null. */
   @Nullable
   public UnrecognizedEnum statusUnrecognized() {
-    return UnrecognizedEnums.value(unknownFields, 5, "status", PetStatus.class);
+    return Unknowns.value(unknownFields, 5, "status", PetStatus.class);
+  }
+
+  /**
+   * What the JSON named as the member of {@code kind} when the schema has no such member, else
+   * null.
+   */
+  @Nullable
+  public UnrecognizedMember kindUnrecognized() {
+    return Unknowns.member(unknownFields, "kind", List.of("dog", "cat", "bird"));
   }
 
   @Override
-  public void collectUnrecognized(Collector found) {
+  public void collectUnknowns(Collector found) {
     found.value("status", statusUnrecognized());
+    found.oneof("kind", kindUnrecognized());
     if (kind instanceof Dog m$) {
       found.message("dog", m$);
     }
@@ -115,18 +129,23 @@ public record PetData(
     if (kind instanceof Bird m$) {
       found.message("bird", m$);
     }
+    found.fields(unknownFields, List.of(5), List.of());
+    found.properties(jsonExtras);
   }
 
   @Override
-  public PetData rewriteUnrecognized(Rewriter rewriter) {
+  public PetData rewriteUnknowns(Rewriter rewriter) {
     Builder b$ = toBuilder();
     b$.kind(
-        kind instanceof Bird m$
-            ? rewriter.message(m$)
-            : kind instanceof Cat m$
+        rewriter.oneof(
+            "kind",
+            kind instanceof Bird m$
                 ? rewriter.message(m$)
-                : kind instanceof Dog m$ ? rewriter.message(m$) : kind);
-    b$.unknownFields(rewriter.unknown(unknownFields).field("status", "status", 5).build());
+                : kind instanceof Cat m$
+                    ? rewriter.message(m$)
+                    : kind instanceof Dog m$ ? rewriter.message(m$) : kind));
+    b$.unknownFields(
+        rewriter.unknown(unknownFields).field("status", "status", 5).oneof("kind", "kind").build());
     return b$.build();
   }
 
@@ -212,7 +231,7 @@ public record PetData(
       @JsonProperty("status") @Nullable PetStatus status,
       @JsonProperty("tags") List<String> tags,
       @JsonProperty("priceCents") long priceCents,
-      @JsonProperty("kind") @Nullable String kindType,
+      @JsonProperty("kind") @Discriminator({"dog", "cat", "bird"}) @Nullable String kindType,
       @JsonProperty("dog") @Nullable Dog dog,
       @JsonProperty("cat") @Nullable Cat cat,
       @JsonProperty("bird") @Nullable Bird bird) {
@@ -284,6 +303,7 @@ public record PetData(
 
     public Builder kind(@Nullable Kind kind) {
       this.kind = kind;
+      this.unknownFields = Unknowns.memberSet(this.unknownFields, "kind", this.jsonExtras);
       return this;
     }
 

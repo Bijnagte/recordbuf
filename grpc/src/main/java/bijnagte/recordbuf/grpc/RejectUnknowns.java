@@ -1,6 +1,6 @@
 package bijnagte.recordbuf.grpc;
 
-import bijnagte.recordbuf.runtime.EnumChecks;
+import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import io.grpc.ForwardingServerCallListener.SimpleForwardingServerCallListener;
 import io.grpc.Metadata;
@@ -20,10 +20,10 @@ import java.util.stream.Collectors;
  * out: a value it does not know may be known to the next one.
  *
  * <pre>{@code
- * ServerBuilder.forPort(port).intercept(new RequireRecognizedEnums()).addService(orders);
+ * ServerBuilder.forPort(port).intercept(new RejectUnknowns()).addService(orders);
  * }</pre>
  */
-public final class RequireRecognizedEnums implements ServerInterceptor {
+public final class RejectUnknowns implements ServerInterceptor {
 
   @Override
   public <Q, A> ServerCall.Listener<Q> interceptCall(
@@ -36,9 +36,9 @@ public final class RequireRecognizedEnums implements ServerInterceptor {
         if (rejected) {
           return;
         }
-        if (message instanceof EnumChecks<?> record) {
+        if (message instanceof UnknownChecks<?> record) {
           try {
-            record.requireRecognizedEnums();
+            record.requireNoUnknowns();
           } catch (RecordViolationException e) {
             rejected = true;
             call.close(status(e), new Metadata());
@@ -62,7 +62,7 @@ public final class RequireRecognizedEnums implements ServerInterceptor {
     return Status.INVALID_ARGUMENT
         .withDescription(
             e.getConstraintViolations().stream()
-                .map(RequireRecognizedEnums::describe)
+                .map(RejectUnknowns::describe)
                 .collect(Collectors.joining("; ")))
         .withCause(e);
   }

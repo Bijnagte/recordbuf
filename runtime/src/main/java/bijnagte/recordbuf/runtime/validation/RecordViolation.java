@@ -37,6 +37,9 @@ public final class RecordViolation<T> implements ConstraintViolation<T> {
   public static final String UNRECOGNIZED_ENUM_TEMPLATE =
       "{bijnagte.recordbuf.validation.UnrecognizedEnum.message}";
 
+  /** The template recordbuf uses for a field, property or oneof member the schema does not have. */
+  public static final String UNKNOWN_TEMPLATE = "{bijnagte.recordbuf.validation.Unknown.message}";
+
   private final Class<T> rootBeanClass;
   private final RecordPath propertyPath;
   private final String message;

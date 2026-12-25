@@ -14,12 +14,13 @@ import java.util.stream.Collectors;
  *     as a {@code String}
  * @param type the enum the schema has for the field
  */
-public record UnrecognizedEnum(RecordPath path, Object value, Class<? extends Enum<?>> type) {
+public record UnrecognizedEnum(RecordPath path, Object value, Class<? extends Enum<?>> type)
+    implements Unknown {
 
   /** How many constants a message lists. */
   private static final int MAX_LISTED = 20;
 
-  /** What is wrong with the value: {@code unknown value 99, expected one of RED, GREEN}. */
+  @Override
   public String message() {
     return message(value, type);
   }
@@ -41,10 +42,6 @@ public record UnrecognizedEnum(RecordPath path, Object value, Class<? extends En
         + ", expected one of "
         + expected
         + (constants.length > MAX_LISTED ? ", …" : "");
-  }
-
-  UnrecognizedEnum at(RecordPath newPath) {
-    return new UnrecognizedEnum(newPath, value, type);
   }
 
   @Override

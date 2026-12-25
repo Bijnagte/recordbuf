@@ -37,7 +37,12 @@ final class DerivedNames {
    * name.
    */
   static String of(Field f, String suffix, Set<String> taken) {
-    String name = JavaNames.component(f.name()) + suffix;
+    return of(f.name(), suffix, taken);
+  }
+
+  /** As {@link #of(Field, String, Set)}, for the proto name of a field or oneof. */
+  static String of(String protoName, String suffix, Set<String> taken) {
+    String name = JavaNames.component(protoName) + suffix;
     return taken.contains(name) ? name + "_" : name;
   }
 }

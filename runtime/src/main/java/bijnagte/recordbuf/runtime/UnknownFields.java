@@ -30,9 +30,10 @@ import org.jspecify.annotations.Nullable;
  * unknown fields takes about the memory it took on the wire. {@link #fields()} makes the {@link
  * UnknownField}s from it.
  *
- * <p>It can also hold names of enum constants from JSON that the schema does not have, when an app
- * chose to keep them. A name has no number, so it can be written to JSON but not to the wire:
- * {@link #requireNumbers()} fails then, and so does everything that writes this carrier.
+ * <p>It can also hold names from JSON that the schema does not have, of enum constants and oneof
+ * members, when an app chose to keep them. A name has no number, so it can be written to JSON but
+ * not to the wire: {@link #requireNumbers()} fails then, and so does everything that writes this
+ * carrier.
  */
 public final class UnknownFields {
 
@@ -56,11 +57,11 @@ public final class UnknownFields {
   }
 
   /**
-   * A name of an enum constant the schema does not have.
+   * A name of an enum constant or oneof member the schema does not have.
    *
-   * @param field the number of the enum field
+   * @param field the number of the enum field, 0 for a oneof
    * @param key the key of the entry the name is the value of, null when the field is no map
-   * @param property the Java name of the field
+   * @param property the Java name of the field or oneof
    * @param name the name as it was received
    */
   record UnknownName(int field, @Nullable Object key, String property, String name) {}
@@ -90,13 +91,13 @@ public final class UnknownFields {
    * This carrier, when it can be written to the protobuf wire or to Avro.
    *
    * @return this carrier
-   * @throws IllegalStateException if it holds a name of an unknown enum constant
+   * @throws IllegalStateException if it holds a name of an unknown enum constant or oneof member
    */
   public UnknownFields requireNumbers() {
     if (!names.isEmpty()) {
       UnknownName first = names.get(0);
       throw new IllegalStateException(
-          "the enum value \""
+          (first.field() == 0 ? "the member \"" : "the enum value \"")
               + first.name()
               + "\" of "
               + first.property()

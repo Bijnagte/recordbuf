@@ -17,7 +17,8 @@ decided by the `.proto` and is the same in every app that uses the records.
 - **Flat where Java is flat.** A oneof is a discriminator property plus one property per member,
   and a flattened view's fields are the record's own properties.
 - **Unknown properties are kept.** A property the record does not know lands in `jsonExtras` and is
-  written back out, so a JSON client that is ahead of the server does not lose data on a round trip.
+  written back out, so a JSON client that is ahead of the server does not lose data on a round trip. The service that owns the schema can
+  [reject them](evolution.md#rejecting-unknowns-in-the-service-that-owns-the-schema).
 
 Jackson output is on by default (`option (recordbuf.jackson) = false;` turns it off for a file). It
 needs `recordbuf-json` on the classpath.
@@ -186,7 +187,7 @@ Serve OpenAPI 3.1, not 3.0, which has no `const` or `"type": "null"`. Front ends
 
 An enum is written as its constant's name. A read also accepts its number, as proto3 JSON does, and rejects
 a name or number the enum does not have, unless the mapper is told to
-[keep them](evolution.md#passing-them-on-in-json).
+[keep them](evolution.md#passing-them-on-in-json). The same goes for a `kind` that names no member of the oneof.
 
 Jackson stops at the first error. `JsonViolations` (in `recordbuf-json`) turns a field-level failure
 into the same `ConstraintViolationException` that wire decode and the constructor throw, with the

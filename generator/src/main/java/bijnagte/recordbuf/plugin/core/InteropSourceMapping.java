@@ -218,7 +218,7 @@ public final class InteropSourceMapping {
         out.add(
             J.expr(
                 "@T0.putAbsent(@N1, @T2.fromProto(x.getUnknownFields()), @L3, @E4, @E5)",
-                TypeRefs.UNRECOGNIZED_ENUMS,
+                TypeRefs.UNKNOWNS,
                 local,
                 TypeRefs.UNKNOWN_FIELDS,
                 f.number(),
@@ -242,7 +242,7 @@ public final class InteropSourceMapping {
                                 "@N0.put(v$.key(), @T1.value(unknown$, @L2, @E3, v$,"
                                     + " @T4::forNumberOrNull, @E5))",
                                 local,
-                                TypeRefs.UNRECOGNIZED_ENUMS,
+                                TypeRefs.UNKNOWNS,
                                 f.number(),
                                 Unrecognized.mapKey(f),
                                 f.mapValueType(),
@@ -464,7 +464,7 @@ public final class InteropSourceMapping {
             J.forEachVar(
                     "_e",
                     "@T0.entries(r.unknownFields(), @L1, @E2).entrySet()",
-                    TypeRefs.UNRECOGNIZED_ENUMS,
+                    TypeRefs.UNKNOWNS,
                     f.number(),
                     Unrecognized.mapKey(f))
                 .body(
@@ -487,8 +487,7 @@ public final class InteropSourceMapping {
     }
     for (Field f : m.fields()) {
       if (Unrecognized.isEnumMap(f) && !isClosed(f)) {
-        carrier =
-            J.raw("@T0.withoutEntries(@E1, @L2)", TypeRefs.UNRECOGNIZED_ENUMS, carrier, f.number());
+        carrier = J.raw("@T0.withoutEntries(@E1, @L2)", TypeRefs.UNKNOWNS, carrier, f.number());
       }
     }
     if (hasEnumMap(m)) {

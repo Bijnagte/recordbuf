@@ -65,8 +65,8 @@ public final class UnrecognizedCases extends JacksonGoldenCases {
             .gapped(Gapped.GAPPED_TEN)
             .gaps(List.of(Gapped.GAPPED_FIVE, Gapped.GAPPED_ZERO))
             .gapByName(Map.of("g", Gapped.GAPPED_FIVE))
-            .unrecognizedEnums_("u")
-            .requireRecognizedEnums_("r")
+            .unrecognizedEnums("u")
+            .requireRecognizedEnums("r")
             .build();
     return List.of(
         build(jacksonLossless(FAMILY, "report", report)),

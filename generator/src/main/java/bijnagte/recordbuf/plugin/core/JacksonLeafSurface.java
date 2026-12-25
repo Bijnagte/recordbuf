@@ -2,6 +2,7 @@ package bijnagte.recordbuf.plugin.core;
 
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.Arg;
+import bijnagte.recordbuf.codegen.source.ArgValue;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.J;
@@ -377,7 +378,6 @@ final class JacksonLeafSurface {
     List<Formattable> names = new ArrayList<>();
     List<Formattable> values = new ArrayList<>();
     // The discriminator precedes the members, so Jackson writes it first.
-    params.add(J.param(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE));
     paramNames.add(method);
     for (Field member : oneof.members()) {
       params.add(nullableJsonParam(member, micronautSerde));
@@ -385,6 +385,23 @@ final class JacksonLeafSurface {
       names.add(J.stringLiteral(member.jsonName()));
       values.add(J.raw("@N0", member.javaName()));
     }
+    Param discriminator =
+        micronautSerde
+            ? J.param(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE)
+            : J.param(
+                TypeRef.STRING,
+                method,
+                jsonProperty(property),
+                J.annotation(
+                    TypeRefs.JSON_ONEOF_DISCRIMINATOR,
+                    J.arg(
+                        null,
+                        J.arrayValue(
+                            oneof.members().stream()
+                                .map(member -> J.str(member.jsonName()))
+                                .toArray(ArgValue[]::new)))),
+                Annotation.NULLABLE);
+    params.addFirst(discriminator);
 
     SwitchExpr.Builder select =
         J.switchExpr(

@@ -16,15 +16,17 @@ import bijnagte.recordbuf.json.FormatDeserializer;
 import bijnagte.recordbuf.json.FormatSerializer;
 import bijnagte.recordbuf.json.JavaTimeTemporal;
 import bijnagte.recordbuf.json.JsonOneof;
+import bijnagte.recordbuf.json.JsonOneof.Discriminator;
 import bijnagte.recordbuf.runtime.DecodeScope;
-import bijnagte.recordbuf.runtime.EnumChecks;
 import bijnagte.recordbuf.runtime.PendingMerges;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import bijnagte.recordbuf.runtime.RuntimeApi;
 import bijnagte.recordbuf.runtime.SizeCache;
+import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.UnknownFields;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector;
-import bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter;
+import bijnagte.recordbuf.runtime.Unknowns;
+import bijnagte.recordbuf.runtime.Unknowns.Collector;
+import bijnagte.recordbuf.runtime.Unknowns.Rewriter;
 import bijnagte.recordbuf.runtime.Wire;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
@@ -60,7 +62,12 @@ public record Pet(
     @JsonIgnore @NotNull PetMetadata metadata,
     @JsonIgnore @JsonAnyGetter @JsonAnySetter @Nullable Map<String, JsonNode> jsonExtras,
     @JsonIgnore UnknownFields unknownFields)
-    implements Priced, PetIdView, PetDataView, PetMetadataView, ProtobufMessage, EnumChecks<Pet> {
+    implements Priced,
+        PetIdView,
+        PetDataView,
+        PetMetadataView,
+        ProtobufMessage,
+        UnknownChecks<Pet> {
   /**
    * Checks and normalizes the components on every construction path (a direct {@code new}, the
    * builder, the JSON creator and decode): a null non-nullable or not_null component is a
@@ -95,14 +102,16 @@ public record Pet(
   }
 
   @Override
-  public void collectUnrecognized(Collector found) {
+  public void collectUnknowns(Collector found) {
     found.view("petId", petId);
     found.view("data", data);
     found.view("metadata", metadata);
+    found.fields(unknownFields, List.of(), List.of());
+    found.properties(jsonExtras);
   }
 
   @Override
-  public Pet rewriteUnrecognized(Rewriter rewriter) {
+  public Pet rewriteUnknowns(Rewriter rewriter) {
     Builder b$ = toBuilder();
     b$.petId(rewriter.view(petId));
     b$.data(rewriter.view(data));
@@ -259,7 +268,7 @@ public record Pet(
       @JsonProperty("status") @Nullable PetStatus status,
       @JsonProperty("tags") @Nullable List<String> tags,
       @JsonProperty("priceCents") @Nullable Long priceCents,
-      @JsonProperty("kind") @Nullable String kindType,
+      @JsonProperty("kind") @Discriminator({"dog", "cat", "bird"}) @Nullable String kindType,
       @JsonProperty("dog") @Nullable Dog dog,
       @JsonProperty("cat") @Nullable Cat cat,
       @JsonProperty("bird") @Nullable Bird bird,
@@ -353,6 +362,7 @@ public record Pet(
     }
 
     public Builder data(@Nullable PetData data) {
+      Unknowns.viewMemberSet(this.jsonExtras, this.data, null);
       this.data = data;
       this.dataBuilder = null;
       return this;
@@ -421,6 +431,7 @@ public record Pet(
      * one.
      */
     public Builder kind(@Nullable Kind kind) {
+      Unknowns.viewMemberSet(this.jsonExtras, this.data, "kind");
       dataBuilder().kind(kind);
       return this;
     }

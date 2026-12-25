@@ -23,16 +23,17 @@ public final class TypeRefs {
   public static final TypeRef PENDING_MERGES =
       TypeRef.of("bijnagte.recordbuf.runtime.PendingMerges");
   public static final TypeRef SIZE_CACHE = TypeRef.of("bijnagte.recordbuf.runtime.SizeCache");
-  public static final TypeRef UNRECOGNIZED_ENUMS =
-      TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums");
-  public static final TypeRef UNRECOGNIZED_ENUMS_COLLECTOR =
-      TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums.Collector");
-  public static final TypeRef UNRECOGNIZED_ENUMS_REWRITER =
-      TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnums.Rewriter");
+  public static final TypeRef UNKNOWNS = TypeRef.of("bijnagte.recordbuf.runtime.Unknowns");
+  public static final TypeRef UNKNOWNS_COLLECTOR =
+      TypeRef.of("bijnagte.recordbuf.runtime.Unknowns.Collector");
+  public static final TypeRef UNKNOWNS_REWRITER =
+      TypeRef.of("bijnagte.recordbuf.runtime.Unknowns.Rewriter");
   public static final TypeRef UNRECOGNIZED_ENUM =
       TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedEnum");
-  public static final TypeRef.Named ENUM_CHECKS =
-      TypeRef.named("bijnagte.recordbuf.runtime", "EnumChecks");
+  public static final TypeRef UNRECOGNIZED_MEMBER =
+      TypeRef.of("bijnagte.recordbuf.runtime.UnrecognizedMember");
+  public static final TypeRef.Named UNKNOWN_CHECKS =
+      TypeRef.named("bijnagte.recordbuf.runtime", "UnknownChecks");
   public static final TypeRef PROTOBUF_ENUM = TypeRef.of("bijnagte.recordbuf.runtime.ProtobufEnum");
   public static final TypeRef ENUM_ENTRY = TypeRef.of("bijnagte.recordbuf.runtime.EnumEntry");
   public static final TypeRef MAP_KEY = TypeRef.of("bijnagte.recordbuf.runtime.MapKey");
@@ -104,6 +105,9 @@ public final class TypeRefs {
   public static final TypeRef DYNAMIC_WKT = TypeRef.of("bijnagte.recordbuf.json.DynamicWkt");
 
   /** The flat-oneof member selection a jackson record's JSON creator calls (:recordbuf-json). */
+  public static final TypeRef JSON_ONEOF_DISCRIMINATOR =
+      TypeRef.of("bijnagte.recordbuf.json.JsonOneof.Discriminator");
+
   public static final TypeRef JSON_ONEOF = TypeRef.of("bijnagte.recordbuf.json.JsonOneof");
 
   /** {@code java.util.Objects}. */

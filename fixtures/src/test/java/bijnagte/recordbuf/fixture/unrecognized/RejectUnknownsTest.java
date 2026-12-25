@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import bijnagte.recordbuf.fixture.unrecognized.rec.Gapped;
+import bijnagte.recordbuf.fixture.unrecognized.rec.Herd;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Level;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Levels;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Report;
 import bijnagte.recordbuf.fixture.unrecognized.rec.ReportsGrpc;
-import bijnagte.recordbuf.grpc.RequireRecognizedEnums;
+import bijnagte.recordbuf.grpc.RejectUnknowns;
 import bijnagte.recordbuf.json.JsonViolations;
+import bijnagte.recordbuf.json.RecordbufJsonModule;
 import bijnagte.recordbuf.runtime.UnknownField;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.WireType;
@@ -23,6 +25,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,10 +35,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Enum values the schema does not know, where the service that owns the schema meets them: the
+ * What the schema does not know, where the service that owns the schema meets them: the
  * record's own check, the gRPC interceptor and JSON all report them the same way.
  */
-class RequireRecognizedEnumsTest {
+class RejectUnknownsTest {
 
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static final String EXPECTED_LEVELS =
@@ -49,8 +52,8 @@ class RequireRecognizedEnumsTest {
             .gapped(Gapped.GAPPED_TEN)
             .build();
 
-    assertEquals(List.of(), report.unrecognizedEnums());
-    assertSame(report, report.requireRecognizedEnums());
+    assertEquals(List.of(), report.unknowns());
+    assertSame(report, report.requireNoUnknowns());
   }
 
   @Test
@@ -71,7 +74,42 @@ class RequireRecognizedEnumsTest {
             "named[k].picked = 99",
             "gapped = 7",
             "other.level = 99"),
-        report.unrecognizedEnums().stream().map(Object::toString).toList());
+        report.unknowns().stream().map(Object::toString).toList());
+  }
+
+  /** One check for all of them, in nested messages too. */
+  @Test
+  void everyKindOfUnknownIsReported() {
+    JsonMapper keeping =
+        JsonMapper.builder().addModule(RecordbufJsonModule.keepUnknowns(u -> {})).build();
+    Herd herd =
+        keeping
+            .readValue(
+                "{\"animals\":[{\"kind\":\"fish\"}],\"level\":\"NEW\",\"colour\":\"red\"}", Herd.class)
+            .toBuilder()
+            .unknownFields(varint(12, 1))
+            .build();
+    Herd wire =
+        herd.toBuilder()
+            .unknownFields(
+                UnknownFields.of(
+                    List.of(
+                        new UnknownField(2, WireType.VARINT, new byte[] {99}),
+                        new UnknownField(12, WireType.VARINT, new byte[] {1}),
+                        new UnknownField(12, WireType.VARINT, new byte[] {2}),
+                        new UnknownField(4, WireType.VARINT, new byte[] {1}))))
+            .build();
+
+    assertEquals(
+        List.of(
+            "level: unknown value 99, " + EXPECTED_LEVELS,
+            "animals[0].data.kind: unknown member \"fish\", expected one of dog, sku",
+            "unknownFields[12]: unknown field 12",
+            "unknownFields[4]: unknown field 4",
+            "colour: unknown property"),
+        violations(assertThrows(RecordViolationException.class, wire::requireNoUnknowns)).stream()
+            .sorted(Comparator.comparing(v -> !v.startsWith("level")))
+            .toList());
   }
 
   @Test
@@ -80,7 +118,7 @@ class RequireRecognizedEnumsTest {
         Report.builder().main(levels(1)).parts(List.of(levels(3))).build();
 
     RecordViolationException e =
-        assertThrows(RecordViolationException.class, report::requireRecognizedEnums);
+        assertThrows(RecordViolationException.class, report::requireNoUnknowns);
 
     assertEquals(
         List.of(
@@ -100,7 +138,7 @@ class RequireRecognizedEnumsTest {
     Levels levels =
         Levels.builder().byName(Map.of("b", Level.LEVEL_UNSET)).unknownFields(entry).build();
 
-    assertEquals("byName[b] = 98", levels.unrecognizedEnums().get(0).toString());
+    assertEquals("byName[b] = 98", levels.unknowns().get(0).toString());
   }
 
   @Test
@@ -151,6 +189,12 @@ class RequireRecognizedEnumsTest {
           assertEquals(Status.Code.INVALID_ARGUMENT, e.getStatus().getCode());
           assertEquals(
               "main.level: unknown value 99, " + EXPECTED_LEVELS, e.getStatus().getDescription());
+          StatusRuntimeException field =
+              assertThrows(
+                  StatusRuntimeException.class,
+                  () -> stub.send(Report.builder().unknownFields(varint(99, 1)).build()));
+          assertEquals(
+              "unknownFields[99]: unknown field 99", field.getStatus().getDescription());
           assertEquals(1, received.get());
         });
   }
@@ -237,7 +281,7 @@ class RequireRecognizedEnumsTest {
     Server server =
         InProcessServerBuilder.forName(name)
             .directExecutor()
-            .intercept(new RequireRecognizedEnums())
+            .intercept(new RejectUnknowns())
             .addService(service)
             .build()
             .start();

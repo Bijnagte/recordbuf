@@ -91,7 +91,7 @@ With the [Gradle plugin](../setup/gradle.md) the files are in the generated reso
 - **Open objects.** Objects allow additional properties, because records retain unknown JSON properties and write them back.
 - **Oneofs** are flat: the set member is a property, next to a discriminator property that names it. The schema is a `oneOf` with one alternative per member and one with nothing set, so a code generator can make a union of them.
 
-An app can write JSON that differs from the output definition: a mapper that [keeps unknown enum values](../features/evolution.md#passing-them-on-in-json) can write a name or number the schema does not list, a `JsonFieldMaskFilter` leaves properties out, and `micronaut_serde` replaces the serializers. A read also accepts a little more than an input definition offers, such as an enum's number or a quoted `Int64Value`.
+An app can write JSON that differs from the output definition: a mapper that [keeps unknown values](../features/evolution.md#passing-them-on-in-json) can write an enum value or a oneof member the schema does not list, a `JsonFieldMaskFilter` leaves properties out, and `micronaut_serde` replaces the serializers. A read also accepts a little more than an input definition offers, such as an enum's number or a quoted `Int64Value`.
 
 `json_name` renames a property. A oneof's discriminator is `json_oneof` when set, else the oneof's name.
 
