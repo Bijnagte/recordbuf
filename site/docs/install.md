@@ -122,7 +122,7 @@ For the opt-in GraphQL bridge also add `recordbuf-graphql`, and for a `.proto` t
 {% for d in downloads -%}
 | [`{{ d.name }}`]({{ d.url }}) | {{ d.label }} |
 {% endfor %}
-SHA-256 sums for every zip: [`checksums_sha256.txt`]({{ checksums_url }}).{% if has_windows %} On Windows the launcher is `bin\protoc-gen-recordbuf.bat`.{% else %} This release has no Windows build; on Windows use WSL.{% endif %}
+SHA-256 sums for every zip: [`checksums_sha256.txt`]({{ checksums_url }}). From 0.7.0 on, `gh attestation verify <zip> --repo Bijnagte/recordbuf` proves that this repository's release workflow built it.{% if has_windows %} On Windows the launcher is `bin\protoc-gen-recordbuf.bat`.{% else %} This release has no Windows build; on Windows use WSL.{% endif %}
 
 The [Gradle](setup/gradle.md) recipe for projects on the protobuf plugin downloads and unpacks the right zip for you. To run `protoc` yourself:
 

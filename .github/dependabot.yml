@@ -6,12 +6,15 @@
 #
 # Not updated by this: versions no dependency uses, such as `oldest-*` and `api-baseline` in gradle/libs.versions.toml,
 # which are promises and not pins.
+# A new version has to be a week old, because a hacked release is usually found within days. Security updates do not wait.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -25,6 +28,8 @@ updates:
       - /samples/petstore-micronaut
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     # The default of 5 is fewer than the groups.
     open-pull-requests-limit: 10
     ignore:
@@ -67,6 +72,8 @@ updates:
       - /samples/petstore-quarkus
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     ignore:
       - dependency-name: "io.github.bijnagte.recordbuf*"
@@ -90,3 +97,5 @@ updates:
     directory: /site
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
