@@ -22,9 +22,6 @@
   } ],
   "at" : "2025-11-20T05:01:36.789Z",
   "span" : "PT1H1M1.5S",
-  "canonicalSpan" : {
-    "seconds" : "90",
-    "nanos" : 5
-  },
+  "canonicalSpan" : "PT1M30.000000005S",
   "chunks" : [ "AA==", "" ]
 }

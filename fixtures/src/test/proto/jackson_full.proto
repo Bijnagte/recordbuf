@@ -31,11 +31,11 @@ message Full {
   google.protobuf.ListValue items = 10;
   repeated google.protobuf.Value values = 11;
 
-  // Default rendering: ISO strings.
+  // ISO strings.
   google.protobuf.Timestamp at = 12;
   google.protobuf.Duration span = 13;
-  // The jackson_format knob: the proto3 canonical {seconds, nanos} object.
-  google.protobuf.Duration canonical_span = 14 [(.recordbuf.jackson_format) = "canonical"];
+  // A duration with nanoseconds. Named after an option that is gone; the Avro goldens have the name.
+  google.protobuf.Duration canonical_span = 14;
 
   repeated bytes chunks = 15;
 }

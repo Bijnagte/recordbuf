@@ -188,7 +188,7 @@ equal the generated ones, that each operation uses the right one, and that real 
 against them.
 
 The schemas describe what the records can read, so they are a little wider than what the app writes:
-a timestamp also allows a number, though responses always carry an ISO-8601 string. The document
+an unset field may be `null`, though responses leave it out. The document
 does not describe the error responses.
 
 ## How the gRPC side works

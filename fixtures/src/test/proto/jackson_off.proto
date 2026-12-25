@@ -1,7 +1,6 @@
 // U10 (2026-11-21-004) fixture (c): the invariance twin of jackson_full.proto with the explicit
-// opt-out. It carries the same shapes MINUS the two a jackson-off file cannot declare: the dynamic
-// WKTs (generation fails loud without the Jackson surface, R11) and the jackson_format knob
-// (rejected on a file without the toggle). The generated record must carry no Jackson surface.
+// opt-out. It carries the same shapes MINUS the dynamic WKTs, which a jackson-off file cannot declare
+// (generation fails loud without the Jackson surface, R11). The generated record must carry no Jackson surface.
 syntax = "proto3";
 
 package bijnagte.recordbuf.fixture.jackson.off;

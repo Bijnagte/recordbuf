@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
-import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto.Label;
@@ -20,7 +19,6 @@ import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.OneofDescriptorProto;
 import com.google.protobuf.DescriptorProtos.OneofOptions;
 import com.google.protobuf.UnknownFieldSet;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import recordbuf.RecordbufOptions;
 
@@ -59,30 +57,7 @@ class JacksonOptionsTest {
     assertTrue(Protos.load(new FileTable(""), "pkg", fd).jackson());
   }
 
-  // --- per-field jackson_format ---
-
-  private static FieldDescriptorProto fieldWithFormatVarint(@Nullable String value)
-      throws Exception {
-    FieldDescriptorProto.Builder b =
-        FieldDescriptorProto.newBuilder()
-            .setName("stamp")
-            .setNumber(1)
-            .setLabel(Label.LABEL_OPTIONAL)
-            .setType(Type.TYPE_MESSAGE)
-            .setTypeName(".google.protobuf.Timestamp");
-    if (value != null) {
-      UnknownFieldSet uf =
-          UnknownFieldSet.newBuilder()
-              .addField(
-                  50005,
-                  UnknownFieldSet.Field.newBuilder()
-                      .addLengthDelimited(ByteString.copyFromUtf8(value))
-                      .build())
-              .build();
-      b.setOptions(FieldOptions.newBuilder().mergeFrom(uf.toByteArray()));
-    }
-    return b.build();
-  }
+  // --- per-oneof json_oneof ---
 
   private static FileDescriptorProto fileWithField(DescriptorProto msg, boolean jacksonEnabled)
       throws Exception {
@@ -105,48 +80,6 @@ class JacksonOptionsTest {
             .build();
     return fd;
   }
-
-  private static Field loadFieldWithFormatVarint(@Nullable String value, boolean enabled)
-      throws Exception {
-    DescriptorProto msg =
-        DescriptorProto.newBuilder().setName("Doc").addField(fieldWithFormatVarint(value)).build();
-    ProtoFile pf = Protos.load(new FileTable(""), "pkg", fileWithField(msg, enabled));
-    return pf.messages().get(0).fields().get(0);
-  }
-
-  @Test
-  void fieldFormatResolvesOnEnabledFile() throws Exception {
-    assertEquals(
-        JacksonTemporalFormat.CANONICAL,
-        loadFieldWithFormatVarint("canonical", true).jacksonFormat());
-    assertEquals(
-        JacksonTemporalFormat.JSON, loadFieldWithFormatVarint("json", true).jacksonFormat());
-    // absent → null (the writer applies the default rendering).
-    assertNull(loadFieldWithFormatVarint(null, true).jacksonFormat());
-  }
-
-  @Test
-  void fieldFormatWithExplicitOptOutFailsLoud() throws Exception {
-    IllegalStateException e =
-        assertThrows(
-            IllegalStateException.class, () -> loadFieldWithFormatVarint("canonical", false));
-    assertThatFormatError(e);
-  }
-
-  private static void assertThatFormatError(IllegalStateException e) {
-    String m = e.getMessage();
-    assertNotNull(m, "exception message should be set");
-    assertTrue(m.contains("recordbuf.jackson_format"), m);
-  }
-
-  @Test
-  void unknownFieldFormatFailsLoud() throws Exception {
-    IllegalStateException e =
-        assertThrows(IllegalStateException.class, () -> loadFieldWithFormatVarint("bogus", true));
-    assertThatFormatError(e);
-  }
-
-  // --- per-oneof json_oneof ---
 
   private static OneofDescriptorProto oneofWithDiscriminator(String name, String value) {
     OneofOptions opts =

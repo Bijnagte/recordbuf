@@ -23,7 +23,6 @@ import bijnagte.recordbuf.json.JsonUInt64;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
-import bijnagte.recordbuf.plugin.model.JacksonTemporalFormat;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
@@ -45,41 +44,6 @@ import org.jspecify.annotations.Nullable;
 final class JacksonLeafSurface {
 
   private JacksonLeafSurface() {}
-
-  /**
-   * The temporal (de)serializer pair of a temporal well-known type field (a {@code
-   * google.protobuf.Timestamp} / {@code google.protobuf.Duration} — the record holds the java.time
-   * types): an explicit {@code @JsonSerialize} + {@code @JsonDeserialize} naming the
-   * :recordbuf-json {@code JavaTimeTemporal} arm matching the field's {@code
-   * recordbuf.jackson_format} (default: the ISO string). A singular field sets both {@code using} +
-   * {@code contentUsing} (the content is inert on a scalar); a repeated field sets {@code
-   * contentUsing} only — the element type, so the list keeps its own container serialization. Empty
-   * when {@code jackson} is off or the field needs none.
-   */
-  static List<Annotation> temporalAnnotations(Field f, boolean jackson) {
-    if (!jackson) {
-      return List.of();
-    }
-    if (!(f.shape() instanceof FieldShape.Wkt(WellKnownType entry))) {
-      return List.of();
-    }
-    bijnagte.recordbuf.json.JacksonTemporalFormat format =
-        f.jacksonFormat() == null
-            ? bijnagte.recordbuf.json.JacksonTemporalFormat.JSON
-            : switch (f.jacksonFormat()) {
-              case JacksonTemporalFormat.JSON -> bijnagte.recordbuf.json.JacksonTemporalFormat.JSON;
-              case JacksonTemporalFormat.CANONICAL ->
-                  bijnagte.recordbuf.json.JacksonTemporalFormat.CANONICAL;
-            };
-    var c = JavaTimeTemporal.forType(entry.fqn(), format);
-    if (c == null) {
-      return List.of();
-    }
-    return serializerPair(
-        f.label() == FieldLabel.REPEATED,
-        TypeRef.of(c.serializer.getName()),
-        TypeRef.of(c.deserializer.getName()));
-  }
 
   /**
    * The {@code @JsonSerialize} + {@code @JsonDeserialize} pair naming {@code ser} / {@code de}: a
@@ -106,13 +70,14 @@ final class JacksonLeafSurface {
   }
 
   /**
-   * The proto3 JSON (de)serializer pair for a runtime value type of a field on a jackson file:
-   * {@code JsonBytes} (base64) for a {@code bytes}-family field (scalar {@code bytes} or {@code
+   * The (de)serializer pair for a runtime value type of a field on a jackson file: {@code
+   * JavaTimeTemporal} (ISO 8601 text) for a {@code Timestamp} or {@code Duration}, {@code
+   * JsonBytes} (base64) for a {@code bytes}-family field (scalar {@code bytes} or {@code
    * google.protobuf.BytesValue}), {@code JsonFieldMask} (an array of lowerCamel paths) for a {@code
    * FieldMask}, {@code JsonEmpty} ({@code {}}) for an {@code Empty} — singular, repeated, or as a
    * map value. A singular field sets {@code using} + {@code contentUsing}; a repeated or map field
-   * sets {@code contentUsing} only (its elements / values), as for temporals. Empty when {@code
-   * jackson} is off or the field needs none.
+   * sets {@code contentUsing} only (its elements / values). Empty when {@code jackson} is off or
+   * the field needs none.
    */
   static List<Annotation> runtimeValueAnnotations(Field f, boolean jackson) {
     if (!jackson) {
@@ -207,6 +172,16 @@ final class JacksonLeafSurface {
     if (entry.kind() == WellKnownTypes.Kind.BYTES_WRAPPER) {
       return new Class<?>[] {JsonBytes.B64Serializer.class, JsonBytes.B64Deserializer.class};
     }
+    if (entry == WellKnownType.TIMESTAMP) {
+      return new Class<?>[] {
+        JavaTimeTemporal.InstantIsoSerializer.class, JavaTimeTemporal.InstantIsoDeserializer.class
+      };
+    }
+    if (entry == WellKnownType.DURATION) {
+      return new Class<?>[] {
+        JavaTimeTemporal.DurationIsoSerializer.class, JavaTimeTemporal.DurationIsoDeserializer.class
+      };
+    }
     if (entry == WellKnownType.UINT32_VALUE) {
       // The one 32-bit form the JSON surface renders unsigned: the record holds an Integer
       // (signed bits), the JSON number is the re-interpreted 0..4294967295 value.
@@ -256,7 +231,6 @@ final class JacksonLeafSurface {
     List<Annotation> out = new ArrayList<>();
     out.add(jsonProperty(f, micronautSerde));
     out.addAll(jsonAliases(f));
-    out.addAll(temporalAnnotations(f, !micronautSerde));
     out.addAll(runtimeValueAnnotations(f, !micronautSerde));
     return out;
   }
@@ -332,9 +306,6 @@ final class JacksonLeafSurface {
             .returns(type);
     if (member.deprecated()) {
       getter.annotation(Annotation.DEPRECATED);
-    }
-    for (Annotation a : temporalAnnotations(member, !micronautSerde)) {
-      getter.annotation(a);
     }
     for (Annotation a : runtimeValueAnnotations(member, !micronautSerde)) {
       getter.annotation(a);

@@ -173,13 +173,6 @@ public final class ProtoOptions {
     return flatten(o) && o.getExtension(RecordbufOptions.flatten).getNullable();
   }
 
-  /** The {@code jackson_format}, or {@code null} when absent; an unknown value fails. */
-  static @Nullable JacksonTemporalFormat jacksonFormat(FieldOptions o) {
-    return o.hasExtension(RecordbufOptions.jacksonFormat)
-        ? JacksonTemporalFormat.parse(o.getExtension(RecordbufOptions.jacksonFormat))
-        : null;
-  }
-
   /** The {@code json_name}, or {@code ""} when absent. */
   static String jsonName(FieldOptions o) {
     return o.getExtension(RecordbufOptions.jsonName);

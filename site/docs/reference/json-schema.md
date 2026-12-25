@@ -44,8 +44,8 @@ The schema is lenient. It accepts every payload the records can read:
 | enum | a string, one of the constant names |
 | `repeated` | `array` |
 | `map<K, V>` | `object` whose values follow `V` |
-| `Timestamp` | an ISO-8601 string, or a number |
-| `Duration` | an ISO-8601 string, a number, or a `{seconds, nanos}` object |
+| `Timestamp` | an ISO-8601 string, `format: "date-time"` |
+| `Duration` | an ISO-8601 string such as `PT1.5S`, with a `pattern`: JSON Schema's `duration` format has no fractions or signs |
 | `FieldMask` | an array of paths, or one path as a string |
 | `Empty` | `object` |
 | `Struct`, `ListValue`, `Value`, `Any` | `object`, `array`, and any JSON |

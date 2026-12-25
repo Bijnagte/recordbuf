@@ -110,6 +110,15 @@ public final class JsonSchemaGenerator {
     return WRITER.writeValueAsString(root) + "\n";
   }
 
+  /**
+   * What {@code Duration.toString()} writes, and days. JSON Schema's {@code duration} format has no
+   * fractions and no signs, and seconds only after minutes, so it rejects {@code PT1.5S}, {@code
+   * PT-1S} and {@code PT1H5S}.
+   */
+  private static final String DURATION_PATTERN =
+      "^P(?=[-0-9T])(-?[0-9]+D)?"
+          + "(T(?=[-0-9])(-?[0-9]+H)?(-?[0-9]+M)?(-?[0-9]+(\\.[0-9]{1,9})?S)?)?$";
+
   /** The keyword that holds named definitions in the selected spec version. */
   private String defsKeyword() {
     return switch (version) {
@@ -384,25 +393,13 @@ public final class JsonSchemaGenerator {
     ObjectNode schema = mapper.createObjectNode();
     switch (wkt) {
       case TIMESTAMP -> {
-        ArrayNode any = schema.putArray("anyOf");
-        ObjectNode text = any.addObject();
-        text.put("type", "string");
-        text.put("format", "date-time");
-        any.addObject().put("type", "number");
+        schema.put("type", "string");
+        schema.put("format", "date-time");
       }
       case DURATION -> {
-        // The ISO-8601 text, the canonical {seconds, nanos} object and a plain number are all read.
-        ArrayNode any = schema.putArray("anyOf");
-        any.addObject().put("type", "string");
-        any.addObject().put("type", "number");
-        ObjectNode object = any.addObject();
-        object.put("type", "object");
-        ObjectNode props = object.putObject("properties");
-        ObjectNode seconds = props.putObject("seconds");
-        ArrayNode secondsAny = seconds.putArray("anyOf");
-        secondsAny.addObject().put("type", "integer");
-        secondsAny.addObject().put("type", "string");
-        props.putObject("nanos").put("type", "integer");
+        schema.put("type", "string");
+        schema.put("description", "An ISO 8601 duration, such as PT1.5S.");
+        schema.put("pattern", DURATION_PATTERN);
       }
       case FIELD_MASK -> {
         // An array of paths; a lone path as a string is read as a one-member array.
