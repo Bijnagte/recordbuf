@@ -291,6 +291,14 @@ public final class SealedMessages {
     return null;
   }
 
+  /**
+   * The type of the record that the sealed message {@code m} has for {@code member}, or for no
+   * known member when that is null.
+   */
+  public static TypeRef.Named variantType(Message m, @Nullable Field member) {
+    return variant(m.type(), Objects.requireNonNull(m.sealed(), m.name()), member);
+  }
+
   /** The type of the record of {@code member}, or of no known member when that is null. */
   private static TypeRef.Named variant(
       TypeRef.Named message, SealedDeclaration declared, @Nullable Field member) {

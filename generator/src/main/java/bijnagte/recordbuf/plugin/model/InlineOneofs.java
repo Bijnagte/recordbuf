@@ -65,7 +65,10 @@ public final class InlineOneofs {
                 + "\"";
       }
     }
-    return properties.isEmpty() ? null : new InlineMembers(properties, unavailable);
+    boolean seals = oneof.equals(sealed) && table.jackson(oneof.getFile().toProto().getOptions());
+    return properties.isEmpty() && !seals
+        ? null
+        : new InlineMembers(properties, seals, unavailable);
   }
 
   /**

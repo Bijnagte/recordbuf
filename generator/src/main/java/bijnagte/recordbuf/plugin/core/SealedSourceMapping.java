@@ -40,6 +40,9 @@ final class SealedSourceMapping {
 
   private static final String FACTORY = "newVariant";
 
+  /** On the method that writes the fields of the member that is set. */
+  private static final Annotation FIELDS = J.annotation(TypeRefs.INLINE_ONEOF_FIELDS);
+
   private SealedSourceMapping() {}
 
   // --- what the writers of the message's own code ask ---
@@ -98,17 +101,19 @@ final class SealedSourceMapping {
    *
    * @param whole the record that {@code m} would have
    */
-  static List<Type> types(Message m, RecordSpec whole, boolean jackson) {
+  static List<Type> types(Message m, RecordSpec whole, boolean jackson, boolean micronautSerde) {
+    boolean serde = jackson && micronautSerde;
     Sealing sealing = Objects.requireNonNull(m.sealing(), m.name());
     List<Type> out = new ArrayList<>();
-    out.add(sealedInterface(m, sealing, whole));
+    out.add(sealedInterface(m, sealing, whole, serde));
     for (Variant variant : sealing.variants()) {
-      out.add(record(m, sealing, variant, whole, jackson));
+      out.add(record(m, sealing, variant, whole, jackson, serde));
     }
     return out;
   }
 
-  private static InterfaceSpec sealedInterface(Message m, Sealing sealing, RecordSpec whole) {
+  private static InterfaceSpec sealedInterface(
+      Message m, Sealing sealing, RecordSpec whole, boolean serde) {
     InterfaceSpec.Builder out =
         J.interfaceType(m.type())
             .public_()
@@ -122,14 +127,21 @@ final class SealedSourceMapping {
                         m.name(),
                         sealing.oneof().name())))
             .annotations(whole.annotations().stream().filter(SealedSourceMapping::isJson).toList());
+    if (serde) {
+      SealedSerde.typeInfo(sealing).forEach(out::annotation);
+    }
     whole.implementsFqns().forEach(out::extend);
     sealing.variants().forEach(variant -> out.permit(variant.type()));
-    whole.components().forEach(c -> out.method(accessor(m, c)));
+    whole.components().forEach(c -> out.method(plainIf(serde, accessor(m, c))));
     out.method(factory(m, sealing, whole));
     out.method(builderFrom(m));
-    whole
-        .methods()
-        .forEach(method -> out.method(method.mods().isStatic() ? method : asDefault(method)));
+    for (Method method : whole.methods()) {
+      // Serde reads the records only: their creators and getters have the JSON surface.
+      if (serde && (method.name().equals("fromJson") || method.annotations().contains(FIELDS))) {
+        continue;
+      }
+      out.method(plainIf(serde, method.mods().isStatic() ? method : asDefault(method)));
+    }
     whole.nested().forEach(out::nested);
     return out.build();
   }
@@ -161,7 +173,26 @@ final class SealedSourceMapping {
         .build();
   }
 
-  private static boolean isJson(Annotation a) {
+  /** {@code method} without its JSON annotations when {@code plain}. */
+  private static Method plainIf(boolean plain, Method method) {
+    if (!plain || method.annotations().stream().noneMatch(SealedSourceMapping::isJson)) {
+      return method;
+    }
+    Method.Builder out =
+        J.method(method.name())
+            .javadoc(method.javadoc())
+            .annotations(method.annotations().stream().filter(a -> !isJson(a)).toList())
+            .returns(method.returnType())
+            .body(method.body());
+    if (method.mods().isAbstract()) {
+      out.abstract_();
+    } else {
+      out.default_();
+    }
+    return out.build();
+  }
+
+  static boolean isJson(Annotation a) {
     return a.type().fqn().startsWith("com.fasterxml.jackson.")
         || a.type().fqn().startsWith("tools.jackson.");
   }
@@ -205,7 +236,7 @@ final class SealedSourceMapping {
             J.ret(
                 "new @T0(@E1)",
                 variant.type(),
-                J.commaList(arguments(sealing, variant, whole, null))));
+                J.commaList(arguments(m, sealing, variant, whole, null))));
         continue;
       }
       TypeRef chosen = variant.viaType() == null ? caseType(oneof, member) : variant.viaType();
@@ -217,7 +248,7 @@ final class SealedSourceMapping {
                   J.ret(
                       "new @T0(@E1)",
                       variant.type(),
-                      J.commaList(arguments(sealing, variant, whole, value))))
+                      J.commaList(arguments(m, sealing, variant, whole, value))))
               .build());
     }
     return out.build();
@@ -235,6 +266,19 @@ final class SealedSourceMapping {
         : J.param(type, component.name());
   }
 
+  /** The components of the message, with the oneof that seals it before any other oneof. */
+  private static List<Component> components(Message m, Sealing sealing, RecordSpec whole) {
+    if (sealing.via() != null) {
+      return whole.components();
+    }
+    List<Component> out = new ArrayList<>(whole.components());
+    Component own =
+        out.stream().filter(c -> c.name().equals(chooser(sealing))).findFirst().orElseThrow();
+    out.remove(own);
+    out.add(m.fields().size(), own);
+    return out;
+  }
+
   /** The component whose value says which variant it is. */
   private static String chooser(Sealing sealing) {
     return sealing.via() == null ? sealing.oneof().componentName() : sealing.via().javaName();
@@ -246,9 +290,9 @@ final class SealedSourceMapping {
    * @param value the member's value or the view's variant, or {@code null} for no known member
    */
   private static List<RawExpr> arguments(
-      Sealing sealing, Variant variant, RecordSpec whole, @Nullable RawExpr value) {
+      Message m, Sealing sealing, Variant variant, RecordSpec whole, @Nullable RawExpr value) {
     List<RawExpr> out = new ArrayList<>();
-    for (Component c : whole.components()) {
+    for (Component c : components(m, sealing, whole)) {
       if (!c.name().equals(chooser(sealing))) {
         out.add(J.raw("@N0", c.name()));
       } else if (value != null) {
@@ -279,7 +323,12 @@ final class SealedSourceMapping {
   // --- a variant ---
 
   private static RecordSpec record(
-      Message m, Sealing sealing, Variant variant, RecordSpec whole, boolean jackson) {
+      Message m,
+      Sealing sealing,
+      Variant variant,
+      RecordSpec whole,
+      boolean jackson,
+      boolean serde) {
     Field member = variant.member();
     RecordSpec.Builder out =
         J.record(variant.type())
@@ -303,8 +352,8 @@ final class SealedSourceMapping {
     if (variant.message() != null) {
       ViewSourceMapping.implementedInterfaces(variant.message()).forEach(out::implement);
     }
-    for (Component c : whole.components()) {
-      Component component = component(sealing, variant, c, jackson);
+    for (Component c : components(m, sealing, whole)) {
+      Component component = component(sealing, variant, c, jackson, serde);
       if (component != null) {
         out.component(component);
       }
@@ -317,7 +366,8 @@ final class SealedSourceMapping {
             jackson));
     ClassSpec builder = builder(m, sealing, variant, whole);
     TypeRef.Named builderType = variant.type().sub("Builder");
-    out.method(
+    List<Method> methods = new ArrayList<>();
+    methods.add(
         J.method("builder")
             .public_()
             .static_()
@@ -326,7 +376,7 @@ final class SealedSourceMapping {
             .body(J.ret("new @T0()", builderType))
             .build());
     out.nested(builder);
-    out.method(
+    methods.add(
         J.method("toBuilder")
             .override()
             .public_()
@@ -334,9 +384,9 @@ final class SealedSourceMapping {
             .body(J.ret("new @T0(this)", builderType))
             .build());
     if (sealing.via() == null) {
-      out.method(kind(sealing.oneof(), variant));
+      methods.add(kind(sealing.oneof(), variant));
     } else if (member != null) {
-      out.method(memberOfView(sealing, variant, member));
+      methods.add(memberOfView(sealing, variant, member));
     }
     if (variant.message() != null) {
       ViewSourceMapping.memberMethods(
@@ -344,18 +394,23 @@ final class SealedSourceMapping {
               sealing.via() == null
                   ? J.raw("@N0", variant.accessor())
                   : J.raw("@N0()", variant.accessor()),
-              jackson)
-          .forEach(out::method);
+              jackson && !serde)
+          .forEach(methods::add);
+    }
+    if (serde) {
+      SealedSerde.withJson(m, sealing, variant, whole, methods).forEach(out::method);
+      return out.build();
     }
     whole.methods().stream()
         .filter(method -> method.name().equals("fromJson"))
-        .forEach(method -> out.method(creator(m, variant, method)));
+        .forEach(method -> methods.add(creator(m, variant, method)));
+    methods.forEach(out::method);
     return out.build();
   }
 
   /** The component of a variant for the component {@code c} of the message, if it has one. */
   private static @Nullable Component component(
-      Sealing sealing, Variant variant, Component c, boolean jackson) {
+      Sealing sealing, Variant variant, Component c, boolean jackson, boolean serde) {
     if (!c.name().equals(chooser(sealing))) {
       return c;
     }
@@ -367,7 +422,11 @@ final class SealedSourceMapping {
       return null;
     }
     var out = J.component(TypeRefs.boxed(member.type()), variant.accessor());
-    if (jackson) {
+    if (serde && variant.message() == null) {
+      out.annotations(JacksonLeafSurface.leafAnnotations(member, true));
+    } else if (serde) {
+      out.annotation(RecordSourceMapping.JSON_IGNORE);
+    } else if (jackson) {
       // The methods of the interface write it.
       out.annotation(RecordSourceMapping.writeOnly(variant.accessor()));
     }

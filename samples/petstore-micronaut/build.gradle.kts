@@ -127,6 +127,10 @@ recordbuf {
         named("main") {
             // The pet store proto is shared by every sample under samples/.
             srcDir("../proto")
+            if (serdeMode) {
+                // Sealed messages, for SealedSerdeTest.
+                srcDir("src/serde/proto")
+            }
         }
     }
 }
@@ -147,6 +151,9 @@ sourceSets {
             srcDir("../scenarios/src/rest/java")
             srcDir("../scenarios/src/grpc/java")
             srcDir("../scenarios/src/graphql/java")
+            if (serdeMode) {
+                srcDir("src/serdeTest/java")
+            }
         }
     }
 }

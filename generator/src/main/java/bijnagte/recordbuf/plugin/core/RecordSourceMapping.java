@@ -56,7 +56,7 @@ import org.jspecify.annotations.Nullable;
 public final class RecordSourceMapping {
 
   /** {@code @JsonIgnore}. */
-  private static final Annotation JSON_IGNORE =
+  static final Annotation JSON_IGNORE =
       J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonIgnore"));
 
   private RecordSourceMapping() {}
@@ -192,7 +192,9 @@ public final class RecordSourceMapping {
       List<String> refEnclosing) {
     RecordSpec whole =
         emit(m, sourceName, jackson, micronautSerde, withCodec, refPkg, refEnclosing);
-    return m.sealing() == null ? List.of(whole) : SealedSourceMapping.types(m, whole, jackson);
+    return m.sealing() == null
+        ? List.of(whole)
+        : SealedSourceMapping.types(m, whole, jackson, micronautSerde);
   }
 
   private static RecordSpec emit(
@@ -974,7 +976,7 @@ public final class RecordSourceMapping {
    * <p>A discriminator whose method or JSON name would collide with a field or a member fails
    * generation.
    */
-  private static List<Method> jsonCreatorSurface(Message m, boolean micronautSerde) {
+  static List<Method> jsonCreatorSurface(Message m, boolean micronautSerde) {
     TypeRef.Named recordRef = m.type();
     boolean composite = m.fields().stream().anyMatch(f -> f.flattened() != null);
     Set<String> javaNames = new HashSet<>();
