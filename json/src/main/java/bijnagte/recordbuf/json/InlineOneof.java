@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.json;
 
 import com.fasterxml.jackson.annotation.JacksonAnnotationsInside;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.BeanProperty;
@@ -59,19 +61,31 @@ public final class InlineOneof {
     String[] value();
   }
 
+  /**
+   * On the method of a record that returns the inline member that is set: its fields are written
+   * beside the discriminator.
+   */
+  @Target(ElementType.METHOD)
+  @Retention(RetentionPolicy.RUNTIME)
+  @JacksonAnnotationsInside
+  @JsonUnwrapped
+  public @interface Fields {}
+
   /** The members of a oneof and the JSON properties of the inline ones. */
   public static final class Members {
 
     private final String oneof;
     private final String property;
+    private final Set<String> parent;
     private final List<String> names = new ArrayList<>();
 
     /** The properties of each inline member, by its name. */
     private final Map<String, Set<String>> inline = new LinkedHashMap<>();
 
-    private Members(String oneof, String property) {
+    private Members(String oneof, String property, Set<String> parent) {
       this.oneof = oneof;
       this.property = property;
+      this.parent = parent;
     }
 
     /** Adds a member whose fields are beside the discriminator, with their names and aliases. */
@@ -91,8 +105,36 @@ public final class InlineOneof {
      * Removes the properties of the inline members from the unknown properties of a record: once
      * the oneof is set in Java, they no longer say anything about it.
      */
-    public void removeFrom(Map<String, JsonNode> extras) {
+    public void removeFrom(@Nullable Map<String, JsonNode> extras) {
+      if (extras == null) {
+        return;
+      }
       inline.values().forEach(extras.keySet()::removeAll);
+    }
+
+    /**
+     * The inline member as its fields go into the JSON of its parent. A member that was read on its
+     * own, not in this parent, can have unknown properties with names that the parent has too.
+     * Those are left out, so that no name is written twice.
+     *
+     * @param extras the unknown properties of the member
+     * @param parentExtras those of the parent
+     * @param with makes the member with other unknown properties
+     */
+    public <T> T beside(
+        T member,
+        @Nullable Map<String, JsonNode> extras,
+        @Nullable Map<String, JsonNode> parentExtras,
+        Function<Map<String, JsonNode>, T> with) {
+      if (extras == null || extras.isEmpty()) {
+        return member;
+      }
+      Map<String, JsonNode> kept = new LinkedHashMap<>(extras);
+      kept.keySet().removeAll(parent);
+      if (parentExtras != null) {
+        kept.keySet().removeAll(parentExtras.keySet());
+      }
+      return kept.size() == extras.size() ? member : with.apply(kept);
     }
   }
 
@@ -101,9 +143,36 @@ public final class InlineOneof {
    *
    * @param oneof the oneof's name, for error messages
    * @param property the JSON property of its discriminator
+   * @param parent the JSON properties that the record has apart from those of inline members
    */
-  public static Members members(String oneof, String property) {
-    return new Members(oneof, property);
+  public static Members members(String oneof, String property, String... parent) {
+    return new Members(oneof, property, Set.of(parent));
+  }
+
+  /**
+   * Fails, because the records were generated in a way that has no JSON for a oneof with inline
+   * members.
+   *
+   * @param oneof the oneof's interface
+   * @param reason the end of the message
+   * @throws UnsupportedOperationException always
+   */
+  @SuppressWarnings("DoNotCallSuggester") // Generated code calls it where the JSON would be.
+  public static void unavailable(String oneof, String reason) {
+    throw new UnsupportedOperationException(
+        "There is no JSON for "
+            + oneof
+            + ", whose members are inline (recordbuf.json_oneof_style): "
+            + reason);
+  }
+
+  /**
+   * Whether the JSON says anything about the oneof through this parameter: it has a discriminator,
+   * or a property of an inline member for which {@link #select} then fails.
+   */
+  public boolean isPresent(Members members, Map<String, JsonNode> extras) {
+    return discriminator != null
+        || (!KeepUnknowns.isReading(ctxt) && strayProperty(members, extras) != null);
   }
 
   /**
@@ -116,45 +185,58 @@ public final class InlineOneof {
    *
    * @param members the members of the oneof
    * @param extras the properties of the JSON object that no other parameter takes
-   * @param values the members' bound values in their order, {@code null} for an inline member and
-   *     for an absent property
+   * @param values the bound values of the members with their own property, in their order, {@code
+   *     null} for an absent one
    * @throws IllegalArgumentException if the properties do not describe exactly one member (or none)
    */
   public int select(Members members, Map<String, JsonNode> extras, @Nullable Object... values) {
-    @Nullable Object[] present = values.clone();
-    if (discriminator != null && members.inline.containsKey(discriminator)) {
-      present[members.names.indexOf(discriminator)] = discriminator;
+    @Nullable Object[] present = new Object[members.names.size()];
+    int own = 0;
+    for (int i = 0; i < present.length; i++) {
+      String name = members.names.get(i);
+      if (members.inline.containsKey(name)) {
+        present[i] = name.equals(discriminator) ? name : null;
+      } else {
+        present[i] = values[own++];
+      }
     }
     int set = JsonOneof.select(members.oneof, discriminator, members.names, present);
     if (set < 0 && discriminator == null && !KeepUnknowns.isReading(ctxt)) {
-      requireNoInlineProperty(members, extras);
+      Stray stray = strayProperty(members, extras);
+      if (stray != null) {
+        throw new IllegalArgumentException(
+            "oneof "
+                + members.oneof
+                + ": \""
+                + members.property
+                + "\" is missing, but \""
+                + stray.property()
+                + "\" is a property of its member \""
+                + stray.member()
+                + "\"; expected \""
+                + members.property
+                + "\" to be one of "
+                + members.names);
+      }
     }
     return set;
   }
 
-  private void requireNoInlineProperty(Members members, Map<String, JsonNode> extras) {
+  /** A property of an inline member. */
+  private record Stray(String property, String member) {}
+
+  private @Nullable Stray strayProperty(Members members, Map<String, JsonNode> extras) {
     for (Map.Entry<String, JsonNode> extra : extras.entrySet()) {
       if (extra.getValue().isNull()) {
         continue;
       }
       for (Map.Entry<String, Set<String>> member : members.inline.entrySet()) {
         if (has(member.getValue(), extra.getKey())) {
-          throw new IllegalArgumentException(
-              "oneof "
-                  + members.oneof
-                  + ": \""
-                  + members.property
-                  + "\" is missing, but \""
-                  + extra.getKey()
-                  + "\" is a property of its member \""
-                  + member.getKey()
-                  + "\"; expected \""
-                  + members.property
-                  + "\" to be one of "
-                  + members.names);
+          return new Stray(extra.getKey(), member.getKey());
         }
       }
     }
+    return null;
   }
 
   /**

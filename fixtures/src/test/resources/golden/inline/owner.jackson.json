@@ -1,0 +1,11 @@
+{
+  "kind" : "cat",
+  "homeType" : "boat",
+  "note" : "comment",
+  "comment" : {
+    "text" : "nested"
+  },
+  "berths" : 4,
+  "indoor" : true,
+  "size" : "huge"
+}

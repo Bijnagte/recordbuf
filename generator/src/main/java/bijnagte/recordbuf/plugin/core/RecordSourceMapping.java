@@ -216,7 +216,7 @@ public final class RecordSourceMapping {
     }
     List<ArgValue> holders =
         m.oneofs().stream()
-            .filter(o -> !o.identityMembers().isEmpty())
+            .filter(o -> hasMemberGetters(o, micronautSerde))
             .map(o -> (ArgValue) J.str(holderName(o)))
             .toList();
     if (jackson && !micronautSerde && !holders.isEmpty()) {
@@ -387,7 +387,7 @@ public final class RecordSourceMapping {
 
     // The fluent builder. Emitted after the carrier; javac resolves the forward reference to the
     // codec's inner class.
-    BuilderEmission be = emitBuilder(m, jackson, withCodec);
+    BuilderEmission be = emitBuilder(m, jackson, micronautSerde, withCodec);
 
     String codecName = m.type().shortName() + "Codec";
     TypeRef.Named codecRef = recordRef.sub(codecName);
@@ -404,7 +404,8 @@ public final class RecordSourceMapping {
     DeclaredDefaults.accessors(m, recordRef).forEach(result::method);
     Unrecognized.accessors(m, jackson).forEach(result::method);
     result.method(Unrecognized.collect(m, recordRef, jackson));
-    result.method(Unrecognized.rewrite(m, recordRef, jackson));
+    boolean inline = !InlineJson.oneofs(m, jackson, micronautSerde).isEmpty();
+    result.method(Unrecognized.rewrite(m, recordRef, jackson, inline));
     if (withCodec) {
       result
           .method(
@@ -648,7 +649,7 @@ public final class RecordSourceMapping {
         // Micronaut Serialization cannot introspect the sealed interface an unwrapped component
         // has, so the members are written through getters.
         componentBuilder.annotation(JSON_IGNORE);
-      } else if (oneof.identityMembers().isEmpty()) {
+      } else if (!hasMemberGetters(oneof, false)) {
         componentBuilder.annotation(
             J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonUnwrapped")));
       } else {
@@ -719,6 +720,14 @@ public final class RecordSourceMapping {
     }
 
     return new OneofEmission(component, iface.build());
+  }
+
+  /**
+   * Whether methods write the members of {@code oneof} in JSON: a member that is its own case, or
+   * inline, has no wrapper that the component could unwrap.
+   */
+  private static boolean hasMemberGetters(Oneof oneof, boolean micronautSerde) {
+    return !oneof.identityMembers().isEmpty() || InlineJson.isInline(oneof, micronautSerde);
   }
 
   /** The JSON name of a oneof's component, which is never written: no proto name has a dollar. */
@@ -950,7 +959,7 @@ public final class RecordSourceMapping {
 
     List<Method> methods = new ArrayList<>();
     String carrierNote =
-        micronautSerde
+        micronautSerde || !InlineJson.oneofs(m, true, false).isEmpty()
             ? ""
             : " It takes no carrier: unknown properties reach jsonExtras through its any-setter.";
     Method.Builder factory =
@@ -971,7 +980,7 @@ public final class RecordSourceMapping {
       if (f.flattened() != null) {
         // The view's leaves are the parameters; the view is built from them into a local.
         CompositeJsonSourceMapping.ViewRead read =
-            CompositeJsonSourceMapping.readView(f, javaNames, micronautSerde);
+            CompositeJsonSourceMapping.readView(f, recordRef, javaNames, micronautSerde);
         read.params().forEach(factory::param);
         methods.addAll(read.methods());
         body.addAll(read.statements());
@@ -1042,6 +1051,7 @@ public final class RecordSourceMapping {
           JacksonLeafSurface.flatOneofJson(
               oneof,
               recordRef,
+              recordRef,
               J.raw("@N0", oneof.componentName()),
               micronautSerde || !oneof.identityMembers().isEmpty(),
               javaNames,
@@ -1065,11 +1075,20 @@ public final class RecordSourceMapping {
               J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")),
               Annotation.NULLABLE));
       ctorArgs.add(J.raw("jsonExtras"));
+    } else if (!InlineJson.oneofs(m, true, false).isEmpty()) {
+      // The fields of inline members are among the properties that no other parameter takes.
+      factory.param(
+          J.param(
+              TypeRefs.JSON_NODE_MAP,
+              "jsonExtras",
+              J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter"))));
+      ctorArgs.add(J.raw("jsonExtras"));
     } else {
       ctorArgs.add(J.raw("null"));
     }
     ctorArgs.add(J.raw("@T0.empty()", TypeRefs.UNKNOWN_FIELDS));
     body.add(J.ret("new @T0(@E1)", recordRef, J.commaList(ctorArgs)));
+    body.addAll(0, InlineJson.requireAvailable(m, micronautSerde));
     methods.add(factory.body(body).build());
     return methods;
   }
@@ -1106,7 +1125,8 @@ public final class RecordSourceMapping {
    * terminal. A flattened view also gets a lazy sub-builder and a flat setter per leaf (KTD5), and
    * {@code build()} takes the sub-builder's result when a leaf was set.
    */
-  private static BuilderEmission emitBuilder(Message m, boolean jackson, boolean withCodec) {
+  private static BuilderEmission emitBuilder(
+      Message m, boolean jackson, boolean micronautSerde, boolean withCodec) {
     String recName = m.type().shortName();
     TypeRef.Named recordRef = m.type();
     // The nested static Builder class — header first, members accumulated below.
@@ -1117,6 +1137,7 @@ public final class RecordSourceMapping {
             .static_()
             .final_();
     TypeRef builderType = recordRef.sub("Builder");
+    InlineJson.constants(m, jackson, micronautSerde).forEach(builderClz::field);
 
     // Storage fields with codec defaults for each component field.
     // Repeated and map components start null and stay null until set (or until a wide message's
@@ -1217,6 +1238,9 @@ public final class RecordSourceMapping {
       if (f.flattened() != null) {
         // A whole view replaces any leaf edits made so far.
         setter.body(J.expr("this.@N0 = null", ViewNames.subBuilder(f)));
+        InlineJson.oneofs(f.flattened().view(), jackson, micronautSerde).stream()
+            .map(InlineJson::forget)
+            .forEach(setter::body);
       }
       if (isSingularEnum(f)) {
         // Also for the zero constant, which the constructor cannot tell from an unset field.
@@ -1228,7 +1252,8 @@ public final class RecordSourceMapping {
     // A flattened view's flat leaf setters and the accessor that creates its sub-builder.
     for (Field f : m.fields()) {
       if (f.flattened() != null) {
-        ViewSourceMapping.leafSetters(f, builderType).forEach(builderClz::method);
+        List<Oneof> inline = InlineJson.oneofs(f.flattened().view(), jackson, micronautSerde);
+        ViewSourceMapping.leafSetters(f, inline, builderType).forEach(builderClz::method);
         builderClz.method(ViewSourceMapping.subBuilderAccessor(f));
       }
     }
@@ -1253,6 +1278,9 @@ public final class RecordSourceMapping {
                 "this.unknownFields = @T0.memberSet(this.unknownFields, @S1)",
                 TypeRefs.UNKNOWNS,
                 compName));
+      }
+      if (jackson && InlineJson.isInline(oneof, micronautSerde)) {
+        setter.body(InlineJson.forget(oneof));
       }
       builderClz.method(setter.body(J.ret("this")).build());
     }

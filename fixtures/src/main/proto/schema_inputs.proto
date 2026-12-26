@@ -19,6 +19,7 @@ import "google/protobuf/empty.proto";
 import "grpc_messages.proto";
 import "identity.proto";
 import "identity_far.proto";
+import "inline_oneof.proto";
 import "odd_names.proto";
 import "proto2_cases.proto";
 import "recordbuf_options.proto";
@@ -87,6 +88,32 @@ service SchemaInputs {
   rpc IdentityShelter(.bijnagte.recordbuf.fixture.identity.Shelter) returns (google.protobuf.Empty);
   // identity_far.proto
   rpc IdentityFarFar(.identityfar.Far) returns (google.protobuf.Empty);
+  // inline_oneof.proto
+  rpc InlineOneofDog(.bijnagte.recordbuf.fixture.inline.Dog) returns (google.protobuf.Empty);
+  rpc InlineOneofCat(.bijnagte.recordbuf.fixture.inline.Cat) returns (google.protobuf.Empty);
+  rpc InlineOneofText(.bijnagte.recordbuf.fixture.inline.Text) returns (google.protobuf.Empty);
+  rpc InlineOneofBird(.bijnagte.recordbuf.fixture.inline.Bird) returns (google.protobuf.Empty);
+  rpc InlineOneofRock(.bijnagte.recordbuf.fixture.inline.Rock) returns (google.protobuf.Empty);
+  rpc InlineOneofPet(.bijnagte.recordbuf.fixture.inline.Pet) returns (google.protobuf.Empty);
+  rpc InlineOneofNestedPet(.bijnagte.recordbuf.fixture.inline.NestedPet) returns (google.protobuf.Empty);
+  rpc InlineOneofKennel(.bijnagte.recordbuf.fixture.inline.Kennel) returns (google.protobuf.Empty);
+  rpc InlineOneofHouse(.bijnagte.recordbuf.fixture.inline.House) returns (google.protobuf.Empty);
+  rpc InlineOneofBoat(.bijnagte.recordbuf.fixture.inline.Boat) returns (google.protobuf.Empty);
+  rpc InlineOneofOwner(.bijnagte.recordbuf.fixture.inline.Owner) returns (google.protobuf.Empty);
+  rpc InlineOneofFaraway(.bijnagte.recordbuf.fixture.inline.Faraway) returns (google.protobuf.Empty);
+  rpc InlineOneofPetData(.bijnagte.recordbuf.fixture.inline.PetData) returns (google.protobuf.Empty);
+  rpc InlineOneofPetRecord(.bijnagte.recordbuf.fixture.inline.PetRecord) returns (google.protobuf.Empty);
+  rpc InlineOneofMaybePet(.bijnagte.recordbuf.fixture.inline.MaybePet) returns (google.protobuf.Empty);
+  rpc InlineOneofOffer(.bijnagte.recordbuf.fixture.inline.Offer) returns (google.protobuf.Empty);
+  rpc InlineOneofListing(.bijnagte.recordbuf.fixture.inline.Listing) returns (google.protobuf.Empty);
+  rpc InlineOneofBody(.bijnagte.recordbuf.fixture.inline.Body) returns (google.protobuf.Empty);
+  rpc InlineOneofShoes(.bijnagte.recordbuf.fixture.inline.Shoes) returns (google.protobuf.Empty);
+  rpc InlineOneofCurl(.bijnagte.recordbuf.fixture.inline.Curl) returns (google.protobuf.Empty);
+  rpc InlineOneofSmooth(.bijnagte.recordbuf.fixture.inline.Smooth) returns (google.protobuf.Empty);
+  rpc InlineOneofHorse(.bijnagte.recordbuf.fixture.inline.Horse) returns (google.protobuf.Empty);
+  rpc InlineOneofStable(.bijnagte.recordbuf.fixture.inline.Stable) returns (google.protobuf.Empty);
+  rpc InlineOneofPayment(.bijnagte.recordbuf.fixture.inline.Payment) returns (google.protobuf.Empty);
+  rpc InlineOneofSale(.bijnagte.recordbuf.fixture.inline.Sale) returns (google.protobuf.Empty);
   // odd_names.proto
   rpc OddNamesPet(.bijnagte.recordbuf.fixture.odd.pet) returns (google.protobuf.Empty);
   rpc OddNamesWire(.bijnagte.recordbuf.fixture.odd.Wire) returns (google.protobuf.Empty);

@@ -1,0 +1,10 @@
+{
+  "name" : "Rex",
+  "kind" : {
+    "identityfar.FarAvro" : {
+      "text" : "far",
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

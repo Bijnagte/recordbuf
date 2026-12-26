@@ -1,0 +1,7 @@
+{
+  "id" : "1",
+  "name" : "Tom",
+  "kind" : "cat",
+  "indoor" : true,
+  "size" : "huge"
+}

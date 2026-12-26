@@ -33,6 +33,7 @@ import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -301,15 +302,18 @@ final class JacksonLeafSurface {
             .javadoc(
                 J.doc(
                     "The JSON value of the @S0 oneof case, or null when another case is set.",
-                    member.name()))
-            .annotation(jsonProperty(member, micronautSerde))
-            .annotation(Annotation.NULLABLE)
-            .returns(type);
+                    member.name()));
+    // The fields of an inline member are written by another method; this one is for Java.
+    boolean json = !InlineJson.isInline(oneof, micronautSerde) || !oneof.isInline(member);
+    if (json) {
+      getter.annotation(jsonProperty(member, micronautSerde));
+    }
+    getter.annotation(Annotation.NULLABLE).returns(type);
     if (member.deprecated()) {
       getter.annotation(Annotation.DEPRECATED);
     }
-    for (Annotation a : runtimeValueAnnotations(member, !micronautSerde)) {
-      getter.annotation(a);
+    if (json) {
+      runtimeValueAnnotations(member, !micronautSerde).forEach(getter::annotation);
     }
     return getter.body(body).build();
   }
@@ -317,11 +321,11 @@ final class JacksonLeafSurface {
   /**
    * One oneof written flat into a record's JSON object: the discriminator method and, when the
    * members are not unwrapped, one getter per member (the write half), the creator's discriminator
-   * and member parameters in that order, their names, and the expression selecting the set member
-   * from them (the read half).
+   * and member parameters in that order, the checks that one of them is there, and the expression
+   * selecting the set member from them (the read half).
    */
   record FlatOneofJson(
-      List<Method> methods, List<Param> params, List<String> paramNames, SwitchExpr select) {}
+      List<Method> methods, List<Param> params, List<RawExpr> present, SwitchExpr select) {}
 
   /**
    * The {@link FlatOneofJson} of {@code oneof}, declared by the record {@code declaringRef} and
@@ -330,21 +334,23 @@ final class JacksonLeafSurface {
    * javaNames} (e.g. a field's accessor) it steps aside to {@code <oneof>JsonType}, then {@code
    * <oneof>JsonType2}, ...: only the JSON property name is part of the JSON contract. The chosen
    * name is added to {@code javaNames}.
+   *
+   * <p>The fields of an inline member come from one unwrapped method, which returns the member that
+   * is set, and it is no parameter: {@code host}, the record that has the JSON, reads it from the
+   * properties that no parameter takes.
    */
   static FlatOneofJson flatOneofJson(
       Oneof oneof,
       TypeRef.Named declaringRef,
+      TypeRef.Named host,
       RawExpr holder,
       boolean memberGetters,
       Set<String> javaNames,
       boolean micronautSerde) {
     String property = oneof.jsonProperty();
     String base = JavaNames.camel(oneof.name());
-    String method = base + "Type";
-    for (int attempt = 1; javaNames.contains(method); attempt++) {
-      method = base + "JsonType" + (attempt == 1 ? "" : attempt);
-    }
-    javaNames.add(method);
+    String method = free(base, "Type", javaNames);
+    boolean inline = InlineJson.isInline(oneof, micronautSerde);
 
     // The discriminator method: the set member's JSON name, or null (omitted) when unset.
     List<Method> methods = new ArrayList<>();
@@ -358,7 +364,8 @@ final class JacksonLeafSurface {
                     oneof.name()))
             .annotation(jsonProperty(property))
             .annotation(Annotation.NULLABLE)
-            .returns(TypeRef.STRING);
+            .returns(TypeRef.STRING)
+            .body(InlineJson.requireAvailable(oneof, micronautSerde));
     for (Field member : oneof.members()) {
       disc.body(
           J.ifThen("@E0 instanceof @T1", holder, caseRef(declaringRef, oneof, member))
@@ -366,8 +373,11 @@ final class JacksonLeafSurface {
               .build());
     }
     methods.add(disc.body(J.ret("null")).build());
-    if (memberGetters) {
-      for (Field member : oneof.members()) {
+    if (inline) {
+      methods.add(inlineFields(oneof, declaringRef, host, holder, free(base, "Fields", javaNames)));
+    }
+    for (Field member : oneof.members()) {
+      if (inline ? memberGetters || !oneof.isInline(member) : memberGetters) {
         methods.add(memberGetter(declaringRef, oneof, holder, member, micronautSerde));
       }
     }
@@ -380,55 +390,125 @@ final class JacksonLeafSurface {
     // The discriminator precedes the members, so Jackson writes it first.
     paramNames.add(method);
     for (Field member : oneof.members()) {
+      if (inline && oneof.isInline(member)) {
+        continue;
+      }
       params.add(nullableJsonParam(member, micronautSerde));
       paramNames.add(member.javaName());
       names.add(J.stringLiteral(member.jsonName()));
       values.add(J.raw("@N0", member.javaName()));
     }
-    Param discriminator =
-        micronautSerde
-            ? J.param(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE)
-            : J.param(
-                TypeRef.STRING,
-                method,
-                jsonProperty(property),
-                J.annotation(
-                    TypeRefs.JSON_ONEOF_DISCRIMINATOR,
-                    J.arg(
-                        null,
-                        J.arrayValue(
-                            oneof.members().stream()
-                                .map(member -> J.str(member.jsonName()))
-                                .toArray(ArgValue[]::new)))),
-                Annotation.NULLABLE);
+    Arg allNames =
+        J.arg(
+            null,
+            J.arrayValue(
+                oneof.members().stream()
+                    .map(member -> J.str(member.jsonName()))
+                    .toArray(ArgValue[]::new)));
+    Param discriminator;
+    SwitchExpr.Builder select;
+    if (inline) {
+      discriminator =
+          J.param(
+              TypeRefs.INLINE_ONEOF,
+              method,
+              jsonProperty(property),
+              J.annotation(TypeRefs.INLINE_ONEOF_DISCRIMINATOR, allNames));
+      select =
+          J.switchExpr(
+              "@N0.select(@E1)",
+              method,
+              J.commaList(
+                  Stream.concat(
+                          Stream.of(InlineJson.members(host, oneof), J.raw("jsonExtras")),
+                          values.stream())
+                      .toList()));
+    } else {
+      discriminator =
+          micronautSerde
+              ? J.param(TypeRef.STRING, method, jsonProperty(property), Annotation.NULLABLE)
+              : J.param(
+                  TypeRef.STRING,
+                  method,
+                  jsonProperty(property),
+                  J.annotation(TypeRefs.JSON_ONEOF_DISCRIMINATOR, allNames),
+                  Annotation.NULLABLE);
+      select =
+          J.switchExpr(
+              "@T0.select(@S1, @N2, @T3.of(@E4), @E5)",
+              TypeRefs.JSON_ONEOF,
+              oneof.name(),
+              method,
+              TypeRefs.LIST,
+              J.commaList(names),
+              J.commaList(values));
+    }
     params.addFirst(discriminator);
-
-    SwitchExpr.Builder select =
-        J.switchExpr(
-            "@T0.select(@S1, @N2, @T3.of(@E4), @E5)",
-            TypeRefs.JSON_ONEOF,
-            oneof.name(),
-            method,
-            TypeRefs.LIST,
-            J.commaList(names),
-            J.commaList(values));
     int i = 0;
     for (Field member : oneof.members()) {
-      if (oneof.isIdentity(member)) {
-        select.caseArm(
-            String.valueOf(i++),
-            J.raw("@T0.requireNonNull(@N1)", TypeRefs.OBJECTS, member.javaName()));
-        continue;
-      }
+      RawExpr value =
+          inline && oneof.isInline(member)
+              ? J.raw(
+                  "@N0.read(@E1, jsonExtras, @T2.class)",
+                  method,
+                  InlineJson.members(host, oneof),
+                  member.type())
+              : J.raw("@T0.requireNonNull(@N1)", TypeRefs.OBJECTS, member.javaName());
       select.caseArm(
           String.valueOf(i++),
-          J.raw(
-              "new @T0(@T1.requireNonNull(@N2))",
-              oneofValueRef(declaringRef, oneof, member),
-              TypeRefs.OBJECTS,
-              member.javaName()));
+          oneof.isIdentity(member)
+              ? value
+              : J.raw("new @T0(@E1)", oneofValueRef(declaringRef, oneof, member), value));
     }
     select.defaultArm(J.raw("null"));
-    return new FlatOneofJson(methods, params, paramNames, select.build());
+    List<RawExpr> present = new ArrayList<>();
+    if (inline) {
+      present.add(J.raw("@N0.isPresent(@E1, jsonExtras)", method, InlineJson.members(host, oneof)));
+      paramNames.removeFirst();
+    }
+    paramNames.forEach(name -> present.add(J.raw("@N0 != null", name)));
+    return new FlatOneofJson(methods, params, present, select.build());
+  }
+
+  /** {@code base + suffix}, or a variant of it when that name is taken; it is then taken. */
+  private static String free(String base, String suffix, Set<String> javaNames) {
+    String name = base + suffix;
+    for (int attempt = 1; javaNames.contains(name); attempt++) {
+      name = base + "Json" + suffix + (attempt == 1 ? "" : attempt);
+    }
+    javaNames.add(name);
+    return name;
+  }
+
+  /** The method that gives the fields of the inline member that is set to the JSON object. */
+  private static Method inlineFields(
+      Oneof oneof, TypeRef.Named declaringRef, TypeRef.Named host, RawExpr holder, String name) {
+    Method.Builder method =
+        J.method(name)
+            .public_()
+            .javadoc(
+                J.doc(
+                    "The member of the @S0 oneof whose fields are beside the discriminator in JSON,"
+                        + " or null when none is set.",
+                    oneof.name()))
+            .annotation(jsonProperty(name + "$"))
+            .annotation(J.annotation(TypeRefs.INLINE_ONEOF_FIELDS))
+            .annotation(Annotation.NULLABLE)
+            .returns(TypeRef.of("java.lang.Object"));
+    for (Field member : oneof.members()) {
+      if (oneof.isInline(member)) {
+        RawExpr value = oneof.isIdentity(member) ? J.raw("v") : J.raw("v.value()");
+        method.body(
+            J.ifThen("@E0 instanceof @T1 v", holder, caseRef(declaringRef, oneof, member))
+                .body(
+                    J.ret(
+                        "@E0.beside(@E1, @E1.jsonExtras(), jsonExtras, @E2)",
+                        InlineJson.members(host, oneof),
+                        value,
+                        J.lambda("x$", J.raw("@E0.toBuilder().jsonExtras(x$).build()", value))))
+                .build());
+      }
+    }
+    return method.body(J.ret("null")).build();
   }
 }

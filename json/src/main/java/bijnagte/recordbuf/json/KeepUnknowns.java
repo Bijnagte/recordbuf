@@ -142,7 +142,17 @@ final class KeepUnknowns extends SimpleModule {
     RecordPath path = RecordPath.root();
     Reading reading = innermost;
     TokenStreamContext c = at;
-    while (c != null && !c.inRoot()) {
+    while (c != null) {
+      if (c.inRoot()) {
+        if (reading == null) {
+          break;
+        }
+        // An inline member of a oneof is read from a tree of its own, once its parent is complete.
+        // Its properties are the parent's, so the path goes on from the object around that.
+        c = reading.object().getParent();
+        reading = reading.outer();
+        continue;
+      }
       TokenStreamContext owner = c.getParent();
       if (reading != null && same(c, reading.object())) {
         path = path.under(c.currentName());
@@ -214,8 +224,16 @@ final class KeepUnknowns extends SimpleModule {
 
     private final ValueSerializer<Object> record;
 
+    /** Whether the record is an inline member of a oneof, whose place is known. */
+    private final boolean inline;
+
     RecordSerializer(ValueSerializer<Object> record) {
+      this(record, false);
+    }
+
+    private RecordSerializer(ValueSerializer<Object> record, boolean inline) {
       this.record = record;
+      this.inline = inline;
     }
 
     @Override
@@ -228,7 +246,9 @@ final class KeepUnknowns extends SimpleModule {
     public ValueSerializer<?> createContextual(
         SerializationContext ctxt, @Nullable BeanProperty property) {
       ValueSerializer<?> contextual = ctxt.handleSecondaryContextualization(record, property);
-      return new RecordSerializer((ValueSerializer<Object>) contextual);
+      return new RecordSerializer(
+          (ValueSerializer<Object>) contextual,
+          property != null && property.getAnnotation(InlineOneof.Fields.class) != null);
     }
 
     @Override
@@ -236,10 +256,14 @@ final class KeepUnknowns extends SimpleModule {
       return record.handledType();
     }
 
-    /** Without the unknown values, whose place in the outer object is the app's to say. */
+    /**
+     * Without the unknown values when the app unwraps the record, because their place in the outer
+     * object is the app's to say.
+     */
     @Override
     public ValueSerializer<Object> unwrappingSerializer(NameTransformer transformer) {
-      return record.unwrappingSerializer(transformer);
+      ValueSerializer<Object> unwrapping = record.unwrappingSerializer(transformer);
+      return inline ? new InlineSerializer(record, unwrapping) : unwrapping;
     }
 
     /** Without the unknown values, as {@link #unwrappingSerializer}. */
@@ -261,11 +285,22 @@ final class KeepUnknowns extends SimpleModule {
         record.serialize(value, gen, ctxt);
         return;
       }
+      gen.writeStartObject(value);
+      writeProperties(record, value, unknown, gen, ctxt);
+      gen.writeEndObject();
+    }
+
+    /** Writes the properties of a record, with {@code unknown} in their place. */
+    static void writeProperties(
+        ValueSerializer<Object> record,
+        Object value,
+        Map<String, Object> unknown,
+        JsonGenerator gen,
+        SerializationContext ctxt) {
       TokenBuffer known = new TokenBuffer(ctxt, false);
       record.serialize(value, known, ctxt);
       try (JsonParser p = known.asParser()) {
         p.nextToken();
-        gen.writeStartObject(value);
         while (p.nextToken() == JsonToken.PROPERTY_NAME) {
           String name = p.currentName();
           p.nextToken();
@@ -282,7 +317,6 @@ final class KeepUnknowns extends SimpleModule {
           gen.writeName(name);
           write(replacement, null, gen);
         });
-        gen.writeEndObject();
       }
     }
 
@@ -348,6 +382,33 @@ final class KeepUnknowns extends SimpleModule {
         gen.writeNumber(number);
       } else {
         gen.writeString(unknown.value().toString());
+      }
+    }
+  }
+
+  /** Writes an inline member of a oneof into the object of its parent. */
+  private static final class InlineSerializer extends ValueSerializer<Object> {
+
+    private final ValueSerializer<Object> record;
+    private final ValueSerializer<Object> unwrapping;
+
+    InlineSerializer(ValueSerializer<Object> record, ValueSerializer<Object> unwrapping) {
+      this.record = record;
+      this.unwrapping = unwrapping;
+    }
+
+    @Override
+    public boolean isUnwrappingSerializer() {
+      return true;
+    }
+
+    @Override
+    public void serialize(Object value, JsonGenerator gen, SerializationContext ctxt) {
+      Map<String, Object> unknown = Unknowns.byJsonProperty((UnknownChecks<?>) value);
+      if (unknown.isEmpty()) {
+        unwrapping.serialize(value, gen, ctxt);
+      } else {
+        RecordSerializer.writeProperties(record, value, unknown, gen, ctxt);
       }
     }
   }

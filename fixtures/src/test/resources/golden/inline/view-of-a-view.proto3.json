@@ -1,0 +1,12 @@
+{
+  "price": "5",
+  "data": {
+    "name": "Rex",
+    "dog": {
+      "breed": "Lab",
+      "size": "SIZE_BIG",
+      "tagNo": "T-7",
+      "chip": "6f1c2a4e-8b3d-4e5f-9a10-112233445566"
+    }
+  }
+}

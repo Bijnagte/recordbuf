@@ -110,6 +110,18 @@ public final class TypeRefs {
 
   public static final TypeRef JSON_ONEOF = TypeRef.of("bijnagte.recordbuf.json.JsonOneof");
 
+  /** Reads a oneof with inline members (:recordbuf-json). */
+  public static final TypeRef INLINE_ONEOF = TypeRef.of("bijnagte.recordbuf.json.InlineOneof");
+
+  public static final TypeRef INLINE_ONEOF_MEMBERS =
+      TypeRef.of("bijnagte.recordbuf.json.InlineOneof.Members");
+
+  public static final TypeRef INLINE_ONEOF_DISCRIMINATOR =
+      TypeRef.of("bijnagte.recordbuf.json.InlineOneof.Discriminator");
+
+  public static final TypeRef INLINE_ONEOF_FIELDS =
+      TypeRef.of("bijnagte.recordbuf.json.InlineOneof.Fields");
+
   /** {@code java.util.Objects}. */
   public static final TypeRef OBJECTS = TypeRef.named("java.util", "Objects");
 

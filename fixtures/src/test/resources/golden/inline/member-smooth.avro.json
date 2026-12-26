@@ -1,0 +1,16 @@
+{
+  "body" : {
+    "bijnagte.recordbuf.fixture.inline.BodyAvro" : {
+      "height" : 150,
+      "unknownFields" : [ ]
+    }
+  },
+  "shoes" : null,
+  "coat" : {
+    "bijnagte.recordbuf.fixture.inline.SmoothAvro" : {
+      "shiny" : true,
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

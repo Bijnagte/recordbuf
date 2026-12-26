@@ -7,6 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import bijnagte.recordbuf.fixture.all.rec.JdkValues;
 import bijnagte.recordbuf.fixture.all.rec.OneofWkt;
 import bijnagte.recordbuf.fixture.all.rec.Wkts;
+import bijnagte.recordbuf.fixture.inline.rec.Listing;
+import bijnagte.recordbuf.fixture.inline.rec.MaybePet;
+import bijnagte.recordbuf.fixture.inline.rec.Pet;
+import bijnagte.recordbuf.fixture.inline.rec.PetData;
+import bijnagte.recordbuf.fixture.inline.rec.PetRecord;
+import bijnagte.recordbuf.fixture.inline.rec.Stable;
 import com.networknt.schema.Schema;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +61,62 @@ class JsonSchemaReadFormsTest {
       })
   void wellKnownTypes(String json) {
     assertAgrees(Wkts.class, json);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"name\":\"Rex\",\"kind\":\"dog\",\"breed\":\"Lab\"}",
+        "{\"kind\":\"dog\"}",
+        "{\"kind\":\"dog\",\"breed\":\"Lab\",\"indoor\":\"yes\"}",
+        "{\"kind\":\"dog\",\"breed\":[]}",
+        "{\"kind\":\"cat\",\"size\":\"SIZE_BIG\"}",
+        "{\"kind\":\"dog\",\"size\":\"huge\"}",
+        "{\"name\":\"Rex\",\"breed\":\"Lab\"}",
+        "{\"name\":\"Rex\",\"breed\":null}",
+        "{\"kind\":null}",
+        "{\"kind\":null,\"breed\":\"Lab\"}",
+        "{\"sku\":\"A-1\"}",
+        "{\"sku\":\"A-1\",\"breed\":\"Lab\"}",
+        "{\"kind\":\"dog\",\"sku\":\"A-1\"}",
+        "{\"kind\":\"dog\",\"sku\":null}",
+        "{\"kind\":\"sku\"}",
+        "{\"kind\":\"fish\",\"scales\":true}",
+        "{\"x\":1}"
+      })
+  void inlineOneofMembers(String json) {
+    assertAgrees(Pet.class, json);
+    assertAgrees(PetData.class, json);
+    assertAgrees(PetRecord.class, json);
+    assertAgrees(MaybePet.class, json);
+    assertAgrees(Listing.class, json);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"kind\":\"bird\"}",
+        "{\"kind\":\"bird\",\"hatched\":\"2026-01-01T00:00:00Z\"}",
+        "{\"kind\":\"text\",\"text\":\"hi\"}",
+        "{\"kind\":\"text\",\"text\":{}}",
+        "{\"kind\":\"ROCK\"}"
+      })
+  void inlineOneofMembersWithARequiredFieldOrTheirOwnName(String json) {
+    assertAgrees(Pet.class, json);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"animal\":\"horse\",\"height\":1,\"coat\":\"curl\",\"radius\":3}",
+        "{\"animal\":\"horse\",\"radius\":3}",
+        "{\"animal\":\"horse\",\"metal\":[]}",
+        "{\"height\":1}",
+        "{\"coat\":\"curl\"}",
+        "{\"animal\":\"dog\",\"radius\":3}"
+      })
+  void inlineOneofMembersThatHaveViewsAndOneofs(String json) {
+    assertAgrees(Stable.class, json);
   }
 
   /** An explicit null is a value of a {@code Value} or {@code Any} member, and no other's. */

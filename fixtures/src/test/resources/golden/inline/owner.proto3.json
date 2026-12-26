@@ -1,0 +1,12 @@
+{
+  "cat": {
+    "indoor": true,
+    "size": "huge"
+  },
+  "boat": {
+    "berths": 4
+  },
+  "comment": {
+    "text": "nested"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "kind" : {
+    "bijnagte.recordbuf.fixture.inline.CatAvro" : {
+      "indoor" : true,
+      "size" : {
+        "string" : "huge"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "home" : {
+    "bijnagte.recordbuf.fixture.inline.BoatAvro" : {
+      "berths" : 4,
+      "unknownFields" : [ ]
+    }
+  },
+  "note" : {
+    "bijnagte.recordbuf.fixture.inline.TextAvro" : {
+      "text" : "nested",
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

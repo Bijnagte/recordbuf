@@ -12,7 +12,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,7 +90,7 @@ class InlineOneofTest {
       };
     }
 
-    @JsonUnwrapped
+    @InlineOneof.Fields
     @JsonProperty("kindFields$")
     @Nullable Object kindFields() {
       return kind instanceof Sku ? null : kind;
@@ -110,7 +109,7 @@ class InlineOneofTest {
         @JsonProperty("sku") @Nullable String sku,
         @JsonAnySetter Map<String, JsonNode> jsonExtras) {
       Kind kind =
-          switch (kindType.select(KIND_MEMBERS, jsonExtras, null, null, null, sku)) {
+          switch (kindType.select(KIND_MEMBERS, jsonExtras, sku)) {
             case 0 -> kindType.read(KIND_MEMBERS, jsonExtras, Dog.class);
             case 1 -> kindType.read(KIND_MEMBERS, jsonExtras, Cat.class);
             case 2 -> kindType.read(KIND_MEMBERS, jsonExtras, Text.class);
