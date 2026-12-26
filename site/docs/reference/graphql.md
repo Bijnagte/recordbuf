@@ -326,7 +326,7 @@ An input root is a message declared as one, or the request type of an rpc in a `
 - **Breaking.** Declaring a message `RECORDBUF_USAGE_INPUT` removes its object type. A regular type that names it then fails generation, so an existing schema changes wherever such a declaration applies.
 - **Same run.** Everything an input root reaches must be generated in the same protoc run, with the GraphQL bridge on. Otherwise generation fails, naming the message and its file, so a schema never refers to an input type it does not define. Every such conflict is reported in one error.
 - **Names.** A nested message joins its outer names, as on the object type (`Order.Line` is `OrderLineInput`). A oneof's input is `<Owner><Oneof>Input` and a map's entry input is `<Owner><Field>EntryInput`. Object and input types share one name space.
-- **Oneofs.** A oneof is one field of type `<Owner><Oneof>Input`, an input object marked `@oneOf` with one nullable field per member. The client sets exactly one member.
+- **Oneofs.** A oneof is one field of type `<Owner><Oneof>Input`, an input object marked `@oneOf` with one nullable field per member. The client sets exactly one member. The JSON style of the oneof makes no difference.
 - **Omitted.** An input has no `ref` edge fields (the raw ids stay) and no federation `@key`. A message with no input fields gets a `_: Boolean` placeholder, which the argument reader drops.
 
 **Nullability.** A client can omit any field that is not required:

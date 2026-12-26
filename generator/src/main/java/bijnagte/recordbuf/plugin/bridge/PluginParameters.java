@@ -250,16 +250,37 @@ public final class PluginParameters {
   }
 
   /**
+   * Whether the run has {@code feature} on: its parameter, else its default.
+   *
+   * @throws IllegalStateException when the parameter's value is not an on/off value
+   */
+  public boolean flag(Feature feature) {
+    return flag(feature.parameterKey(), feature.defaultEnabled());
+  }
+
+  /**
    * Whether {@code feature} is on for {@code file}: the file's explicit option, else the feature's
    * parameter, else the feature's default. The parameter is read even when the file option decides,
    * so a malformed value always fails.
    *
+   * <p>A file that asks for a feature that {@linkplain Feature#needsJackson() needs Jackson} is not
+   * heard when {@link #jacksonOffByRun the run turned Jackson off} for it: a run that wants no JSON
+   * code can then use a {@code .proto} it does not own. Only the parameter counts.
+   *
    * @throws IllegalStateException when the parameter's value is not an on/off value
    */
   public boolean enabled(Feature feature, ProtoFile file) {
-    boolean flag = flag(feature.parameterKey(), feature.defaultEnabled());
+    boolean flag = flag(feature);
     Boolean explicit = file.featureOption(feature);
-    return explicit != null ? explicit : flag;
+    if (explicit == null || (explicit && feature.needsJackson() && jacksonOffByRun(file))) {
+      return flag;
+    }
+    return explicit;
+  }
+
+  /** Whether {@code file} has Jackson off because of the run's setting and not its own option. */
+  public boolean jacksonOffByRun(ProtoFile file) {
+    return file.featureOption(Feature.JACKSON) == null && !flag(Feature.JACKSON);
   }
 
   /** The parameter keys the plugin does not read, in the order they appear. */

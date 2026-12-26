@@ -79,12 +79,22 @@ public final class JsonOneof {
     @Override
     public @Nullable String deserialize(JsonParser p, DeserializationContext ctxt) {
       String name = StringDeserializer.instance.deserialize(p, ctxt);
-      return name != null
-              && !members.contains(name)
-              && KeepUnknowns.keepMember(p, ctxt, property, name, members)
-          ? KEPT
-          : name;
+      return kept(p, ctxt, property, name, members);
     }
+  }
+
+  /** The name of a member as {@link #select} takes it: marked when only the mapper keeps it. */
+  static @Nullable String kept(
+      JsonParser p,
+      DeserializationContext ctxt,
+      @Nullable BeanProperty property,
+      @Nullable String name,
+      List<String> members) {
+    return name != null
+            && !members.contains(name)
+            && KeepUnknowns.keepMember(p, ctxt, property, name, members)
+        ? KEPT
+        : name;
   }
 
   /**

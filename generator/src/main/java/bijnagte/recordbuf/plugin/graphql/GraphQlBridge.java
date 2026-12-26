@@ -25,7 +25,8 @@ import java.util.TreeSet;
  * {@link BridgeContext#enabled}; the default is off because the generated wiring references
  * graphql-java. GraphQL requires the Jackson surface: leaf rendering and {@code json_name}, dynamic
  * well-known types all come from it, so an enabled file with {@code recordbuf.jackson = false}
- * fails generation.
+ * fails generation, and so does a run that asks for GraphQL with {@code jackson=off}. When the run
+ * only turns Jackson off, a file's own {@code recordbuf.graphql} has no effect.
  *
  * <p>The schema is written to {@code graphql/<java package path>/<FileStem>.graphqls}, away from
  * the Java sources, so a build can package {@code **}{@code /*.graphqls} as classpath resources.
@@ -51,6 +52,14 @@ public final class GraphQlBridge implements FormatBridge {
     FileTable table = ctx.table();
     Formatter formatter = ctx.formatter();
     if (!file.jackson()) {
+      if (ctx.params().jacksonOffByRun(file)) {
+        throw new IllegalStateException(
+            "GraphQL is enabled for "
+                + file.fileName()
+                + " by the graphql=on setting of the run, but the run also sets jackson=off; GraphQL"
+                + " needs the Jackson surface, so drop one of the two settings, or set"
+                + " recordbuf.jackson = true or recordbuf.graphql = false in the file");
+      }
       throw new IllegalStateException(
           "GraphQL is enabled for "
               + file.fileName()

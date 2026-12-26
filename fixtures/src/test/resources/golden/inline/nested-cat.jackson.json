@@ -1,0 +1,8 @@
+{
+  "name" : "Rex",
+  "kind" : "cat",
+  "cat" : {
+    "indoor" : true,
+    "size" : "huge"
+  }
+}

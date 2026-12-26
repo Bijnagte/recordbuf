@@ -71,6 +71,15 @@ An identity oneof's component is `@JsonIgnore` instead of `@JsonUnwrapped` (each
 - **Rename only the discriminator's Java method.** The collision is on the *property name*, not the accessor name; the `@JsonProperty("<oneof>")` still collided.
 - **Polymorphic deserialization** (the `@JsonTypeInfo`/`@JsonSubTypes`/`@JsonTypeName` idiom — the Baeldung approach). It is the standard pattern, but it fights the **flat** layout: the discriminator key would have to double as a *type id*, and the members are records (not subtypes of a shared base), so it needs per-member `@JsonTypeName` wiring and — more fundamentally — changes the flat shape to a type-id-driven one. The flat `@JsonUnwrapped` surface is the design; this idiom does not fit it.
 
+## Inline members
+
+`(recordbuf.json_oneof_style)` puts the fields of a message member beside the discriminator. The same rules hold for the component, which is hidden under its `$` name. What Jackson adds:
+
+- **The creator reads the member.** It takes the unknown properties as an any-setter parameter, and its discriminator parameter is an `InlineOneof`, whose deserializer also answers for an absent or null property and so always has the `DeserializationContext`. That is what lets the creator read the member with the caller's mapper. A class-level deserializer cannot do this: there is no public way to get the default one with the mapper's modules applied.
+- **Members are no creator parameters.** Two may share a name with another type, and a member may have a field of its own name (`{"kind":"text","text":"hi"}`).
+- **One unwrapped getter of type `Object`.** Since Jackson 3.2, two `@JsonUnwrapped` properties that share a name fail when the serializer is built. The check cannot see behind `Object`.
+- **An exception from a creator keeps its path** when it is a Jackson one, so an error in a member already has the path the client sent.
+
 ## How to apply
 
 - When a flattened oneof's discriminator uses the same name as the oneof (the default), the `@JsonUnwrapped` component **must** carry a distinct internal `@JsonProperty` — renaming the Java method alone will not clear a Jackson model-property collision.

@@ -11,7 +11,7 @@ class GeneratorSettingsTest {
 
   private static GeneratorSettings unset(List<String> options) {
     return new GeneratorSettings(
-        null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
         options);
   }
 
@@ -24,8 +24,8 @@ class GeneratorSettingsTest {
   void eachTypedSettingBecomesItsFlag() {
     GeneratorSettings settings =
         new GeneratorSettings(
-            true, false, "native", true, "a+b", true, true, "2020-12", true, true, ".rec", "both",
-            null, null, List.of());
+            true, false, "native", true, "a+b", true, false, true, "2020-12", true, true, ".rec",
+            "both", null, null, List.of());
     assertEquals(
         List.of(
             "--avro=true",
@@ -34,6 +34,7 @@ class GeneratorSettingsTest {
             "--graphql=true",
             "--graphql-plain-types=a+b",
             "--grpc=true",
+            "--jackson=false",
             "--jsonschema=true",
             "--jsonschema-version=2020-12",
             "--micronaut-serde=true",
@@ -47,8 +48,8 @@ class GeneratorSettingsTest {
   void modeValuesAreCaseInsensitiveAndNormalizedToLowerCase() {
     GeneratorSettings settings =
         new GeneratorSettings(
-            null, null, "NATIVE", null, null, null, null, null, null, null, null, "BOTH", null,
-            null, List.of());
+            null, null, "NATIVE", null, null, null, null, null, null, null, null, null, "BOTH",
+            null, null, List.of());
     assertEquals(List.of("--avro-mode=native", "--proto-mode=both"), settings.flags());
   }
 
@@ -56,6 +57,7 @@ class GeneratorSettingsTest {
   void anInvalidProtoModeNamesTheAllowedValues() {
     GeneratorSettings settings =
         new GeneratorSettings(
+            null,
             null,
             null,
             null,
@@ -81,7 +83,7 @@ class GeneratorSettingsTest {
     GeneratorSettings settings =
         new GeneratorSettings(
             null, null, "both", null, null, null, null, null, null, null, null, null, null, null,
-            List.of());
+            null, List.of());
     IllegalArgumentException e = assertThrows(IllegalArgumentException.class, settings::flags);
     assertTrue(String.valueOf(e.getMessage()).contains("avroMode"), e.getMessage());
     assertTrue(String.valueOf(e.getMessage()).contains("direct or native"), e.getMessage());
@@ -105,6 +107,7 @@ class GeneratorSettingsTest {
     GeneratorSettings settings =
         new GeneratorSettings(
             true,
+            null,
             null,
             null,
             null,

@@ -52,6 +52,7 @@ class FeatureToggleTest {
                 RecordbufOptions.avro,
                 value ? AvroControl.RECORDBUF_AVRO_ON : AvroControl.RECORDBUF_AVRO_OFF);
         case AVRO_LOGICAL_TYPES -> options.setExtension(RecordbufOptions.avroLogicalTypes, value);
+        case JACKSON -> options.setExtension(RecordbufOptions.jackson, value);
         case GRAPHQL -> options.setExtension(RecordbufOptions.graphql, value);
         case JSON_SCHEMA -> options.setExtension(RecordbufOptions.jsonSchema, value);
         case GRPC -> options.setExtension(RecordbufOptions.grpc, value);
@@ -72,6 +73,7 @@ class FeatureToggleTest {
   void parameterKeysAndDefaultsAreFixed() {
     assertEquals("avro", Feature.AVRO.parameterKey());
     assertEquals("avro_logical_types", Feature.AVRO_LOGICAL_TYPES.parameterKey());
+    assertEquals("jackson", Feature.JACKSON.parameterKey());
     assertEquals("graphql", Feature.GRAPHQL.parameterKey());
     assertEquals("jsonschema", Feature.JSON_SCHEMA.parameterKey());
     assertEquals("grpc", Feature.GRPC.parameterKey());
@@ -83,7 +85,9 @@ class FeatureToggleTest {
         onByDefault.add(feature);
       }
     }
-    assertEquals(EnumSet.of(Feature.AVRO, Feature.AVRO_LOGICAL_TYPES, Feature.GRPC), onByDefault);
+    assertEquals(
+        EnumSet.of(Feature.AVRO, Feature.AVRO_LOGICAL_TYPES, Feature.JACKSON, Feature.GRPC),
+        onByDefault);
   }
 
   @ParameterizedTest
@@ -143,12 +147,35 @@ class FeatureToggleTest {
   @ParameterizedTest
   @EnumSource(Feature.class)
   void aMalformedFlagFailsEvenWhenTheFileOptionDecides(Feature feature) {
-    BridgeContext ctx = BridgeContext.parse(feature.parameterKey() + "=maybe");
+    String parameter = feature.parameterKey() + "=maybe";
     for (ProtoFile file : new ProtoFile[] {fileWithoutOptions(), fileWith(feature, true)}) {
       IllegalStateException e =
-          assertThrows(IllegalStateException.class, () -> ctx.enabled(feature, file));
+          assertThrows(
+              IllegalStateException.class,
+              () -> BridgeContext.parse(parameter).enabled(feature, file));
       String message = Objects.requireNonNull(e.getMessage());
       assertTrue(message.contains(feature.parameterKey()) && message.contains("maybe"), message);
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(Feature.class)
+  void aRunWithoutJacksonIgnoresAFileThatAsksForAFeatureThatNeedsIt(Feature feature) {
+    ProtoFile asks = fileWith(feature, true);
+    String key = feature.parameterKey();
+    assertEquals(
+        !feature.needsJackson(), BridgeContext.parse("jackson=off").enabled(feature, asks));
+    // The run's own setting still counts, and so does a file that says no.
+    assertTrue(BridgeContext.parse("jackson=off," + key + "=on").enabled(feature, asks));
+    assertFalse(
+        BridgeContext.parse("jackson=off," + key + "=on")
+            .enabled(feature, fileWith(feature, false)));
+    for (boolean jackson : new boolean[] {true, false}) {
+      ProtoFile decides =
+          ProtoFile.builder()
+              .featureOptions(Map.of(Feature.JACKSON, jackson, Feature.JSON_SCHEMA, true))
+              .build();
+      assertTrue(BridgeContext.parse("jackson=off").enabled(Feature.JSON_SCHEMA, decides));
     }
   }
 

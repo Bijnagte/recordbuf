@@ -1,0 +1,19 @@
+{
+  "id" : "1",
+  "data" : {
+    "bijnagte.recordbuf.fixture.inline.PetDataAvro" : {
+      "name" : "Tom",
+      "kind" : {
+        "bijnagte.recordbuf.fixture.inline.CatAvro" : {
+          "indoor" : true,
+          "size" : {
+            "string" : "huge"
+          },
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

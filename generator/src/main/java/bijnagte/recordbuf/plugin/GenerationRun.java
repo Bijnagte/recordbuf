@@ -23,6 +23,7 @@ import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
+import bijnagte.recordbuf.plugin.model.InlineOneofs;
 import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.JavaTypeNames;
@@ -75,7 +76,7 @@ final class GenerationRun {
     // Resolving the modes here validates their values before any file is written.
     this.protoMode = params.protoMode();
     this.avroMode = params.avroMode();
-    this.table = new FileTable(params.effectivePackageSuffix());
+    this.table = new FileTable(params.effectivePackageSuffix(), params.flag(Feature.JACKSON));
     // An explicit empty package_suffix in native/both is only safe when every generated file
     // nests its protobuf-java classes under an outer class (java_multiple_files unset): with
     // java_multiple_files the record and the reference share one top-level class name in one
@@ -137,6 +138,10 @@ final class GenerationRun {
         (fileName, plain) -> identityModels.put(fileName, identityCases.apply(plain)));
     Views views =
         Views.of(table, identityModels, new ViewNaming(params.viewPrefix(), params.viewSuffix()));
+    // Under the Serde shape these oneofs have no JSON, so nothing in it can clash.
+    if (!params.flag(Feature.MICRONAUT_SERDE)) {
+      InlineOneofs.check(plainModels.values().stream().filter(ProtoFile::jackson).toList(), table);
+    }
     this.models = new LinkedHashMap<>();
     identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
     table.setGenerated(models);
@@ -145,7 +150,7 @@ final class GenerationRun {
             table,
             plainModels,
             InputTypes.Format.GRAPHQL,
-            file -> params.enabled(Feature.GRAPHQL, file));
+            file -> params.enabled(Feature.GRAPHQL, file) && file.jackson());
     InputTypes jsonSchemaInputs =
         InputTypes.of(
             table,

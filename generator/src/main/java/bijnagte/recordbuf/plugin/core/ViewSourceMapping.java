@@ -258,9 +258,10 @@ public final class ViewSourceMapping {
   /**
    * A flat setter on the composite's builder for each leaf of the view {@code f} flattens (R13): it
    * sets the leaf on that view's sub-builder through the view builder's own setter of the same
-   * name, which for a leaf of a nested view is itself a flat setter (R31).
+   * name, which for a leaf of a nested view is itself a flat setter (R31). The unknown properties
+   * are the composite's, so setting one of the {@code inline} oneofs forgets what they said of it.
    */
-  static List<Method> leafSetters(Field f, TypeRef builderType) {
+  static List<Method> leafSetters(Field f, List<Oneof> inline, TypeRef builderType) {
     FlattenedView flattened = Objects.requireNonNull(f.flattened(), f.name());
     List<Method> out = new ArrayList<>();
     for (BuilderLeaf builderLeaf : builderLeaves(flattened.view())) {
@@ -276,7 +277,12 @@ public final class ViewSourceMapping {
               .public_()
               .returns(builderType)
               .param(leaf)
-              .body(J.expr("@N0().@N1(@N1)", ViewNames.subBuilder(f), leaf.name()), J.ret("this"));
+              .body(J.expr("@N0().@N1(@N1)", ViewNames.subBuilder(f), leaf.name()));
+      inline.stream()
+          .filter(oneof -> oneof.componentName().equals(leaf.name()))
+          .map(InlineJson::forget)
+          .forEach(setter::body);
+      setter.body(J.ret("this"));
       if (builderLeaf.deprecated()) {
         setter.annotation(Annotation.DEPRECATED);
       }

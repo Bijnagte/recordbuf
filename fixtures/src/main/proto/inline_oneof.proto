@@ -1,0 +1,233 @@
+// Oneofs whose message members are inline in JSON: their fields are beside the discriminator.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.inline;
+
+import "google/protobuf/timestamp.proto";
+import "identity_far.proto";
+import "recordbuf_options.proto";
+
+option java_package = "bijnagte.recordbuf.fixture.inline";
+option java_multiple_files = true;
+
+enum Size {
+  SIZE_UNSET = 0;
+  SIZE_SMALL = 1;
+  SIZE_BIG = 2;
+}
+
+message Dog {
+  string breed = 1;
+  Size size = 2;
+  // Renamed, and still read by its own name.
+  string tag_no = 3 [(.recordbuf.json_name) = "tag"];
+  optional string chip = 4 [(.recordbuf.java_type) = "java.util.UUID"];
+}
+
+// Its size has another type than a dog's.
+message Cat {
+  bool indoor = 1;
+  optional string size = 2;
+}
+
+// Its field has the name of the member.
+message Text {
+  string text = 1;
+}
+
+message Bird {
+  google.protobuf.Timestamp hatched = 1 [(.recordbuf.constraints) = {not_null: true}];
+}
+
+// No fields at all.
+message Rock {}
+
+message Pet {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string name = 1;
+  oneof kind {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 2;
+    Cat cat = 3;
+    Text text = 4;
+    Bird bird = 5;
+    Rock rock = 6 [(.recordbuf.json_name) = "ROCK"];
+    // Of another package, so the case is a wrapper record.
+    identityfar.Far far = 7;
+    string sku = 8;
+    Size only_size = 9;
+  }
+}
+
+// The same message in the nested style.
+message NestedPet {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+    Text text = 4;
+    Bird bird = 5;
+    Rock rock = 6 [(.recordbuf.json_name) = "ROCK"];
+    identityfar.Far far = 7;
+    string sku = 8;
+    Size only_size = 9;
+  }
+}
+
+message Kennel {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  repeated Pet pets = 1;
+  map<string, Pet> by_name = 2;
+}
+
+message House {
+  string street = 1;
+}
+
+message Boat {
+  int32 berths = 1;
+}
+
+// Two inline oneofs, one with another discriminator, beside one in the nested style.
+message Owner {
+  oneof kind {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 1;
+    Cat cat = 2;
+  }
+  oneof home {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    option (.recordbuf.json_oneof) = "homeType";
+    House house = 3;
+    Boat boat = 4;
+  }
+  oneof note {
+    string memo = 5;
+    Text comment = 6;
+  }
+}
+
+// Both cases are wrapper records.
+message Faraway {
+  oneof place {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    identityfar.Far far = 1;
+    string remark = 2;
+  }
+}
+
+// A view with an inline oneof, flattened required, nullable and through another view.
+message PetData {
+  option (.recordbuf.view) = {};
+  string name = 1;
+  oneof kind {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 2;
+    Cat cat = 3;
+    string sku = 4;
+  }
+}
+
+message PetRecord {
+  string id = 1;
+  PetData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message MaybePet {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string id = 1;
+  PetData data = 2 [(.recordbuf.flatten) = {nullable: true}];
+}
+
+message Offer {
+  option (.recordbuf.view) = {};
+  int64 price = 1;
+  PetData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message Listing {
+  string id = 1;
+  Offer offer = 2 [(.recordbuf.flatten) = {}];
+}
+
+message Body {
+  option (.recordbuf.view) = {};
+  int32 height = 1;
+}
+
+message Shoes {
+  option (.recordbuf.view) = {};
+  string metal = 1;
+}
+
+message Curl {
+  int32 radius = 1;
+}
+
+message Smooth {
+  bool shiny = 1;
+}
+
+// An inline member that flattens views and has an inline oneof itself.
+message Horse {
+  Body body = 1 [(.recordbuf.flatten) = {}];
+  Shoes shoes = 2 [(.recordbuf.flatten) = {nullable: true}];
+  oneof coat {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Curl curl = 3;
+    Smooth smooth = 4;
+  }
+}
+
+message Stable {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string label = 1;
+  oneof animal {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Horse horse = 2;
+    Dog dog = 3;
+  }
+}
+
+// A flattened view with an inline oneof beside one whose oneof is nested.
+message Payment {
+  option (.recordbuf.view) = {};
+  oneof method {
+    Text card = 1;
+    string iban = 2;
+  }
+}
+
+message Sale {
+  PetData data = 1 [(.recordbuf.flatten) = {}];
+  Payment payment = 2 [(.recordbuf.flatten) = {}];
+}
+
+// Names that a record uses itself: a hidden component, the carriers, an accessor and a getter.
+message Blob {
+  string data = 1;
+  string carrier = 2 [(.recordbuf.json_name) = "unknownFields"];
+  string user = 3;
+}
+
+message Names {
+  PetData data = 1 [(.recordbuf.flatten) = {}];
+  oneof unknown {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Blob get_user = 2;
+    Boat boat = 3;
+  }
+}
+
+// A oneof with the name that another's method would have.
+message SimilarNames {
+  oneof home {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    House house = 1;
+    Boat boat = 2;
+  }
+  oneof home_fields {
+    string y = 3;
+  }
+}

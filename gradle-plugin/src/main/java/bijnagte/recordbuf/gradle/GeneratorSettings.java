@@ -38,6 +38,12 @@ public interface GeneratorSettings {
   /** gRPC stubs for files that declare a service ({@code --grpc}). */
   Property<Boolean> getGrpc();
 
+  /**
+   * The Jackson code of the records and enums ({@code --jackson}), on by default. A file's {@code
+   * recordbuf.jackson} option overrides it.
+   */
+  Property<Boolean> getJackson();
+
   /** The JSON Schema bridge: {@code .schema.json} files ({@code --jsonschema}). */
   Property<Boolean> getJsonSchema();
 

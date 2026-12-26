@@ -38,6 +38,8 @@ import org.jspecify.annotations.Nullable;
  *     Jackson surface
  * @param javaAnnotations the {@code recordbuf.oneof_java_annotation} values converted, in
  *     declaration order (never {@code null}); the sealed interface carries them
+ * @param inline the members whose fields are beside the discriminator in JSON, or {@code null} when
+ *     every member has a property of its own
  */
 @RecordBuilder
 public record Oneof(
@@ -48,7 +50,8 @@ public record Oneof(
     List<Field> members,
     @Nullable String jsonOneof,
     List<String> identityMembers,
-    List<JavaAnnotation> javaAnnotations) {
+    List<JavaAnnotation> javaAnnotations,
+    @Nullable InlineMembers inline) {
   /**
    * Returns a new {@code OneofBuilder} for {@code Oneof}; set each component on it, then call
    * {@code build()}.
@@ -75,6 +78,11 @@ public record Oneof(
    */
   public boolean isIdentity(Field member) {
     return identityMembers.contains(member.name());
+  }
+
+  /** Whether the fields of {@code member} are beside the discriminator in JSON. */
+  public boolean isInline(Field member) {
+    return inline != null && inline.properties().containsKey(member.name());
   }
 
   /**

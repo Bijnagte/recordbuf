@@ -54,9 +54,8 @@ public final class ModelLoader {
   // the writers HTML-escape at emit time, so the model stores the user's raw text. Empty by
   // default so the nested load* helpers (which read it) never dereference null.
   private Map<List<Integer>, String> commentPaths = Map.of();
-  // Per-file Jackson toggle, ON by default. An absent recordbuf.jackson enables the Jackson JSON
-  // surface; only an explicit false opts this file out. A per-field or oneof Jackson knob on an
-  // opted-out file fails loud.
+  // Whether the file gets the Jackson code: recordbuf.jackson, else the run's jackson setting, else
+  // on. With it off, the file's json_name and json_oneof options have no effect.
   private boolean jacksonEnabled = true;
   // The name of the file being loaded, for error messages. Set by load().
   private String fileName = "";
@@ -87,8 +86,7 @@ public final class ModelLoader {
     // attach its target's comment. The file-level location (path []) is never looked up.
     this.commentPaths = indexComments(fdp);
     this.fileName = fdp.getName();
-    Boolean jackson = ProtoOptions.jackson(options);
-    this.jacksonEnabled = jackson == null || jackson;
+    this.jacksonEnabled = table.jackson(options);
     this.carrierAnnotations =
         javaAnnotations(
             CARRIER_JAVA_ANNOTATION,
@@ -322,13 +320,7 @@ public final class ModelLoader {
         continue;
       }
       var od = m.getOneofDecl(oi);
-      String jsonOneof = ProtoOptions.jsonOneof(od.getOptions());
-      if (jsonOneof != null && !jacksonEnabled) {
-        throw new IllegalStateException(
-            "recordbuf.json_oneof is set on oneof \""
-                + od.getName()
-                + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
-      }
+      String jsonOneof = jacksonEnabled ? ProtoOptions.jsonOneof(od.getOptions()) : null;
       String ifaceName = JavaNames.cap(JavaNames.camel(od.getName()));
       requireUsableInterfaceName(m, type, od.getName(), ifaceName);
       TypeRef.Named ifaceRef = type.sub(ifaceName);
@@ -340,6 +332,7 @@ public final class ModelLoader {
               .parentDescriptor(m)
               .members(members)
               .jsonOneof(jsonOneof)
+              .inline(InlineOneofs.members(linked.getOneofs().get(oi), table))
               .javaAnnotations(
                   javaAnnotations(
                       ONEOF_JAVA_ANNOTATION,
@@ -748,15 +741,8 @@ public final class ModelLoader {
               + "\" still sets it. The field is on every surface now; remove the option and, if it"
               + " held a secret, move it to a separate message");
     }
-    // json_name is validated against the file's Jackson toggle; it defaults to the proto3 JSON
-    // mapping (the camelCased field name) when the option is absent.
-    String jsonNameOpt = ProtoOptions.jsonName(f.getOptions());
-    if (!jsonNameOpt.isEmpty() && !jacksonEnabled) {
-      throw new IllegalStateException(
-          "recordbuf.json_name is set on field \""
-              + f.getName()
-              + "\" but the file opts out of the Jackson surface (recordbuf.jackson = false)");
-    }
+    // Without the option the JSON name is the proto3 JSON mapping, the camelCased field name.
+    String jsonNameOpt = jacksonEnabled ? ProtoOptions.jsonName(f.getOptions()) : "";
     // A string field (singular or repeated) may hold a named Java type (recordbuf.java_type). Oneof
     // members take the same path; the oneof's own presence stays on the oneof component.
     String javaType = ProtoOptions.javaType(f.getOptions());
@@ -793,7 +779,8 @@ public final class ModelLoader {
     Ref ref =
         refOption == null
             ? null
-            : relations.resolveRef(owner, f, refOption, resolveType(refOption.type(), protoScope));
+            : relations.resolveRef(
+                owner, f, refOption, resolveType(refOption.type(), protoScope), jacksonEnabled);
     return Field.builder()
         .name(f.getName())
         .javaName(javaName)
@@ -1207,25 +1194,26 @@ public final class ModelLoader {
     if (wkt != null) {
       if (wkt.isDynamic()) {
         // The dynamic WKTs have no native Java type. They resolve only on a Jackson-enabled file,
-        // where the component is the WKT's Jackson node type. With recordbuf.jackson = false,
-        // generation fails. Any resolves like the rest of the family, as a JsonNode carrying
-        // {typeUrl, value}.
+        // where the component is the WKT's Jackson node type. With Jackson off, by the file or by
+        // the run, generation fails. Any resolves like the rest of the family, as a JsonNode
+        // carrying {typeUrl, value}.
         // NullValue is not supported: it is a zero-arity enum whose node would always be JSON null.
         if (wkt == WellKnownType.NULL_VALUE) {
           throw new IllegalStateException(
               "well-known type "
                   + typeUrl
                   + " is not supported"
-                  + (jacksonEnabled
-                      ? ""
-                      : " (and the file opts out of the Jackson surface with recordbuf.jackson = false)"));
+                  + (jacksonEnabled ? "" : " (and the file has Jackson off)"));
         }
         if (!jacksonEnabled) {
           throw new IllegalStateException(
               "well-known type "
                   + typeUrl
-                  + " has no native Java type and the file opts out of the Jackson surface; "
-                  + "remove the recordbuf.jackson = false opt-out to use it as a Jackson node");
+                  + " has no native Java type, only a Jackson node, and Jackson is off for "
+                  + fileName
+                  + " (recordbuf.jackson = false in the file, or jackson=off for the run); to use the"
+                  + " type, set recordbuf.jackson = true in the file, which wins over the run's"
+                  + " setting");
         }
         return Objects.requireNonNull(
             wkt.nodeType(), "dynamic WKT " + typeUrl + " has no node type");

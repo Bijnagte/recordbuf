@@ -4,6 +4,8 @@ import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
+import bijnagte.recordbuf.codegen.source.RawExpr;
+import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -12,6 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * The flat Jackson surface of a composite, a message that flattens views (R16, KTD6). Every leaf of
@@ -88,8 +92,9 @@ final class CompositeJsonSourceMapping {
    * null, and the view's constructor reports it. Discriminator method names are allocated in {@code
    * javaNames}.
    */
-  static ViewRead readView(Field f, Set<String> javaNames, boolean micronautSerde) {
-    ViewReader reader = new ViewReader(javaNames, micronautSerde);
+  static ViewRead readView(
+      Field f, TypeRef.Named composite, Set<String> javaNames, boolean micronautSerde) {
+    ViewReader reader = new ViewReader(composite, javaNames, micronautSerde);
     List<Element> statements = new ArrayList<>();
     reader.read(f, statements);
     return new ViewRead(reader.params, reader.methods, statements, reader.passesNull);
@@ -97,28 +102,30 @@ final class CompositeJsonSourceMapping {
 
   /** Accumulates a {@link ViewRead} over one flattened field's view tree. */
   private static final class ViewReader {
+    private final TypeRef.Named composite;
     private final Set<String> javaNames;
     private final boolean micronautSerde;
     private final List<Param> params = new ArrayList<>();
     private final List<Method> methods = new ArrayList<>();
     private boolean passesNull;
 
-    ViewReader(Set<String> javaNames, boolean micronautSerde) {
+    ViewReader(TypeRef.Named composite, Set<String> javaNames, boolean micronautSerde) {
+      this.composite = composite;
       this.javaNames = javaNames;
       this.micronautSerde = micronautSerde;
     }
 
     /**
      * Adds to {@code out} the nullable local named like {@code f} and the statements building the
-     * view it flattens from its parameters; returns the names of those parameters.
+     * view it flattens from its parameters; returns the checks that one of those is there.
      */
-    List<String> read(Field f, List<Element> out) {
+    List<RawExpr> read(Field f, List<Element> out) {
       FlattenedView flattened = Objects.requireNonNull(f.flattened(), f.name());
       Message view = flattened.view();
       String local = f.javaName();
       // Proto names cannot contain '$', so the builder local collides with no parameter.
       String builder = local + "$";
-      List<String> present = new ArrayList<>();
+      List<RawExpr> present = new ArrayList<>();
       List<Element> build = new ArrayList<>();
       // The unguarded set of a nullable leaf and its index in build: when that leaf is a nullable
       // view's only property, the presence check already guards it.
@@ -135,7 +142,7 @@ final class CompositeJsonSourceMapping {
         // Boxed, so a missing property leaves the view absent; a JSON null leaves the view
         // builder's default, which is the proto3 default a primitive's null handling gives.
         params.add(JacksonLeafSurface.nullableJsonParam(leaf, micronautSerde));
-        present.add(n);
+        present.add(J.raw("@N0 != null", n));
         Element set = J.expr("@N0.@N1(@N1)", builder, n);
         if (CodecTraits.isRequired(leaf)) {
           passesNull = true;
@@ -151,13 +158,14 @@ final class CompositeJsonSourceMapping {
             JacksonLeafSurface.flatOneofJson(
                 oneof,
                 view.type(),
+                composite,
                 J.raw("@N0()", oneof.componentName()),
                 true,
                 javaNames,
                 micronautSerde);
         methods.addAll(json.methods());
         params.addAll(json.params());
-        present.addAll(json.paramNames());
+        present.addAll(json.present());
         build.add(J.expr("@N0.@N1(@E2)", builder, oneof.componentName(), json.select()));
       }
       if (flattened.required()) {
@@ -175,18 +183,14 @@ final class CompositeJsonSourceMapping {
           build.set(guardedSetIndex, unguardedSet);
         }
         build.add(J.expr("@N0 = @N1.build()", local, builder));
-        out.add(J.ifThen(presence(present), present.toArray()).body(build).build());
+        out.add(J.ifThen(anyOf(present.size()), present.toArray()).body(build).build());
       }
       return present;
     }
 
-    /** {@code a != null || b != null || ...} over the {@code names} slots. */
-    private static String presence(List<String> names) {
-      List<String> checks = new ArrayList<>();
-      for (int i = 0; i < names.size(); i++) {
-        checks.add("@N" + i + " != null");
-      }
-      return String.join(" || ", checks);
+    /** {@code a || b || ...} over {@code count} slots. */
+    private static String anyOf(int count) {
+      return IntStream.range(0, count).mapToObj(i -> "@E" + i).collect(Collectors.joining(" || "));
     }
   }
 }

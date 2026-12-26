@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param graphqlPlainTypes Java types the GraphQL bridge leaves as {@code String}, joined with
  *     {@code +} ({@code --graphql-plain-types})
  * @param grpc gRPC stubs for files that declare a service ({@code --grpc})
+ * @param jackson the Jackson code of the records and enums ({@code --jackson})
  * @param jsonSchema the JSON Schema bridge ({@code --jsonschema})
  * @param jsonSchemaVersion the JSON Schema specification version ({@code --jsonschema-version})
  * @param micronautSerde Micronaut Serialization surface ({@code --micronaut-serde})
@@ -38,6 +39,7 @@ record GeneratorSettings(
     @Nullable Boolean graphql,
     @Nullable String graphqlPlainTypes,
     @Nullable Boolean grpc,
+    @Nullable Boolean jackson,
     @Nullable Boolean jsonSchema,
     @Nullable String jsonSchemaVersion,
     @Nullable Boolean micronautSerde,
@@ -65,6 +67,7 @@ record GeneratorSettings(
     flag(flags, "--graphql", graphql);
     flag(flags, "--graphql-plain-types", graphqlPlainTypes);
     flag(flags, "--grpc", grpc);
+    flag(flags, "--jackson", jackson);
     flag(flags, "--jsonschema", jsonSchema);
     flag(flags, "--jsonschema-version", jsonSchemaVersion);
     flag(flags, "--micronaut-serde", micronautSerde);

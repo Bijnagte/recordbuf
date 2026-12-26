@@ -1,0 +1,11 @@
+{
+  "kind" : "dog",
+  "homeType" : "house",
+  "note" : "memo",
+  "memo" : "m",
+  "street" : "Main",
+  "breed" : "Lab",
+  "size" : "SIZE_BIG",
+  "tag" : "T-7",
+  "chip" : "6f1c2a4e-8b3d-4e5f-9a10-112233445566"
+}

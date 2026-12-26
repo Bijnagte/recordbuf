@@ -19,7 +19,9 @@ import java.util.Map;
  * <p>Resolution is {@code per-file recordbuf.json_schema option > jsonschema plugin flag > off},
  * via {@link BridgeContext#enabled}. The spec version comes from the {@code jsonschema_version}
  * parameter, defaulting to the newest supported one. The schema describes the Jackson JSON, so an
- * enabled file with {@code recordbuf.jackson = false} fails generation.
+ * enabled file with {@code recordbuf.jackson = false} fails generation, and so does a run that asks
+ * for schemas with {@code jackson=off}. When the run only turns Jackson off, a file's own {@code
+ * recordbuf.json_schema} has no effect.
  *
  * <p>The schema is written to {@code jsonschema/<java package path>/<FileStem>.schema.json}, away
  * from the Java sources, so a build can package {@code **}{@code /*.schema.json} as classpath
@@ -40,6 +42,14 @@ public final class JsonSchemaBridge implements FormatBridge {
   @Override
   public List<CodeGeneratorResponse.File> emit(ProtoFile file, BridgeContext ctx) {
     if (!file.jackson()) {
+      if (ctx.params().jacksonOffByRun(file)) {
+        throw new IllegalStateException(
+            "JSON Schema is enabled for "
+                + file.fileName()
+                + " by the jsonschema=on setting of the run, but the run also sets jackson=off; the"
+                + " schema describes the Jackson JSON, so drop one of the two settings, or set"
+                + " recordbuf.jackson = true or recordbuf.json_schema = false in the file");
+      }
       throw new IllegalStateException(
           "JSON Schema is enabled for "
               + file.fileName()

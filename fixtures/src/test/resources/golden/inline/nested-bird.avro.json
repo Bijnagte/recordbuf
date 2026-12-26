@@ -1,0 +1,12 @@
+{
+  "name" : "Rex",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.inline.BirdAvro" : {
+      "hatched" : {
+        "long" : 1767225600000000
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

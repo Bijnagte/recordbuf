@@ -1,0 +1,12 @@
+{
+  "name" : "Rex",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.inline.RecordbufOneofValue" : {
+      "tag" : 8,
+      "value" : {
+        "string" : "A-1"
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

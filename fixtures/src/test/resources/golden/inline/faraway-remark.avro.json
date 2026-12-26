@@ -1,0 +1,11 @@
+{
+  "place" : {
+    "bijnagte.recordbuf.fixture.inline.RecordbufOneofValue" : {
+      "tag" : 2,
+      "value" : {
+        "string" : "near"
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

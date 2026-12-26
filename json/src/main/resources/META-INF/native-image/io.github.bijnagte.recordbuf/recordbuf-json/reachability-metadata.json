@@ -37,6 +37,15 @@
       ]
     },
     {
+      "type": "bijnagte.recordbuf.json.InlineOneof$Deserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "bijnagte.recordbuf.json.JavaTimeTemporal$DurationIsoDeserializer",
       "methods": [
         {

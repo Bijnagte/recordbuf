@@ -314,33 +314,60 @@ public final class JsonSchemaGenerator {
    * property that names it. So it is one alternative per member, and one with nothing set. A code
    * generator can turn that into a union that the discriminator tells apart. A record writes the
    * discriminator with every member; an input may leave it out.
+   *
+   * <p>The fields of an inline member are beside the discriminator, so its alternative is composed
+   * with the definition of the member, and needs the discriminator in an input too.
    */
   private ArrayNode oneofAlternatives(Oneof oneof) {
     String discriminator = oneof.jsonProperty();
     ArrayNode alternatives = mapper.createArrayNode();
     for (Field set : oneof.members()) {
       ObjectNode alternative = alternatives.addObject();
+      if (oneof.isInline(set)) {
+        // Not a $ref beside the other keywords: code generators ignore those.
+        ArrayNode both = alternative.putArray("allOf");
+        both.add(propertySchema(set, false));
+        alternative = both.addObject();
+      }
       alternative.put("type", "object");
       ObjectNode properties = alternative.putObject("properties");
       properties.putObject(discriminator).put("const", set.jsonName());
-      for (Field member : oneof.members()) {
-        properties.set(member.jsonName(), unset(member));
-      }
-      properties.set(set.jsonName(), propertySchema(set, false));
+      unsetMembers(oneof, properties);
       ArrayNode required = alternative.putArray("required");
-      if (!input) {
+      if (!input || oneof.isInline(set)) {
         required.add(discriminator);
       }
-      required.add(set.jsonName());
+      if (!oneof.isInline(set)) {
+        properties.set(set.jsonName(), propertySchema(set, false));
+        required.add(set.jsonName());
+      }
     }
     ObjectNode none = alternatives.addObject();
     none.put("type", "object");
     ObjectNode properties = none.putObject("properties");
-    properties.set(discriminator, input ? nullOnly() : BooleanNode.FALSE);
-    for (Field member : oneof.members()) {
-      properties.set(member.jsonName(), unset(member));
+    properties.set(discriminator, unset());
+    unsetMembers(oneof, properties);
+    if (oneof.inline() != null) {
+      // Without the discriminator, nothing says whose they are.
+      oneof.inline().properties().values().stream()
+          .flatMap(List::stream)
+          .forEach(name -> properties.set(name, unset()));
     }
     return alternatives;
+  }
+
+  /** Says of each member with a property of its own that it is not set. */
+  private void unsetMembers(Oneof oneof, ObjectNode properties) {
+    for (Field member : oneof.members()) {
+      if (!oneof.isInline(member)) {
+        properties.set(member.jsonName(), unset(member));
+      }
+    }
+  }
+
+  /** The schema of a property that says nothing: a record leaves it out, a client may send null. */
+  private JsonNode unset() {
+    return input ? nullOnly() : BooleanNode.FALSE;
   }
 
   /**

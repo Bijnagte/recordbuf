@@ -64,6 +64,13 @@ final class GeneratorOptions {
   Boolean grpc;
 
   @Option(
+      names = "--jackson",
+      arity = "0..1",
+      fallbackValue = "true",
+      description = "Jackson code of the records and enums (default: on).")
+  Boolean jackson;
+
+  @Option(
       names = "--jsonschema",
       arity = "0..1",
       fallbackValue = "true",
@@ -159,6 +166,7 @@ final class GeneratorOptions {
     flag(parts, "graphql", graphql);
     value(parts, "graphql_plain_types", graphqlPlainTypes);
     flag(parts, "grpc", grpc);
+    flag(parts, "jackson", jackson);
     flag(parts, "jsonschema", jsonschema);
     value(parts, "jsonschema_version", jsonschemaVersion);
     flag(parts, "micronaut_serde", micronautSerde);

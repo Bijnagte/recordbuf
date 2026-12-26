@@ -1,0 +1,13 @@
+{
+  "name" : "Rex",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.inline.CatAvro" : {
+      "indoor" : true,
+      "size" : {
+        "string" : "huge"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

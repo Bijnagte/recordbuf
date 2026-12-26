@@ -234,6 +234,57 @@ back.equals(pet);                // true
 
 Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl localhost:8080/pets`.
 
+## Inline oneof members
+
+By default a set member is a property of its own. Many hand-written JSON APIs have the member's fields beside the
+discriminator instead, and so do TypeScript unions. One option on the oneof gives that shape:
+
+```proto
+oneof kind {
+  option (recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+  Dog dog = 2;
+  Cat cat = 3;
+  string sku = 4;
+}
+```
+
+```jsonc
+// default
+{"name": "Rex", "kind": "dog", "dog": {"breed": "Lab"}}
+// inline
+{"name": "Rex", "kind": "dog", "breed": "Lab"}
+```
+
+A scalar, enum or well-known-type member has no fields to put there, so it keeps its property:
+`{"kind": "sku", "sku": "A-1"}`. Only Jackson JSON and [JSON Schema](../reference/json-schema.md) change. The Java
+types, the protobuf wire, Avro and GraphQL are the same in both styles.
+
+**Which one?** Choose inline to match an API that has this shape, or for the clients that expect it. The default works the
+same for every member, and does not need the discriminator to be read. Choose before you have clients: switching the
+style breaks them, and so does renaming a member, whose name is the value of the discriminator.
+
+**Reading.** The discriminator says which member is set, so a client has to send it:
+
+| JSON | Result |
+|---|---|
+| `{"kind": "dog"}` | a dog with its defaults |
+| `{"kind": "dog", "breed": "Lab", "indoor": true}` | a dog. `indoor` is a cat's, so here it is an unknown property |
+| `{"breed": "Lab"}` | fails: `"kind" is missing, but "breed" is a property of its member "dog"` |
+| `{"kind": "fish", "scales": true}` | fails: `unknown member "fish"` |
+
+A mapper that [keeps unknown values](evolution.md#passing-them-on-in-json) reads the last two as well, with no member
+set.
+
+**In Java** nothing changes, with one thing to know: a member that was read from JSON on its own can hold unknown
+properties. They are left out when it is written inline, as those of a flattened view are.
+
+**Names.** Two members may have a field of the same name, even with another type. A member's field may not have the name of
+another property of the message, such as `name` or `kind`: that fails generation. `json_name` renames a field.
+
+**Where it does not work.** With `micronaut_serde`, or a member whose file has Jackson off, everything generates, but
+reading or writing the message as JSON fails and says why. SmallRye GraphQL builds an input type from the
+record's JSON creator, so it cannot use such a message as an input: give it a request message in the default style.
+
 ## What it does not do
 
 - **Not proto3 JSON.** Numbers stay numbers, oneofs are flat, durations are ISO-8601 and
@@ -246,5 +297,5 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
 
 - [Bindings](../reference/bindings.md#json) for the JSON rules and the module.
 - [JSON Schema bridge](../reference/json-schema.md) for what each proto type and constraint becomes.
-- [Options](../reference/options.md) for `json_name` and `json_oneof`.
+- [Options](../reference/options.md) for `json_name`, `json_oneof` and `json_oneof_style`.
 - [Evolution and compatibility](evolution.md), for what `jsonExtras` does across versions.

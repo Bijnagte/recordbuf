@@ -25,12 +25,12 @@ extend google.protobuf.EnumOptions {
 // `--avro flag > built-in default (on)`. The value is an `AvroControl` enum.
 //
 // (recordbuf.jackson) -- per-file toggle for the Jackson JSON surface.
-// ENABLED BY DEFAULT; this FILE-level option is the opt-OUT (an explicit false): an absent
-// recordbuf.jackson generates the Jackson annotation surface
-// (@JsonProperty wire names, any-getter/any-setter unknown-property retention, flat +
+// ENABLED BY DEFAULT; an explicit true or false on this FILE-level option overrides the `jackson`
+// plugin flag, which sits above the default. A file with it on generates the Jackson annotation
+// surface (@JsonProperty wire names, any-getter/any-setter unknown-property retention, flat +
 // <oneofName> discriminator oneofs, node-typed dynamic WKT fields), and the consuming module
-// must put Jackson on the classpath; only an explicit false generates the byte-identical,
-// dependency-free output.
+// must put Jackson on the classpath; a file with it off gets the dependency-free output, and its
+// json_name and json_oneof options have no effect.
 extend google.protobuf.FileOptions {
     optional recordbuf.AvroControl avro = 50003;
     optional bool jackson = 50004;
@@ -310,7 +310,21 @@ extend google.protobuf.OneofOptions {
     // The value form and the import rules are those of (recordbuf.java_annotation). The oneof's
     // holder component in the record is annotated through (recordbuf.carrier_java_annotation).
     repeated recordbuf.JavaAnnotation oneof_java_annotation = 50022;
+    // (recordbuf.json_oneof_style) -- how the set member looks in Jackson JSON and JSON Schema.
+    // By default a member has a property of its own, beside the discriminator:
+    //   {"name": "Rex", "kind": "dog", "dog": {"breed": "Lab"}}
+    // With RECORDBUF_JSON_ONEOF_STYLE_INLINE the fields of a message member are there instead:
+    //   {"name": "Rex", "kind": "dog", "breed": "Lab"}
+    // A scalar, enum or well-known-type member keeps its property, and the discriminator is then
+    // needed to read a message member. The fields of the members must not have the JSON name of
+    // another property of the message, but two members may share a name. No effect with Jackson
+    // off. The protobuf wire, Avro, GraphQL and the Java types do not change.
+    optional recordbuf.JsonOneofStyle json_oneof_style = 50028;
 };
+enum JsonOneofStyle {
+    RECORDBUF_JSON_ONEOF_STYLE_DEFAULT = 0;
+    RECORDBUF_JSON_ONEOF_STYLE_INLINE = 1;
+}
 // The tri-state for the recordbuf.avro file option. RECORDBUF_AVRO_NONE is the declared-but-neutral
 // state (equivalent to "no per-file option": fall through to the global flag / default).
 // RECORDBUF_AVRO_ON forces generation on for this file; RECORDBUF_AVRO_OFF forces it off.

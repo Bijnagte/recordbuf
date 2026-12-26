@@ -341,16 +341,18 @@ public final class InputTypes {
                 + " is not generated in this request, so no schema defines its input type");
         return false;
       }
-      if (!enabled.test(model(reached.fileName()))) {
+      ProtoFile declaring = model(reached.fileName());
+      if (!enabled.test(declaring)) {
         conflicts.add(
             reached.fqn()
                 + " "
                 + how
                 + " but its file "
                 + reached.fileName()
-                + " has the "
-                + format.label
-                + " bridge off, so no schema defines its input type");
+                + (declaring.jackson()
+                    ? " has the " + format.label + " bridge off"
+                    : " has Jackson off")
+                + ", so no schema defines its input type");
         return false;
       }
       return true;

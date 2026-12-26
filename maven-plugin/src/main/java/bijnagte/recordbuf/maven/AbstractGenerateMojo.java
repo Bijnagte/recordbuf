@@ -123,6 +123,13 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   @Parameter(property = "recordbuf.grpc")
   private @Nullable Boolean grpc;
 
+  /**
+   * The Jackson code of the records and enums ({@code --jackson}), on by default. A file's {@code
+   * recordbuf.jackson} option overrides it.
+   */
+  @Parameter(property = "recordbuf.jackson")
+  private @Nullable Boolean jackson;
+
   /** The JSON Schema bridge ({@code --jsonschema}). */
   @Parameter(property = "recordbuf.jsonSchema")
   private @Nullable Boolean jsonSchema;
@@ -485,6 +492,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
         graphql,
         graphqlPlainTypes,
         grpc,
+        jackson,
         jsonSchema,
         jsonSchemaVersion,
         micronautSerde,

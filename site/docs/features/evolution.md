@@ -153,6 +153,9 @@ On the protobuf wire a new member is an unknown field: the oneof is not set, and
 the discriminator names it, and the read fails, as it does for an unknown enum name. A service that passes
 messages on can [keep both](#passing-them-on-in-json).
 
+With [inline members](json.md#inline-oneof-members), adding a field to one member is safe too: an older reader keeps it
+as an unknown property.
+
 ## Rejecting unknowns in the service that owns the schema
 
 Passing on what it does not know is right for a service in the middle. The service that owns the schema has no
@@ -206,6 +209,8 @@ throws fails the read. The same mapper writes the values back; a mapper without 
 - **An enum field** has its default, and `statusUnrecognized()` has the value, as for a number from protobuf. In a
   list, unknown values are written last.
 - **A oneof** is not set, and `kindUnrecognized()` has the name and the member's JSON. Setting the oneof drops them.
+  With inline members, the member's properties are in `jsonExtras` instead, and so are the fields of a member when the
+  discriminator is missing.
 - **A required enum field** cannot have an unknown value: the read fails, as it does for protobuf.
 
 ```java

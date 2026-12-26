@@ -139,6 +139,109 @@ class GraphQlBridgeTest {
     assertTrue(message.contains(OTHER_FILE), message);
   }
 
+  private static FileDescriptorProto graphqlOn(FileDescriptorProto file) {
+    return file.toBuilder()
+        .setOptions(
+            GraphQlFixtures.file(file.getName(), file.getPackage(), true, null).getOptions())
+        .build();
+  }
+
+  @Test
+  void theFileOptionHasNoEffectWhenTheRunTurnsJacksonOff() {
+    Map<String, String> files = generate("avro=off,jackson=off", graphqlOn(OTHER));
+
+    assertEquals(generate("avro=off,jackson=off", OTHER), files);
+    assertTrue(files.containsKey("other/Badge.java"), files.keySet().toString());
+  }
+
+  @Test
+  void askingForGraphQlAndNoJacksonInTheRunFailsNamingBothSettings() {
+    for (FileDescriptorProto file : List.of(OTHER, graphqlOn(OTHER))) {
+      IllegalStateException e =
+          assertThrows(
+              IllegalStateException.class, () -> generate("avro=off,graphql=on,jackson=off", file));
+
+      String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
+      assertTrue(message.contains("graphql=on"), message);
+      assertTrue(message.contains("jackson=off"), message);
+      assertTrue(message.contains(OTHER_FILE), message);
+    }
+  }
+
+  @Test
+  void aFileThatTurnsGraphQlOffIsFineInARunThatAsksForItWithoutJackson() {
+    FileDescriptorProto optedOut =
+        OTHER.toBuilder()
+            .setOptions(GraphQlFixtures.file(OTHER_FILE, "other", false, null).getOptions())
+            .build();
+
+    Map<String, String> files = generate("avro=off,graphql=on,jackson=off", optedOut);
+
+    assertTrue(files.keySet().stream().noneMatch(n -> n.endsWith(".graphqls")));
+  }
+
+  @Test
+  void aFileThatTurnsJacksonOffItselfStillFailsInARunWithoutJackson() {
+    FileDescriptorProto noJackson =
+        OTHER.toBuilder()
+            .setOptions(GraphQlFixtures.file(OTHER_FILE, "other", true, false).getOptions())
+            .build();
+
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class, () -> generate("avro=off,jackson=off", noJackson));
+
+    String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
+    assertTrue(message.contains("recordbuf.graphql"), message);
+    assertTrue(message.contains("recordbuf.jackson = false"), message);
+  }
+
+  @Test
+  void anRpcRequestFromAnImportedFileIsFineWhenTheRunTurnsJacksonOff() {
+    FileDescriptorProto service =
+        GraphQlFixtures.file("service.proto", "svc", true, null)
+            .addService(
+                ServiceDescriptorProto.newBuilder()
+                    .setName("Badges")
+                    .addMethod(
+                        MethodDescriptorProto.newBuilder()
+                            .setName("Save")
+                            .setInputType(".other.Badge")
+                            .setOutputType(".other.Badge")))
+            .build();
+    CodeGeneratorResponse response =
+        new CodeGenerator()
+            .generate(
+                GraphQlFixtures.request(
+                    "avro=off,jackson=off", List.of("service.proto"), OTHER, service));
+
+    assertEquals(
+        List.of("svc/BadgesGrpc.java"),
+        response.getFileList().stream()
+            .map(CodeGeneratorResponse.File::getName)
+            .filter(n -> n.endsWith("Grpc.java") || n.contains("graphql"))
+            .toList());
+  }
+
+  @Test
+  void anInputTypeInAFileWithoutJacksonFailsSayingSo() {
+    FileDescriptorProto usesBadge =
+        GraphQlFixtures.file("uses.proto", "uses", true, true)
+            .addMessageType(
+                GraphQlFixtures.withUsage(
+                    message("Award", GraphQlFixtures.messageField("badge", 1, ".other.Badge")), 2))
+            .build();
+
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> generate("avro=off,jackson=off", graphqlOn(OTHER), usesBadge));
+
+    String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
+    assertTrue(message.contains("other.Badge"), message);
+    assertTrue(message.contains(OTHER_FILE + " has Jackson off"), message);
+  }
+
   @Test
   void twoFilesMappingToTheSameSchemaAndWiringPathsFailGeneration() {
     FileDescriptorProto first = batch("a/batch.proto");

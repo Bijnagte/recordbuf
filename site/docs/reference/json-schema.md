@@ -16,7 +16,7 @@ One message can have two definitions, named as in the [GraphQL schema](graphql.m
 | Describes | what a record writes: a response | what a client sends: a request |
 | A property that has a default | is `required`: a record always writes it | may be left out |
 | An unset field | is left out | is left out or `null` |
-| The discriminator of a [oneof](#what-the-schema-says) | is there when a member is set | may be left out |
+| The discriminator of a [oneof](#what-the-schema-says) | is there when a member is set | may be left out, except for an inline member |
 
 Everything else is the same in both, the [limits](#constraints) included. A record does not enforce limits when it writes, so a response that breaks one is bad data that the schema lets a client notice.
 
@@ -89,7 +89,7 @@ With the [Gradle plugin](../setup/gradle.md) the files are in the generated reso
 
 - **Always written.** A record writes plain scalars, enums, lists, maps and `not_null` fields every time. It leaves out an unset message, `optional` field, wrapper or `java_type` field.
 - **Open objects.** Objects allow additional properties, because records retain unknown JSON properties and write them back.
-- **Oneofs** are flat: the set member is a property, next to a discriminator property that names it. The schema is a `oneOf` with one alternative per member and one with nothing set, so a code generator can make a union of them.
+- **Oneofs** are flat: the set member is a property, next to a discriminator property that names it. The schema is a `oneOf` with one alternative per member and one with nothing set, so a code generator can make a union of them. An [inline member](../features/json.md#inline-oneof-members) is the discriminator composed with the member's own definition, by `$ref`.
 
 An app can write JSON that differs from the output definition: a mapper that [keeps unknown values](../features/evolution.md#passing-them-on-in-json) can write an enum value or a oneof member the schema does not list, a `JsonFieldMaskFilter` leaves properties out, and `micronaut_serde` replaces the serializers. A read also accepts a little more than an input definition offers, such as an enum's number or a quoted `Int64Value`.
 

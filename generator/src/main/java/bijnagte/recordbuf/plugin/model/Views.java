@@ -250,7 +250,7 @@ public final class Views {
     // --- flatten trees and flat names (R6, R31, R32, R35) ---
 
     private void checkComposite(Located composite) {
-      FlatNames names = new FlatNames(composite.fqn());
+      FlatNames names = new FlatNames(composite.fqn(), composite.file().jackson());
       for (String carrier : ViewNames.CARRIERS) {
         names.accessor(carrier, "the carrier " + carrier);
       }
@@ -392,12 +392,14 @@ public final class Views {
     /** The flat names of one composite, recording a conflict for each name claimed twice. */
     private final class FlatNames {
       private final String composite;
+      private final boolean jackson;
       private final Map<String, String> accessors = new HashMap<>();
       private final Map<String, String> properties = new HashMap<>();
       private final Set<String> reportedPairs = new HashSet<>();
 
-      FlatNames(String composite) {
+      FlatNames(String composite, boolean jackson) {
         this.composite = composite;
+        this.jackson = jackson;
       }
 
       String composite() {
@@ -413,9 +415,14 @@ public final class Views {
         claim(accessors, "accessor", name, owner);
       }
 
-      /** A Jackson JSON property, which is also the GraphQL field name. */
+      /**
+       * A Jackson JSON property, which is also the GraphQL field name. A composite with Jackson off
+       * has neither, so no two of them clash.
+       */
       void property(String name, String owner) {
-        claim(properties, "JSON and GraphQL name", name, owner);
+        if (jackson) {
+          claim(properties, "JSON and GraphQL name", name, owner);
+        }
       }
 
       private void claim(Map<String, String> claimed, String kind, String name, String owner) {

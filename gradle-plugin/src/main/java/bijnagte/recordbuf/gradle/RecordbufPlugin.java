@@ -273,6 +273,7 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
     settings.getGraphql().convention(project.getGraphql());
     settings.getGraphqlPlainTypes().convention(project.getGraphqlPlainTypes());
     settings.getGrpc().convention(project.getGrpc());
+    settings.getJackson().convention(project.getJackson());
     settings.getJsonSchema().convention(project.getJsonSchema());
     settings.getJsonSchemaVersion().convention(project.getJsonSchemaVersion());
     settings.getMicronautSerde().convention(project.getMicronautSerde());
@@ -296,6 +297,7 @@ public abstract class RecordbufPlugin implements Plugin<Project> {
     flags.addAll(flag("--graphql", settings.getGraphql()));
     flags.addAll(flag("--graphql-plain-types", settings.getGraphqlPlainTypes()));
     flags.addAll(flag("--grpc", settings.getGrpc()));
+    flags.addAll(flag("--jackson", settings.getJackson()));
     flags.addAll(flag("--jsonschema", settings.getJsonSchema()));
     flags.addAll(flag("--jsonschema-version", settings.getJsonSchemaVersion()));
     flags.addAll(flag("--micronaut-serde", settings.getMicronautSerde()));

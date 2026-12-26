@@ -208,8 +208,10 @@ final class Unrecognized {
   /**
    * The record's {@code rewriteUnknowns}: a copy with each field that an unrecognized value
    * concerns passed through the rewriter.
+   *
+   * @param inline whether setting a oneof drops unknown properties, so that they are set after it
    */
-  static Method rewrite(Message m, TypeRef.Named recordRef, boolean jackson) {
+  static Method rewrite(Message m, TypeRef.Named recordRef, boolean jackson, boolean inline) {
     List<Element> changes = new ArrayList<>();
     RawExpr unknown = J.raw("rewriter.unknown(unknownFields)");
     boolean hasValues = false;
@@ -270,10 +272,17 @@ final class Unrecognized {
       return method.body(J.ret("this")).build();
     }
     method.body(J.local(recordRef.sub("Builder"), "b$", "toBuilder()"));
-    if (jackson) {
-      method.body(J.expr("b$.jsonExtras(rewriter.extras(jsonExtras))"));
+    if (jackson && inline) {
+      // First all the same: the rewriter takes the JSON of unknown members from them.
+      method.body(J.local(TypeRefs.JSON_NODE_MAP, "x$", "rewriter.extras(jsonExtras)"));
+      changes.forEach(method::body);
+      method.body(J.expr("b$.jsonExtras(x$)"));
+    } else {
+      if (jackson) {
+        method.body(J.expr("b$.jsonExtras(rewriter.extras(jsonExtras))"));
+      }
+      changes.forEach(method::body);
     }
-    changes.forEach(method::body);
     if (hasValues) {
       // Last: setting an enum field or a oneof drops what was kept for it.
       method.body(J.expr("b$.unknownFields(@E0.build())", unknown));

@@ -1,0 +1,10 @@
+{
+  "name" : "Rex",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.inline.TextAvro" : {
+      "text" : "hi",
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

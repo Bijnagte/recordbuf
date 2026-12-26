@@ -1,0 +1,14 @@
+{
+  "label": "north",
+  "horse": {
+    "body": {
+      "height": 170
+    },
+    "shoes": {
+      "metal": "iron"
+    },
+    "curl": {
+      "radius": 3
+    }
+  }
+}
