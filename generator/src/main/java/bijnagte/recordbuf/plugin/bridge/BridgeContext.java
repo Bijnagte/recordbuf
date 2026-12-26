@@ -42,7 +42,7 @@ public record BridgeContext(
     PluginParameters params = PluginParameters.parse(parameter);
     return new BridgeContext(
         params,
-        new FileTable(params.effectivePackageSuffix()),
+        new FileTable(params.effectivePackageSuffix(), params.flag(Feature.JACKSON)),
         Formatter.IDENTITY,
         InputTypes.none(),
         InputTypes.none());

@@ -59,12 +59,6 @@ public final class ProtoOptions {
 
   // --- file options ---
 
-  static @Nullable Boolean jackson(FileOptions o) {
-    return o.hasExtension(RecordbufOptions.jackson)
-        ? o.getExtension(RecordbufOptions.jackson)
-        : null;
-  }
-
   /** The declared {@code carrier_java_annotation} values, in declaration order. */
   static List<recordbuf.JavaAnnotation> carrierJavaAnnotations(FileOptions o) {
     return o.getExtension(RecordbufOptions.carrierJavaAnnotation);

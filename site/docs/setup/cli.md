@@ -41,6 +41,7 @@ Both commands take the same options. The bridge flags are three-valued: leave on
 | `--graphql[=false]` | `graphql` |
 | `--graphql-plain-types <Type+Type>` | `graphql_plain_types` |
 | `--grpc[=false]` | `grpc` |
+| `--jackson[=false]` | `jackson` |
 | `--jsonschema[=false]` | `jsonschema` |
 | `--jsonschema-version <version>` | `jsonschema_version` |
 | `--native-image[=false]` | `native_image` |

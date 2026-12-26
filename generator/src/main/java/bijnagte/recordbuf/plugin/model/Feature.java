@@ -21,6 +21,8 @@ public enum Feature {
    * values.
    */
   AVRO_LOGICAL_TYPES("avro_logical_types", true),
+  /** The Jackson code of the records and enums, which {@link #needsJackson() others} build on. */
+  JACKSON("jackson", true),
   /** The GraphQL bridge. */
   GRAPHQL("graphql", false),
   /** The JSON Schema bridge. */
@@ -62,6 +64,11 @@ public enum Feature {
     return defaultEnabled;
   }
 
+  /** Whether the feature's output works only with the Jackson code of the file's records. */
+  public boolean needsJackson() {
+    return this == GRAPHQL || this == JSON_SCHEMA;
+  }
+
   /**
    * The file's explicit setting of this feature, or {@code null} when the file does not set it. For
    * {@link #AVRO}, {@code RECORDBUF_AVRO_NONE} counts as not set; {@link #NATIVE_IMAGE} and {@link
@@ -71,6 +78,7 @@ public enum Feature {
     return switch (this) {
       case AVRO -> avroOption(options);
       case AVRO_LOGICAL_TYPES -> boolOption(options, RecordbufOptions.avroLogicalTypes);
+      case JACKSON -> boolOption(options, RecordbufOptions.jackson);
       case GRAPHQL -> boolOption(options, RecordbufOptions.graphql);
       case JSON_SCHEMA -> boolOption(options, RecordbufOptions.jsonSchema);
       case GRPC -> boolOption(options, RecordbufOptions.grpc);

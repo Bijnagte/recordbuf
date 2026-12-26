@@ -49,9 +49,15 @@ final class Relations {
    * same view.
    *
    * @param targetFqn the option's type name resolved to a proto FQN by the caller's scope rules
+   * @param jackson whether the file has Jackson on; without it there is no GraphQL type whose
+   *     fields, named by the JSON names, the edge could clash with
    */
   Ref resolveRef(
-      DescriptorProto owner, FieldDescriptorProto field, RefOption option, String targetFqn) {
+      DescriptorProto owner,
+      FieldDescriptorProto field,
+      RefOption option,
+      String targetFqn,
+      boolean jackson) {
     String where = "recordbuf.ref on field \"" + field.getName() + "\"";
     if (option.type().isEmpty()) {
       throw new IllegalStateException(where + " has an empty type; it must name a message");
@@ -157,7 +163,7 @@ final class Relations {
               + "; the id field and the key must have the same record type");
     }
     for (FieldDescriptorProto sibling : owner.getFieldList()) {
-      if (jsonName(sibling).equals(option.edge())) {
+      if (jackson && jsonName(sibling).equals(option.edge())) {
         throw new IllegalStateException(
             where
                 + " names edge \""

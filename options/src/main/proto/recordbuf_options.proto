@@ -25,12 +25,12 @@ extend google.protobuf.EnumOptions {
 // `--avro flag > built-in default (on)`. The value is an `AvroControl` enum.
 //
 // (recordbuf.jackson) -- per-file toggle for the Jackson JSON surface.
-// ENABLED BY DEFAULT; this FILE-level option is the opt-OUT (an explicit false): an absent
-// recordbuf.jackson generates the Jackson annotation surface
-// (@JsonProperty wire names, any-getter/any-setter unknown-property retention, flat +
+// ENABLED BY DEFAULT; an explicit true or false on this FILE-level option overrides the `jackson`
+// plugin flag, which sits above the default. A file with it on generates the Jackson annotation
+// surface (@JsonProperty wire names, any-getter/any-setter unknown-property retention, flat +
 // <oneofName> discriminator oneofs, node-typed dynamic WKT fields), and the consuming module
-// must put Jackson on the classpath; only an explicit false generates the byte-identical,
-// dependency-free output.
+// must put Jackson on the classpath; a file with it off gets the dependency-free output, and its
+// json_name and json_oneof options have no effect.
 extend google.protobuf.FileOptions {
     optional recordbuf.AvroControl avro = 50003;
     optional bool jackson = 50004;

@@ -161,6 +161,41 @@ class JsonSchemaBridgeTest {
   }
 
   @Test
+  void theFileOptionHasNoEffectWhenTheRunTurnsJacksonOff() {
+    Map<String, String> files = generate("avro=off,jackson=off", with(OTHER, true, null));
+
+    assertEquals(generate("avro=off,jackson=off", OTHER), files);
+    assertTrue(files.containsKey("other/Badge.java"), files.keySet().toString());
+  }
+
+  @Test
+  void askingForTheSchemaAndNoJacksonInTheRunFailsNamingBothSettings() {
+    for (FileDescriptorProto file : List.of(OTHER, with(OTHER, true, null))) {
+      IllegalStateException e =
+          assertThrows(
+              IllegalStateException.class,
+              () -> generate("avro=off,jsonschema=on,jackson=off", file));
+
+      String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
+      assertTrue(message.contains("jsonschema=on"), message);
+      assertTrue(message.contains("jackson=off"), message);
+      assertTrue(message.contains(OTHER_FILE), message);
+    }
+  }
+
+  @Test
+  void aFileThatTurnsJacksonOffItselfStillFailsInARunWithoutJackson() {
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> generate("avro=off,jackson=off", with(OTHER, true, false)));
+
+    String message = Objects.requireNonNull(e.getMessage(), "exception message should be set");
+    assertTrue(message.contains("recordbuf.json_schema"), message);
+    assertTrue(message.contains("recordbuf.jackson = false"), message);
+  }
+
+  @Test
   void twoFilesMappingToTheSameSchemaPathFailGeneration() {
     FileDescriptorProto first = batch("a/batch.proto");
     FileDescriptorProto second = batch("b/batch.proto");

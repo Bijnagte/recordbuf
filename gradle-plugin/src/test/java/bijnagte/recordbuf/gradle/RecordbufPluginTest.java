@@ -113,6 +113,7 @@ class RecordbufPluginTest {
     recordbuf.getGraphql().set(true);
     recordbuf.getGraphqlPlainTypes().set("java.util.UUID+java.net.URI");
     recordbuf.getGrpc().set(false);
+    recordbuf.getJackson().set(false);
     recordbuf.getJsonSchema().set(true);
     recordbuf.getJsonSchemaVersion().set("2020-12");
     recordbuf.getMicronautSerde().set(true);
@@ -128,6 +129,7 @@ class RecordbufPluginTest {
             "--graphql=true",
             "--graphql-plain-types=java.util.UUID+java.net.URI",
             "--grpc=false",
+            "--jackson=false",
             "--jsonschema=true",
             "--jsonschema-version=2020-12",
             "--micronaut-serde=true",

@@ -75,7 +75,7 @@ final class GenerationRun {
     // Resolving the modes here validates their values before any file is written.
     this.protoMode = params.protoMode();
     this.avroMode = params.avroMode();
-    this.table = new FileTable(params.effectivePackageSuffix());
+    this.table = new FileTable(params.effectivePackageSuffix(), params.flag(Feature.JACKSON));
     // An explicit empty package_suffix in native/both is only safe when every generated file
     // nests its protobuf-java classes under an outer class (java_multiple_files unset): with
     // java_multiple_files the record and the reference share one top-level class name in one
@@ -145,7 +145,7 @@ final class GenerationRun {
             table,
             plainModels,
             InputTypes.Format.GRAPHQL,
-            file -> params.enabled(Feature.GRAPHQL, file));
+            file -> params.enabled(Feature.GRAPHQL, file) && file.jackson());
     InputTypes jsonSchemaInputs =
         InputTypes.of(
             table,

@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
  * package, then to the file stem).
  *
  * <p>{@code jackson} is the resolved per-file Jackson surface, ON by default. A file without the
- * {@code recordbuf.jackson} option generates the Jackson annotation surface; only an explicit
- * {@code recordbuf.jackson = false} generates the byte-identical, dependency-free output.
+ * {@code recordbuf.jackson} option follows the run's {@code jackson} parameter; with Jackson off
+ * the output has no Jackson code.
  *
  * <p>{@code featureOptions} holds the per-file {@code recordbuf.*} settings of the {@link Feature}s
  * the file sets explicitly; a feature the file leaves out is decided by its plugin parameter, then

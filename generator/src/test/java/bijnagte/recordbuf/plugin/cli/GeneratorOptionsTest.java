@@ -70,6 +70,13 @@ class GeneratorOptionsTest {
   }
 
   @Test
+  void jacksonIsTriState() {
+    assertEquals("jackson=off", parse("--jackson=false").probe().options.toParameter());
+    assertEquals("jackson=on", parse("--jackson").probe().options.toParameter());
+    assertEquals("", parse().probe().options.toParameter());
+  }
+
+  @Test
   void nativeImageIsTriState() {
     assertEquals("native_image=on", parse("--native-image").probe().options.toParameter());
     assertEquals("native_image=off", parse("--native-image=false").probe().options.toParameter());

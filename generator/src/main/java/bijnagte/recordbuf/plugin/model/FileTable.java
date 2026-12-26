@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.model;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.Descriptors.DescriptorValidationException;
 import com.google.protobuf.Descriptors.FileDescriptor;
 import java.util.HashMap;
@@ -34,6 +35,9 @@ public final class FileTable {
 
   private final String packageSuffix;
 
+  /** Whether a file that does not set {@code recordbuf.jackson} gets the Jackson code. */
+  private final boolean jacksonDefault;
+
   public FileTable() {
     this("");
   }
@@ -44,7 +48,23 @@ public final class FileTable {
    * package byte-for-byte unchanged.
    */
   public FileTable(String packageSuffix) {
+    this(packageSuffix, Feature.JACKSON.defaultEnabled());
+  }
+
+  /**
+   * As {@link #FileTable(String)}, with the run's {@code jackson} setting for the files that do not
+   * set {@code recordbuf.jackson}. It is here because every loader of the run, for generated and
+   * imported files alike, has the table.
+   */
+  public FileTable(String packageSuffix, boolean jacksonDefault) {
     this.packageSuffix = (packageSuffix == null) ? "" : packageSuffix;
+    this.jacksonDefault = jacksonDefault;
+  }
+
+  /** Whether the file with these options gets the Jackson code: its own option, else the run's. */
+  boolean jackson(FileOptions options) {
+    Boolean explicit = Feature.JACKSON.fileOption(options);
+    return explicit != null ? explicit : jacksonDefault;
   }
 
   public void addAll(List<FileDescriptorProto> files) {
