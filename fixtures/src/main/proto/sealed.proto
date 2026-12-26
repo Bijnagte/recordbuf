@@ -258,3 +258,54 @@ message StableTwin {
     Dog dog = 3;
   }
 }
+
+message Lab {
+  string favorite_toy = 1;
+}
+
+message Poodle {
+  string haircut = 1;
+}
+
+// A sealed message that is a member of another: a companion that is a hound holds the sealed Hound.
+message Hound {
+  option (.recordbuf.sealed) = {oneof: "breed"};
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  int32 age = 1;
+  oneof breed {
+    Lab lab = 2;
+    Poodle poodle = 3;
+    string mixed = 4;
+  }
+}
+
+message Companion {
+  option (.recordbuf.sealed) = {oneof: "kind"};
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string name = 1;
+  oneof kind {
+    Hound hound = 2;
+    Cat cat = 3;
+  }
+}
+
+message HoundTwin {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  int32 age = 1;
+  oneof breed {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Lab lab = 2;
+    Poodle poodle = 3;
+    string mixed = 4;
+  }
+}
+
+message CompanionTwin {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string name = 1;
+  oneof kind {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    HoundTwin hound = 2;
+    Cat cat = 3;
+  }
+}

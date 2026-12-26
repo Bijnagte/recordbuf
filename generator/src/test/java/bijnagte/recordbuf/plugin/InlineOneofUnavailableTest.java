@@ -106,6 +106,60 @@ class InlineOneofUnavailableTest {
         });
   }
 
+  /** Serde chooses the record of the pet, whose creator then cannot choose that of the dog. */
+  @Test
+  void aSealedMemberUnderMicronautSerde() throws Exception {
+    Map<String, String> files =
+        protos
+            .file(
+                "pet.proto",
+                """
+                package p;
+                option java_multiple_files = true;
+                message Pet { option (recordbuf.sealed) = {oneof: "kind"}; string name = 1;
+                  oneof kind { Dog dog = 2; Cat cat = 3; } }
+                message Dog { option (recordbuf.sealed) = {oneof: "breed"}; int32 age = 1;
+                  oneof breed { Lab lab = 2; string mixed = 3; } }
+                message Lab { string toy = 1; }
+                message Cat { string color = 1; }
+                """)
+            .generate("--micronaut-serde", "--avro=false");
+
+    Map<?, ?> result =
+        ViewSchemas.compileAndRun(
+            files,
+            """
+            package e2e;
+            import java.util.Map;
+            import java.util.TreeMap;
+            import p.*;
+            import tools.jackson.databind.json.JsonMapper;
+            public class Driver {
+              public static Map<String, String> run() throws Exception {
+                JsonMapper m = new JsonMapper();
+                Map<String, String> out = new TreeMap<>();
+                Pet dog = DogPet.builder().dog(LabDog.builder().toy("ball").build()).build();
+                out.put("wire", String.valueOf(Pet.fromBytes(dog.toByteArray()).equals(dog)));
+                out.put("cat", m.writeValueAsString(m.readValue("{\\"kind\\":\\"cat\\",\\"color\\":\\"red\\"}", Pet.class)));
+                out.put("alone", m.writeValueAsString(m.readValue("{\\"breed\\":\\"lab\\",\\"toy\\":\\"x\\"}", Dog.class)));
+                try { out.put("write", m.writeValueAsString(dog)); } catch (Exception e) { out.put("write", "failed: " + e.getMessage()); }
+                try { out.put("read", "" + m.readValue("{\\"kind\\":\\"dog\\",\\"breed\\":\\"lab\\"}", Pet.class)); } catch (Exception e) { out.put("read", "failed: " + e.getMessage()); }
+                return out;
+              }
+            }
+            """);
+
+    assertEquals("true", result.get("wire"));
+    assertEquals("{\"kind\":\"cat\",\"name\":\"\",\"color\":\"red\"}", result.get("cat"));
+    assertEquals("{\"breed\":\"lab\",\"age\":0,\"toy\":\"x\"}", result.get("alone"));
+    for (String json : new String[] {"write", "read"}) {
+      String message = String.valueOf(result.get(json));
+      assertTrue(message.contains("There is no JSON for p.Dog.Breed"), json + ": " + message);
+      assertTrue(message.contains("micronaut_serde"), json + ": " + message);
+    }
+    files.values().forEach(source -> assertFalse(source.contains("using ="), source));
+  }
+
   @Test
   void whenTheFileOfAMemberHasJacksonOff() throws Exception {
     Map<String, String> files =

@@ -11,7 +11,10 @@ import bijnagte.recordbuf.fixture.sealed.rec.DogPet;
 import bijnagte.recordbuf.fixture.sealed.rec.DogPetRecord;
 import bijnagte.recordbuf.fixture.sealed.rec.FarPet;
 import bijnagte.recordbuf.fixture.sealed.rec.HorseStable;
+import bijnagte.recordbuf.fixture.sealed.rec.HoundCompanion;
 import bijnagte.recordbuf.fixture.sealed.rec.Kennel;
+import bijnagte.recordbuf.fixture.sealed.rec.LabHound;
+import bijnagte.recordbuf.fixture.sealed.rec.MixedHound;
 import bijnagte.recordbuf.fixture.sealed.rec.MaybePet;
 import bijnagte.recordbuf.fixture.sealed.rec.OnlySizePet;
 import bijnagte.recordbuf.fixture.sealed.rec.OtherPet;
@@ -68,6 +71,9 @@ public final class SealedCases extends JacksonGoldenCases {
         lossless("composite-nullable", MaybePet.builder().id("1").data(dogRecord().data()).build()),
         lossless("composite-two-levels", listing()),
         lossless("member-with-views-and-oneof", stable()),
+        lossless("sealed-member", labCompanion()),
+        lossless("sealed-member-scalar", HoundCompanion.builder().hound(mixed()).build()),
+        lossless("sealed-member-other", HoundCompanion.builder().name("H").age(2).build()),
         lossless("member-of-another-oneof", Visit.builder().petId("1").patient(catPet()).build()));
   }
 
@@ -108,6 +114,17 @@ public final class SealedCases extends JacksonGoldenCases {
     return Outer.builder()
         .inner(Outer.Leafy.builder().fit(Outer.Inner.Size.SIZE_XL).count(3).build())
         .build();
+  }
+
+  static HoundCompanion labCompanion() {
+    return HoundCompanion.builder()
+        .name("Rex")
+        .hound(LabHound.builder().age(3).favoriteToy("ball").build())
+        .build();
+  }
+
+  private static MixedHound mixed() {
+    return MixedHound.builder().mixed("terrier").build();
   }
 
   static DogPetRecord dogRecord() {
