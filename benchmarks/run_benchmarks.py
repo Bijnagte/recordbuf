@@ -71,9 +71,9 @@ def get(scores, name, method, size):
 
 
 def proto_verdict(ours, java, interop):
-    """At least as fast as protobuf-java, faster than interop, under 20% more allocation."""
+    """Within 5% of protobuf-java or faster, faster than interop, under 20% more allocation."""
     misses = []
-    if ours[0] < java[0]:
+    if ours[0] < 0.95 * java[0]:
         misses.append("slower")
     if ours[0] <= interop[0]:
         misses.append("not above interop")

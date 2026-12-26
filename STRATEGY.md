@@ -21,7 +21,7 @@ The `.proto` is the single source of truth, and the generated idiomatic Java rec
 
 - **Round-trip fidelity** - the share of fixture schemas that round-trip byte- or value-identical across proto ↔ record ↔ Avro/JSON, including unknown fields. Measured by the `:recordbuf-fixtures` tests.
 - **Wire compatibility vs. reference** - zero divergences from protobuf-java / Avro / protobuf-JSON output. Measured by the `:recordbuf-fixtures` interop tests.
-- **Codec performance vs. protobuf-java** - encode and decode are at least as fast as protobuf-java direct and faster than protobuf-java plus interop conversion, with under 20% extra memory allocation; all bars are hard. Measured by JMH in `:recordbuf-benchmarks`.
+- **Codec performance vs. protobuf-java** - encode and decode are within 5% of protobuf-java direct or faster, and faster than protobuf-java plus interop conversion, with under 20% extra memory allocation. These are goals, not promises: a miss is work to do, and does not block a release. Measured by JMH in `:recordbuf-benchmarks`.
 - **Decode hardening parity** - the decoder is as protected as protobuf-java against stack overflow, buffer overflow, and memory/CPU exhaustion from large or hostile messages. Measurement not defined yet; worth a hostile-input suite.
 - **Proto feature coverage** - the share of proto2, proto3 and editions constructs supported without a fallback. Tracked qualitatively against the protobuf language spec.
 

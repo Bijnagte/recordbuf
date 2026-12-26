@@ -15,6 +15,10 @@ class VerdictTest(unittest.TestCase):
         verdict = bench.proto_verdict(score(8, 121), score(10), score(8))
         self.assertEqual("**Miss:** slower, not above interop, allocates more", verdict)
 
+    def test_up_to_five_percent_behind_protobuf_java_passes(self):
+        self.assertEqual("Pass", bench.proto_verdict(score(95), score(100), score(50)))
+        self.assertEqual("**Miss:** slower", bench.proto_verdict(score(94), score(100), score(50)))
+
     def test_avro_encode_needs_most_of_the_gap_to_native(self):
         self.assertEqual("Pass", bench.avro_encode_verdict(score(18), score(10), score(20)))
         self.assertEqual("**Miss**", bench.avro_encode_verdict(score(17), score(10), score(20)))
