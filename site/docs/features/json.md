@@ -239,21 +239,21 @@ Or run the Spring sample (`./gradlew bootRun` in `samples/petstore`) and `curl l
 By default a set member is a property of its own. Many hand-written JSON APIs have the member's fields beside the
 discriminator instead, and so do TypeScript unions. One option on the oneof gives that shape:
 
-```proto
-oneof kind {
-  option (recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
-  Dog dog = 2;
-  Cat cat = 3;
-  string sku = 4;
-}
+``` proto title="pet.proto"
+--8<-- "snippets/json/inline.proto:pet"
 ```
 
-```jsonc
-// default
-{"name": "Rex", "kind": "dog", "dog": {"breed": "Lab"}}
-// inline
-{"name": "Rex", "kind": "dog", "breed": "Lab"}
-```
+=== "Inline"
+
+    ``` json
+    --8<-- "snippets/json/pet-inline.json"
+    ```
+
+=== "Default"
+
+    ``` json
+    --8<-- "snippets/json/pet-default.json"
+    ```
 
 A scalar, enum or well-known-type member has no fields to put there, so it keeps its property:
 `{"kind": "sku", "sku": "A-1"}`. Only Jackson JSON and [JSON Schema](../reference/json-schema.md) change. The Java

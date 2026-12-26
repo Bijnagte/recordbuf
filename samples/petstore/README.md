@@ -168,9 +168,10 @@ directory is a project of this build (`settings.gradle.kts`) that carries only t
 
 Two tests serve the [docs site](../../site/README.md#code-snippets). `SnippetDriftTest` fails when a
 copy under `site/docs/snippets/` no longer matches the file it was copied from: this sample's
-generated output, its sources, or the test-only `src/test/proto/tutorial/v1/greeting.proto`, the
-tutorial's schema. `LandingPageExamplesTest` runs the usage code the landing page shows, and checks
-the JSON it prints against `src/test/resources/docs/landing/`, which the page embeds.
+generated output, its sources, or the test-only protos of the tutorial (`src/test/proto/tutorial/`) and
+of single docs pages (`src/test/proto/docs/`). `LandingPageExamplesTest` and the tests in the `docs`
+package run the usage code that the pages show, and check the JSON it prints against
+`src/test/resources/docs/`, which the pages embed.
 
 ## How the OpenAPI side works
 

@@ -1,0 +1,37 @@
+// The docs site's example of a sealed view, and a message that flattens it and is sealed too.
+syntax = "proto3";
+
+package docs.sealedview.v1;
+
+import "recordbuf_options.proto";
+
+option java_package = "com.example.composed";
+option java_multiple_files = true;
+
+// --8<-- [start:pet]
+message PetData {
+  option (recordbuf.view) = {};
+  option (recordbuf.sealed) = {oneof: "kind"};
+
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+  }
+}
+
+message Pet {
+  option (recordbuf.sealed) = {oneof: "kind"};
+
+  string id = 1;
+  PetData data = 2 [(recordbuf.flatten) = {}];
+}
+// --8<-- [end:pet]
+
+message Dog {
+  string breed = 1;
+}
+
+message Cat {
+  bool indoor = 1;
+}

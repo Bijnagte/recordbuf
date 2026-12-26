@@ -1,0 +1,43 @@
+// The docs site's example of a sealed message whose member is sealed too.
+syntax = "proto3";
+
+package docs.breeds.v1;
+
+import "recordbuf_options.proto";
+
+option java_package = "com.example.breeds";
+option java_multiple_files = true;
+
+// --8<-- [start:pet]
+message Pet {
+  option (recordbuf.sealed) = {oneof: "kind"};
+
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+  }
+}
+
+message Dog {
+  option (recordbuf.sealed) = {oneof: "breed"};
+
+  int32 age = 1;
+  oneof breed {
+    Lab lab = 2;
+    Poodle poodle = 3;
+  }
+}
+// --8<-- [end:pet]
+
+message Lab {
+  string favorite_toy = 1;
+}
+
+message Poodle {
+  string haircut = 1;
+}
+
+message Cat {
+  bool indoor = 1;
+}

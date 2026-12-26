@@ -1,0 +1,29 @@
+// The first example of the docs site's page on sealed messages.
+syntax = "proto3";
+
+package docs.sealed.v1;
+
+import "recordbuf_options.proto";
+
+option java_package = "com.example.pets";
+option java_multiple_files = true;
+
+// --8<-- [start:pet]
+message Pet {
+  option (recordbuf.sealed) = {oneof: "kind"};
+
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+  }
+}
+
+message Dog {
+  string breed = 1;
+}
+
+message Cat {
+  bool indoor = 1;
+}
+// --8<-- [end:pet]
