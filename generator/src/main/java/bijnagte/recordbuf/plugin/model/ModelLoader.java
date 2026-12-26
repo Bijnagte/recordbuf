@@ -332,6 +332,7 @@ public final class ModelLoader {
               .parentDescriptor(m)
               .members(members)
               .jsonOneof(jsonOneof)
+              .inline(InlineOneofs.members(linked.getOneofs().get(oi), table))
               .javaAnnotations(
                   javaAnnotations(
                       ONEOF_JAVA_ANNOTATION,

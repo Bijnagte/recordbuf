@@ -23,6 +23,7 @@ import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.IdentityCases;
+import bijnagte.recordbuf.plugin.model.InlineOneofs;
 import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.JavaTypeNames;
@@ -137,6 +138,10 @@ final class GenerationRun {
         (fileName, plain) -> identityModels.put(fileName, identityCases.apply(plain)));
     Views views =
         Views.of(table, identityModels, new ViewNaming(params.viewPrefix(), params.viewSuffix()));
+    // Under the Serde shape these oneofs have no JSON, so nothing in it can clash.
+    if (!params.flag(Feature.MICRONAUT_SERDE)) {
+      InlineOneofs.check(plainModels.values().stream().filter(ProtoFile::jackson).toList(), table);
+    }
     this.models = new LinkedHashMap<>();
     identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
     table.setGenerated(models);

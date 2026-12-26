@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import recordbuf.FieldConstraints;
+import recordbuf.JsonOneofStyle;
 import recordbuf.PatternConstraint;
 import recordbuf.PatternFlag;
 import recordbuf.RecordbufOptions;
@@ -145,6 +146,12 @@ public final class ProtoOptions {
     return o.hasExtension(RecordbufOptions.jsonOneof)
         ? o.getExtension(RecordbufOptions.jsonOneof)
         : null;
+  }
+
+  /** Whether the oneof asks for its message members inline in JSON. */
+  static boolean inlineInJson(OneofOptions o) {
+    return o.getExtension(RecordbufOptions.jsonOneofStyle)
+        == JsonOneofStyle.RECORDBUF_JSON_ONEOF_STYLE_INLINE;
   }
 
   // --- field options ---
