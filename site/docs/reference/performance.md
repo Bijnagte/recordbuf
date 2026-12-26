@@ -71,14 +71,16 @@ message many times.
 record into Avro's generated class and writes that (`avro_mode=native`). *Native* writes a prebuilt
 Avro object, with no record involved.
 
-## Targets
+## Goals
+
+What the project aims for. These are goals, not promises:
 
 - Protobuf: at least 95% of protobuf-java's throughput, faster than converting through protobuf-java, and
   no more than 20% more memory allocated.
 - Avro encode: the wrapper closes at least 80% of the gap from the converter to native.
 - Avro decode: the wrapper is at least 1.25x the converter.
 
-The tables mark where a target is missed.
+The tables mark where a goal is missed.
 
 ## Slower cases
 
