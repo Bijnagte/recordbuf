@@ -956,6 +956,8 @@ public final class RecordSourceMapping {
       }
     }
     CompositeJsonSourceMapping.addFlatNames(m, javaNames, jsonNames);
+    javaNames.addAll(ViewNames.CARRIERS);
+    m.oneofs().forEach(oneof -> javaNames.add(oneof.componentName()));
 
     List<Method> methods = new ArrayList<>();
     String carrierNote =
@@ -1433,7 +1435,7 @@ public final class RecordSourceMapping {
    * 3.2, {@code @JsonIgnore} on a component also ignores a creator parameter whose JSON name is the
    * component's own name, whatever name the component is given.
    */
-  private static Annotation writeOnly(String component) {
+  static Annotation writeOnly(String component) {
     return J.annotation(
         TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty"),
         J.arg("value", component + "$"),
@@ -1443,10 +1445,11 @@ public final class RecordSourceMapping {
                 TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty.Access"), "WRITE_ONLY")));
   }
 
-  /** The JSON names of a record's properties, the flattened ones included. */
+  /** The JSON names of a record's properties, those of views and inline members included. */
   private static Set<String> jsonNames(Message m) {
     Set<String> names = new HashSet<>();
     CompositeJsonSourceMapping.addNames(m, new HashSet<>(), names);
+    names.addAll(InlineJson.properties(m));
     return names;
   }
 

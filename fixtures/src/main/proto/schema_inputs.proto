@@ -114,6 +114,9 @@ service SchemaInputs {
   rpc InlineOneofStable(.bijnagte.recordbuf.fixture.inline.Stable) returns (google.protobuf.Empty);
   rpc InlineOneofPayment(.bijnagte.recordbuf.fixture.inline.Payment) returns (google.protobuf.Empty);
   rpc InlineOneofSale(.bijnagte.recordbuf.fixture.inline.Sale) returns (google.protobuf.Empty);
+  rpc InlineOneofBlob(.bijnagte.recordbuf.fixture.inline.Blob) returns (google.protobuf.Empty);
+  rpc InlineOneofNames(.bijnagte.recordbuf.fixture.inline.Names) returns (google.protobuf.Empty);
+  rpc InlineOneofSimilarNames(.bijnagte.recordbuf.fixture.inline.SimilarNames) returns (google.protobuf.Empty);
   // odd_names.proto
   rpc OddNamesPet(.bijnagte.recordbuf.fixture.odd.pet) returns (google.protobuf.Empty);
   rpc OddNamesWire(.bijnagte.recordbuf.fixture.odd.Wire) returns (google.protobuf.Empty);

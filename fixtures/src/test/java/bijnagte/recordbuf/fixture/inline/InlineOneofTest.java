@@ -7,9 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
 import bijnagte.recordbuf.fixture.inline.rec.Bird;
 import bijnagte.recordbuf.fixture.inline.rec.Cat;
+import bijnagte.recordbuf.fixture.inline.rec.Curl;
+import bijnagte.recordbuf.fixture.inline.rec.Horse;
+import bijnagte.recordbuf.fixture.inline.rec.House;
+import bijnagte.recordbuf.fixture.inline.rec.Stable;
 import bijnagte.recordbuf.fixture.inline.rec.Dog;
 import bijnagte.recordbuf.fixture.inline.rec.Faraway;
 import bijnagte.recordbuf.fixture.inline.rec.Kennel;
@@ -26,7 +31,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import com.fasterxml.jackson.annotation.Nulls;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -211,13 +219,46 @@ class InlineOneofTest {
     assertEquals(none, read(tree(none).toString()));
   }
 
+  /** As for a flattened view: beside the fields of the parent, they could mean something else. */
   @Test
-  void aMemberReadOnItsOwnDoesNotRepeatAPropertyOfItsParent() {
+  void theUnknownPropertiesOfAMemberReadOnItsOwnAreLeftOut() {
     Text text = M.readValue("{\"text\":\"hi\",\"name\":\"other\",\"x\":1}", Text.class);
+    assertEquals(
+        "{\"name\":\"Rex\",\"kind\":\"text\",\"text\":\"hi\"}",
+        M.writeValueAsString(InlineOneofCases.pet(text)));
 
-    String json = M.writeValueAsString(InlineOneofCases.pet(text));
+    Dog dog = M.readValue("{\"breed\":\"Lab\",\"street\":\"x\"}", Dog.class);
+    Owner owner =
+        Owner.builder().kind(dog).home(House.builder().street("Main").build()).build();
+    assertEquals("Main", M.readTree(M.writeValueAsString(owner)).get("street").asString());
 
-    assertEquals("{\"name\":\"Rex\",\"kind\":\"text\",\"text\":\"hi\",\"x\":1}", json);
+    Curl curl = M.readValue("{\"radius\":3,\"label\":\"c\"}", Curl.class);
+    Stable stable =
+        Stable.builder().label("s").animal(Horse.builder().height(1).coat(curl).build()).build();
+    assertEquals("s", M.readTree(M.writeValueAsString(stable)).get("label").asString());
+  }
+
+  /** Strict about a name that is there twice, which a tree or a record would not show. */
+  @Test
+  void noPropertyIsWrittenTwice() {
+    JsonMapper strict =
+        JsonMapper.builder(
+                JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
+            .build();
+    for (GoldenCase golden : new InlineOneofCases().cases()) {
+      strict.readTree(M.writeValueAsString(golden.record()));
+    }
+  }
+
+  @Test
+  void aNullDiscriminatorWithAMapperThatSkipsNulls() {
+    JsonMapper skipping =
+        JsonMapper.builder()
+            .changeDefaultNullHandling(n -> n.withValueNulls(Nulls.SKIP))
+            .build();
+
+    assertNull(skipping.readValue("{\"name\":\"Rex\",\"kind\":null}", Pet.class).kind());
+    assertNull(skipping.readValue("{\"name\":\"Rex\"}", Pet.class).kind());
   }
 
   @Test

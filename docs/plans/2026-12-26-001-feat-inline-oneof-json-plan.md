@@ -222,7 +222,7 @@ What the generator emits for an inline oneof:
 
 - The names in KTD2, KTD3 and KTD5 describe roles. The implementer picks them, with the existing rule that a generated name steps aside from a field's.
 - Reading the Jackson 3.2.4 sources supports KTD2 to KTD5: creator any-setters, `getAbsentValue`, errors from a creator that keep their path, and the unwrap check. The project pins 3.3.1, whose sources were not read, and nothing has been run yet. So U3 starts with that proof on 3.3.1.
-- A flattened view follows the file of the composite, as its other JSON does. So a composite with Jackson on writes a view's inline oneof inline, whatever the view's own file says about Jackson.
+- The option has no effect in a file with Jackson off (R28), also for a composite in another file that flattens a view of it. That matches `json_name`.
 - `RuntimeApi.LEVEL` 1 is newer than release 0.6.0. If a release has shipped it by the time this lands, generated code that needs the new classes raises the level, together with the generator's constant.
 
 ### Sequencing
@@ -333,7 +333,7 @@ U1 is independent and can be its own pull request. U2 comes before U3, and U4 to
   - A composite that requires a view with an inline oneof: the cases of AE1, AE3, AE4 and AE9 on the composite.
   - A nullable view: absent without any of its properties, present with only `kind`, and present with only an unknown `kind` under `keepUnknowns`. AE4 on it fails with the default mapper.
   - A composite of two views, one with an inline oneof and one with an unknown member of a nested oneof, round-trips under `keepUnknowns`.
-  - A view whose own file has Jackson off, in a composite with Jackson on: inline.
+  - A view whose own file has Jackson off, in a composite with Jackson on: nested (R28).
   - A view two levels deep.
   - An inline member that flattens a view, required and nullable.
   - An inline member with an inline oneof: a round trip with both set, and a missing inner discriminator that fails and names it.

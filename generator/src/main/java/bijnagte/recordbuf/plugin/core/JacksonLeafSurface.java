@@ -307,6 +307,9 @@ final class JacksonLeafSurface {
     boolean json = !InlineJson.isInline(oneof, micronautSerde) || !oneof.isInline(member);
     if (json) {
       getter.annotation(jsonProperty(member, micronautSerde));
+    } else if (member.javaName().startsWith("get")) {
+      // Jackson takes it for a getter. To ignore it would also ignore a field of that name.
+      getter.annotation(RecordSourceMapping.writeOnly(member.javaName()));
     }
     getter.annotation(Annotation.NULLABLE).returns(type);
     if (member.deprecated()) {
@@ -498,14 +501,16 @@ final class JacksonLeafSurface {
     for (Field member : oneof.members()) {
       if (oneof.isInline(member)) {
         RawExpr value = oneof.isIdentity(member) ? J.raw("v") : J.raw("v.value()");
+        RawExpr with = J.raw("@E0.toBuilder().jsonExtras(x$).build()", value);
         method.body(
             J.ifThen("@E0 instanceof @T1 v", holder, caseRef(declaringRef, oneof, member))
                 .body(
                     J.ret(
-                        "@E0.beside(@E1, @E1.jsonExtras(), jsonExtras, @E2)",
+                        "@E0.beside(@S1, @E2, @E2.jsonExtras(), @E3)",
                         InlineJson.members(host, oneof),
+                        member.jsonName(),
                         value,
-                        J.lambda("x$", J.raw("@E0.toBuilder().jsonExtras(x$).build()", value))))
+                        J.lambda("x$", with)))
                 .build());
       }
     }

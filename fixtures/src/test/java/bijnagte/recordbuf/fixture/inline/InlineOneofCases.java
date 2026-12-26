@@ -2,6 +2,9 @@ package bijnagte.recordbuf.fixture.inline;
 
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.identityfar.rec.Far;
+import bijnagte.recordbuf.fixture.inline.rec.Blob;
+import bijnagte.recordbuf.fixture.inline.rec.Names;
+import bijnagte.recordbuf.fixture.inline.rec.SimilarNames;
 import bijnagte.recordbuf.fixture.inline.rec.Body;
 import bijnagte.recordbuf.fixture.inline.rec.Smooth;
 import bijnagte.recordbuf.fixture.inline.rec.Sale;
@@ -67,6 +70,8 @@ public final class InlineOneofCases extends JacksonGoldenCases {
         build(jacksonLossless(FAMILY, "view", petRecord().data())),
         build(jacksonLossless(FAMILY, "view-of-a-view", listing().offer())),
         build(jacksonLossless(FAMILY, "two-views", sale())),
+        build(jacksonLossless(FAMILY, "names", names())),
+        build(jacksonLossless(FAMILY, "similar-names", similarNames())),
         build(jacksonLossless(FAMILY, "member-smooth", smooth())),
         build(jacksonLossless(FAMILY, "member-beside-one-with-views", stableDog())),
         build(jacksonLossless(FAMILY, "pet-none", Pet.builder().name("Rex").build())),
@@ -133,6 +138,21 @@ public final class InlineOneofCases extends JacksonGoldenCases {
         .name("Rex")
         .kind(dog())
         .method(Text.builder().text("4111").build())
+        .build();
+  }
+
+  static Names names() {
+    return Names.builder()
+        .name("Rex")
+        .kind(dog())
+        .unknown(Blob.builder().data("d").carrier("u").user("me").build())
+        .build();
+  }
+
+  private static SimilarNames similarNames() {
+    return SimilarNames.builder()
+        .home(Boat.builder().berths(4).build())
+        .homeFields(new SimilarNames.HomeFields.YValue("y"))
         .build();
   }
 

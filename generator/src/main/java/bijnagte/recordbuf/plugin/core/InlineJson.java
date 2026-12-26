@@ -1,6 +1,5 @@
 package bijnagte.recordbuf.plugin.core;
 
-import bijnagte.recordbuf.codegen.source.CommaList;
 import bijnagte.recordbuf.codegen.source.Component;
 import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formattable;
@@ -10,15 +9,14 @@ import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.InlineMembers;
+import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,33 +61,30 @@ final class InlineJson {
     return J.raw("@T0.@N1", host.sub("Builder"), constant(oneof));
   }
 
+  /** Made from the camel-case name, which is what differs between the oneofs of a record. */
   private static String constant(Oneof oneof) {
-    return oneof.name().toUpperCase(Locale.ROOT) + "_MEMBERS";
+    String words = JavaNames.camel(oneof.name()).replaceAll("([A-Z])", "_$1");
+    return words.toUpperCase(Locale.ROOT) + "_MEMBERS";
   }
 
   /** The constants of {@link #members}, for the builder of {@code m}. */
   static List<Component> constants(Message m, boolean jackson, boolean micronautSerde) {
-    List<Oneof> inline = oneofs(m, jackson, micronautSerde);
-    if (inline.isEmpty()) {
-      return List.of();
-    }
-    Set<String> names = new HashSet<>();
-    CompositeJsonSourceMapping.addNames(m, new HashSet<>(), names);
-    for (Oneof oneof : inline) {
-      oneof.members().stream().filter(oneof::isInline).map(Field::jsonName).forEach(names::remove);
-    }
-    CommaList own = J.commaList(literals(new TreeSet<>(names)));
-    return inline.stream().map(oneof -> constant(oneof, own)).toList();
+    return oneofs(m, jackson, micronautSerde).stream().map(InlineJson::describe).toList();
   }
 
-  private static Component constant(Oneof oneof, CommaList ownNames) {
+  /** The JSON names of the fields of every inline member in the JSON object of {@code m}. */
+  static List<String> properties(Message m) {
+    return allOneofs(m).stream()
+        .map(Oneof::inline)
+        .filter(Objects::nonNull)
+        .flatMap(inline -> inline.properties().values().stream())
+        .flatMap(List::stream)
+        .toList();
+  }
+
+  private static Component describe(Oneof oneof) {
     RawExpr members =
-        J.raw(
-            "@T0.members(@S1, @S2, @E3)",
-            TypeRefs.INLINE_ONEOF,
-            oneof.name(),
-            oneof.jsonProperty(),
-            ownNames);
+        J.raw("@T0.members(@S1, @S2)", TypeRefs.INLINE_ONEOF, oneof.name(), oneof.jsonProperty());
     InlineMembers inline = oneof.inline();
     for (Field member : oneof.members()) {
       if (inline == null || !oneof.isInline(member)) {

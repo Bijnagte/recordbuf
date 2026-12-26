@@ -1,7 +1,9 @@
 package bijnagte.recordbuf.json;
 
 import com.fasterxml.jackson.annotation.JacksonAnnotationsInside;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.fasterxml.jackson.annotation.Nulls;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -87,6 +89,7 @@ public final class InlineOneof {
   @Retention(RetentionPolicy.RUNTIME)
   @JacksonAnnotationsInside
   @JsonDeserialize(using = Deserializer.class)
+  @JsonSetter(nulls = Nulls.SET) // Also with a mapper that skips nulls: the creator needs a value.
   public @interface Discriminator {
 
     /** The JSON names of the members. */
@@ -108,16 +111,14 @@ public final class InlineOneof {
 
     private final String oneof;
     private final String property;
-    private final Set<String> parent;
     private final List<String> names = new ArrayList<>();
 
     /** The properties of each inline member, by its name. */
     private final Map<String, Set<String>> inline = new LinkedHashMap<>();
 
-    private Members(String oneof, String property, Set<String> parent) {
+    private Members(String oneof, String property) {
       this.oneof = oneof;
       this.property = property;
-      this.parent = parent;
     }
 
     /** Adds a member whose fields are beside the discriminator, with their names and aliases. */
@@ -146,27 +147,25 @@ public final class InlineOneof {
 
     /**
      * The inline member as its fields go into the JSON of its parent. A member that was read on its
-     * own, not in this parent, can have unknown properties with names that the parent has too.
-     * Those are left out, so that no name is written twice.
+     * own, not in this parent, can have unknown properties. They are left out, as those of a
+     * flattened view are: beside the fields of the parent, a name can mean something else. What
+     * stays is what a oneof of the member itself left over, whose names are known.
      *
+     * @param name the member's name
      * @param extras the unknown properties of the member
-     * @param parentExtras those of the parent
      * @param with makes the member with other unknown properties
      */
     public <T> T beside(
+        String name,
         T member,
         @Nullable Map<String, JsonNode> extras,
-        @Nullable Map<String, JsonNode> parentExtras,
         Function<Map<String, JsonNode>, T> with) {
       if (extras == null || extras.isEmpty()) {
         return member;
       }
-      Map<String, JsonNode> kept = new LinkedHashMap<>(extras);
-      kept.keySet().removeAll(parent);
-      if (parentExtras != null) {
-        kept.keySet().removeAll(parentExtras.keySet());
-      }
-      return kept.size() == extras.size() ? member : with.apply(kept);
+      Map<String, JsonNode> known = new LinkedHashMap<>(extras);
+      known.keySet().retainAll(Objects.requireNonNull(inline.get(name)));
+      return known.size() == extras.size() ? member : with.apply(known);
     }
   }
 
@@ -175,10 +174,9 @@ public final class InlineOneof {
    *
    * @param oneof the oneof's name, for error messages
    * @param property the JSON property of its discriminator
-   * @param parent the JSON properties that the record has apart from those of inline members
    */
-  public static Members members(String oneof, String property, String... parent) {
-    return new Members(oneof, property, Set.of(parent));
+  public static Members members(String oneof, String property) {
+    return new Members(oneof, property);
   }
 
   /**

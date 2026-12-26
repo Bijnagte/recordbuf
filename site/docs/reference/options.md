@@ -12,7 +12,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 
 | Option | Scope | Effect |
 |---|---|---|
-| `jackson = true\|false` | file | Switches the Jackson JSON surface for the file (default: the `jackson` plugin parameter, else **on**). `false` opts out, and the file's JSON options then have no effect |
+| `jackson = true\|false` | file | Switches the Jackson JSON surface for the file (default: the `jackson` plugin parameter, else **on**). `false` opts out, and `json_name`, `json_oneof` and `json_oneof_style` then have no effect in the file |
 | `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
 | `avro_logical_types = true\|false` | file | Switches Avro logical types for the file's [format fields](#format-fields) (default: the `avro_logical_types` plugin parameter, else **on**). `false` opts out. See [Avro logical types](#avro-logical-types) |
 | `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |

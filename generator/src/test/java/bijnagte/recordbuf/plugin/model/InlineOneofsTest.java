@@ -212,4 +212,43 @@ class InlineOneofsTest {
 
     assertEquals(without, with);
   }
+
+  /** Their classes cannot both be on a file system that ignores case, so no fixture has them. */
+  @Test
+  void oneofsThatDifferInCaseHaveTheirOwnConstants() {
+    String pet =
+        String.join(
+            "",
+            protos
+                .file(
+                    "pet.proto",
+                    "message Pet { oneof homeType { %1$s A x = 1; } oneof hometype { %1$s B y = 2; } } message A { string a = 1; } message B { string b = 1; }"
+                        .formatted(INLINE))
+                .generate("--avro=false")
+                .values());
+
+    assertTrue(pet.contains("Members HOME_TYPE_MEMBERS ="), pet);
+    assertTrue(pet.contains("Members HOMETYPE_MEMBERS ="), pet);
+  }
+
+  @Test
+  void theOptionHasNoEffectOnAViewFromAFileWithJacksonOff() {
+    Map<String, String> files =
+        protos
+            .file(
+                "data.proto",
+                "package p; option java_multiple_files = true; option (recordbuf.jackson) = false;"
+                    + " message Data { option (recordbuf.view) = {}; oneof kind { "
+                    + INLINE
+                    + " Dog dog = 1; } } message Dog { string breed = 1; }")
+            .file(
+                "pet.proto",
+                "package p; option java_multiple_files = true; import \"data.proto\";"
+                    + " message Pet { Data data = 1 [(recordbuf.flatten) = {}]; }")
+            .generate("--avro=false");
+
+    String pet = files.getOrDefault("p/Pet.java", "");
+    assertTrue(pet.contains("JsonOneof.select("), pet);
+    assertFalse(pet.contains("InlineOneof"), pet);
+  }
 }

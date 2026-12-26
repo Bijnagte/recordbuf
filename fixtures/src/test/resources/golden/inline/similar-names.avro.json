@@ -1,0 +1,17 @@
+{
+  "home" : {
+    "bijnagte.recordbuf.fixture.inline.BoatAvro" : {
+      "berths" : 4,
+      "unknownFields" : [ ]
+    }
+  },
+  "home_fields" : {
+    "bijnagte.recordbuf.fixture.inline.RecordbufOneofValue" : {
+      "tag" : 3,
+      "value" : {
+        "string" : "y"
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

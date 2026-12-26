@@ -203,3 +203,31 @@ message Sale {
   PetData data = 1 [(.recordbuf.flatten) = {}];
   Payment payment = 2 [(.recordbuf.flatten) = {}];
 }
+
+// Names that a record uses itself: a hidden component, the carriers, an accessor and a getter.
+message Blob {
+  string data = 1;
+  string carrier = 2 [(.recordbuf.json_name) = "unknownFields"];
+  string user = 3;
+}
+
+message Names {
+  PetData data = 1 [(.recordbuf.flatten) = {}];
+  oneof unknown {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Blob get_user = 2;
+    Boat boat = 3;
+  }
+}
+
+// A oneof with the name that another's method would have.
+message SimilarNames {
+  oneof home {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    House house = 1;
+    Boat boat = 2;
+  }
+  oneof home_fields {
+    string y = 3;
+  }
+}

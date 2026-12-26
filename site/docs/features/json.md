@@ -275,6 +275,9 @@ style breaks them, and so does renaming a member, whose name is the value of the
 A mapper that [keeps unknown values](evolution.md#passing-them-on-in-json) reads the last two as well, with no member
 set.
 
+**In Java** nothing changes, with one thing to know: a member that was read from JSON on its own can hold unknown
+properties. They are left out when it is written inline, as those of a flattened view are.
+
 **Names.** Two members may have a field of the same name, even with another type. A member's field may not have the name of
 another property of the message, such as `name` or `kind`: that fails generation. `json_name` renames a field.
 
