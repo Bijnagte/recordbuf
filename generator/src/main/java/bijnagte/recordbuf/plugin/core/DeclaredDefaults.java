@@ -68,16 +68,17 @@ public final class DeclaredDefaults {
     List<Accessor> out = new ArrayList<>();
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
+      RawExpr component = SealedSourceMapping.read(m, f.javaName());
       if (flattened != null) {
         for (Accessor a : describe(flattened.view(), flattened.view().type())) {
-          RawExpr value = J.raw("@N0.@N1()", f.javaName(), a.name());
+          RawExpr value = J.raw("@E0.@N1()", component, a.name());
           out.add(
               new Accessor(
                   a.field(),
                   DerivedNames.of(a.field(), SUFFIX, taken),
                   flattened.required()
                       ? value
-                      : J.raw("@N0 != null ? @E1 : @E2", f.javaName(), value, literal(a.field()))));
+                      : J.raw("@E0 != null ? @E1 : @E2", component, value, literal(a.field()))));
         }
       } else if (f.facts().declaredDefault() != null
           && RecordSourceMapping.isNullableComponent(f)) {
@@ -85,7 +86,7 @@ public final class DeclaredDefaults {
             new Accessor(
                 f,
                 DerivedNames.of(f, SUFFIX, taken),
-                J.raw("@N0 != null ? @N0 : @E1", f.javaName(), literal(f))));
+                J.raw("@E0 != null ? @E0 : @E1", component, literal(f))));
       }
     }
     for (Oneof o : m.oneofs()) {
@@ -94,9 +95,9 @@ public final class DeclaredDefaults {
           RawExpr value =
               J.raw(
                   o.isIdentity(f)
-                      ? "@N0 instanceof @T1 m$ ? m$ : @E2"
-                      : "@N0 instanceof @T1 m$ ? m$.value() : @E2",
-                  o.componentName(),
+                      ? "@E0 instanceof @T1 m$ ? m$ : @E2"
+                      : "@E0 instanceof @T1 m$ ? m$.value() : @E2",
+                  SealedSourceMapping.read(m, o.componentName()),
                   JacksonLeafSurface.caseRef(recordRef, o, f),
                   literal(f));
           out.add(new Accessor(f, DerivedNames.of(f, SUFFIX, taken), value));

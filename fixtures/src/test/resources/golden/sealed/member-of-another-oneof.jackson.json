@@ -1,0 +1,12 @@
+{
+  "petId" : "1",
+  "patient" : "pet",
+  "pet" : {
+    "name" : "Tom",
+    "tags" : [ ],
+    "mood" : "SIZE_UNSET",
+    "kind" : "cat",
+    "indoor" : true,
+    "size" : "huge"
+  }
+}

@@ -122,6 +122,11 @@ tasks.named("check") {
     dependsOn(testing.suites.named("functionalTest"))
 }
 
+// A functional test fails with the output of the build it ran. In CI the log is all there is to see it in.
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
 // The plugin version, for the generator dependency's default coordinates (KTD6), and the catalog's protobuf
 // version, for the default protoc: written at build time into a resource on the plugin classpath.
 val generatePluginProperties =

@@ -1,0 +1,15 @@
+{
+  "name" : "S",
+  "tags" : [ ],
+  "mood" : "SIZE_UNSET",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.sealed.PetKindValueAvro" : {
+      "tag" : 8,
+      "value" : {
+        "string" : "A-1"
+      }
+    }
+  },
+  "owner" : null,
+  "unknownFields" : [ ]
+}

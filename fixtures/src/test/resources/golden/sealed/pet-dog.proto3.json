@@ -1,0 +1,12 @@
+{
+  "name": "Rex",
+  "dog": {
+    "breed": "Lab",
+    "size": "SIZE_BIG",
+    "tagNo": "T-7",
+    "isGood": true
+  },
+  "tags": ["a", "b"],
+  "mood": "SIZE_SMALL",
+  "person": "Ann"
+}

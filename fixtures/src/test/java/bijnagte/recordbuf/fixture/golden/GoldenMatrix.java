@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.fixture.golden;
 
+import bijnagte.recordbuf.fixture.golden.format.MessageTypes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import bijnagte.recordbuf.fixture.golden.GoldenCase.ExpectedAfterTrip;
@@ -159,7 +160,7 @@ public final class GoldenMatrix {
     String family = goldenCase.family();
     String name = goldenCase.name();
     String extension = format.extension();
-    Class<?> recordType = goldenCase.record().getClass();
+    Class<?> recordType = MessageTypes.of(goldenCase.record());
     return switch (format) {
       case GoldenFormat.Json json ->
           () ->

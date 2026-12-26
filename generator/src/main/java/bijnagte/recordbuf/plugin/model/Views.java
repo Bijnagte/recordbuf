@@ -62,7 +62,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Views {
 
-  private static final Views NONE = new Views(Map.of(), Map.of());
+  private static final Views NONE = new Views(Map.of(), Map.of(), Map.of());
 
   private static final String VIEW = "recordbuf.view";
   private static final String FLATTEN = "recordbuf.flatten";
@@ -74,9 +74,24 @@ public final class Views {
   /** View proto FQN -> the model a {@link FlattenedView} holds. */
   private final Map<String, Message> viewModels;
 
-  private Views(Map<String, TypeRef.Named> interfaces, Map<String, Message> viewModels) {
+  /** Proto FQN of a message member of a sealed oneof -> its model with the view facts. */
+  private final Map<String, Message> memberModels;
+
+  private Views(
+      Map<String, TypeRef.Named> interfaces,
+      Map<String, Message> viewModels,
+      Map<String, Message> memberModels) {
     this.interfaces = interfaces;
     this.viewModels = viewModels;
+    this.memberModels = memberModels;
+  }
+
+  /**
+   * The model of a message member of a sealed oneof, also when an imported file declares it, with
+   * its view facts.
+   */
+  Message member(String protoFqn) {
+    return Objects.requireNonNull(memberModels.get(protoFqn), protoFqn);
   }
 
   /**
@@ -181,8 +196,16 @@ public final class Views {
           views.put(located.fqn(), located);
         }
       }
-      discoverFlattened(generatedMessages);
-      if (views.isEmpty() && conflicts.isEmpty()) {
+      Map<String, Located> members = sealedMembers(generatedMessages);
+      members.forEach((fqn, member) -> {
+        if (member.message().view() != null) {
+          views.putIfAbsent(fqn, member);
+        }
+      });
+      List<Located> roots = new ArrayList<>(generatedMessages);
+      roots.addAll(members.values());
+      discoverFlattened(roots);
+      if (views.isEmpty() && conflicts.isEmpty() && members.isEmpty()) {
         return NONE;
       }
       for (Located located : generatedMessages) {
@@ -200,7 +223,44 @@ public final class Views {
       for (String fqn : views.keySet()) {
         viewModel(fqn, interfaces, viewModels);
       }
-      return new Views(Map.copyOf(interfaces), Map.copyOf(viewModels));
+      Map<String, Message> memberModels = new HashMap<>();
+      members.forEach(
+          (fqn, member) -> memberModels.put(fqn, withViews(member, interfaces, viewModels)));
+      return new Views(Map.copyOf(interfaces), Map.copyOf(viewModels), Map.copyOf(memberModels));
+    }
+
+    /** The message members of the oneofs that seal a generated message, by proto FQN. */
+    private Map<String, Located> sealedMembers(List<Located> generatedMessages) {
+      Map<String, Located> out = new LinkedHashMap<>();
+      for (Located located : generatedMessages) {
+        SealedDeclaration sealed = located.message().sealed();
+        if (sealed != null) {
+          addSealedMembers(located, sealed.oneof(), out, new HashSet<>());
+        }
+      }
+      return out;
+    }
+
+    private void addSealedMembers(
+        Located owner, String name, Map<String, Located> out, Set<String> seen) {
+      if (!seen.add(owner.fqn())) {
+        return;
+      }
+      for (Oneof oneof : owner.message().oneofs()) {
+        for (Field member : oneof.members()) {
+          if (oneof.name().equals(name)
+              && member.shape() instanceof FieldShape.Message(String fqn)) {
+            out.putIfAbsent(fqn, Objects.requireNonNull(locate(fqn), fqn));
+          }
+        }
+      }
+      for (Field f : owner.message().fields()) {
+        String target = f.flattenTarget();
+        Located view = target == null ? null : locate(target);
+        if (view != null) {
+          addSealedMembers(view, name, out, seen);
+        }
+      }
     }
 
     // --- which messages are views (R2, R3) ---
@@ -566,15 +626,19 @@ public final class Views {
       if (view == null) {
         throw new IllegalStateException("message " + fqn + " is no view");
       }
-      Message model =
-          MessageBuilder.builder(view.message())
-              .viewInterface(interfaces.get(fqn))
-              .fields(
-                  withFlattened(
-                      view.message().fields(), target -> viewModel(target, interfaces, done)))
-              .build();
+      Message model = withViews(view, interfaces, done);
       done.put(fqn, model);
       return model;
+    }
+
+    private Message withViews(
+        Located located, Map<String, TypeRef.Named> interfaces, Map<String, Message> done) {
+      return MessageBuilder.builder(located.message())
+          .viewInterface(interfaces.get(located.fqn()))
+          .fields(
+              withFlattened(
+                  located.message().fields(), target -> viewModel(target, interfaces, done)))
+          .build();
     }
 
     // --- locating messages ---

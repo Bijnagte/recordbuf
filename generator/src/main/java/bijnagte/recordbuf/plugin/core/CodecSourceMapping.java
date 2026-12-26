@@ -821,7 +821,7 @@ public final class CodecSourceMapping {
       // it at runtime, merged with the decode's own violations below.
       method.annotation(J.suppressWarnings("NullAway"));
     }
-    RawExpr construction = J.raw("new @T0(@E1)", m.type(), J.commaList(allNames));
+    RawExpr construction = SealedSourceMapping.construct(m, allNames);
     return method.body(construct(m, construction, CodecTraits.VIOLATIONS)).build();
   }
 

@@ -1,0 +1,16 @@
+{
+  "name" : "Tom",
+  "tags" : [ ],
+  "mood" : "SIZE_UNSET",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.sealed.CatAvro" : {
+      "indoor" : true,
+      "size" : {
+        "string" : "huge"
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "owner" : null,
+  "unknownFields" : [ ]
+}

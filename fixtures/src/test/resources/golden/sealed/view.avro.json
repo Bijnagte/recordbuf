@@ -1,0 +1,12 @@
+{
+  "name" : "S",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.sealed.RecordbufOneofValue" : {
+      "tag" : 4,
+      "value" : {
+        "string" : "A-1"
+      }
+    }
+  },
+  "unknownFields" : [ ]
+}

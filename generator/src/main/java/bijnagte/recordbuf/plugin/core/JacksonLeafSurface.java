@@ -284,7 +284,12 @@ final class JacksonLeafSurface {
    * would flatten an identity case's own fields into the parent object.
    */
   private static Method memberGetter(
-      TypeRef.Named recordRef, Oneof oneof, RawExpr holder, Field member, boolean micronautSerde) {
+      TypeRef.Named recordRef,
+      Oneof oneof,
+      RawExpr holder,
+      Field member,
+      String name,
+      boolean micronautSerde) {
     boolean identity = oneof.isIdentity(member);
     TypeRef type = identity ? member.type() : TypeRefs.boxed(member.type());
     Element body =
@@ -297,7 +302,7 @@ final class JacksonLeafSurface {
                     holder,
                     caseRef(recordRef, oneof, member)));
     Method.Builder getter =
-        J.method(member.javaName())
+        J.method(name)
             .public_()
             .javadoc(
                 J.doc(
@@ -341,6 +346,9 @@ final class JacksonLeafSurface {
    * <p>The fields of an inline member come from one unwrapped method, which returns the member that
    * is set, and it is no parameter: {@code host}, the record that has the JSON, reads it from the
    * properties that no parameter takes.
+   *
+   * @param sealed whether the oneof seals {@code host}: a member's own name is then that of an
+   *     accessor of its record only, and the getters here step aside from it
    */
   static FlatOneofJson flatOneofJson(
       Oneof oneof,
@@ -348,6 +356,7 @@ final class JacksonLeafSurface {
       TypeRef.Named host,
       RawExpr holder,
       boolean memberGetters,
+      boolean sealed,
       Set<String> javaNames,
       boolean micronautSerde) {
     String property = oneof.jsonProperty();
@@ -380,8 +389,13 @@ final class JacksonLeafSurface {
       methods.add(inlineFields(oneof, declaringRef, host, holder, free(base, "Fields", javaNames)));
     }
     for (Field member : oneof.members()) {
-      if (inline ? memberGetters || !oneof.isInline(member) : memberGetters) {
-        methods.add(memberGetter(declaringRef, oneof, holder, member, micronautSerde));
+      boolean own = !inline || !oneof.isInline(member);
+      if (sealed && own) {
+        String name = free(member.javaName(), "Property", javaNames);
+        methods.add(memberGetter(declaringRef, oneof, holder, member, name, micronautSerde));
+      } else if (!sealed && (memberGetters || (inline && own))) {
+        methods.add(
+            memberGetter(declaringRef, oneof, holder, member, member.javaName(), micronautSerde));
       }
     }
 

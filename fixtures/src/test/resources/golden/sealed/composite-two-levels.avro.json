@@ -1,0 +1,25 @@
+{
+  "id" : "1",
+  "offer" : {
+    "bijnagte.recordbuf.fixture.sealed.OfferAvro" : {
+      "price" : 5,
+      "data" : {
+        "bijnagte.recordbuf.fixture.sealed.PetDataAvro" : {
+          "name" : "Rex",
+          "kind" : {
+            "bijnagte.recordbuf.fixture.sealed.DogAvro" : {
+              "breed" : "Lab",
+              "size" : "SIZE_UNSET",
+              "tag_no" : "",
+              "is_good" : false,
+              "unknownFields" : [ ]
+            }
+          },
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

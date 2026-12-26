@@ -42,6 +42,10 @@ final class WrapperSourceMapping {
       TypeRef.named("java.lang", "IndexOutOfBoundsException");
 
   private final TypeRef.Named record;
+
+  /** Whether the record is a sealed message, whose own builder could not change its kind. */
+  private final boolean sealed;
+
   private final TypeRef builder;
   private final TypeRef.Named wrapper;
   private final Schema schema;
@@ -54,6 +58,7 @@ final class WrapperSourceMapping {
       Schema schema,
       Map<String, Schema> types) {
     this.record = message.type();
+    this.sealed = message.sealed() != null;
     this.builder = record.sub("Builder");
     this.wrapper = wrapper;
     this.schema = schema;
@@ -268,7 +273,7 @@ final class WrapperSourceMapping {
           .visibility(Modifiers.Visibility.PROTECTED)
           .returns(builder)
           .param(record, "from")
-          .body(J.ret("from.toBuilder()"))
+          .body(sealed ? J.ret("@T0.builder(from)", record) : J.ret("from.toBuilder()"))
           .build(),
       J.method("build")
           .override()

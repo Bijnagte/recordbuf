@@ -1,0 +1,10 @@
+{
+  "id" : "1",
+  "price" : 5,
+  "name" : "Rex",
+  "kind" : "dog",
+  "breed" : "Lab",
+  "size" : "SIZE_UNSET",
+  "tag" : "",
+  "isGood" : false
+}

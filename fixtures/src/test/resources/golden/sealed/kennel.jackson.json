@@ -1,0 +1,40 @@
+{
+  "first" : {
+    "name" : "Rex",
+    "tags" : [ "a", "b" ],
+    "mood" : "SIZE_SMALL",
+    "kind" : "dog",
+    "owner" : "person",
+    "breed" : "Lab",
+    "size" : "SIZE_BIG",
+    "tag" : "T-7",
+    "isGood" : true,
+    "person" : "Ann"
+  },
+  "pets" : [ {
+    "name" : "Tom",
+    "tags" : [ ],
+    "mood" : "SIZE_UNSET",
+    "kind" : "cat",
+    "indoor" : true,
+    "size" : "huge"
+  }, {
+    "name" : "O",
+    "tags" : [ ],
+    "mood" : "SIZE_UNSET"
+  } ],
+  "byName" : {
+    "k" : {
+      "name" : "Rex",
+      "tags" : [ "a", "b" ],
+      "mood" : "SIZE_SMALL",
+      "kind" : "dog",
+      "owner" : "person",
+      "breed" : "Lab",
+      "size" : "SIZE_BIG",
+      "tag" : "T-7",
+      "isGood" : true,
+      "person" : "Ann"
+    }
+  }
+}

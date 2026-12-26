@@ -78,12 +78,12 @@ public final class AvroBinaryFormat implements GoldenFormat.Binary {
 
   @Override
   public Optional<String> notApplicableReason(Object record) {
-    return AvroTypes.missingReason(record.getClass());
+    return AvroTypes.missingReason(MessageTypes.of(record));
   }
 
   @Override
   public byte[] serialize(Object record) throws Exception {
-    AvroTypes.Binding binding = AvroTypes.requireBinding(record.getClass());
+    AvroTypes.Binding binding = AvroTypes.requireBinding(MessageTypes.of(record));
     binding.ensureTrusted();
     Object specific = binding.fromRecordWithOrderedMaps(record);
     ByteBuffer encoded =

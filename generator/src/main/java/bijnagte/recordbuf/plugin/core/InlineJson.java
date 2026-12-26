@@ -69,7 +69,9 @@ final class InlineJson {
 
   /** The constants of {@link #members}, for the builder of {@code m}. */
   static List<Component> constants(Message m, boolean jackson, boolean micronautSerde) {
-    return oneofs(m, jackson, micronautSerde).stream().map(InlineJson::describe).toList();
+    return oneofs(m, jackson, micronautSerde).stream()
+        .map(oneof -> describe(oneof, micronautSerde))
+        .toList();
   }
 
   /** The JSON names of the fields of every inline member in the JSON object of {@code m}. */
@@ -82,7 +84,7 @@ final class InlineJson {
         .toList();
   }
 
-  private static Component describe(Oneof oneof) {
+  private static Component describe(Oneof oneof, boolean micronautSerde) {
     RawExpr members =
         J.raw("@T0.members(@S1, @S2)", TypeRefs.INLINE_ONEOF, oneof.name(), oneof.jsonProperty());
     InlineMembers inline = oneof.inline();
@@ -96,12 +98,13 @@ final class InlineJson {
       args.addAll(literals(inline.properties().getOrDefault(member.name(), List.of())));
       members = J.raw("@E0.inline(@E1)", members, J.commaList(args));
     }
-    return J.field(TypeRefs.INLINE_ONEOF_MEMBERS, constant(oneof))
-        .private_()
-        .static_()
-        .final_()
-        .initializer(members)
-        .build();
+    var out =
+        J.field(TypeRefs.INLINE_ONEOF_MEMBERS, constant(oneof))
+            .static_()
+            .final_()
+            .initializer(members);
+    // For Serde, the creators of a sealed message's records use it from their own files.
+    return (micronautSerde ? out : out.private_()).build();
   }
 
   private static List<Formattable> literals(Iterable<String> names) {
@@ -144,7 +147,7 @@ final class InlineJson {
     if (inline == null) {
       return null;
     }
-    return micronautSerde
+    return micronautSerde && !inline.sealed()
         ? "the records are generated for Micronaut Serialization (micronaut_serde), which cannot read"
             + " it"
         : inline.unavailable();

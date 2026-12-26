@@ -43,6 +43,10 @@ import org.jspecify.annotations.Nullable;
  *     a sibling of the record: top-level in the record's package, or nested in the same enclosing
  *     record. Every view's record gets {@code toKey()}, so the method exists wherever a key or ref
  *     uses the view; it drops the carriers so a decoded id matches a loader key
+ * @param sealed the {@code recordbuf.sealed} option — this message is a sealed interface — or
+ *     {@code null} when absent
+ * @param sealing how the message is sealed, set by {@link SealedMessages} on the messages of the
+ *     generated files that declare it, and {@code null} otherwise
  */
 @RecordBuilder
 public record Message(
@@ -60,7 +64,9 @@ public record Message(
     List<JavaAnnotation> javaAnnotations,
     List<JavaAnnotation> carrierAnnotations,
     @Nullable ViewDeclaration view,
-    TypeRef.@Nullable Named viewInterface) {
+    TypeRef.@Nullable Named viewInterface,
+    @Nullable SealedDeclaration sealed,
+    @Nullable Sealing sealing) {
   /**
    * Returns a new {@code MessageBuilder} for {@code Message}; set each component on it, then call
    * {@code build()}.

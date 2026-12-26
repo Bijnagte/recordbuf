@@ -29,6 +29,7 @@ nav = [
     { "Avro" = "features/avro.md" },
     { "JSON" = "features/json.md" },
     { "Views and composition" = "features/views.md" },
+    { "Sealed messages" = "features/sealed.md" },
     { "Evolution and compatibility" = "features/evolution.md" },
   ] },
   { "Modules" = "modules/index.md" },

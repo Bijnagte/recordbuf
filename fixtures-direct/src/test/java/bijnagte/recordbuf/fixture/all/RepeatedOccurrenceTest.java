@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenCaseRegistry;
 import bijnagte.recordbuf.fixture.golden.GoldenCaseSource;
+import bijnagte.recordbuf.fixture.golden.format.MessageTypes;
 import bijnagte.recordbuf.fixture.golden.format.ReferenceMessages;
 import bijnagte.recordbuf.fixture.golden.format.ReferenceTypes;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
@@ -47,11 +48,11 @@ class RepeatedOccurrenceTest {
       for (GoldenCase golden : source.cases()) {
         if (golden.record() instanceof ProtobufMessage record) {
           String sameName =
-              record.getClass().getPackageName().replaceFirst("\\.rec$", "")
+              MessageTypes.of(record).getPackageName().replaceFirst("\\.rec$", "")
                   + "."
-                  + record.getClass().getSimpleName();
+                  + MessageTypes.of(record).getSimpleName();
           String name =
-              ReferenceTypes.referenceFor(record.getClass())
+              ReferenceTypes.referenceFor(MessageTypes.of(record))
                   .map(RepeatedOccurrenceTest::protoName)
                   .orElse(sameName);
           tests.add(
@@ -87,7 +88,7 @@ class RepeatedOccurrenceTest {
     byte[] doubled = out.toByteArray();
 
     Object decoded =
-        record.getClass().getMethod("fromBytes", byte[].class).invoke(null, (Object) doubled);
+        MessageTypes.of(record).getMethod("fromBytes", byte[].class).invoke(null, (Object) doubled);
 
     assertEquals(
         normalize(ReferenceMessages.parse(name, doubled)),

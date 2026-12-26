@@ -84,7 +84,7 @@ final class Entities {
     handlers.forEach((typeName, handler) -> typeNameByClass.put(handler.recordClass(), typeName));
     return env -> {
       Object entity = Objects.requireNonNull(env.getObject());
-      String typeName = typeNameByClass.get(entity.getClass());
+      String typeName = Interfaces.typeName(typeNameByClass, entity);
       return typeName == null ? null : (GraphQLObjectType) env.getSchema().getType(typeName);
     };
   }

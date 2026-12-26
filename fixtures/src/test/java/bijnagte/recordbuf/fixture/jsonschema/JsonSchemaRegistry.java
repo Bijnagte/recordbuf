@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.fixture.jsonschema;
 
+import bijnagte.recordbuf.fixture.golden.format.MessageTypes;
 import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaLocation;
@@ -154,7 +155,8 @@ final class JsonSchemaRegistry {
   }
 
   /** The {@code <path>#/$defs/<name>} of a record class's definition, with a name suffix. */
-  private Optional<String> locate(Class<?> recordType, String suffix) {
+  private Optional<String> locate(Class<?> valueType, String suffix) {
+    Class<?> recordType = MessageTypes.of(valueType);
     String pkg = recordType.getPackageName();
     String dir = ROOT + "/" + pkg.replace('.', '/') + "/";
     String name = recordType.getName().substring(pkg.length() + 1).replace('$', '.');

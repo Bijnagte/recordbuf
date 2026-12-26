@@ -165,6 +165,13 @@ extend google.protobuf.MessageOptions {
     // <Message>View). Declaring is the only way to flatten a view generated in another module. See
     // the ViewOptions message below.
     optional recordbuf.ViewOptions view = 50025;
+    // (recordbuf.sealed) -- the message becomes a sealed Java interface with one record per member of
+    // the named oneof and one for no known member. With {oneof: "kind"}, a message Pet with the
+    // members dog and cat is the interface Pet, which permits the records DogPet, CatPet and
+    // OtherPet. Each has the fields of the message and those of its member. A message that requires
+    // a view sealed this way can name the same oneof. The JSON is that of
+    // RECORDBUF_JSON_ONEOF_STYLE_INLINE; the protobuf wire, Avro and GraphQL do not change.
+    optional recordbuf.SealedOptions sealed = 50029;
 };
 // The members of (recordbuf.entity).
 message EntityKey {
@@ -297,6 +304,20 @@ enum PatternFlag {
     RECORDBUF_PATTERN_DOTALL = 5;
     RECORDBUF_PATTERN_UNICODE_CASE = 6;
     RECORDBUF_PATTERN_CANON_EQ = 7;
+}
+message SealedOptions {
+    // The oneof whose members the records are for: one of the message, or of a view it requires.
+    optional string oneof = 1;
+    // The name of the record for no known member. Default: Other<Message>.
+    optional string other_name = 2;
+    // Names for the records of members. Default: <Member><Message>.
+    repeated SealedName name = 3;
+}
+message SealedName {
+    // The member, by its name in the .proto.
+    optional string member = 1;
+    // The simple name of its record.
+    optional string name = 2;
 }
 // (recordbuf.json_oneof) -- per-oneof override of the discriminator property name on a
 // jackson-enabled file (the default is <oneofName>, e.g. "choice"). On a file with the GraphQL

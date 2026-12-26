@@ -1,0 +1,10 @@
+{
+  "petId": "1",
+  "pet": {
+    "name": "Tom",
+    "cat": {
+      "indoor": true,
+      "size": "huge"
+    }
+  }
+}

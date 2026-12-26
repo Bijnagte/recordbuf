@@ -1,0 +1,12 @@
+{
+  "id": "1",
+  "offer": {
+    "price": "5",
+    "data": {
+      "name": "Rex",
+      "dog": {
+        "breed": "Lab"
+      }
+    }
+  }
+}

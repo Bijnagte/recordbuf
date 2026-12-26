@@ -179,7 +179,7 @@ public final class InteropSourceMapping {
     } else {
       ctorArgs.add(J.raw("@T0.fromProto(x.getUnknownFields())", TypeRefs.UNKNOWN_FIELDS));
     }
-    return method.body(J.ret("new @T0(@E1)", rec, J.commaList(ctorArgs))).build();
+    return method.body(J.ret("@E0", SealedSourceMapping.construct(m, ctorArgs))).build();
   }
 
   /**

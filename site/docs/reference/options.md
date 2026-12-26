@@ -44,6 +44,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 | `view = {}` / `view = {name: "<Interface>"}` | message | Declares the message a [view](#views): other messages can flatten it, and it gets a generated view interface (`<Message>View` by default, or `name`) |
 | `flatten = {}` | field | Flattens a singular view-typed field into its message (a composite). The view is required unless `{nullable: true}`. See [Views](#views) |
 | `view_naming = {prefix, suffix}` | file | The file's rule for naming the view interfaces it declares: `<prefix><Message><suffix>`. See [Naming the view interface](#naming-the-view-interface) |
+| `sealed = {oneof: "<name>"}` | message | Makes the message a [sealed interface](../features/sealed.md) with a record for each member of the oneof, `<Member><Message>`, and `Other<Message>`. `other_name` and `name: {member, name}` set other names. The oneof can be that of a view the message requires, when the view is sealed by it too |
 
 **Requests and responses**
 

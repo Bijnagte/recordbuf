@@ -1,0 +1,17 @@
+{
+  "name" : "R",
+  "tags" : [ ],
+  "mood" : "SIZE_UNSET",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.sealed.PetKindValueAvro" : {
+      "tag" : 6,
+      "value" : {
+        "bijnagte.recordbuf.fixture.sealed.RockAvro" : {
+          "unknownFields" : [ ]
+        }
+      }
+    }
+  },
+  "owner" : null,
+  "unknownFields" : [ ]
+}

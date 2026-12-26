@@ -12,14 +12,17 @@ import com.google.protobuf.ExtensionRegistry;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.JavaFeaturesProto;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import recordbuf.FieldConstraints;
 import recordbuf.JsonOneofStyle;
 import recordbuf.PatternConstraint;
 import recordbuf.PatternFlag;
 import recordbuf.RecordbufOptions;
+import recordbuf.SealedOptions;
 import recordbuf.SizeConstraint;
 import recordbuf.ViewOptions;
 
@@ -146,6 +149,18 @@ public final class ProtoOptions {
     return o.hasExtension(RecordbufOptions.jsonOneof)
         ? o.getExtension(RecordbufOptions.jsonOneof)
         : null;
+  }
+
+  /** The message's {@code recordbuf.sealed} option, or {@code null} when it is not set. */
+  static @Nullable SealedDeclaration sealed(MessageOptions o) {
+    if (!o.hasExtension(RecordbufOptions.sealed)) {
+      return null;
+    }
+    SealedOptions option = o.getExtension(RecordbufOptions.sealed);
+    Map<String, String> names = new LinkedHashMap<>();
+    option.getNameList().forEach(name -> names.put(name.getMember(), name.getName()));
+    return new SealedDeclaration(
+        option.getOneof(), option.hasOtherName() ? option.getOtherName() : null, names);
   }
 
   /** Whether the oneof asks for its message members inline in JSON. */

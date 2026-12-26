@@ -106,7 +106,9 @@ class JsonSchemaMinimalRecordTest {
     return out;
   }
 
-  private static Object minimal(Class<?> record) throws ReflectiveOperationException {
+  private static Object minimal(Class<?> type) throws ReflectiveOperationException {
+    // A sealed message with nothing set is its last record, the one for no known member.
+    Class<?> record = type.isSealed() ? type.getPermittedSubclasses()[type.getPermittedSubclasses().length - 1] : type;
     Object builder = record.getMethod("builder").invoke(null);
     for (RecordComponent component : record.getRecordComponents()) {
       if (Stream.of(NotNull.class, NotBlank.class, NotEmpty.class)
@@ -127,7 +129,13 @@ class JsonSchemaMinimalRecordTest {
     if (value == null) {
       value = type.isEnum() ? type.getEnumConstants()[0] : minimal(type);
     }
-    Method setter = builder.getClass().getMethod(component.getName(), type);
+    // The builder takes a sealed view as its interface.
+    Method setter =
+        Stream.of(builder.getClass().getMethods())
+            .filter(m -> m.getName().equals(component.getName()) && m.getParameterCount() == 1)
+            .filter(m -> m.getParameterTypes()[0].isAssignableFrom(type))
+            .findFirst()
+            .orElseThrow();
     setter.invoke(builder, value);
   }
 }

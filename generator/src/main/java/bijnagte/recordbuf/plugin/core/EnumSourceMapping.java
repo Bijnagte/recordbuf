@@ -42,9 +42,18 @@ public final class EnumSourceMapping {
    *     use Jackson deserializers
    */
   public static EnumSpec toSource(Enum proto, String declaringPkg, boolean jackson, boolean serde) {
-    String name = JavaNames.cap(proto.name());
-    var selfRef = TypeRef.named(declaringPkg, name);
+    return toSource(
+        proto, TypeRef.named(declaringPkg, JavaNames.cap(proto.name())), jackson, serde);
+  }
 
+  /**
+   * As {@link #toSource(Enum, String, boolean, boolean)}, for an enum nested in the record of a
+   * message.
+   *
+   * @param selfRef the enum's own type
+   */
+  static EnumSpec toSource(Enum proto, TypeRef.Named selfRef, boolean jackson, boolean serde) {
+    String name = selfRef.shortName();
     EnumSpec.Builder result =
         J.enumType(selfRef)
             .public_()

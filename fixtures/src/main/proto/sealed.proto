@@ -1,0 +1,260 @@
+// Messages that are sealed interfaces in Java, with a record for each member of a oneof. Each has a
+// twin without the option, whose bytes and JSON are the same.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.sealed;
+
+import "google/protobuf/timestamp.proto";
+import "identity_far.proto";
+import "recordbuf_options.proto";
+
+option java_package = "bijnagte.recordbuf.fixture.sealed";
+option java_multiple_files = true;
+
+enum Size {
+  SIZE_UNSET = 0;
+  SIZE_SMALL = 1;
+  SIZE_BIG = 2;
+}
+
+message Dog {
+  string breed = 1;
+  Size size = 2;
+  // Renamed, and still read by its own name.
+  string tag_no = 3 [(.recordbuf.json_name) = "tag"];
+  // Jackson would take the accessor for a getter.
+  bool is_good = 4;
+}
+
+// Its size has another type than a dog's.
+message Cat {
+  bool indoor = 1;
+  optional string size = 2;
+}
+
+// Its field has the name of the member.
+message Text {
+  string text = 1;
+}
+
+message Bird {
+  google.protobuf.Timestamp hatched = 1 [(.recordbuf.constraints) = {not_null: true}];
+}
+
+// No fields at all.
+message Rock {}
+
+message Pet {
+  option (.recordbuf.sealed) = {oneof: "kind"};
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string name = 1;
+  repeated string tags = 10;
+  Size mood = 11;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+    Text text = 4;
+    Bird bird = 5;
+    Rock rock = 6;
+    // Of another package, so the case is a wrapper record.
+    identityfar.Far far = 7;
+    string sku = 8;
+    Size only_size = 9;
+    int64 weight = 12;
+    google.protobuf.Timestamp seen = 13;
+    // The type of another member, so both are wrapper records.
+    Rock pebble = 14;
+  }
+  // A second oneof stays one.
+  oneof owner {
+    string person = 15;
+    int32 shelter = 16;
+  }
+}
+
+message PetTwin {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string name = 1;
+  repeated string tags = 10;
+  Size mood = 11;
+  oneof kind {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 2;
+    Cat cat = 3;
+    Text text = 4;
+    Bird bird = 5;
+    Rock rock = 6;
+    identityfar.Far far = 7;
+    string sku = 8;
+    Size only_size = 9;
+    int64 weight = 12;
+    google.protobuf.Timestamp seen = 13;
+    Rock pebble = 14;
+  }
+  oneof owner {
+    string person = 15;
+    int32 shelter = 16;
+  }
+}
+
+message Kennel {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  Pet first = 1;
+  repeated Pet pets = 2;
+  map<string, Pet> by_name = 3;
+}
+
+message KennelTwin {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  PetTwin first = 1;
+  repeated PetTwin pets = 2;
+  map<string, PetTwin> by_name = 3;
+}
+
+// A sealed message in another, with a member and an enum of its own whose names hide others.
+message Outer {
+  message Inner {
+    option (.recordbuf.sealed) = {
+      oneof: "kind"
+      other_name: "NoInner"
+      name: {member: "leaf" name: "Leafy"}
+    };
+    enum Size {
+      SIZE_NONE = 0;
+      SIZE_XL = 1;
+    }
+    Size fit = 1;
+    oneof kind {
+      Leaf leaf = 2;
+      Dog dog = 3;
+    }
+  }
+  message Leaf {
+    int32 count = 1;
+  }
+  Inner inner = 1;
+}
+
+// A sealed view, and messages that flatten it: one that is sealed too, one that is not.
+message PetData {
+  option (.recordbuf.view) = {};
+  option (.recordbuf.sealed) = {oneof: "kind"};
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+    string sku = 4;
+  }
+}
+
+message PetRecord {
+  option (.recordbuf.sealed) = {oneof: "kind"};
+  option (.recordbuf.entity) = {key: "id"};
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string id = 1;
+  PetData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+// Refers to a sealed entity, and has a sealed message as a member of its own oneof.
+message Visit {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string pet_id = 1 [(.recordbuf.ref) = {type: "PetRecord" edge: "record"}];
+  oneof patient {
+    Pet pet = 2;
+    Cat cat = 3;
+  }
+}
+
+// Its JSON is in the nested style, which the oneof has.
+message PlainPetRecord {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string id = 1;
+  PetData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message MaybePet {
+  string id = 1;
+  PetData data = 2 [(.recordbuf.flatten) = {nullable: true}];
+}
+
+// Sealed at every level.
+message Offer {
+  option (.recordbuf.view) = {};
+  option (.recordbuf.sealed) = {oneof: "kind"};
+  int64 price = 1;
+  PetData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message Listing {
+  option (.recordbuf.sealed) = {oneof: "kind"};
+  string id = 1;
+  Offer offer = 2 [(.recordbuf.flatten) = {}];
+}
+
+message PetDataTwin {
+  option (.recordbuf.view) = {};
+  string name = 1;
+  oneof kind {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 2;
+    Cat cat = 3;
+    string sku = 4;
+  }
+}
+
+message PetRecordTwin {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string id = 1;
+  PetDataTwin data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message OfferTwin {
+  option (.recordbuf.view) = {};
+  int64 price = 1;
+  PetDataTwin data = 2 [(.recordbuf.flatten) = {}];
+}
+
+message ListingTwin {
+  string id = 1;
+  OfferTwin offer = 2 [(.recordbuf.flatten) = {}];
+}
+
+message Body {
+  option (.recordbuf.view) = {};
+  int32 height = 1;
+}
+
+message Shoes {
+  option (.recordbuf.view) = {};
+  string metal = 1;
+}
+
+// A member that is a view, flattens views and has a oneof itself.
+message Horse {
+  option (.recordbuf.view) = {};
+  Body body = 1 [(.recordbuf.flatten) = {}];
+  Shoes shoes = 2 [(.recordbuf.flatten) = {nullable: true}];
+  oneof coat {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Rock smooth = 3;
+    Text curly = 4;
+  }
+}
+
+message Stable {
+  option (.recordbuf.sealed) = {oneof: "animal"};
+  string label = 1;
+  oneof animal {
+    Horse horse = 2;
+    Dog dog = 3;
+  }
+}
+
+message StableTwin {
+  string label = 1;
+  oneof animal {
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Horse horse = 2;
+    Dog dog = 3;
+  }
+}
