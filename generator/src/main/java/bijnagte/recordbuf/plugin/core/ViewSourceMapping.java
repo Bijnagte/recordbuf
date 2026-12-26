@@ -129,7 +129,13 @@ public final class ViewSourceMapping {
             jackson && leafField != null
                 ? JacksonLeafSurface.leafAnnotations(leafField, micronautSerde)
                 : List.of();
-        out.add(flatAccessor(f.javaName(), flattened.required(), leaf, overrides, json));
+        out.add(
+            flatAccessor(
+                SealedSourceMapping.read(m, f.javaName()),
+                flattened.required(),
+                leaf,
+                overrides,
+                json));
       }
     }
     if (isView) {
@@ -139,11 +145,106 @@ public final class ViewSourceMapping {
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened != null && flattened.required()) {
-        out.add(toView(flattened.view(), J.ret("@N0", f.javaName())));
-        addRequiredToViews(flattened.view(), f.javaName(), out);
+        RawExpr component = SealedSourceMapping.read(m, f.javaName());
+        out.add(toView(flattened.view(), J.ret("@E0", component)));
+        addRequiredToViews(flattened.view(), component, out);
       }
     }
     return out;
+  }
+
+  /**
+   * The methods that the record of a sealed message has for its member {@code m}: the accessors of
+   * the member's fields, and what the view interfaces of the member declare.
+   *
+   * @param holder the member's value
+   */
+  static List<Method> memberMethods(Message m, RawExpr holder, boolean jackson) {
+    boolean isView = m.viewInterface() != null;
+    List<Method> out = new ArrayList<>();
+    for (Field f : m.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened == null) {
+        out.add(memberAccessor(holder, ownLeaf(f), isView, jackson));
+        continue;
+      }
+      for (Leaf leaf : leaves(flattened.view())) {
+        out.add(
+            memberAccessor(
+                holder,
+                flattened.required() ? leaf : leaf.nullable(),
+                isView || flattened.required(),
+                jackson));
+      }
+    }
+    for (Oneof oneof : m.oneofs()) {
+      out.add(memberAccessor(holder, oneofLeaf(oneof), isView, jackson));
+    }
+    if (isView) {
+      out.add(toView(m, J.ret("@E0", holder)));
+    }
+    addMemberViews(m, holder, out);
+    return out;
+  }
+
+  private static void addMemberViews(Message m, RawExpr holder, List<Method> out) {
+    for (Field f : m.fields()) {
+      FlattenedView flattened = f.flattened();
+      if (flattened != null && flattened.required()) {
+        String method = ViewNames.toView(flattened.view());
+        out.add(toView(flattened.view(), J.ret("@E0.@N1()", holder, method)));
+        addMemberViews(flattened.view(), holder, out);
+      }
+    }
+  }
+
+  private static Method memberAccessor(
+      RawExpr holder, Leaf leaf, boolean overrides, boolean jackson) {
+    Method.Builder accessor = J.method(leaf.name());
+    if (overrides) {
+      accessor.override();
+    }
+    if (jackson && (leaf.name().startsWith("get") || leaf.name().startsWith("is"))) {
+      // Jackson takes it for a getter, but the interface writes the fields of the member.
+      accessor.annotation(RecordSourceMapping.writeOnly(leaf.name()));
+    }
+    if (leaf.isNullable()) {
+      accessor.annotation(Annotation.NULLABLE);
+    }
+    if (leaf.isDeprecated()) {
+      accessor.annotation(Annotation.DEPRECATED);
+    }
+    leaf.fieldAnnotations().forEach(accessor::annotation);
+    return accessor
+        .public_()
+        .returns(leaf.type())
+        .body(J.ret("@E0.@N1()", holder, leaf.name()))
+        .build();
+  }
+
+  /**
+   * The setters that the builder of a sealed message's record has for the fields of its member
+   * {@code m}: each sets the field on the member's own builder.
+   *
+   * @param sub the method that gives the member's builder
+   * @param member the name of the member's value
+   */
+  static List<Method> memberSetters(Message m, String sub, String member, TypeRef builderType) {
+    return builderLeaves(m).stream()
+        .map(leaf -> {
+          Method.Builder setter =
+              J.method(leaf.param().name())
+                  .javadoc(J.doc("Sets @N0 of @N1.", leaf.param().name(), member))
+                  .public_()
+                  .returns(builderType)
+                  .param(leaf.param())
+                  .body(J.expr("@N0().@N1(@N1)", sub, leaf.param().name()), J.ret("this"));
+          if (leaf.deprecated()) {
+            setter.annotation(Annotation.DEPRECATED);
+          }
+          return setter.build();
+        })
+        .toList();
   }
 
   /**
@@ -156,15 +257,17 @@ public final class ViewSourceMapping {
   private static Method toKey(Message view, boolean jackson) {
     List<Element> keys = new ArrayList<>();
     List<RawExpr> clean = new ArrayList<>();
-    clean.add(J.raw("unknownFields.isEmpty()"));
+    clean.add(J.raw("@E0.isEmpty()", SealedSourceMapping.read(view, "unknownFields")));
     if (jackson) {
-      clean.add(J.raw("(jsonExtras == null || jsonExtras.isEmpty())"));
+      clean.add(
+          J.raw("(@E0 == null || @E0.isEmpty())", SealedSourceMapping.read(view, "jsonExtras")));
     }
     List<RawExpr> args = new ArrayList<>();
     for (Field f : view.fields()) {
       FlattenedView flattened = f.flattened();
+      RawExpr component = SealedSourceMapping.read(view, f.javaName());
       if (flattened == null) {
-        args.add(J.raw("@N0", f.javaName()));
+        args.add(component);
         continue;
       }
       // Proto names cannot contain '$', so the local collides with no component.
@@ -172,14 +275,13 @@ public final class ViewSourceMapping {
       TypeRef.Named type = flattened.view().type();
       keys.add(
           flattened.required()
-              ? J.local(type, key, "@N0.@N1()", f.javaName(), ViewNames.TO_KEY)
-              : J.local(
-                  type, key, "@N0 == null ? null : @N0.@N1()", f.javaName(), ViewNames.TO_KEY));
-      clean.add(J.raw("@N0 == @N1", key, f.javaName()));
+              ? J.local(type, key, "@E0.@N1()", component, ViewNames.TO_KEY)
+              : J.local(type, key, "@E0 == null ? null : @E0.@N1()", component, ViewNames.TO_KEY));
+      clean.add(J.raw("@N0 == @E1", key, component));
       args.add(J.raw("@N0", key));
     }
     for (Oneof oneof : view.oneofs()) {
-      args.add(J.raw("@N0", oneof.componentName()));
+      args.add(SealedSourceMapping.read(view, oneof.componentName()));
     }
     if (jackson) {
       args.add(J.raw("null"));
@@ -191,7 +293,7 @@ public final class ViewSourceMapping {
     }
     List<Element> body = new ArrayList<>(keys);
     body.add(J.ifThen(condition).body(J.ret("this")).build());
-    body.add(J.ret("new @T0(@E1)", view.type(), J.commaList(args)));
+    body.add(J.ret("@E0", SealedSourceMapping.construct(view, args)));
     Method.Builder method =
         J.method(ViewNames.TO_KEY)
             .javadoc(
@@ -210,12 +312,12 @@ public final class ViewSourceMapping {
    * Adds the {@code to<View>()} of each view {@code view} requires, transitively, delegating to
    * {@code component}'s own {@code to<View>()}.
    */
-  private static void addRequiredToViews(Message view, String component, List<Method> out) {
+  private static void addRequiredToViews(Message view, RawExpr component, List<Method> out) {
     for (Field f : view.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened != null && flattened.required()) {
         String method = ViewNames.toView(flattened.view());
-        out.add(toView(flattened.view(), J.ret("@N0.@N1()", component, method)));
+        out.add(toView(flattened.view(), J.ret("@E0.@N1()", component, method)));
         addRequiredToViews(flattened.view(), component, out);
       }
     }
@@ -238,7 +340,7 @@ public final class ViewSourceMapping {
    */
   static Method subBuilderAccessor(Field f) {
     String sub = ViewNames.subBuilder(f);
-    TypeRef.Named view = Objects.requireNonNull(f.flattened(), f.name()).view().type();
+    Message view = Objects.requireNonNull(f.flattened(), f.name()).view();
     return J.method(sub)
         .private_()
         .returns(subBuilderType(f))
@@ -246,10 +348,13 @@ public final class ViewSourceMapping {
             J.ifThen("@N0 == null", sub)
                 .body(
                     J.expr(
-                        "@N0 = @N1 == null ? @T2.builder() : @N1.toBuilder()",
+                        // The builder of a sealed view's own record could not change its kind.
+                        view.sealed() == null
+                            ? "@N0 = @N1 == null ? @T2.builder() : @N1.toBuilder()"
+                            : "@N0 = @N1 == null ? @T2.builder() : @T2.builder(@N1)",
                         sub,
                         f.javaName(),
-                        view))
+                        view.type()))
                 .build(),
             J.ret("@N0", sub))
         .build();
@@ -391,7 +496,7 @@ public final class ViewSourceMapping {
    * leaf's Jackson annotations, then the leaf field's {@code field_java_annotation} values.
    */
   private static Method flatAccessor(
-      String component, boolean required, Leaf leaf, boolean overrides, List<Annotation> json) {
+      RawExpr component, boolean required, Leaf leaf, boolean overrides, List<Annotation> json) {
     Leaf exposed = required ? leaf : leaf.nullable();
     Method.Builder accessor = J.method(exposed.name());
     if (overrides) {
@@ -407,8 +512,8 @@ public final class ViewSourceMapping {
     leaf.fieldAnnotations().forEach(accessor::annotation);
     Element body =
         required
-            ? J.ret("@N0.@N1()", component, leaf.name())
-            : J.ret("@N0 == null ? null : @N0.@N1()", component, leaf.name());
+            ? J.ret("@E0.@N1()", component, leaf.name())
+            : J.ret("@E0 == null ? null : @E0.@N1()", component, leaf.name());
     return accessor.public_().returns(exposed.type()).body(body).build();
   }
 

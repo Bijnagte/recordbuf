@@ -93,6 +93,11 @@ public final class FileTable {
     return javaFqnToJavaPackage.get(javaFqn);
   }
 
+  /** Whether a type of the request has this java FQN. */
+  boolean hasJavaType(String javaFqn) {
+    return javaFqnToJavaPackage.containsKey(javaFqn);
+  }
+
   /**
    * The request filename that declares the proto type with the given FQN, or null if not present.
    */

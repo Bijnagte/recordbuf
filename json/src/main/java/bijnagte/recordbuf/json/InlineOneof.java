@@ -197,6 +197,23 @@ public final class InlineOneof {
   }
 
   /**
+   * The value of a sealed message as one of its records, for the JSON creator of that record.
+   *
+   * @param type the record
+   * @throws IllegalArgumentException if the JSON is of another record of the message
+   */
+  public static <T> T require(Class<T> type, Object value) {
+    if (!type.isInstance(value)) {
+      throw new IllegalArgumentException(
+          "the JSON is of a "
+              + value.getClass().getSimpleName()
+              + ", not of a "
+              + type.getSimpleName());
+    }
+    return type.cast(value);
+  }
+
+  /**
    * Whether the JSON says anything about the oneof through this parameter: it has a discriminator,
    * or a property of an inline member for which {@link #select} then fails.
    */

@@ -7,6 +7,7 @@ import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
+import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -279,15 +280,38 @@ public final class JsonSchemaGenerator {
         continue;
       }
       boolean viewAbsentable = absentable || !isNotNull(f);
-      if (!viewAbsentable && hasDefinition(view)) {
+      Message own = message(view);
+      Message flattened = f.flattened() == null ? own : f.flattened().view();
+      if (!viewAbsentable && hasDefinition(view) && hasSameStyle(own, flattened)) {
         into.allOf().add(ref(view));
       } else {
-        addMembers(message(view), viewAbsentable, into);
+        addMembers(flattened, viewAbsentable, into);
       }
     }
     for (Oneof oneof : m.oneofs()) {
       into.allOf().addObject().set("oneOf", oneofAlternatives(oneof));
     }
+  }
+
+  /**
+   * Whether a view's oneofs look the same in its own JSON and in that of a message that flattens
+   * it. They do not when the view is sealed, which puts a member's fields beside the discriminator,
+   * and the message is not.
+   */
+  private static boolean hasSameStyle(Message own, Message flattened) {
+    for (int i = 0; i < own.oneofs().size(); i++) {
+      if ((own.oneofs().get(i).inline() == null) != (flattened.oneofs().get(i).inline() == null)) {
+        return false;
+      }
+    }
+    for (int i = 0; i < own.fields().size(); i++) {
+      FlattenedView inOwn = own.fields().get(i).flattened();
+      FlattenedView inFlattened = flattened.fields().get(i).flattened();
+      if (inOwn != null && inFlattened != null && !hasSameStyle(inOwn.view(), inFlattened.view())) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

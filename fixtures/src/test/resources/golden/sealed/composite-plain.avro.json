@@ -1,0 +1,19 @@
+{
+  "id" : "1",
+  "data" : {
+    "bijnagte.recordbuf.fixture.sealed.PetDataAvro" : {
+      "name" : "Rex",
+      "kind" : {
+        "bijnagte.recordbuf.fixture.sealed.DogAvro" : {
+          "breed" : "Lab",
+          "size" : "SIZE_BIG",
+          "tag_no" : "T-7",
+          "is_good" : true,
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

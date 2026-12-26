@@ -43,8 +43,8 @@ public final class JacksonFormat implements GoldenFormat.Json {
 
   @Override
   public Optional<String> notApplicableReason(Object record) {
-    Class<?> recordType = record.getClass();
-    if (hasJacksonSurface(recordType)) {
+    Class<?> recordType = MessageTypes.of(record);
+    if (hasJacksonSurface(record.getClass())) {
       return Optional.empty();
     }
     return Optional.of(

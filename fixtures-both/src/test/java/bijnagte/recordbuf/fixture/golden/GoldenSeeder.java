@@ -5,6 +5,7 @@ import bijnagte.recordbuf.fixture.golden.GoldenCase.Outcome;
 import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
 import bijnagte.recordbuf.fixture.golden.format.AvroJsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.JacksonFormat;
+import bijnagte.recordbuf.fixture.golden.format.MessageTypes;
 import bijnagte.recordbuf.fixture.golden.format.Proto3JsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
 import bijnagte.recordbuf.fixture.golden.format.ReferenceTypes;
@@ -168,7 +169,7 @@ public final class GoldenSeeder {
       // Records with a reference class seed from protobuf-java itself; records without one
       // (the test-set protos) seed from the record's own codec.
       byte[] bytes =
-          ReferenceTypes.referenceFor(record.getClass()).isPresent()
+          ReferenceTypes.referenceFor(MessageTypes.of(record)).isPresent()
               ? referenceMessage(record).toByteArray()
               : ((ProtobufMessage) record).toByteArray();
       return GoldenAssertions.encodeHex(bytes).getBytes(StandardCharsets.UTF_8);
@@ -202,10 +203,10 @@ public final class GoldenSeeder {
           record.getClass().getName() + " is not a recordbuf ProtobufMessage record");
     }
     Class<? extends MessageLite> reference =
-        ReferenceTypes.referenceFor(record.getClass())
+        ReferenceTypes.referenceFor(MessageTypes.of(record))
             .orElseThrow(() ->
                 new IllegalStateException(
-                    ReferenceTypes.missingReason(record.getClass())
+                    ReferenceTypes.missingReason(MessageTypes.of(record))
                         .orElse(record.getClass().getName())));
     MessageLite defaultInstance =
         (MessageLite) reference.getMethod("getDefaultInstance").invoke(null);

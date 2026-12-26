@@ -332,7 +332,7 @@ public final class ModelLoader {
               .parentDescriptor(m)
               .members(members)
               .jsonOneof(jsonOneof)
-              .inline(InlineOneofs.members(linked.getOneofs().get(oi), table))
+              .inline(InlineOneofs.members(linked.getOneofs().get(oi), linked, table))
               .javaAnnotations(
                   javaAnnotations(
                       ONEOF_JAVA_ANNOTATION,
@@ -386,6 +386,7 @@ public final class ModelLoader {
                 ProtoOptions.javaAnnotations(m.getOptions())))
         .carrierAnnotations(carrierAnnotations)
         .view(ProtoOptions.view(m.getOptions()))
+        .sealed(ProtoOptions.sealed(m.getOptions()))
         .build();
   }
 

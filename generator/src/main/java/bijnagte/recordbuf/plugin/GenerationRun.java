@@ -3,7 +3,7 @@ package bijnagte.recordbuf.plugin;
 import bijnagte.recordbuf.codegen.source.EnumSpec;
 import bijnagte.recordbuf.codegen.source.Formatter;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
-import bijnagte.recordbuf.codegen.source.RecordSpec;
+import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.avro.AvroBridge;
 import bijnagte.recordbuf.plugin.bridge.BridgeContext;
@@ -30,6 +30,7 @@ import bijnagte.recordbuf.plugin.model.JavaTypeNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.ModelLoader;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.SealedMessages;
 import bijnagte.recordbuf.plugin.model.SupportedSyntax;
 import bijnagte.recordbuf.plugin.model.ViewNaming;
 import bijnagte.recordbuf.plugin.model.Views;
@@ -138,12 +139,13 @@ final class GenerationRun {
         (fileName, plain) -> identityModels.put(fileName, identityCases.apply(plain)));
     Views views =
         Views.of(table, identityModels, new ViewNaming(params.viewPrefix(), params.viewSuffix()));
+    this.models = new LinkedHashMap<>();
+    identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
+    models.putAll(SealedMessages.apply(table, views, models));
     // Under the Serde shape these oneofs have no JSON, so nothing in it can clash.
     if (!params.flag(Feature.MICRONAUT_SERDE)) {
       InlineOneofs.check(plainModels.values().stream().filter(ProtoFile::jackson).toList(), table);
     }
-    this.models = new LinkedHashMap<>();
-    identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
     table.setGenerated(models);
     InputTypes graphqlInputs =
         InputTypes.of(
@@ -248,10 +250,9 @@ final class GenerationRun {
               bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf)));
     }
     for (var m : pf.messages()) {
-      files.add(
+      files.addAll(
           generateRecord(
               javaPkg,
-              GeneratedFiles.javaPath(javaPkg, JavaNames.cap(m.name())),
               m,
               pf,
               bridgeContext.enabled(Feature.MICRONAUT_SERDE, pf),
@@ -288,17 +289,17 @@ final class GenerationRun {
 
   /**
    * Maps the {@link Message} model through {@link RecordSourceMapping#toSourceForMode} for the
-   * run's proto mode and renders it under the generated-by header.
+   * run's proto mode and renders it under the generated-by header. A sealed message gives a file
+   * for its interface and one for each record.
    */
-  private CodeGeneratorResponse.File generateRecord(
+  private List<CodeGeneratorResponse.File> generateRecord(
       String javaPkg,
-      String outName,
       Message m,
       ProtoFile file,
       boolean micronautSerde,
       String refPkg,
       @Nullable String refHost) {
-    RecordSpec ast =
+    List<Type> types =
         RecordSourceMapping.toSourceForMode(
             m, file.fileName(), file.jackson(), micronautSerde, protoMode, refPkg, refHost);
     // In native and both modes a message has a protobuf-java adapter, so its own type is
@@ -306,8 +307,24 @@ final class GenerationRun {
     // qualified.
     Set<TypeRef> externalRefs =
         protoMode == PluginParameters.ProtoMode.DIRECT ? Set.of() : Set.of(m.type());
-    String source = GeneratedFiles.javaSource(file, javaPkg, ast, externalRefs, formatter);
-    return GeneratedFiles.file(outName, source);
+    // The records of a sealed message inherit the member types of its interface, whose names then
+    // mean those types in their files.
+    List<TypeRef> inherited = types.getFirst().nested().stream().map(Type::name).toList();
+    List<CodeGeneratorResponse.File> files = new ArrayList<>();
+    for (Type type : types) {
+      boolean isVariant = !files.isEmpty();
+      String source =
+          GeneratedFiles.javaSource(
+              file,
+              javaPkg,
+              type,
+              isVariant ? Set.of() : externalRefs,
+              isVariant ? inherited : List.of(),
+              formatter);
+      String name = ((TypeRef.Named) type.name()).shortName();
+      files.add(GeneratedFiles.file(GeneratedFiles.javaPath(javaPkg, name), source));
+    }
+    return files;
   }
 
   /** Renders the view interface of the top-level view {@code m} as its own file. */

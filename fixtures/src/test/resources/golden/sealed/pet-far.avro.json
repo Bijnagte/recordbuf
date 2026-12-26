@@ -1,0 +1,13 @@
+{
+  "name" : "",
+  "tags" : [ ],
+  "mood" : "SIZE_UNSET",
+  "kind" : {
+    "identityfar.FarAvro" : {
+      "text" : "far",
+      "unknownFields" : [ ]
+    }
+  },
+  "owner" : null,
+  "unknownFields" : [ ]
+}

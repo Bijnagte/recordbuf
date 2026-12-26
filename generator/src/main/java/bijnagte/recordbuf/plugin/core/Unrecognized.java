@@ -105,9 +105,9 @@ final class Unrecognized {
     Stream.concat(
             m.fields().stream(), m.oneofs().stream().map(Oneof::members).flatMap(List::stream))
         .filter(f -> f.shape() instanceof FieldShape.Enum || isEnumMap(f))
-        .forEach(f -> out.add(accessor(f, name(f, taken))));
+        .forEach(f -> out.add(accessor(m, f, name(f, taken))));
     if (keepsMembers(m, jackson)) {
-      m.oneofs().forEach(o -> out.add(accessor(o, name(o, taken))));
+      m.oneofs().forEach(o -> out.add(accessor(m, o, name(o, taken))));
     }
     return out;
   }
@@ -130,7 +130,11 @@ final class Unrecognized {
       } else if (f.shape() instanceof FieldShape.Enum) {
         method.body(
             f.facts().closedEnum() && !f.isRepeated()
-                ? J.expr("found.value(@S0, @N1, @N2())", f.jsonName(), f.javaName(), name(f, taken))
+                ? J.expr(
+                    "found.value(@S0, @E1, @N2())",
+                    f.jsonName(),
+                    SealedSourceMapping.read(m, f.javaName()),
+                    name(f, taken))
                 : J.expr(
                     f.isRepeated() ? "found.values(@S0, @N1())" : "found.value(@S0, @N1())",
                     f.jsonName(),
@@ -138,11 +142,15 @@ final class Unrecognized {
       } else if (f.shape() instanceof FieldShape.Message) {
         String collect =
             f.flattened() != null
-                ? "found.view(@S0, @N1)"
-                : f.isRepeated() ? "found.messages(@S0, @N1)" : "found.message(@S0, @N1)";
-        method.body(J.expr(collect, f.javaName(), f.javaName()));
+                ? "found.view(@S0, @E1)"
+                : f.isRepeated() ? "found.messages(@S0, @E1)" : "found.message(@S0, @E1)";
+        method.body(J.expr(collect, f.javaName(), SealedSourceMapping.read(m, f.javaName())));
       } else if (isMessageMap(f)) {
-        method.body(J.expr("found.messageValues(@S0, @N1)", f.javaName(), f.javaName()));
+        method.body(
+            J.expr(
+                "found.messageValues(@S0, @E1)",
+                f.javaName(),
+                SealedSourceMapping.read(m, f.javaName())));
       }
     }
     for (Oneof o : m.oneofs()) {
@@ -154,10 +162,10 @@ final class Unrecognized {
           method.body(
               f.facts().closedEnum()
                   ? J.expr(
-                      "found.member(@S0, @S1, @N2, @N3())",
+                      "found.member(@S0, @S1, @E2, @N3())",
                       f.jsonName(),
                       o.jsonProperty(),
-                      o.componentName(),
+                      SealedSourceMapping.read(m, o.componentName()),
                       name(f, taken))
                   : J.expr(
                       "found.member(@S0, @S1, @N2())",
@@ -167,8 +175,8 @@ final class Unrecognized {
         } else if (f.shape() instanceof FieldShape.Message) {
           method.body(
               J.ifThen(
-                      "@N0 instanceof @T1 m$",
-                      o.componentName(),
+                      "@E0 instanceof @T1 m$",
+                      SealedSourceMapping.read(m, o.componentName()),
                       JacksonLeafSurface.caseRef(recordRef, o, f))
                   .body(
                       J.expr(
@@ -182,12 +190,13 @@ final class Unrecognized {
     }
     method.body(
         J.expr(
-            "found.fields(unknownFields, @T0.of(@E1), @T0.of(@E2))",
+            "found.fields(@E0, @T1.of(@E2), @T1.of(@E3))",
+            SealedSourceMapping.read(m, "unknownFields"),
             TypeRefs.LIST,
             numbers(m, f -> f.shape() instanceof FieldShape.Enum),
             numbers(m, Unrecognized::isEnumMap)));
     if (jackson) {
-      method.body(J.expr("found.properties(jsonExtras)"));
+      method.body(J.expr("found.properties(@E0)", SealedSourceMapping.read(m, "jsonExtras")));
     }
     return method.build();
   }
@@ -213,10 +222,10 @@ final class Unrecognized {
    */
   static Method rewrite(Message m, TypeRef.Named recordRef, boolean jackson, boolean inline) {
     List<Element> changes = new ArrayList<>();
-    RawExpr unknown = J.raw("rewriter.unknown(unknownFields)");
+    RawExpr unknown = J.raw("rewriter.unknown(@E0)", SealedSourceMapping.read(m, "unknownFields"));
     boolean hasValues = false;
     for (Field f : m.fields()) {
-      RawExpr changed = rewritten(f);
+      RawExpr changed = rewritten(m, f);
       if (changed != null) {
         changes.add(J.expr("b$.@N0(@E1)", f.javaName(), changed));
       }
@@ -226,7 +235,8 @@ final class Unrecognized {
       }
     }
     for (Oneof o : m.oneofs()) {
-      RawExpr changed = J.raw("@N0", o.componentName());
+      RawExpr current = SealedSourceMapping.read(m, o.componentName());
+      RawExpr changed = current;
       boolean change = false;
       for (Field f : o.members()) {
         if (f.shape() instanceof FieldShape.Enum) {
@@ -242,13 +252,13 @@ final class Unrecognized {
           changed =
               o.isIdentity(f)
                   ? J.raw(
-                      "@N0 instanceof @T1 m$ ? rewriter.message(m$) : @E2",
-                      o.componentName(),
+                      "@E0 instanceof @T1 m$ ? rewriter.message(m$) : @E2",
+                      current,
                       caseRef,
                       changed)
                   : J.raw(
-                      "@N0 instanceof @T1 m$ ? new @T1(rewriter.message(m$.value())) : @E2",
-                      o.componentName(),
+                      "@E0 instanceof @T1 m$ ? new @T1(rewriter.message(m$.value())) : @E2",
+                      current,
                       caseRef,
                       changed);
           change = true;
@@ -271,15 +281,20 @@ final class Unrecognized {
     if (!hasValues && changes.isEmpty()) {
       return method.body(J.ret("this")).build();
     }
-    method.body(J.local(recordRef.sub("Builder"), "b$", "toBuilder()"));
+    TypeRef builder = recordRef.sub("Builder");
+    method.body(
+        m.sealed() == null
+            ? J.local(builder, "b$", "toBuilder()")
+            : J.local(builder, "b$", "new @T0(this)", builder));
+    RawExpr extras = SealedSourceMapping.read(m, "jsonExtras");
     if (jackson && inline) {
       // First all the same: the rewriter takes the JSON of unknown members from them.
-      method.body(J.local(TypeRefs.JSON_NODE_MAP, "x$", "rewriter.extras(jsonExtras)"));
+      method.body(J.local(TypeRefs.JSON_NODE_MAP, "x$", "rewriter.extras(@E0)", extras));
       changes.forEach(method::body);
       method.body(J.expr("b$.jsonExtras(x$)"));
     } else {
       if (jackson) {
-        method.body(J.expr("b$.jsonExtras(rewriter.extras(jsonExtras))"));
+        method.body(J.expr("b$.jsonExtras(rewriter.extras(@E0))", extras));
       }
       changes.forEach(method::body);
     }
@@ -291,30 +306,30 @@ final class Unrecognized {
   }
 
   /** The new value of a component, or null when no rewriter changes it. */
-  private static @Nullable RawExpr rewritten(Field f) {
-    String name = f.javaName();
+  private static @Nullable RawExpr rewritten(Message m, Field f) {
+    RawExpr name = SealedSourceMapping.read(m, f.javaName());
     if (f.shape() instanceof FieldShape.Enum) {
       if (f.isRepeated()) {
-        return J.raw("rewriter.known(@S0, @N1)", f.jsonName(), name);
+        return J.raw("rewriter.known(@S0, @E1)", f.jsonName(), name);
       }
       if (CodecTraits.isRequired(f)) {
-        return J.raw("rewriter.required(@S0, @N1)", f.jsonName(), name);
+        return J.raw("rewriter.required(@S0, @E1)", f.jsonName(), name);
       }
       return RecordSourceMapping.isNullableComponent(f)
-          ? J.raw("rewriter.optional(@S0, @N1)", f.jsonName(), name)
+          ? J.raw("rewriter.optional(@S0, @E1)", f.jsonName(), name)
           : null;
     }
     if (f.shape() instanceof FieldShape.Message) {
       if (f.isRepeated()) {
-        return J.raw("rewriter.messages(@N0)", name);
+        return J.raw("rewriter.messages(@E0)", name);
       }
       boolean nullable = RecordSourceMapping.isNullableComponent(f);
       if (f.flattened() != null) {
-        return J.raw(nullable ? "rewriter.optionalView(@N0)" : "rewriter.view(@N0)", name);
+        return J.raw(nullable ? "rewriter.optionalView(@E0)" : "rewriter.view(@E0)", name);
       }
-      return J.raw(nullable ? "rewriter.optionalMessage(@N0)" : "rewriter.message(@N0)", name);
+      return J.raw(nullable ? "rewriter.optionalMessage(@E0)" : "rewriter.message(@E0)", name);
     }
-    return isMessageMap(f) ? J.raw("rewriter.messageValues(@N0)", name) : null;
+    return isMessageMap(f) ? J.raw("rewriter.messageValues(@E0)", name) : null;
   }
 
   private static RawExpr unknownValue(RawExpr unknown, Field f) {
@@ -337,7 +352,7 @@ final class Unrecognized {
     return DerivedNames.of(o.name(), SUFFIX, taken);
   }
 
-  private static Method accessor(Oneof o, String name) {
+  private static Method accessor(Message m, Oneof o, String name) {
     return J.method(name)
         .public_()
         .javadoc(
@@ -349,15 +364,17 @@ final class Unrecognized {
         .returns(TypeRefs.UNRECOGNIZED_MEMBER)
         .body(
             J.ret(
-                "@T0.member(unknownFields, @S1, @T2.of(@E3))",
+                "@T0.member(@E1, @S2, @T3.of(@E4))",
                 TypeRefs.UNKNOWNS,
+                SealedSourceMapping.read(m, "unknownFields"),
                 o.componentName(),
                 TypeRefs.LIST,
                 J.commaList(o.members().stream().map(f -> J.stringLiteral(f.jsonName())).toList())))
         .build();
   }
 
-  private static Method accessor(Field f, String name) {
+  private static Method accessor(Message m, Field f, String name) {
+    RawExpr unknown = SealedSourceMapping.read(m, "unknownFields");
     Method.Builder method = J.method(name).public_();
     if (f.deprecated()) {
       method.annotation(Annotation.DEPRECATED);
@@ -373,8 +390,9 @@ final class Unrecognized {
           .returns(TypeRefs.MAP.withGenerics(f.mapKeyType(), TypeRefs.UNRECOGNIZED_ENUM))
           .body(
               J.ret(
-                  "@T0.values(unknownFields, @L1, @S2, @T3.class, @E4)",
+                  "@T0.values(@E1, @L2, @S3, @T4.class, @E5)",
                   TypeRefs.UNKNOWNS,
+                  unknown,
                   f.number(),
                   f.javaName(),
                   f.mapValueType(),
@@ -391,8 +409,9 @@ final class Unrecognized {
           .returns(TypeRefs.LIST.withGenerics(TypeRefs.UNRECOGNIZED_ENUM))
           .body(
               J.ret(
-                  "@T0.values(unknownFields, @L1, @S2, @T3.class)",
+                  "@T0.values(@E1, @L2, @S3, @T4.class)",
                   TypeRefs.UNKNOWNS,
+                  unknown,
                   f.number(),
                   f.javaName(),
                   f.elementType()))
@@ -408,8 +427,9 @@ final class Unrecognized {
         .returns(TypeRefs.UNRECOGNIZED_ENUM)
         .body(
             J.ret(
-                "@T0.value(unknownFields, @L1, @S2, @T3.class)",
+                "@T0.value(@E1, @L2, @S3, @T4.class)",
                 TypeRefs.UNKNOWNS,
+                unknown,
                 f.number(),
                 f.javaName(),
                 f.type()))

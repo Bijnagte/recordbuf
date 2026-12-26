@@ -42,8 +42,8 @@ public final class ProtobufBinaryFormat implements GoldenFormat.Binary {
     if (record instanceof ProtobufMessage) {
       return Optional.empty();
     }
-    if (Proto3JsonFormat.interopOf(record.getClass()).isPresent()) {
-      return ReferenceTypes.missingReason(record.getClass());
+    if (Proto3JsonFormat.interopOf(MessageTypes.of(record)).isPresent()) {
+      return ReferenceTypes.missingReason(MessageTypes.of(record));
     }
     return Optional.of(
         record.getClass().getName()
@@ -57,13 +57,13 @@ public final class ProtobufBinaryFormat implements GoldenFormat.Binary {
       return message.toByteArray();
     }
     Class<?> interop =
-        Proto3JsonFormat.interopOf(record.getClass())
+        Proto3JsonFormat.interopOf(MessageTypes.of(record))
             .orElseThrow(
                 () ->
                     new IllegalArgumentException(
                         record.getClass().getName()
                             + " is not a recordbuf ProtobufMessage record and has no Interop"));
-    return ((MessageLite) interop.getMethod("to", record.getClass()).invoke(null, record))
+    return ((MessageLite) interop.getMethod("to", MessageTypes.of(record)).invoke(null, record))
         .toByteArray();
   }
 

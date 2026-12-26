@@ -9,6 +9,7 @@ import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -84,6 +85,20 @@ public final class GeneratedFiles {
       Type top,
       Set<TypeRef> externalRefs,
       Formatter formatter) {
+    return javaSource(file, javaPackage, top, externalRefs, List.of(), formatter);
+  }
+
+  /**
+   * As {@link #javaSource(ProtoFile, String, Type, Set, Formatter)}, for a type that inherits
+   * member types, which hide other types of their names in the file.
+   */
+  public static String javaSource(
+      ProtoFile file,
+      String javaPackage,
+      Type top,
+      Set<TypeRef> externalRefs,
+      List<TypeRef> inherited,
+      Formatter formatter) {
     boolean quiet =
         file.usesDeprecated()
             && top.annotations().stream().noneMatch(a -> a.type().equals(SUPPRESS.type()));
@@ -92,6 +107,7 @@ public final class GeneratedFiles {
         javaPackage,
         quiet ? top.annotated(SUPPRESS) : top,
         externalRefs,
+        inherited,
         formatter);
   }
 
@@ -105,8 +121,19 @@ public final class GeneratedFiles {
       Type top,
       Set<TypeRef> externalRefs,
       Formatter formatter) {
+    return javaSource(protoFile, javaPackage, top, externalRefs, List.of(), formatter);
+  }
+
+  private static String javaSource(
+      String protoFile,
+      String javaPackage,
+      Type top,
+      Set<TypeRef> externalRefs,
+      List<TypeRef> inherited,
+      Formatter formatter) {
     JavaLimits.check(protoFile, top);
     JavaFile javaFile = J.javaFile(javaPackage, top.annotated(GENERATED), externalRefs);
+    inherited.forEach(javaFile.ci()::declare);
     return header(protoFile) + SourceRenderer.render(javaFile, formatter);
   }
 }

@@ -1,0 +1,8 @@
+{
+  "name" : "Tom",
+  "tags" : [ ],
+  "mood" : "SIZE_UNSET",
+  "kind" : "cat",
+  "indoor" : true,
+  "size" : "huge"
+}

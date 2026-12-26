@@ -5,7 +5,6 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.Param;
 import bijnagte.recordbuf.codegen.source.RawExpr;
-import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -93,7 +92,7 @@ final class CompositeJsonSourceMapping {
    * javaNames}.
    */
   static ViewRead readView(
-      Field f, TypeRef.Named composite, Set<String> javaNames, boolean micronautSerde) {
+      Field f, Message composite, Set<String> javaNames, boolean micronautSerde) {
     ViewReader reader = new ViewReader(composite, javaNames, micronautSerde);
     List<Element> statements = new ArrayList<>();
     reader.read(f, statements);
@@ -102,14 +101,14 @@ final class CompositeJsonSourceMapping {
 
   /** Accumulates a {@link ViewRead} over one flattened field's view tree. */
   private static final class ViewReader {
-    private final TypeRef.Named composite;
+    private final Message composite;
     private final Set<String> javaNames;
     private final boolean micronautSerde;
     private final List<Param> params = new ArrayList<>();
     private final List<Method> methods = new ArrayList<>();
     private boolean passesNull;
 
-    ViewReader(TypeRef.Named composite, Set<String> javaNames, boolean micronautSerde) {
+    ViewReader(Message composite, Set<String> javaNames, boolean micronautSerde) {
       this.composite = composite;
       this.javaNames = javaNames;
       this.micronautSerde = micronautSerde;
@@ -158,9 +157,10 @@ final class CompositeJsonSourceMapping {
             JacksonLeafSurface.flatOneofJson(
                 oneof,
                 view.type(),
-                composite,
+                composite.type(),
                 J.raw("@N0()", oneof.componentName()),
                 true,
+                SealedSourceMapping.isSealedBy(composite, oneof),
                 javaNames,
                 micronautSerde);
         methods.addAll(json.methods());

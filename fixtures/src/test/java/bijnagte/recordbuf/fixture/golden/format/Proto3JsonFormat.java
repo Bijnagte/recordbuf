@@ -51,7 +51,7 @@ public final class Proto3JsonFormat implements GoldenFormat.Json {
 
   @Override
   public Optional<String> notApplicableReason(Object record) {
-    Class<?> recordType = record.getClass();
+    Class<?> recordType = MessageTypes.of(record);
     if (interopOf(recordType).isEmpty()) {
       return Optional.of(
           recordType.getName()
@@ -63,7 +63,7 @@ public final class Proto3JsonFormat implements GoldenFormat.Json {
 
   @Override
   public String serialize(Object record) throws Exception {
-    Class<?> recordType = record.getClass();
+    Class<?> recordType = MessageTypes.of(record);
     Method to = requireInterop(recordType).getMethod("to", recordType);
     Message reference = (Message) invoke(to, record);
     return printReference(reference);
