@@ -144,6 +144,9 @@ The Avro-twin representation for a field the structural twin cannot map — an o
 ### Oneof discriminator
 The flat JSON property that records which member of a flattened oneof is set. A oneof's members render as top-level properties under their own JSON names; this single added property names which of them is present. It defaults to the oneof's own name and can be overridden per oneof, and an unset oneof contributes neither the discriminator nor a member.
 
+### Inline member
+A message member of a oneof whose fields are beside the discriminator in JSON, not under a property of their own. The oneof opts in; the other style is *nested*, although the discriminator is flat in both. The discriminator alone says that an inline member is set, so it is needed to read one, and a field that only another member has is an unknown property. Only Jackson JSON and JSON Schema know the difference. *Avoid:* flattened (that is for views, and changes Java and GraphQL too).
+
 ## GraphQL surface
 
 ### Relationship

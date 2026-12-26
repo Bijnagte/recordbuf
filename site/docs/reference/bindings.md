@@ -35,6 +35,8 @@ gRPC-style marshaller.
 
 - **Names.** Each component has a `@JsonProperty` with its JSON name.
 - **`Timestamp` and `Duration`** are ISO-8601 text, such as `2026-01-02T03:04:05Z` and `PT1.5S`, and only that reads.
+- **Oneofs** have one of [two styles](../features/json.md#inline-oneof-members): a set message member is a property beside the
+  discriminator, or its fields are.
 - **`FieldMask`** is a JSON array of lowerCamel paths, and `JsonFieldMaskFilter` projects a JSON tree onto a mask.
 - **No module for generated records.** Each field carries its own serializer annotations, so a plain
   `JsonMapper` works. Your own classes holding `Bytes`, `FieldMask` or `Empty` need the module:

@@ -224,6 +224,9 @@ Not done by the switch, in order of how much each blocks:
 4. **Decide what "same JSON" means** where Micronaut's Jackson defaults are wider than Serde
    (a single value for an array property) and where Serde is looser (a property named
    `unknownFields`).
+5. **Oneofs with inline members** (`recordbuf.json_oneof_style`). A creator can only read the set member once it
+   knows the discriminator, and Serde gives it no mapper to do that with, so the JSON of such a message fails with an
+   error. The pet store uses the default style.
 
 ## Recommendation
 

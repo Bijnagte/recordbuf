@@ -12,7 +12,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 
 | Option | Scope | Effect |
 |---|---|---|
-| `jackson = false` | file | Opts out of the Jackson JSON surface (default **on**) |
+| `jackson = true\|false` | file | Switches the Jackson JSON surface for the file (default: the `jackson` plugin parameter, else **on**). `false` opts out, and the file's JSON options then have no effect |
 | `avro = RECORDBUF_AVRO_ON\|OFF\|NONE` | file | Per-file Avro override (`NONE` falls through to the plugin parameter) |
 | `avro_logical_types = true\|false` | file | Switches Avro logical types for the file's [format fields](#format-fields) (default: the `avro_logical_types` plugin parameter, else **on**). `false` opts out. See [Avro logical types](#avro-logical-types) |
 | `graphql = true\|false` | file | Opts the file into the GraphQL bridge (default: the `graphql` plugin parameter, else **off**). Needs the Jackson surface. See [GraphQL bridge](graphql.md) |
@@ -34,6 +34,7 @@ Inside a `recordbuf.*` package, reference them with a leading dot, e.g. `(.recor
 |---|---|---|
 | `json_name = "<name>"` | field | Renames the field's JSON property on a jackson-enabled file; the previous proto3 camelCase name stays readable as a `@JsonAlias` |
 | `json_oneof = "<name>"` | oneof | Renames the oneof discriminator property (default `<oneofName>`). On a GraphQL file it also names the oneof's union field and its input field |
+| `json_oneof_style = RECORDBUF_JSON_ONEOF_STYLE_INLINE` | oneof | Puts the fields of a message member beside the discriminator, not under a property of the member. A scalar, enum or well-known-type member keeps its property. See [Inline oneof members](../features/json.md#inline-oneof-members) |
 
 **Validation and views**
 
