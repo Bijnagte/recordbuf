@@ -14,6 +14,7 @@ import io.github.bijnagte.petstore.sealed.DogCritterRecord;
 import io.github.bijnagte.petstore.sealed.OtherCritter;
 import io.github.bijnagte.petstore.sealed.Pack;
 import io.github.bijnagte.petstore.sealed.PlainCritterRecord;
+import io.github.bijnagte.petstore.sealed.Resident;
 import io.github.bijnagte.petstore.sealed.SkuCritter;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.json.JsonMapper;
@@ -99,8 +100,21 @@ class SealedSerdeTest {
     assertFails("{\"kind\":\"dog\",\"sku\":\"A-1\"}", "more than one member set");
   }
 
+  @Test
+  void aMemberThatIsSealedItselfHasNoJson() throws IOException {
+    String cat = "{\"room\":\"1\",\"who\":\"cat\",\"indoor\":true}";
+    assertEquals(TREES.readTree(cat), written(serde.readValue(cat, Resident.class)));
+
+    String critter = "{\"room\":\"1\",\"who\":\"critter\",\"name\":\"x\"}";
+    assertFails(critter, Resident.class, "There is no JSON for");
+  }
+
   private static void assertFails(String json, String message) {
-    Throwable e = assertThrows(Exception.class, () -> serde.readValue(json, Critter.class));
+    assertFails(json, Critter.class, message);
+  }
+
+  private static void assertFails(String json, Class<?> type, String message) {
+    Throwable e = assertThrows(Exception.class, () -> serde.readValue(json, type));
 
     StringBuilder all = new StringBuilder();
     for (Throwable c = e; c != null; c = c.getCause()) {

@@ -69,6 +69,40 @@ Pet any = Pet.builder().name("Tom").kind(someCat).build();
 `kind(...)` returns another builder, so go on with that one: on the builder of a `DogPet`, the old one cannot build any
 more.
 
+## Kinds of kinds
+
+A member can be sealed itself. Say that the breeds of a dog differ too:
+
+```proto
+message Dog {
+  option (recordbuf.sealed) = {oneof: "breed"};
+  int32 age = 1;
+  oneof breed { Lab lab = 2; Poodle poodle = 3; }
+}
+```
+
+`Dog` is then a sealed interface with the records `LabDog`, `PoodleDog` and `OtherDog`. `DogPet` stays one record, which
+holds a `Dog`:
+
+```java
+switch (pet) {
+  case DogPet d -> switch (d.dog()) {
+    case LabDog lab -> d.name() + " fetches " + lab.favoriteToy();
+    case PoodleDog poodle -> d.name() + " has a " + poodle.haircut();
+    case OtherDog other -> d.name() + " is " + other.age();
+  };
+  case CatPet c -> c.name();
+  case OtherPet o -> o.name();
+}
+```
+
+A `DogPet` has the fields that every dog has, such as `d.age()`. Those of one breed are on its record. A `LabDog` is a `Dog`
+and no `Pet`: it has no pet name. The JSON is flat, with a discriminator for each level:
+`{"name": "Rex", "kind": "dog", "age": 3, "breed": "lab", "favoriteToy": "ball"}`.
+
+Give the two oneofs different names, as here `kind` and `breed`: a `DogPet` has both, so two of one name fail generation.
+When breeds have no fields of their own, an enum is simpler.
+
 ## What it changes outside Java
 
 | Format | With the option |
@@ -86,7 +120,8 @@ mentions it change too.
 
 With [Micronaut Serde](https://github.com/Bijnagte/recordbuf/blob/main/samples/petstore-micronaut/SERDE.md)
 (`micronaut_serde`), sealed messages are the way to get inline JSON. The discriminator is then needed for every kind, an
-unknown one always fails, and `Inputs` cannot read a GraphQL input of such a message.
+unknown one always fails, and `Inputs` cannot read a GraphQL input of such a message. Serde chooses a record at one level
+only: the JSON of a `DogPet` whose `Dog` is sealed too fails and says why, while that of a `CatPet` works.
 
 SmallRye GraphQL cannot use a sealed message as an input type, because a GraphQL input is no interface. Give it a request
 message without the option.

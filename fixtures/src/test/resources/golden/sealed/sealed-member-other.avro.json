@@ -1,0 +1,11 @@
+{
+  "name" : "H",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.sealed.HoundAvro" : {
+      "age" : 2,
+      "breed" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}
