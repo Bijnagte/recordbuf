@@ -1,0 +1,223 @@
+package bijnagte.recordbuf.json;
+
+import com.fasterxml.jackson.annotation.JacksonAnnotationsInside;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.BeanProperty;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.deser.jdk.StringDeserializer;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Reading a oneof whose message members are inline in JSON: their fields are properties of the
+ * parent, beside the discriminator ({@code {"name":"Rex","kind":"dog","breed":"Lab"}}).
+ *
+ * <p>It is the value of the discriminator parameter of a record's generated {@code @JsonCreator},
+ * there also when the JSON has no discriminator. The creator takes the properties that are not its
+ * own as a map, asks {@link #select} which member is set, and {@link #read} moves that member's
+ * properties out of the map and reads them, with the mapper that reads the record. What is left in
+ * the map are the record's unknown properties.
+ */
+public final class InlineOneof {
+
+  private final DeserializationContext ctxt;
+  private final @Nullable String discriminator;
+
+  private InlineOneof(DeserializationContext ctxt, @Nullable String discriminator) {
+    this.ctxt = ctxt;
+    this.discriminator = discriminator;
+  }
+
+  /**
+   * On the parameter of a record's creator that takes the discriminator of a oneof with inline
+   * members: the JSON names of the members, as {@link JsonOneof.Discriminator}.
+   */
+  @Target(ElementType.PARAMETER)
+  @Retention(RetentionPolicy.RUNTIME)
+  @JacksonAnnotationsInside
+  @JsonDeserialize(using = Deserializer.class)
+  public @interface Discriminator {
+
+    /** The JSON names of the members. */
+    String[] value();
+  }
+
+  /** The members of a oneof and the JSON properties of the inline ones. */
+  public static final class Members {
+
+    private final String oneof;
+    private final String property;
+    private final List<String> names = new ArrayList<>();
+
+    /** The properties of each inline member, by its name. */
+    private final Map<String, Set<String>> inline = new LinkedHashMap<>();
+
+    private Members(String oneof, String property) {
+      this.oneof = oneof;
+      this.property = property;
+    }
+
+    /** Adds a member whose fields are beside the discriminator, with their names and aliases. */
+    public Members inline(String name, String... properties) {
+      names.add(name);
+      inline.put(name, Set.of(properties));
+      return this;
+    }
+
+    /** Adds a member that has a property of its own. */
+    public Members own(String name) {
+      names.add(name);
+      return this;
+    }
+
+    /**
+     * Removes the properties of the inline members from the unknown properties of a record: once
+     * the oneof is set in Java, they no longer say anything about it.
+     */
+    public void removeFrom(Map<String, JsonNode> extras) {
+      inline.values().forEach(extras.keySet()::removeAll);
+    }
+  }
+
+  /**
+   * The members of a oneof, to add in their order.
+   *
+   * @param oneof the oneof's name, for error messages
+   * @param property the JSON property of its discriminator
+   */
+  public static Members members(String oneof, String property) {
+    return new Members(oneof, property);
+  }
+
+  /**
+   * The index of the set member, or {@code -1} when the oneof is unset.
+   *
+   * <p>An inline member is set when the discriminator names it. A member with its own property
+   * follows {@link JsonOneof#select}. With no member set and no discriminator, a property of an
+   * inline member is malformed input, unless the mapper {@linkplain
+   * RecordbufJsonModule#keepUnknowns keeps unknown values}.
+   *
+   * @param members the members of the oneof
+   * @param extras the properties of the JSON object that no other parameter takes
+   * @param values the members' bound values in their order, {@code null} for an inline member and
+   *     for an absent property
+   * @throws IllegalArgumentException if the properties do not describe exactly one member (or none)
+   */
+  public int select(Members members, Map<String, JsonNode> extras, @Nullable Object... values) {
+    @Nullable Object[] present = values.clone();
+    if (discriminator != null && members.inline.containsKey(discriminator)) {
+      present[members.names.indexOf(discriminator)] = discriminator;
+    }
+    int set = JsonOneof.select(members.oneof, discriminator, members.names, present);
+    if (set < 0 && discriminator == null && !KeepUnknowns.isReading(ctxt)) {
+      requireNoInlineProperty(members, extras);
+    }
+    return set;
+  }
+
+  private void requireNoInlineProperty(Members members, Map<String, JsonNode> extras) {
+    for (Map.Entry<String, JsonNode> extra : extras.entrySet()) {
+      if (extra.getValue().isNull()) {
+        continue;
+      }
+      for (Map.Entry<String, Set<String>> member : members.inline.entrySet()) {
+        if (has(member.getValue(), extra.getKey())) {
+          throw new IllegalArgumentException(
+              "oneof "
+                  + members.oneof
+                  + ": \""
+                  + members.property
+                  + "\" is missing, but \""
+                  + extra.getKey()
+                  + "\" is a property of its member \""
+                  + member.getKey()
+                  + "\"; expected \""
+                  + members.property
+                  + "\" to be one of "
+                  + members.names);
+        }
+      }
+    }
+  }
+
+  /**
+   * Reads the inline member that {@link #select} found, and removes its properties from {@code
+   * extras}.
+   *
+   * @param type the record of the member
+   */
+  public <T> T read(Members members, Map<String, JsonNode> extras, Class<T> type) {
+    Set<String> properties = Objects.requireNonNull(members.inline.get(discriminator));
+    ObjectNode member = ctxt.getNodeFactory().objectNode();
+    Iterator<Map.Entry<String, JsonNode>> it = extras.entrySet().iterator();
+    while (it.hasNext()) {
+      Map.Entry<String, JsonNode> extra = it.next();
+      if (has(properties, extra.getKey())) {
+        member.set(extra.getKey(), extra.getValue());
+        it.remove();
+      }
+    }
+    return Objects.requireNonNull(ctxt.readTreeAsValue(member, type));
+  }
+
+  private boolean has(Collection<String> properties, String name) {
+    return properties.contains(name)
+        || (ctxt.isEnabled(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+            && properties.stream().anyMatch(name::equalsIgnoreCase));
+  }
+
+  /** Reads the value of a {@link Discriminator} parameter. */
+  public static final class Deserializer extends StdDeserializer<InlineOneof> {
+
+    private final List<String> members;
+    private final @Nullable BeanProperty property;
+
+    /** For Jackson, which then asks for the deserializer of the parameter at hand. */
+    public Deserializer() {
+      this(List.of(), null);
+    }
+
+    private Deserializer(List<String> members, @Nullable BeanProperty property) {
+      super(InlineOneof.class);
+      this.members = members;
+      this.property = property;
+    }
+
+    @Override
+    public ValueDeserializer<?> createContextual(
+        DeserializationContext ctxt, @Nullable BeanProperty property) {
+      Discriminator declared =
+          property == null ? null : property.getAnnotation(Discriminator.class);
+      return declared == null ? this : new Deserializer(List.of(declared.value()), property);
+    }
+
+    @Override
+    public InlineOneof deserialize(JsonParser p, DeserializationContext ctxt) {
+      String name = StringDeserializer.instance.deserialize(p, ctxt);
+      return new InlineOneof(ctxt, JsonOneof.kept(p, ctxt, property, name, members));
+    }
+
+    /** Also for a property that is not there. */
+    @Override
+    public InlineOneof getNullValue(DeserializationContext ctxt) {
+      return new InlineOneof(ctxt, null);
+    }
+  }
+}

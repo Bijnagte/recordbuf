@@ -80,6 +80,11 @@ final class KeepUnknowns extends SimpleModule {
       Consumer<Unknown> handler,
       @Nullable Reading outer) {}
 
+  /** Whether the mapper keeps unknown values, asked while it reads a record. */
+  static boolean isReading(DeserializationContext ctxt) {
+    return ctxt.getAttribute(READING) != null;
+  }
+
   /**
    * Notes the name of a oneof member that the schema does not have.
    *
