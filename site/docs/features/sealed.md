@@ -66,7 +66,8 @@ Pet cat = pet.toBuilder().kind(someCat).build();        // a CatPet
 Pet any = Pet.builder().name("Tom").kind(someCat).build();
 ```
 
-`kind(...)` returns another builder, so go on with that one. The builder of a `DogPet` itself can only build a `DogPet`.
+`kind(...)` returns another builder, so go on with that one: on the builder of a `DogPet`, the old one cannot build any
+more.
 
 ## What it changes outside Java
 

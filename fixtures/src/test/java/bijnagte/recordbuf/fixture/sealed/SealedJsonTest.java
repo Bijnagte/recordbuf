@@ -11,6 +11,7 @@ import bijnagte.recordbuf.fixture.sealed.rec.DogPet;
 import bijnagte.recordbuf.fixture.sealed.rec.DogPetData;
 import bijnagte.recordbuf.fixture.sealed.rec.DogPetRecord;
 import bijnagte.recordbuf.fixture.sealed.rec.Kennel;
+import bijnagte.recordbuf.fixture.sealed.rec.OnlySizePet;
 import bijnagte.recordbuf.fixture.sealed.rec.OtherPet;
 import bijnagte.recordbuf.fixture.sealed.rec.Pet;
 import bijnagte.recordbuf.fixture.sealed.rec.PetData;
@@ -173,6 +174,7 @@ class SealedJsonTest {
     Pet pet = keeping.readValue(json, Pet.class);
 
     assertInstanceOf(OtherPet.class, pet);
+    assertThrows(JacksonException.class, () -> keeping.readValue(json, OnlySizePet.class));
     JsonNode written = keeping.readTree(keeping.writeValueAsString(pet));
     assertEquals("HUGE", written.get("onlySize").asString());
     assertEquals("onlySize", written.get("kind").asString());

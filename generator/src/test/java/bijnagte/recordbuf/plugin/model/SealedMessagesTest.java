@@ -90,6 +90,8 @@ class SealedMessagesTest {
           oneof: "kind" other_name: "no name" | ``     | message Dog {}  | needs a record p.no name, which is no valid Java name
           oneof: "kind"   | ``                         | message Dog {} message DogPet {} | needs a record p.DogPet, but another type has that name
           oneof: "kind"   | ``                         | message Dog {} message DOGPet {} | needs a record p.DogPet, but another type has that name
+          oneof: "kind"   | message DogPet {}          | message Dog {}  | needs a record p.DogPet, but a type nested in the message has that name
+          oneof: "kind" other_name: "Builder" | ``     | message Dog {}  | needs a record p.Builder, but a type nested in the message
           oneof: "kind" other_name: "DogPet" | ``      | message Dog {}  | needs a record p.DogPet, but message p.Pet has that name
           oneof: "kind"   | ``                         | message Dog { string name = 1; }  | name() twice in the record DogPet, for field Pet.name and for field Dog.name
           oneof: "kind"   | ``                         | message Dog { string kind = 1; }  | kind() twice in the record DogPet
@@ -111,6 +113,19 @@ class SealedMessagesTest {
             .error("--jackson=false");
 
     assertTrue(error.contains("name() twice in the record DogPet"), error);
+  }
+
+  @Test
+  void jsonNamesThatClashFailForSerdeToo() {
+    String proto =
+        pet(
+            "oneof: \"kind\"",
+            "",
+            "message Dog { string title = 1 [(recordbuf.json_name) = \"name\"]; }");
+
+    assertTrue(
+        protos.file("pet.proto", proto).error("--micronaut-serde").contains("\"name\" twice"));
+    protos.file("pet.proto", proto).generate("--jackson=false");
   }
 
   @Test

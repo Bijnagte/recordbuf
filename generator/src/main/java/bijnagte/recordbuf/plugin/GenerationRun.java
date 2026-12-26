@@ -142,10 +142,10 @@ final class GenerationRun {
     this.models = new LinkedHashMap<>();
     identityModels.forEach((fileName, file) -> models.put(fileName, views.apply(file)));
     models.putAll(SealedMessages.apply(table, views, models));
-    // Under the Serde shape these oneofs have no JSON, so nothing in it can clash.
-    if (!params.flag(Feature.MICRONAUT_SERDE)) {
-      InlineOneofs.check(plainModels.values().stream().filter(ProtoFile::jackson).toList(), table);
-    }
+    InlineOneofs.check(
+        plainModels.values().stream().filter(ProtoFile::jackson).toList(),
+        table,
+        params.flag(Feature.MICRONAUT_SERDE));
     table.setGenerated(models);
     InputTypes graphqlInputs =
         InputTypes.of(

@@ -239,7 +239,7 @@ public final class SealedMessages {
     List<Variant> variants = new ArrayList<>();
     for (Field member : found.oneof().members()) {
       Message message =
-          member.shape() instanceof FieldShape.Message(String fqn) ? views.member(fqn) : null;
+          member.shape() instanceof FieldShape.Message(String fqn) ? member(fqn) : null;
       if (message != null && message.sealed() != null) {
         conflicts.add(
             where
@@ -269,9 +269,19 @@ public final class SealedMessages {
             view == null
                 ? null
                 : variant(view.view().type(), Objects.requireNonNull(viewSealed), null)));
-    variants.forEach(v -> claimRecord(v.type(), where, parent));
+    Set<String> nested = nestedNames(m);
+    variants.forEach(v -> claimRecord(v.type(), where, parent, nested));
     variants.forEach(v -> checkAccessors(m, found.oneof(), v, where));
     return new Sealing(found.oneof(), via, variants);
+  }
+
+  /** The model of a member's message, with its oneofs as in the JSON of that message. */
+  private Message member(String fqn) {
+    Message m = views.member(fqn);
+    Descriptor linked = Objects.requireNonNull(descriptor(fqn), fqn);
+    return MessageBuilder.builder(m)
+        .fields(m.fields().stream().map(f -> styled(f, linked)).toList())
+        .build();
   }
 
   private static @Nullable Found find(Message m, String name) {
@@ -321,7 +331,21 @@ public final class SealedMessages {
         : member.javaName();
   }
 
-  private void claimRecord(TypeRef.Named type, String where, @Nullable Message parent) {
+  /** The simple names of the types that the interface of {@code m} nests. */
+  private static Set<String> nestedNames(Message m) {
+    Set<String> names =
+        new HashSet<>(List.of("Builder", "Interop", m.type().shortName() + "Codec"));
+    m.nestedMessages().forEach(n -> names.add(n.type().shortName()));
+    m.nestedEnums().forEach(e -> names.add(JavaNames.cap(e.name())));
+    m.oneofs().forEach(o -> names.add(o.ifaceName()));
+    m.fields().stream()
+        .filter(Field::isMap)
+        .forEach(f -> names.add(JavaNames.cap(JavaNames.camel(f.name())) + "Entry"));
+    return names;
+  }
+
+  private void claimRecord(
+      TypeRef.Named type, String where, @Nullable Message parent, Set<String> nested) {
     String name = type.shortName();
     String record = where + " needs a record " + type.fqn();
     if (!SourceVersion.isIdentifier(name) || SourceVersion.isKeyword(name)) {
@@ -332,6 +356,10 @@ public final class SealedMessages {
     String other = records.putIfAbsent(type.fqn().toLowerCase(Locale.ROOT), where);
     boolean isOneof =
         parent != null && parent.oneofs().stream().anyMatch(o -> o.ifaceName().equals(name));
+    if (other == null && nested.contains(name)) {
+      // The record inherits the nested types, so in it the name would mean that one.
+      other = "a type nested in the message";
+    }
     if (other == null
         && (isOneof || type.enclosing().contains(name) || table.hasJavaType(type.fqn()))) {
       other = "another type";

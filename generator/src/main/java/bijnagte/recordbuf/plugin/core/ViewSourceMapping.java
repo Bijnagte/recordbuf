@@ -204,9 +204,9 @@ public final class ViewSourceMapping {
     if (overrides) {
       accessor.override();
     }
-    if (jackson && (leaf.name().startsWith("get") || leaf.name().startsWith("is"))) {
-      // Jackson takes it for a getter, but the interface writes the fields of the member.
-      accessor.annotation(RecordSourceMapping.writeOnly(leaf.name()));
+    if (jackson) {
+      // The interface writes the fields of the member.
+      RecordSourceMapping.notAGetter(leaf.name()).forEach(accessor::annotation);
     }
     if (leaf.isNullable()) {
       accessor.annotation(Annotation.NULLABLE);
@@ -214,7 +214,10 @@ public final class ViewSourceMapping {
     if (leaf.isDeprecated()) {
       accessor.annotation(Annotation.DEPRECATED);
     }
-    leaf.fieldAnnotations().forEach(accessor::annotation);
+    if (overrides) {
+      // Those of a view are allowed on methods; others need only be allowed on a component.
+      leaf.fieldAnnotations().forEach(accessor::annotation);
+    }
     return accessor
         .public_()
         .returns(leaf.type())

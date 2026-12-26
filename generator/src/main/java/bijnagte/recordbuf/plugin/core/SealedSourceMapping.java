@@ -3,6 +3,7 @@ package bijnagte.recordbuf.plugin.core;
 import bijnagte.recordbuf.codegen.source.Annotation;
 import bijnagte.recordbuf.codegen.source.ClassSpec;
 import bijnagte.recordbuf.codegen.source.Component;
+import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.Formattable;
 import bijnagte.recordbuf.codegen.source.InterfaceSpec;
 import bijnagte.recordbuf.codegen.source.J;
@@ -127,6 +128,9 @@ final class SealedSourceMapping {
                         m.name(),
                         sealing.oneof().name())))
             .annotations(whole.annotations().stream().filter(SealedSourceMapping::isJson).toList());
+    if (m.deprecated()) {
+      out.deprecated();
+    }
     if (serde) {
       SealedSerde.typeInfo(sealing).forEach(out::annotation);
     }
@@ -162,15 +166,19 @@ final class SealedSourceMapping {
             && !component.name().equals(chooser(Objects.requireNonNull(m.sealing())))
             && m.fields().stream()
                 .noneMatch(f -> f.javaName().equals(component.name()) && f.flattened() != null);
-    return J.method(component.name())
-        .abstract_()
-        .returns(type)
-        .annotations(
-            component.annotations().stream()
-                .filter(a -> !isConstraint(a) && !isNamed(a, "JsonAnySetter"))
-                .filter(a -> property || !isJson(a))
-                .toList())
-        .build();
+    Method.Builder out = J.method(component.name()).abstract_().returns(type);
+    for (Annotation a : component.annotations()) {
+      // Those that the schema adds need only be allowed on a component.
+      if (a.equals(Annotation.NULLABLE)
+          || a.equals(Annotation.DEPRECATED)
+          || (property && isJson(a) && !isNamed(a, "JsonAnySetter"))) {
+        out.annotation(a);
+      }
+    }
+    if (!property && component.annotations().stream().anyMatch(SealedSourceMapping::isJson)) {
+      out.annotations(RecordSourceMapping.notAGetter(component.name()));
+    }
+    return out.build();
   }
 
   /** {@code method} without its JSON annotations when {@code plain}. */
@@ -187,7 +195,7 @@ final class SealedSourceMapping {
     if (method.mods().isAbstract()) {
       out.abstract_();
     } else {
-      out.default_();
+      out.default_().annotations(RecordSourceMapping.notAGetter(method.name()));
     }
     return out.build();
   }
@@ -195,10 +203,6 @@ final class SealedSourceMapping {
   static boolean isJson(Annotation a) {
     return a.type().fqn().startsWith("com.fasterxml.jackson.")
         || a.type().fqn().startsWith("tools.jackson.");
-  }
-
-  private static boolean isConstraint(Annotation a) {
-    return a.type().fqn().startsWith("jakarta.validation.");
   }
 
   private static boolean isNamed(Annotation a, String simpleName) {
@@ -241,9 +245,9 @@ final class SealedSourceMapping {
       }
       TypeRef chosen = variant.viaType() == null ? caseType(oneof, member) : variant.viaType();
       RawExpr value =
-          J.raw(variant.viaType() != null || oneof.isIdentity(member) ? "v" : "v.value()");
+          J.raw(variant.viaType() != null || oneof.isIdentity(member) ? "v$" : "v$.value()");
       out.body(
-          J.ifThen("@N0 instanceof @T1 v", chooser, chosen)
+          J.ifThen("@N0 instanceof @T1 v$", chooser, chosen)
               .body(
                   J.ret(
                       "new @T0(@E1)",
@@ -346,7 +350,7 @@ final class SealedSourceMapping {
                         member.name()))
             .annotations(whole.annotations())
             .implement(m.type());
-    if (member != null && member.deprecated()) {
+    if (member != null && member.deprecated() && !m.deprecated()) {
       out.deprecated();
     }
     if (variant.message() != null) {
@@ -384,9 +388,9 @@ final class SealedSourceMapping {
             .body(J.ret("new @T0(this)", builderType))
             .build());
     if (sealing.via() == null) {
-      methods.add(kind(sealing.oneof(), variant));
+      methods.add(kind(sealing.oneof(), variant, jackson));
     } else if (member != null) {
-      methods.add(memberOfView(sealing, variant, member));
+      methods.add(memberOfView(sealing, variant, member, jackson));
     }
     if (variant.message() != null) {
       ViewSourceMapping.memberMethods(
@@ -437,8 +441,11 @@ final class SealedSourceMapping {
   }
 
   /** The oneof's accessor, which the interface declares. */
-  private static Method kind(Oneof oneof, Variant variant) {
+  private static Method kind(Oneof oneof, Variant variant, boolean jackson) {
     Method.Builder out = J.method(oneof.componentName()).override().public_();
+    if (jackson) {
+      out.annotations(RecordSourceMapping.notAGetter(oneof.componentName()));
+    }
     Field member = variant.member();
     if (member == null) {
       out.annotation(Annotation.NULLABLE);
@@ -452,9 +459,11 @@ final class SealedSourceMapping {
   }
 
   /** The accessor of the member of a view that the record holds as a variant. */
-  private static Method memberOfView(Sealing sealing, Variant variant, Field member) {
+  private static Method memberOfView(
+      Sealing sealing, Variant variant, Field member, boolean jackson) {
     return J.method(variant.accessor())
         .public_()
+        .annotations(jackson ? RecordSourceMapping.notAGetter(variant.accessor()) : List.of())
         .returns(TypeRefs.boxed(member.type()))
         .body(
             J.ret(
@@ -530,6 +539,7 @@ final class SealedSourceMapping {
         fresh.body(J.expr("super.@N0(@E1)", kind, caseOf(oneof, member, empty)));
       }
     }
+    out.field(J.field(TypeRef.Primitive.BOOLEAN, changed(variant)).private_().build());
     out.constructor(fresh.build());
     out.constructor(copy.build());
 
@@ -601,8 +611,8 @@ final class SealedSourceMapping {
       out.body(
           J.expr(
               oneof.isIdentity(member)
-                  ? "this.@N0 = @N1 != null && @N1.@N2() instanceof @T3 v ? v : null"
-                  : "this.@N0 = @N1 != null && @N1.@N2() instanceof @T3 v ? v.value() : null",
+                  ? "this.@N0 = @N1 != null && @N1.@N2() instanceof @T3 v$ ? v$ : null"
+                  : "this.@N0 = @N1 != null && @N1.@N2() instanceof @T3 v$ ? v$.value() : null",
               variant.accessor(),
               param.name(),
               oneof.componentName(),
@@ -633,6 +643,21 @@ final class SealedSourceMapping {
     return out.body(J.ret("this")).build();
   }
 
+  /** The field of a variant's builder that says that another builder took over. */
+  private static String changed(Variant variant) {
+    return variant.member() == null ? "replaced" : variant.accessor() + "Replaced";
+  }
+
+  private static Element requireUnchanged(Variant variant) {
+    return J.ifThen("@N0", changed(variant))
+        .body(
+            J.throwing(
+                "new @T0(@S1)",
+                TypeRef.of("java.lang.IllegalStateException"),
+                "the kind was changed; go on with the builder that this returned"))
+        .build();
+  }
+
   private static Method changeKind(TypeRef parent, Oneof oneof, Variant variant) {
     String kind = oneof.componentName();
     Method.Builder out =
@@ -646,12 +671,10 @@ final class SealedSourceMapping {
                     variant.type()))
             .returns(parent)
             .param(J.param(oneof.iface(), kind, Annotation.NULLABLE))
-            .body(J.expr("super.@N0(@N0)", kind));
-    if (hasFields(variant)) {
-      out.body(
-          J.expr("this.@N0 = null", variant.accessor()),
-          J.expr("this.@N0 = null", variant.accessor() + "Builder"));
-    }
+            .body(
+                requireUnchanged(variant),
+                J.expr("super.@N0(@N0)", kind),
+                J.expr("@N0 = true", changed(variant)));
     return out.body(J.ret("copy()")).build();
   }
 
@@ -662,6 +685,7 @@ final class SealedSourceMapping {
             .public_()
             .javadoc(J.doc("Builds a @T0 record.", variant.type()))
             .returns(variant.type());
+    out.body(requireUnchanged(variant));
     Oneof oneof = sealing.oneof();
     Field member = variant.member();
     if (hasFields(variant) && member != null) {

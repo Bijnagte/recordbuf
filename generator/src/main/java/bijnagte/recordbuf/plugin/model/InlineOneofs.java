@@ -75,13 +75,15 @@ public final class InlineOneofs {
    * Checks that the JSON of the files' messages has no name twice.
    *
    * @param files the generated files that get JSON
+   * @param sealedOnly whether only sealed messages have JSON with inline members, as for Micronaut
+   *     Serialization
    * @throws IllegalStateException listing every conflict, when there is one
    */
-  public static void check(Collection<ProtoFile> files, FileTable table) {
+  public static void check(Collection<ProtoFile> files, FileTable table, boolean sealedOnly) {
     Set<String> conflicts = new LinkedHashSet<>();
     for (ProtoFile file : files) {
       for (Descriptor m : linked(file, table).getMessageTypes()) {
-        check(m, table, conflicts);
+        check(m, table, sealedOnly, conflicts);
       }
     }
     if (!conflicts.isEmpty()) {
@@ -97,11 +99,12 @@ public final class InlineOneofs {
     return table.link(Objects.requireNonNull(table.byName(file.fileName()), file.fileName()));
   }
 
-  private static void check(Descriptor m, FileTable table, Set<String> conflicts) {
-    m.getNestedTypes().forEach(nested -> check(nested, table, conflicts));
+  private static void check(
+      Descriptor m, FileTable table, boolean sealedOnly, Set<String> conflicts) {
+    m.getNestedTypes().forEach(nested -> check(nested, table, sealedOnly, conflicts));
     Parent parent = new Parent(m);
     parent.add(m, table, new HashSet<>());
-    if (!parent.inline.isEmpty()) {
+    if (!parent.inline.isEmpty() && (parent.sealed != null || !sealedOnly)) {
       parent.check(table, conflicts);
     }
   }

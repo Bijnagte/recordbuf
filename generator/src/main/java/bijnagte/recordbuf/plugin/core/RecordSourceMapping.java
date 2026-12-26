@@ -1529,6 +1529,14 @@ public final class RecordSourceMapping {
                 TypeRef.of("com.fasterxml.jackson.annotation.JsonProperty.Access"), "WRITE_ONLY")));
   }
 
+  /**
+   * What keeps Jackson from writing the method {@code name}, if it would take it for a getter. To
+   * ignore it would also ignore a property of the name that Jackson makes of it.
+   */
+  static List<Annotation> notAGetter(String name) {
+    return name.startsWith("get") || name.startsWith("is") ? List.of(writeOnly(name)) : List.of();
+  }
+
   /** The JSON names of a record's properties, those of views and inline members included. */
   private static Set<String> jsonNames(Message m) {
     Set<String> names = new HashSet<>();

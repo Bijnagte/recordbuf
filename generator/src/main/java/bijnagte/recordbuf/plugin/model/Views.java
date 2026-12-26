@@ -197,6 +197,11 @@ public final class Views {
         }
       }
       Map<String, Located> members = sealedMembers(generatedMessages);
+      members.forEach((fqn, member) -> {
+        if (member.message().view() != null) {
+          views.putIfAbsent(fqn, member);
+        }
+      });
       List<Located> roots = new ArrayList<>(generatedMessages);
       roots.addAll(members.values());
       discoverFlattened(roots);
