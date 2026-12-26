@@ -35,7 +35,7 @@ execution: code
 `option (recordbuf.sealed) = {oneof: "kind"}` makes `Pet` a sealed interface that permits `DogPet`, `CatPet` and `OtherPet`.
 Each is a record with the message's own fields and those of its member.
 The JSON is that of an inline oneof, and works in Jackson and in Micronaut Serde.
-The protobuf wire, proto3 JSON and Avro do not change. The GraphQL schema changes only by a directive on an input type.
+The protobuf wire, proto3 JSON and Avro do not change. The GraphQL schema does not change.
 
 ```java
 switch (pet) {
@@ -90,14 +90,14 @@ It can pick a class by its discriminator.
 **Formats**
 
 - R13. The protobuf wire, proto3 JSON and Avro of a sealed message are byte for byte those of the same message without the option, unknown fields included.
-- R14. The GraphQL schema is the same as without the option, apart from a directive that marks the `@oneOf` input of a sealed message. Outputs, inputs, edges and entities work with variants.
+- R14. The GraphQL schema is the same as without the option. Outputs, inputs, edges and entities work with variants.
 - R15. JSON has the inline shape of #134, whatever `json_oneof_style` says.
-- R16. The discriminator is needed to read every kind, also one with its own property. A property of a member without it fails, unless the mapper has `keepUnknowns`, which keeps it as an unknown property of the "other" variant. A discriminator beside another member's own property fails with every mapper, also when the discriminator is unknown.
+- R16. The JSON rules are those of an inline oneof (#134). Under Micronaut Serde, the discriminator is needed for every kind, also one with its own property.
 - R17. An unknown kind fails by default. A mapper with `keepUnknowns` reads it as the "other" variant and writes its name and properties back.
 - R18. The other rules of #134 for reading, unknown values and error paths hold. When a member's file has Jackson off, everything generates, and the JSON of the message fails when used and says why.
 - R19. The JSON works with Micronaut Serde (`micronaut_serde`), except that an unknown kind always fails there. A composite without its own option keeps the limit of #134: if its oneof is declared inline, its JSON fails.
 - R20. JSON can be read into a variant's type, and fails when the discriminator names another kind.
-- R21. The JSON Schema definitions keep their names. They are those of an inline oneof, with the discriminator required for every member in inputs too.
+- R21. The JSON Schema definitions are those of an inline oneof, and keep their names.
 
 **Failures at generation**
 
@@ -121,7 +121,7 @@ It can pick a class by its discriminator.
 - AE3. **Covers R13.** Bytes with an unknown field inside the `Dog` decode to a `DogPet` and encode to the same bytes.
 - AE4. **Covers R9.** Given a `Pet` of any kind, setting the name through its builder gives the same class with another name.
 - AE5. **Covers R10.** Replacing the kind of a `DogPet` with a `Cat` gives a `CatPet` with the same name. Kept JSON properties that are a member's fields are gone.
-- AE6. **Covers R16.** `{"sku":"A-1"}` fails with a plain mapper and names `kind`. `{"kind":"dog","sku":"A-1"}` fails with every mapper.
+- AE6. **Covers R16.** `{"sku":"A-1"}` is a `SkuPet` with Jackson, and fails with Serde. `{"kind":"dog","sku":"A-1"}` fails with every mapper.
 - AE7. **Covers R17.** `{"kind":"fish","scales":true}` fails with a plain mapper. With `keepUnknowns` it is an `OtherPet` that is written back with both properties.
 - AE8. **Covers R3.** `PetRecord` requires the sealed view `PetData`. Without its own option, `petRecord.data()` is a `PetData` that can be switched over. With it, the kind of a dog is `DogPetRecord`, and its `data()` is a `DogPetData`.
 - AE9. **Covers R19.** AE1 and AE6 hold under Micronaut Serde.
@@ -135,7 +135,7 @@ It can pick a class by its discriminator.
 - Sealing a member of a sealed message. Its fields could not be collapsed.
 - A sealed message whose sealed view is nullable.
 - Loose fields in place of the member component.
-- Keeping unknown kinds under Micronaut Serde.
+- Keeping unknown kinds under Micronaut Serde, and reading GraphQL inputs with `Inputs` in that mode.
 - Changing the pet store samples to sealed messages. The option gets a fixture and a Serde test.
 
 ### Dependencies / Assumptions
@@ -154,18 +154,20 @@ It can pick a class by its discriminator.
 
 ## Planning Contract
 
+**Revised while implementing:** U1 showed that Jackson accepts a creator on an interface. KTD4, KTD6 to KTD8, KTD10, R14, R16 and R21 became simpler for it. The unit texts below describe the first design where they differ.
+
 ### Key Technical Decisions
 
 - KTD1. **The option is `(recordbuf.sealed)` on the message, extension 50029.** `SealedOptions` has `oneof`, `other_name`, and a repeated `variant` of member and name.
 - KTD2. **The interface keeps the accessors, so readers do not change.** The codec's encode half, `Interop`, the Avro bridges and the GraphQL wiring read through `v.name()` and `v.kind()`. Those stay on `Pet`, with `kind()` still null when nothing known is set.
 - KTD3. **One factory chooses the variant.** It is a generated static method on `Pet` with the parameters of the record's canonical constructor. Five places construct a message record today: the codec's decode, `Interop`, the JSON creator, the builder's `build()`, and `toKey()`. All but the JSON creator call the factory. That moves to the variants. When an opted-in composite lacks its required view, the factory chooses the "other" variant, whose constructor reports the missing field as today.
-- KTD4. **A variant is a composite.** The generator makes a synthetic `Message` for each variant, with the common fields and a required flattened field for the member. The view code then emits accessors, flat setters and flat JSON. The synthetic message is for the record writers only: no bridge, schema or codec sees it. The member need not be a declared view, which `FlattenedView` requires today. It gets a member form without a view interface: no `implements`, no `to<View>()`, and `@Override` only where an interface declares the accessor. When the member is a view, its interface is implemented. A variant's `toKey()` clears only the variant's own carriers and leaves the member as it is.
+- KTD4. **The record of the message is split.** The generator makes the record the message would have, turns its methods into default methods of the interface, and gives each variant the same components with the member in place of the oneof. No synthetic message is needed, except for the Serde creators.
 - KTD5. **The nested types stay on `Pet`.** The oneof's interface `Pet.Kind`, the codec, `Interop`, and nested messages and enums are members of the interface. Their names do not change, so nothing that refers to them does. Variants have no codec, and their `toByteArray()` calls that of `Pet`. A variant inherits these member types, so their simple names are taken in its file: another type of the same name is written in full.
-- KTD6. **`Pet.Builder` becomes a sealed interface with the common setters.** Every variant's builder implements it and returns its own type. `Pet.builder()` returns a further public builder, here called `AnyBuilder`, that also has the oneof's setter. `Pet.builder(pet)` starts one from an existing value, with its kind and carriers. The Avro wrappers, the codec's chunked decode, and the sub-builder of a composite that did not opt in use `AnyBuilder`. `withKind` on `Pet` replaces the kind.
-- KTD7. **JSON is chosen by type, not by a creator.** `Pet` gets `@JsonTypeInfo` with `EXISTING_PROPERTY`, a visible discriminator and the "other" variant as the default, and `@JsonSubTypes`. Each variant's creator takes the discriminator and its own flat fields. It passes the unknown properties through a check in `recordbuf-json` for what belongs to another member. Under Serde the creator has the parameter shapes that composites have there.
-- KTD8. **`keepUnknowns` must follow the type choice.** Its serializer writes no unknown values in `serializeWithType`, and its paths assume one token stream. Choosing a type goes through both. U1 proves the fix before the generator relies on it.
+- KTD6. **`Pet.Builder` stays a class and can build any kind.** A variant's builder extends it, returns itself from the setters and adds those of the member. `Pet.builder(pet)` starts one from a value; generated code that may change the kind uses that. `kind(...)` on a variant's builder returns a builder of any kind.
+- KTD7. **Jackson reads through a static creator on the interface.** Jackson supports that, so the reader of #134 works unchanged, with `keepUnknowns` and error paths. A variant's creator calls it and checks the result. This replaced `@JsonTypeInfo`, which is used for Serde only.
+- KTD8. **`keepUnknowns` needs no change,** as a consequence of KTD7.
 - KTD9. **GraphQL looks up types by the message's class.** `Interfaces` and `Entities` in `recordbuf-graphql` match `getClass()` exactly. They fall back to the registered class that the value is an instance of.
-- KTD10. **A marked input type tells `Inputs` to write the inline form.** The generated SDL marks the `@oneOf` input of a sealed message with an applied directive, as map entries are marked. Only the input of a message that is sealed itself is marked. `Inputs` then puts the member's fields and the discriminator beside the other fields, and remembers where it did. This works for Serde-shaped records too, where the mapper attribute of #134 has no reader. Jackson then reports `input.breed`, and `Inputs` puts the member back in, so error paths keep the documented `input.dog.breed`.
+- KTD10. **GraphQL inputs need no marker,** also as a consequence of KTD7: the mapper attribute of #134 reaches the creator.
 
 ### High-Level Technical Design
 

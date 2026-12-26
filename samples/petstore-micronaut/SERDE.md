@@ -41,7 +41,7 @@ What `-Pserde` switches (all in `build.gradle.kts`, plus `src/serde/java`):
 | JSON codec | `micronaut-jackson-databind` (Jackson 3) | `micronaut-serde-jackson` + `micronaut-serde-processor` |
 | `RecordbufJsonModule` bean (`config/JsonConfig`) | registered | left out (`@Requires(notEnv = "serde")`; tests and `run` get `micronaut.environments=serde`) |
 | generated records | as generated | generated with `micronautSerde = true` (see "The `micronaut_serde=on` switch") |
-| extra sources | none | `src/serde/java` (enum and `JsonNode` Serdes, the exception handler) |
+| extra sources | none | `src/serde/java` (enum and `JsonNode` Serdes, the exception handler), and `src/serde/proto` with `src/serdeTest/java` (sealed messages) |
 
 The scenario *client* is unaffected: `ScenarioJson` in the test JVM is its own Jackson mapper with
 `RecordbufJsonModule`, so every scenario also checks that Serde's output is readable by recordbuf's
@@ -226,7 +226,9 @@ Not done by the switch, in order of how much each blocks:
    `unknownFields`).
 5. **Oneofs with inline members** (`recordbuf.json_oneof_style`). A creator can only read the set member once it
    knows the discriminator, and Serde gives it no mapper to do that with, so the JSON of such a message fails with an
-   error. The pet store uses the default style.
+   error. The pet store uses the default style. A [sealed message](https://bijnagte.github.io/recordbuf/features/sealed/)
+   has the same JSON and does work, because Serde picks its record by the discriminator. `SealedSerdeTest`, part of
+   the `-Pserde` build, covers it. Its GraphQL inputs cannot be read by recordbuf's `Inputs` in this mode.
 
 ## Recommendation
 

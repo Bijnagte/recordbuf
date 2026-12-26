@@ -93,9 +93,12 @@ public final class FileTable {
     return javaFqnToJavaPackage.get(javaFqn);
   }
 
-  /** Whether a type of the request has this java FQN. */
+  /**
+   * Whether a type of the request has this java FQN, also when only the case differs: the files of
+   * both would be one on Windows and macOS.
+   */
   boolean hasJavaType(String javaFqn) {
-    return javaFqnToJavaPackage.containsKey(javaFqn);
+    return javaFqnToJavaPackage.keySet().stream().anyMatch(javaFqn::equalsIgnoreCase);
   }
 
   /**
