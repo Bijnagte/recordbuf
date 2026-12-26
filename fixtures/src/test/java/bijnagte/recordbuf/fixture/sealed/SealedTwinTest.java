@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
+import bijnagte.recordbuf.fixture.golden.GoldenFormat;
+import bijnagte.recordbuf.fixture.golden.format.Proto3JsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.AvroJsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.MessageTypes;
 import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -55,5 +58,17 @@ class SealedTwinTest {
     assertEquals(
         new AvroJsonFormat().serialize(twin).replace("Twin", ""),
         new AvroJsonFormat().serialize(record));
+
+    // Each reads what the other wrote.
+    String json = M.writeValueAsString(record);
+    assertEquals(twin, M.readValue(json, twin.getClass()));
+    assertEquals(record, M.readValue(M.writeValueAsString(twin), MessageTypes.of(record)));
+    for (GoldenFormat.Json format : List.of(new Proto3JsonFormat(), new AvroJsonFormat())) {
+      if (format.notApplicableReason(record).isEmpty()) {
+        assertEquals(twin, format.deserialize(format.serialize(twin), twin.getClass()));
+      }
+    }
+    AvroBinaryFormat avro = new AvroBinaryFormat();
+    assertEquals(twin, avro.deserialize(avro.serialize(twin), twin.getClass()));
   }
 }

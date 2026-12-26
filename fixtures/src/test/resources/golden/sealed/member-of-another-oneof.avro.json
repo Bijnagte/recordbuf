@@ -1,0 +1,22 @@
+{
+  "pet_id" : "1",
+  "patient" : {
+    "bijnagte.recordbuf.fixture.sealed.PetAvro" : {
+      "name" : "Tom",
+      "tags" : [ ],
+      "mood" : "SIZE_UNSET",
+      "kind" : {
+        "bijnagte.recordbuf.fixture.sealed.CatAvro" : {
+          "indoor" : true,
+          "size" : {
+            "string" : "huge"
+          },
+          "unknownFields" : [ ]
+        }
+      },
+      "owner" : null,
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

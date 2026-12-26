@@ -26,6 +26,7 @@ import bijnagte.recordbuf.fixture.sealed.rec.Size;
 import bijnagte.recordbuf.fixture.sealed.rec.SkuPet;
 import bijnagte.recordbuf.fixture.sealed.rec.SkuPetData;
 import bijnagte.recordbuf.fixture.sealed.rec.TextPet;
+import bijnagte.recordbuf.fixture.sealed.rec.Visit;
 import bijnagte.recordbuf.fixture.sealed.rec.WeightPet;
 import java.time.Instant;
 import java.util.List;
@@ -66,7 +67,8 @@ public final class SealedCases extends JacksonGoldenCases {
         lossless("composite-plain", plainRecord()),
         lossless("composite-nullable", MaybePet.builder().id("1").data(dogRecord().data()).build()),
         lossless("composite-two-levels", listing()),
-        lossless("member-with-views-and-oneof", stable()));
+        lossless("member-with-views-and-oneof", stable()),
+        lossless("member-of-another-oneof", Visit.builder().petId("1").patient(catPet()).build()));
   }
 
   private GoldenCase lossless(String name, Object record) {
