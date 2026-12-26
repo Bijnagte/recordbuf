@@ -20,8 +20,8 @@ memory use, the path through protobuf-java classes, and Avro.
 xychart-beta horizontal
     title "Encode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
-    y-axis "times protobuf-java (longer is faster)" 0 --> 4.7
-    bar [4.31, 1.40, 1.71, 1.04, 0.88, 1.51, 1.01, 1.69]
+    y-axis "times protobuf-java (longer is faster)" 0 --> 2.9
+    bar [2.67, 0.99, 1.28, 0.99, 0.90, 1.31, 1.00, 1.50]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -31,20 +31,20 @@ xychart-beta horizontal
     title "Decode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times protobuf-java (longer is faster)" 0 --> 1.9
-    bar [1.32, 1.73, 1.21, 1.14, 1.02, 1.10, 1.48, 1.37]
+    bar [1.30, 1.73, 1.12, 1.15, 0.98, 1.18, 1.49, 1.37]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
 | Message | Protobuf bytes | Encode | Decode |
 | --- | ---: | ---: | ---: |
-| Small (3 fields) | - | 4.31x | 1.32x |
-| Conformance (all field types) | - | 1.40x | 1.73x |
-| Order, small | 228 | 1.71x | 1.21x |
-| Order, large | 5152 | 1.04x | 1.14x |
-| Event, small | 101 | 0.88x | 1.02x |
-| Event, large | 3754 | 1.51x | 1.10x |
-| Config, small | 132 | 1.01x | 1.48x |
-| Config, large | 19702 | 1.69x | 1.37x |
+| Small (3 fields) | - | 2.67x | 1.30x |
+| Conformance (all field types) | - | 0.99x | 1.73x |
+| Order, small | 228 | 1.28x | 1.12x |
+| Order, large | 5152 | 0.99x | 1.15x |
+| Event, small | 101 | 0.90x | 0.98x |
+| Event, large | 3754 | 1.31x | 1.18x |
+| Config, small | 132 | 1.00x | 1.49x |
+| Config, large | 19702 | 1.50x | 1.37x |
 
 <!-- benchmarks-summary:end -->
 
@@ -109,7 +109,7 @@ xychart-beta horizontal
     title "Encode memory allocated"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times protobuf-java (shorter allocates less)" 0 --> 1.5
-    bar [1.00, 1.23, 1.29, 1.10, 1.10, 1.05, 1.40, 0.94]
+    bar [1.00, 1.23, 1.29, 1.12, 1.10, 1.10, 1.34, 0.94]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -119,7 +119,7 @@ xychart-beta horizontal
     title "Decode memory allocated"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times protobuf-java (shorter allocates less)" 0 --> 1.5
-    bar [1.39, 0.97, 1.16, 1.13, 1.05, 1.13, 0.71, 0.68]
+    bar [1.39, 0.97, 1.15, 1.13, 1.05, 1.18, 0.71, 0.69]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -132,8 +132,8 @@ The generated codec compared with going through protobuf-java classes and conver
 xychart-beta horizontal
     title "Encode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
-    y-axis "times the mapped path (longer is faster)" 0 --> 7.3
-    bar [6.60, 6.62, 1.22, 1.31, 0.61, 1.70, 0.90, 1.96]
+    y-axis "times the mapped path (longer is faster)" 0 --> 7.1
+    bar [3.93, 6.42, 1.19, 1.28, 0.83, 1.54, 1.26, 1.87]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -142,8 +142,8 @@ xychart-beta horizontal
 xychart-beta horizontal
     title "Decode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
-    y-axis "times the mapped path (longer is faster)" 0 --> 4.6
-    bar [1.35, 4.15, 1.27, 1.45, 1.36, 1.41, 2.04, 1.72]
+    y-axis "times the mapped path (longer is faster)" 0 --> 4.7
+    bar [1.34, 4.26, 1.28, 1.45, 1.32, 1.41, 2.07, 1.75]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -153,7 +153,7 @@ xychart-beta horizontal
     title "Encode memory allocated"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times the mapped path (shorter allocates less)" 0 --> 1.1
-    bar [0.63, 0.03, 0.56, 0.66, 0.47, 0.68, 0.26, 0.35]
+    bar [0.63, 0.03, 0.56, 0.67, 0.46, 0.71, 0.25, 0.35]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -176,8 +176,8 @@ The wrapper compared with copying the record into Avro's generated class first.
 xychart-beta horizontal
     title "Encode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
-    y-axis "times the converter (longer is faster)" 0 --> 18.3
-    bar [1.59, 16.68, 2.48, 2.12, 2.55, 1.62, 1.54, 1.21]
+    y-axis "times the converter (longer is faster)" 0 --> 18.2
+    bar [1.61, 16.53, 2.41, 2.13, 2.53, 1.61, 1.48, 1.19]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -187,7 +187,7 @@ xychart-beta horizontal
     title "Decode speed"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times the converter (longer is faster)" 0 --> 4.4
-    bar [1.31, 3.97, 1.88, 1.49, 1.70, 1.20, 2.29, 2.51]
+    bar [1.31, 4.01, 1.84, 1.49, 1.70, 1.15, 2.44, 2.48]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -207,7 +207,7 @@ xychart-beta horizontal
     title "Decode memory allocated"
     x-axis ["Small", "Conformance", "Order, small", "Order, large", "Event, small", "Event, large", "Config, small", "Config, large"]
     y-axis "times the converter (shorter allocates less)" 0 --> 1.1
-    bar [0.47, 0.26, 0.44, 0.51, 0.49, 0.60, 0.38, 0.39]
+    bar [0.47, 0.26, 0.44, 0.51, 0.49, 0.64, 0.36, 0.39]
     line [1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]
 ```
 
@@ -221,7 +221,7 @@ To run them yourself: `python3 benchmarks/run_benchmarks.py`.
 
 <!-- benchmarks-tables:start -->
 
-- Measured 2026-12-24 at commit `7dd79e9f`.
+- Measured 2026-12-26 at commit `68d68755`.
 - Machine: Apple M5 Max, 48 GiB, Darwin 27.2.0 (arm64).
 - JDK 25.0.5 (OpenJDK 64-Bit Server VM), JMH 1.37.
 - protobuf-java 4.37.1.
@@ -231,65 +231,65 @@ To run them yourself: `python3 benchmarks/run_benchmarks.py`.
 
 | Message | recordbuf | protobuf-java | protobuf-java, reused instance | via interop | B/op (ours / Java) | Bar |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 39.42M | 9.14M | 34.07M | 5.97M | 136 / 136 | Pass |
-| Conformance (all field types) | 10.00M | 7.16M | 17.60M | 1.51M | 128 / 104 | **Miss:** allocates more |
-| Order, small | 3.89M | 2.27M | 4.28M | 3.20M | 952 / 736 | **Miss:** allocates more |
-| Order, large | 232.3K | 223.7K | 422.7K | 177.1K | 16493 / 14984 | Pass |
-| Event, small | 3.38M | 3.84M | 5.41M | 5.49M | 424 / 384 | **Miss:** slower, not above interop |
-| Event, large | 322.4K | 213.8K | 532.7K | 189.3K | 12096 / 11568 | Pass |
-| Config, small | 2.19M | 2.17M | 2.90M | 2.43M | 683 / 488 | **Miss:** not above interop, allocates more |
-| Config, large | 32.3K | 19.1K | 27.7K | 16.5K | 78912 / 83944 | Pass |
+| Small (3 fields) | 37.60M | 14.11M | 49.50M | 9.56M | 136 / 136 | Pass |
+| Conformance (all field types) | 10.08M | 10.14M | 17.56M | 1.57M | 128 / 104 | **Miss:** slower, allocates more |
+| Order, small | 3.81M | 2.98M | 4.93M | 3.20M | 952 / 736 | **Miss:** allocates more |
+| Order, large | 230.2K | 232.5K | 441.1K | 180.4K | 16744 / 14984 | **Miss:** slower |
+| Event, small | 5.10M | 5.66M | 7.97M | 6.17M | 424 / 384 | **Miss:** slower, not above interop |
+| Event, large | 292.2K | 223.0K | 542.3K | 189.3K | 12720 / 11568 | Pass |
+| Config, small | 3.02M | 3.03M | 4.30M | 2.39M | 653 / 488 | **Miss:** slower, allocates more |
+| Config, large | 32.7K | 21.9K | 33.8K | 17.5K | 78912 / 83944 | Pass |
 
 ### Protobuf decode
 
 | Message | recordbuf | protobuf-java | via interop | B/op (ours / Java) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 15.69M | 11.90M | 11.60M | 544 / 392 | **Miss:** allocates more |
-| Conformance (all field types) | 4.72M | 2.72M | 1.14M | 1616 / 1672 | Pass |
-| Order, small | 3.34M | 2.77M | 2.63M | 2304 / 1984 | Pass |
-| Order, large | 219.7K | 192.1K | 151.5K | 31944 / 28213 | Pass |
-| Event, small | 6.91M | 6.80M | 5.07M | 1064 / 1016 | Pass |
-| Event, large | 291.1K | 265.3K | 205.9K | 24040 / 21336 | Pass |
-| Config, small | 3.65M | 2.46M | 1.79M | 2072 / 2904 | Pass |
-| Config, large | 27.4K | 20.0K | 15.9K | 200120 / 293339 | Pass |
+| Small (3 fields) | 15.67M | 12.04M | 11.66M | 544 / 392 | **Miss:** allocates more |
+| Conformance (all field types) | 4.79M | 2.76M | 1.13M | 1616 / 1672 | Pass |
+| Order, small | 3.34M | 2.99M | 2.61M | 2304 / 2000 | Pass |
+| Order, large | 227.8K | 198.7K | 157.4K | 31944 / 28232 | Pass |
+| Event, small | 6.93M | 7.05M | 5.27M | 1064 / 1016 | **Miss:** slower |
+| Event, large | 304.5K | 259.0K | 215.3K | 24037 / 20376 | Pass |
+| Config, small | 3.73M | 2.50M | 1.80M | 2056 / 2899 | Pass |
+| Config, large | 27.9K | 20.4K | 15.9K | 200120 / 291504 | Pass |
 
 ### Direct or mapped
 
 | Message | Encode direct | Encode mapped | Encode B/op (direct / mapped) | Decode direct | Decode mapped | Decode B/op (direct / mapped) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Small (3 fields) | 39.42M | 5.97M | 136 / 216 | 15.69M | 11.60M | 544 / 440 |
-| Conformance (all field types) | 10.00M | 1.51M | 128 / 4512 | 4.72M | 1.14M | 1616 / 6000 |
-| Order, small | 3.89M | 3.20M | 952 / 1704 | 3.34M | 2.63M | 2304 / 2728 |
-| Order, large | 232.3K | 177.1K | 16493 / 25168 | 219.7K | 151.5K | 31944 / 42760 |
-| Event, small | 3.38M | 5.49M | 424 / 896 | 6.91M | 5.07M | 1064 / 1392 |
-| Event, large | 322.4K | 189.3K | 12096 / 17915 | 291.1K | 205.9K | 24040 / 30619 |
-| Config, small | 2.19M | 2.43M | 683 / 2584 | 3.65M | 1.79M | 2072 / 4496 |
-| Config, large | 32.3K | 16.5K | 78912 / 222312 | 27.4K | 15.9K | 200120 / 423584 |
+| Small (3 fields) | 37.60M | 9.56M | 136 / 216 | 15.67M | 11.66M | 544 / 440 |
+| Conformance (all field types) | 10.08M | 1.57M | 128 / 4512 | 4.79M | 1.13M | 1616 / 6000 |
+| Order, small | 3.81M | 3.20M | 952 / 1704 | 3.34M | 2.61M | 2304 / 2747 |
+| Order, large | 230.2K | 180.4K | 16744 / 25168 | 227.8K | 157.4K | 31944 / 42760 |
+| Event, small | 5.10M | 6.17M | 424 / 920 | 6.93M | 5.27M | 1064 / 1392 |
+| Event, large | 292.2K | 189.3K | 12720 / 17941 | 304.5K | 215.3K | 24037 / 30619 |
+| Config, small | 3.02M | 2.39M | 653 / 2605 | 3.73M | 1.80M | 2056 / 4480 |
+| Config, large | 32.7K | 17.5K | 78912 / 222312 | 27.9K | 15.9K | 200120 / 424480 |
 
 ### Avro encode
 
 | Message | Wrapper | Converter | Native | B/op (W / C / N) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 25.20M | 15.85M | 15.75M | 184 / 280 / 224 | Pass |
-| Conformance (all field types) | 6.61M | 396.1K | 736.8K | 352 / 11872 / 2928 | Pass |
-| Order, small | 4.55M | 1.84M | 2.28M | 464 / 1784 / 784 | Pass |
-| Order, large | 296.2K | 139.5K | 170.4K | 5195 / 20320 / 11144 | Pass |
-| Event, small | 10.25M | 4.02M | 3.80M | 344 / 949 / 392 | Pass |
-| Event, large | 352.5K | 217.3K | 268.4K | 3600 / 11576 / 5640 | Pass |
-| Config, small | 3.73M | 2.41M | 3.87M | 408 / 1920 / 352 | Pass |
-| Config, large | 24.6K | 20.4K | 27.7K | 31664 / 138144 / 31096 | **Miss** |
+| Small (3 fields) | 25.05M | 15.55M | 16.17M | 184 / 280 / 224 | Pass |
+| Conformance (all field types) | 6.54M | 395.8K | 739.7K | 352 / 11872 / 2928 | Pass |
+| Order, small | 4.55M | 1.89M | 2.26M | 464 / 1784 / 784 | Pass |
+| Order, large | 298.3K | 140.3K | 171.4K | 5184 / 20320 / 11144 | Pass |
+| Event, small | 10.24M | 4.05M | 4.84M | 344 / 949 / 411 | Pass |
+| Event, large | 352.8K | 219.3K | 271.1K | 3600 / 11576 / 5640 | Pass |
+| Config, small | 3.56M | 2.40M | 3.83M | 408 / 1920 / 352 | Pass |
+| Config, large | 24.6K | 20.7K | 28.2K | 31664 / 138144 / 31096 | **Miss** |
 
 ### Avro decode
 
 | Message | Wrapper | Converter | Native | B/op (W / C / N) | Bar |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Small (3 fields) | 8.22M | 6.28M | 9.60M | 656 / 1392 / 824 | Pass |
-| Conformance (all field types) | 1.28M | 323.6K | 738.7K | 4563 / 17544 / 3984 | Pass |
-| Order, small | 2.41M | 1.28M | 2.41M | 2336 / 5285 / 2392 | Pass |
-| Order, large | 163.7K | 109.6K | 182.6K | 32267 / 63544 / 31944 | Pass |
-| Event, small | 4.30M | 2.54M | 5.97M | 1176 / 2424 / 1072 | Pass |
-| Event, large | 181.8K | 151.0K | 284.0K | 27344 / 45736 / 22832 | **Miss** |
-| Config, small | 2.53M | 1.11M | 3.24M | 2432 / 6453 / 1984 | Pass |
-| Config, large | 19.6K | 7.8K | 25.5K | 319312 / 818398 / 224744 | Pass |
+| Small (3 fields) | 8.22M | 6.29M | 10.08M | 656 / 1392 / 824 | Pass |
+| Conformance (all field types) | 1.29M | 320.4K | 728.1K | 4544 / 17544 / 3984 | Pass |
+| Order, small | 2.37M | 1.28M | 2.44M | 2360 / 5307 / 2392 | Pass |
+| Order, large | 167.2K | 112.1K | 187.9K | 32232 / 63512 / 31944 | Pass |
+| Event, small | 4.26M | 2.51M | 6.21M | 1176 / 2424 / 1072 | Pass |
+| Event, large | 182.4K | 159.1K | 291.5K | 29264 / 45736 / 22832 | **Miss** |
+| Config, small | 2.51M | 1.03M | 3.32M | 2432 / 6816 / 1984 | Pass |
+| Config, large | 19.8K | 8.0K | 28.2K | 319312 / 818398 / 224744 | Pass |
 
 <!-- benchmarks-tables:end -->
