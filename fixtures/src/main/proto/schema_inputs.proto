@@ -131,6 +131,7 @@ service SchemaInputs {
   rpc SealedOuter(.bijnagte.recordbuf.fixture.sealed.Outer) returns (google.protobuf.Empty);
   rpc SealedPetData(.bijnagte.recordbuf.fixture.sealed.PetData) returns (google.protobuf.Empty);
   rpc SealedPetRecord(.bijnagte.recordbuf.fixture.sealed.PetRecord) returns (google.protobuf.Empty);
+  rpc SealedVisit(.bijnagte.recordbuf.fixture.sealed.Visit) returns (google.protobuf.Empty);
   rpc SealedPlainPetRecord(.bijnagte.recordbuf.fixture.sealed.PlainPetRecord) returns (google.protobuf.Empty);
   rpc SealedMaybePet(.bijnagte.recordbuf.fixture.sealed.MaybePet) returns (google.protobuf.Empty);
   rpc SealedOffer(.bijnagte.recordbuf.fixture.sealed.Offer) returns (google.protobuf.Empty);

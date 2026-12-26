@@ -149,9 +149,20 @@ message PetData {
 
 message PetRecord {
   option (.recordbuf.sealed) = {oneof: "kind"};
+  option (.recordbuf.entity) = {key: "id"};
   option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
   string id = 1;
   PetData data = 2 [(.recordbuf.flatten) = {}];
+}
+
+// Refers to a sealed entity, and has a sealed message as a member of its own oneof.
+message Visit {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string pet_id = 1 [(.recordbuf.ref) = {type: "PetRecord" edge: "record"}];
+  oneof patient {
+    Pet pet = 2;
+    Cat cat = 3;
+  }
 }
 
 // Its JSON is in the nested style, which the oneof has.
