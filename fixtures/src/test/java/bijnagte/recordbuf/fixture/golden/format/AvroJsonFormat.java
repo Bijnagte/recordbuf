@@ -79,7 +79,7 @@ public final class AvroJsonFormat implements GoldenFormat.Json {
 
   @Override
   public Optional<String> notApplicableReason(Object record) {
-    return AvroTypes.missingReason(record.getClass());
+    return AvroTypes.missingReason(MessageTypes.of(record));
   }
 
   @Override
@@ -87,7 +87,7 @@ public final class AvroJsonFormat implements GoldenFormat.Json {
     if (path == AvroPath.REVERSED_WRITER) {
       throw new UnsupportedOperationException("the reversed-writer path only decodes");
     }
-    AvroTypes.Binding binding = AvroTypes.requireBinding(record.getClass());
+    AvroTypes.Binding binding = AvroTypes.requireBinding(MessageTypes.of(record));
     binding.ensureTrusted();
     Object specific = binding.fromRecordWithOrderedMaps(record);
     Schema schema = binding.schema();

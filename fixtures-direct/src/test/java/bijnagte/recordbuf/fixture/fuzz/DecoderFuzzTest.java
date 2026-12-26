@@ -258,7 +258,9 @@ class DecoderFuzzTest {
           continue;
         }
         Class<?> record = Class.forName(name.substring(0, name.length() - ".class".length()));
-        if (!record.isRecord()) {
+        // An enum has no codec, and the records of a sealed message have that of its interface.
+        if (Stream.of(record.getDeclaredMethods())
+            .noneMatch(m -> m.getName().equals("fromBytes"))) {
           continue;
         }
         Class<?> reference = ReferenceTypes.referenceFor(record).orElseThrow();

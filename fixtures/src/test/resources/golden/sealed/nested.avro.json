@@ -1,0 +1,15 @@
+{
+  "inner" : {
+    "bijnagte.recordbuf.fixture.sealed.InnerAvro" : {
+      "fit" : "SIZE_XL",
+      "kind" : {
+        "bijnagte.recordbuf.fixture.sealed.LeafAvro" : {
+          "count" : 3,
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

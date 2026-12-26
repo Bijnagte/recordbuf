@@ -1,0 +1,13 @@
+{
+  "name" : "T",
+  "tags" : [ ],
+  "mood" : "SIZE_UNSET",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.sealed.TextAvro" : {
+      "text" : "hi",
+      "unknownFields" : [ ]
+    }
+  },
+  "owner" : null,
+  "unknownFields" : [ ]
+}

@@ -149,6 +149,12 @@ A message member of a oneof whose fields are beside the discriminator in JSON, n
 
 ## GraphQL surface
 
+### Sealed message
+A message that is a sealed interface in Java, by the option that names one of its oneofs. It permits one *variant* per member of that oneof and one for no known member. Only Java knows it: the wire, Avro and GraphQL are those of the message without the option, and its JSON has inline members.
+
+### Variant
+A record of a sealed message. It has the message's own fields, and holds its member as one value whose fields it exposes as its own. The variant for no known member (`Other…`) stands both for a oneof that is not set and for a member of a newer schema, which protobuf cannot tell apart. *Avoid:* subtype (that is for the cases of a oneof).
+
 ### Relationship
 A proto-declared reference from an id field (singular or repeated) to another message, declared with `(recordbuf.ref)`. It is identified by the target's key field: its `(recordbuf.entity)` key when it has one, otherwise `id`, unless the `key` member names another. The id field and the key must have the same Java type. It is model metadata validated at generation whether or not a bridge reads it; the GraphQL bridge is its first reader. *Avoid:* "foreign key" (nothing enforces referential integrity; a stale id is legal data).
 

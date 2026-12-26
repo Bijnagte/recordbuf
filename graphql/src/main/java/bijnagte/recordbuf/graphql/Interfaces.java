@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The merged interface plumbing: one class-based type resolver for every interface the file wirings
@@ -60,11 +61,27 @@ final class Interfaces {
     return merged;
   }
 
+  /**
+   * The object type of a value: that of its class, or for a record of a sealed message, that of the
+   * message.
+   */
+  static @Nullable String typeName(Map<Class<?>, String> typeNameByClass, Object value) {
+    String exact = typeNameByClass.get(value.getClass());
+    if (exact != null) {
+      return exact;
+    }
+    return typeNameByClass.entrySet().stream()
+        .filter(entry -> entry.getKey().isInstance(value))
+        .map(Map.Entry::getValue)
+        .findFirst()
+        .orElse(null);
+  }
+
   /** The type resolver of interface {@code name}: the object type of the value's record class. */
   static TypeResolver resolver(String name, Map<Class<?>, String> typeNameByClass) {
     return env -> {
       Object value = Objects.requireNonNull(env.getObject(), name);
-      String typeName = typeNameByClass.get(value.getClass());
+      String typeName = typeName(typeNameByClass, value);
       if (typeName == null) {
         throw new IllegalStateException(
             "no GraphQL object type implements " + name + " for " + value.getClass().getName());

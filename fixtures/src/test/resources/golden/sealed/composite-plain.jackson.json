@@ -1,0 +1,11 @@
+{
+  "id" : "1",
+  "name" : "Rex",
+  "kind" : "dog",
+  "dog" : {
+    "breed" : "Lab",
+    "size" : "SIZE_BIG",
+    "tag" : "T-7",
+    "isGood" : true
+  }
+}

@@ -213,7 +213,12 @@ final class KeepUnknowns extends SimpleModule {
         return value;
       }
       try {
-        return Unknowns.keep(record, received);
+        Object kept = Unknowns.keep(record, received);
+        // A record of a sealed message whose member has no known value is no longer that record.
+        return handledType().isInstance(kept)
+            ? kept
+            : ctxt.reportInputMismatch(
+                this, "%s has a value that is not known", handledType().getSimpleName());
       } catch (IllegalArgumentException e) {
         return ctxt.reportInputMismatch(this, "%s", e.getMessage());
       }

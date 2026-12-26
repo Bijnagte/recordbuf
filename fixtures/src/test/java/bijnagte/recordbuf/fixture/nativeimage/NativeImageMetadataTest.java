@@ -53,7 +53,8 @@ class NativeImageMetadataTest {
     Registered registered = readMetadata();
 
     for (String name : registered.records()) {
-      assertTrue(Class.forName(name, false, loader()).isRecord(), name + " is not a record");
+      Class<?> type = Class.forName(name, false, loader());
+      assertTrue(type.isRecord() || type.isSealed(), name + " is not a record or sealed message");
     }
     for (String name : registered.constructorOnly()) {
       assertTrue(

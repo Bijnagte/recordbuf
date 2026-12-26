@@ -33,7 +33,7 @@ class AvroPathsAgreeTest {
     List<DynamicNode> tests = new ArrayList<>();
     for (GoldenCaseSource source : GoldenCaseRegistry.sources()) {
       for (GoldenCase goldenCase : source.cases()) {
-        if (AvroTypes.bindingFor(goldenCase.record().getClass())
+        if (AvroTypes.bindingFor(MessageTypes.of(goldenCase.record()))
             .filter(AvroTypes.Binding::isWrapper)
             .isPresent()) {
           tests.add(
@@ -74,13 +74,13 @@ class AvroPathsAgreeTest {
   private static void assertPathsAgree(Object record) throws Exception {
     AvroBinaryFormat custom = new AvroBinaryFormat();
     byte[] bytes = custom.serialize(record);
-    Object expected = custom.deserialize(bytes, record.getClass());
+    Object expected = custom.deserialize(bytes, MessageTypes.of(record));
     for (GoldenFormat variant : custom.variants()) {
       GoldenFormat.Binary path = (GoldenFormat.Binary) variant;
       if (!path.reverseOnly()) {
         assertArrayEquals(bytes, path.serialize(record), path.label());
       }
-      assertEquals(expected, path.deserialize(bytes, record.getClass()), path.label());
+      assertEquals(expected, path.deserialize(bytes, MessageTypes.of(record)), path.label());
     }
   }
 }

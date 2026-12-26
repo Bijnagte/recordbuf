@@ -38,16 +38,23 @@ public final class InlineOneofs {
   /** A JSON property and the field or oneof it comes from. */
   private record Property(String name, String owner) {}
 
-  /** The inline members of {@code oneof}, or {@code null} when it has none. */
-  static @Nullable InlineMembers members(OneofDescriptor oneof, FileTable table) {
+  /**
+   * The inline members of {@code oneof}, or {@code null} when it has none.
+   *
+   * @param object the message whose JSON object has the oneof: the one that declares it, or one
+   *     that flattens that
+   */
+  static @Nullable InlineMembers members(
+      OneofDescriptor oneof, Descriptor object, FileTable table) {
+    OneofDescriptor sealed = SealedMessages.sealingOneof(object);
     Map<String, List<String>> properties = new LinkedHashMap<>();
     String unavailable = null;
     for (FieldDescriptor member : oneof.getFields()) {
-      if (!isInline(member, table)) {
+      if (!isInline(member, sealed, table)) {
         continue;
       }
       List<Property> found = new ArrayList<>();
-      collect(member.getMessageType(), table, new ArrayDeque<>(), found, new HashSet<>());
+      collect(member.getMessageType(), null, table, new ArrayDeque<>(), found, new HashSet<>());
       properties.put(member.getName(), found.stream().map(Property::name).distinct().toList());
       if (!table.jackson(fileOptions(member.getMessageType()))) {
         unavailable =
@@ -58,20 +65,25 @@ public final class InlineOneofs {
                 + "\"";
       }
     }
-    return properties.isEmpty() ? null : new InlineMembers(properties, unavailable);
+    boolean seals = oneof.equals(sealed) && table.jackson(oneof.getFile().toProto().getOptions());
+    return properties.isEmpty() && !seals
+        ? null
+        : new InlineMembers(properties, seals, unavailable);
   }
 
   /**
    * Checks that the JSON of the files' messages has no name twice.
    *
    * @param files the generated files that get JSON
+   * @param sealedOnly whether only sealed messages have JSON with inline members, as for Micronaut
+   *     Serialization
    * @throws IllegalStateException listing every conflict, when there is one
    */
-  public static void check(Collection<ProtoFile> files, FileTable table) {
+  public static void check(Collection<ProtoFile> files, FileTable table, boolean sealedOnly) {
     Set<String> conflicts = new LinkedHashSet<>();
     for (ProtoFile file : files) {
       for (Descriptor m : linked(file, table).getMessageTypes()) {
-        check(m, table, conflicts);
+        check(m, table, sealedOnly, conflicts);
       }
     }
     if (!conflicts.isEmpty()) {
@@ -87,11 +99,12 @@ public final class InlineOneofs {
     return table.link(Objects.requireNonNull(table.byName(file.fileName()), file.fileName()));
   }
 
-  private static void check(Descriptor m, FileTable table, Set<String> conflicts) {
-    m.getNestedTypes().forEach(nested -> check(nested, table, conflicts));
-    Parent parent = new Parent(m.getFullName());
+  private static void check(
+      Descriptor m, FileTable table, boolean sealedOnly, Set<String> conflicts) {
+    m.getNestedTypes().forEach(nested -> check(nested, table, sealedOnly, conflicts));
+    Parent parent = new Parent(m);
     parent.add(m, table, new HashSet<>());
-    if (!parent.inline.isEmpty()) {
+    if (!parent.inline.isEmpty() && (parent.sealed != null || !sealedOnly)) {
       parent.check(table, conflicts);
     }
   }
@@ -99,7 +112,9 @@ public final class InlineOneofs {
   /** What one message has in its JSON object, with that of the views it flattens. */
   private static final class Parent {
 
+    private final Descriptor object;
     private final String message;
+    private final @Nullable OneofDescriptor sealed;
 
     /** The properties that are not of an inline member, with their owners. */
     private final Map<String, String> own = new LinkedHashMap<>();
@@ -110,8 +125,10 @@ public final class InlineOneofs {
     private final List<OneofDescriptor> inline = new ArrayList<>();
     private final Set<String> memberClashes = new LinkedHashSet<>();
 
-    Parent(String message) {
-      this.message = message;
+    Parent(Descriptor object) {
+      this.object = object;
+      this.message = object.getFullName();
+      this.sealed = SealedMessages.sealingOneof(object);
     }
 
     private void add(Descriptor m, FileTable table, Set<String> views) {
@@ -131,7 +148,7 @@ public final class InlineOneofs {
         own.putIfAbsent(discriminator(oneof, table), "the discriminator of oneof " + name(oneof));
         boolean hasInline = false;
         for (FieldDescriptor member : oneof.getFields()) {
-          if (!isInline(member, table)) {
+          if (!isInline(member, sealed, table)) {
             names(member, table).forEach(name -> own.putIfAbsent(name, owner(member)));
             continue;
           }
@@ -141,7 +158,7 @@ public final class InlineOneofs {
             memberClashes.add(clash(jsonName(member, table), earlier, owner(member)));
           }
         }
-        InlineMembers found = hasInline ? members(oneof, table) : null;
+        InlineMembers found = hasInline ? members(oneof, object, table) : null;
         if (found != null && found.unavailable() == null) {
           inline.add(oneof);
         }
@@ -160,13 +177,13 @@ public final class InlineOneofs {
       for (OneofDescriptor oneof : inline) {
         Map<String, String> found = new LinkedHashMap<>();
         for (FieldDescriptor member : oneof.getFields()) {
-          if (!isInline(member, table)) {
+          if (!isInline(member, sealed, table)) {
             continue;
           }
           List<Property> properties = new ArrayList<>();
           Set<String> cycles = new LinkedHashSet<>();
           Deque<String> path = new ArrayDeque<>(List.of(message));
-          collect(member.getMessageType(), table, path, properties, cycles);
+          collect(member.getMessageType(), null, table, path, properties, cycles);
           for (String cycle : cycles) {
             conflicts.add(
                 "message "
@@ -207,20 +224,29 @@ public final class InlineOneofs {
    * Adds every property that the JSON object of {@code m} can have, those of its flattened views
    * and inline members included. A message that is already on {@code path} is not entered again,
    * and its cycle goes to {@code cycles}.
+   *
+   * @param object the message that flattens {@code m}, or {@code null} when {@code m} is the object
    */
   private static void collect(
-      Descriptor m, FileTable table, Deque<String> path, List<Property> out, Set<String> cycles) {
+      Descriptor m,
+      @Nullable Descriptor object,
+      FileTable table,
+      Deque<String> path,
+      List<Property> out,
+      Set<String> cycles) {
     if (path.contains(m.getFullName())) {
       cycles.add(String.join(" -> ", path) + " -> " + m.getFullName());
       return;
     }
     path.addLast(m.getFullName());
+    Descriptor whole = object == null ? m : object;
+    OneofDescriptor sealed = SealedMessages.sealingOneof(whole);
     for (FieldDescriptor f : m.getFields()) {
       if (f.getRealContainingOneof() != null) {
         continue;
       }
       if (ProtoOptions.flatten(f.toProto().getOptions())) {
-        collect(f.getMessageType(), table, path, out, cycles);
+        collect(f.getMessageType(), whole, table, path, out, cycles);
       } else {
         names(f, table).forEach(name -> out.add(new Property(name, owner(f))));
       }
@@ -229,8 +255,8 @@ public final class InlineOneofs {
       out.add(
           new Property(discriminator(oneof, table), "the discriminator of oneof " + name(oneof)));
       for (FieldDescriptor member : oneof.getFields()) {
-        if (isInline(member, table)) {
-          collect(member.getMessageType(), table, path, out, cycles);
+        if (isInline(member, sealed, table)) {
+          collect(member.getMessageType(), null, table, path, out, cycles);
         } else {
           names(member, table).forEach(name -> out.add(new Property(name, owner(member))));
         }
@@ -241,13 +267,16 @@ public final class InlineOneofs {
 
   /**
    * Whether the JSON has the fields of {@code member} beside the discriminator: its oneof asks for
-   * it, in a file with Jackson on, and it is a message that has fields of its own in JSON.
+   * it or seals the message of the object, in a file with Jackson on, and it is a message that has
+   * fields of its own in JSON.
    */
-  private static boolean isInline(FieldDescriptor member, FileTable table) {
-    return ProtoOptions.inlineInJson(member.getContainingOneof().toProto().getOptions())
+  private static boolean isInline(
+      FieldDescriptor member, @Nullable OneofDescriptor sealed, FileTable table) {
+    OneofDescriptor oneof = member.getContainingOneof();
+    return (oneof.equals(sealed) || ProtoOptions.inlineInJson(oneof.toProto().getOptions()))
         && table.jackson(member.getFile().toProto().getOptions())
         && member.getJavaType() == FieldDescriptor.JavaType.MESSAGE
-        && WellKnownTypes.resolve("." + member.getMessageType().getFullName()) == null;
+        && WellKnownTypes.resolve(member.getMessageType().getFullName()) == null;
   }
 
   private static FileOptions fileOptions(Descriptor m) {

@@ -29,6 +29,7 @@ final class DerivedNames {
       names.add(o.componentName());
       o.members().forEach(member -> names.add(member.javaName()));
     }
+    SealedSourceMapping.addVariantNames(m, names);
     return names;
   }
 

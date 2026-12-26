@@ -197,6 +197,83 @@ public final class InlineOneof {
   }
 
   /**
+   * The value of a sealed message as one of its records, for the JSON creator of that record.
+   *
+   * @param type the record
+   * @throws IllegalArgumentException if the JSON is of another record of the message
+   */
+  public static <T> T require(Class<T> type, Object value) {
+    if (!type.isInstance(value)) {
+      throw new IllegalArgumentException(
+          "the JSON is of a "
+              + value.getClass().getSimpleName()
+              + ", not of a "
+              + type.getSimpleName());
+    }
+    return type.cast(value);
+  }
+
+  /**
+   * Checks the JSON of one record of a sealed message, which something other than {@code select}
+   * chose by the discriminator.
+   *
+   * @param members the members of the oneof
+   * @param kind the JSON name of the record's member, or {@code null} for no known member
+   * @param discriminator the discriminator, or {@code null} when absent
+   * @param extras the properties that are not the record's
+   * @throws IllegalArgumentException if the properties are of another record, or of none
+   */
+  public static void requireKind(
+      Members members,
+      @Nullable String kind,
+      @Nullable String discriminator,
+      @Nullable Map<String, JsonNode> extras) {
+    if (discriminator != null && !members.names.contains(discriminator)) {
+      throw new IllegalArgumentException(
+          "oneof "
+              + members.oneof
+              + ": unknown member \""
+              + discriminator
+              + "\"; expected one of "
+              + members.names);
+    }
+    if (!Objects.equals(kind, discriminator)) {
+      throw new IllegalArgumentException(
+          "oneof "
+              + members.oneof
+              + ": \""
+              + members.property
+              + "\" is "
+              + discriminator
+              + ", but the record is that of "
+              + kind);
+    }
+    for (Map.Entry<String, JsonNode> extra :
+        extras == null ? Map.<String, JsonNode>of().entrySet() : extras.entrySet()) {
+      if (extra.getValue() == null || extra.getValue().isNull()) {
+        continue;
+      }
+      String name = extra.getKey();
+      if (kind != null
+          ? members.names.contains(name) && !members.inline.containsKey(name)
+          : members.names.contains(name)
+              || members.inline.values().stream().anyMatch(own -> own.contains(name))) {
+        throw new IllegalArgumentException(
+            "oneof "
+                + members.oneof
+                + (kind != null
+                    ? " has more than one member set: [" + kind + ", " + name + "]"
+                    : ": \""
+                        + members.property
+                        + "\" is missing, but \""
+                        + name
+                        + "\" is there; expected it to be one of "
+                        + members.names));
+      }
+    }
+  }
+
+  /**
    * Whether the JSON says anything about the oneof through this parameter: it has a discriminator,
    * or a property of an inline member for which {@link #select} then fails.
    */

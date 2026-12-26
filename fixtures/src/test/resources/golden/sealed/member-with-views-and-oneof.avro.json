@@ -1,0 +1,26 @@
+{
+  "label" : "north",
+  "animal" : {
+    "bijnagte.recordbuf.fixture.sealed.HorseAvro" : {
+      "body" : {
+        "bijnagte.recordbuf.fixture.sealed.BodyAvro" : {
+          "height" : 170,
+          "unknownFields" : [ ]
+        }
+      },
+      "shoes" : {
+        "bijnagte.recordbuf.fixture.sealed.ShoesAvro" : {
+          "metal" : "iron",
+          "unknownFields" : [ ]
+        }
+      },
+      "coat" : {
+        "bijnagte.recordbuf.fixture.sealed.RockAvro" : {
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

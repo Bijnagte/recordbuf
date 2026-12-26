@@ -94,6 +94,14 @@ public final class FileTable {
   }
 
   /**
+   * Whether a type of the request has this java FQN, also when only the case differs: the files of
+   * both would be one on Windows and macOS.
+   */
+  boolean hasJavaType(String javaFqn) {
+    return javaFqnToJavaPackage.keySet().stream().anyMatch(javaFqn::equalsIgnoreCase);
+  }
+
+  /**
    * The request filename that declares the proto type with the given FQN, or null if not present.
    */
   public @Nullable String fileNameOf(String protoFqn) {

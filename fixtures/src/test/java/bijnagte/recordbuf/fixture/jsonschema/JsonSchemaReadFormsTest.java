@@ -13,6 +13,7 @@ import bijnagte.recordbuf.fixture.inline.rec.Pet;
 import bijnagte.recordbuf.fixture.inline.rec.PetData;
 import bijnagte.recordbuf.fixture.inline.rec.PetRecord;
 import bijnagte.recordbuf.fixture.inline.rec.Stable;
+import bijnagte.recordbuf.fixture.sealed.rec.PlainPetRecord;
 import com.networknt.schema.Schema;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -90,6 +91,10 @@ class JsonSchemaReadFormsTest {
     assertAgrees(PetRecord.class, json);
     assertAgrees(MaybePet.class, json);
     assertAgrees(Listing.class, json);
+    assertAgrees(bijnagte.recordbuf.fixture.sealed.rec.PetData.class, json);
+    assertAgrees(bijnagte.recordbuf.fixture.sealed.rec.PetRecord.class, json);
+    assertAgrees(bijnagte.recordbuf.fixture.sealed.rec.Listing.class, json);
+    assertAgrees(PlainPetRecord.class, json);
   }
 
   @ParameterizedTest

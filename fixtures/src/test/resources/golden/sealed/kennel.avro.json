@@ -1,0 +1,76 @@
+{
+  "first" : {
+    "bijnagte.recordbuf.fixture.sealed.PetAvro" : {
+      "name" : "Rex",
+      "tags" : [ "a", "b" ],
+      "mood" : "SIZE_SMALL",
+      "kind" : {
+        "bijnagte.recordbuf.fixture.sealed.DogAvro" : {
+          "breed" : "Lab",
+          "size" : "SIZE_BIG",
+          "tag_no" : "T-7",
+          "is_good" : true,
+          "unknownFields" : [ ]
+        }
+      },
+      "owner" : {
+        "bijnagte.recordbuf.fixture.sealed.RecordbufOneofValue" : {
+          "tag" : 15,
+          "value" : {
+            "string" : "Ann"
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "pets" : [ {
+    "name" : "Tom",
+    "tags" : [ ],
+    "mood" : "SIZE_UNSET",
+    "kind" : {
+      "bijnagte.recordbuf.fixture.sealed.CatAvro" : {
+        "indoor" : true,
+        "size" : {
+          "string" : "huge"
+        },
+        "unknownFields" : [ ]
+      }
+    },
+    "owner" : null,
+    "unknownFields" : [ ]
+  }, {
+    "name" : "O",
+    "tags" : [ ],
+    "mood" : "SIZE_UNSET",
+    "kind" : null,
+    "owner" : null,
+    "unknownFields" : [ ]
+  } ],
+  "by_name" : {
+    "k" : {
+      "name" : "Rex",
+      "tags" : [ "a", "b" ],
+      "mood" : "SIZE_SMALL",
+      "kind" : {
+        "bijnagte.recordbuf.fixture.sealed.DogAvro" : {
+          "breed" : "Lab",
+          "size" : "SIZE_BIG",
+          "tag_no" : "T-7",
+          "is_good" : true,
+          "unknownFields" : [ ]
+        }
+      },
+      "owner" : {
+        "bijnagte.recordbuf.fixture.sealed.RecordbufOneofValue" : {
+          "tag" : 15,
+          "value" : {
+            "string" : "Ann"
+          }
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

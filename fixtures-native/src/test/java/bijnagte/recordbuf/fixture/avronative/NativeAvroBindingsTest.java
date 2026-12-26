@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
 import bijnagte.recordbuf.fixture.golden.GoldenCaseRegistry;
 import bijnagte.recordbuf.fixture.golden.GoldenCaseSource;
+import bijnagte.recordbuf.fixture.golden.format.MessageTypes;
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,7 @@ class NativeAvroBindingsTest {
     int bound = 0;
     for (GoldenCaseSource source : GoldenCaseRegistry.sources()) {
       for (GoldenCase goldenCase : source.cases()) {
-        if (hasNativeConverter(goldenCase.record().getClass())) {
+        if (hasNativeConverter(MessageTypes.of(goldenCase.record()))) {
           bound++;
         }
       }

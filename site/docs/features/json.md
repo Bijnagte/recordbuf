@@ -281,6 +281,8 @@ properties. They are left out when it is written inline, as those of a flattened
 **Names.** Two members may have a field of the same name, even with another type. A member's field may not have the name of
 another property of the message, such as `name` or `kind`: that fails generation. `json_name` renames a field.
 
+**As Java types.** A [sealed message](sealed.md) has this JSON too, and a record for each member.
+
 **Where it does not work.** With `micronaut_serde`, or a member whose file has Jackson off, everything generates, but
 reading or writing the message as JSON fails and says why. SmallRye GraphQL builds an input type from the
 record's JSON creator, so it cannot use such a message as an input: give it a request message in the default style.

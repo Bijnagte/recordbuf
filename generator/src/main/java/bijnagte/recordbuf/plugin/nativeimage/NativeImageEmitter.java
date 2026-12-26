@@ -93,6 +93,9 @@ public final class NativeImageEmitter {
   private static void collectRecords(Message message, SortedSet<String> out) {
     TypeRef.Named type = message.type();
     out.add(binaryName(type));
+    if (message.sealing() != null) {
+      message.sealing().variants().forEach(variant -> out.add(binaryName(variant.type())));
+    }
     for (Oneof oneof : message.oneofs()) {
       for (Field member : oneof.members()) {
         if (!oneof.isIdentity(member)) {

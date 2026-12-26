@@ -1,0 +1,57 @@
+// Sealed messages, for the test of their JSON with Micronaut Serde. Only the -Pserde build has them.
+syntax = "proto3";
+
+package sealed.v1;
+
+import "recordbuf_options.proto";
+
+option java_package = "io.github.bijnagte.petstore.sealed";
+option java_multiple_files = true;
+option (recordbuf.graphql) = false;
+option (recordbuf.json_schema) = false;
+
+message Dog {
+  string breed = 1;
+  optional int32 size = 2;
+}
+
+// Its size has another type than a dog's.
+message Cat {
+  bool indoor = 1;
+  optional string size = 2;
+}
+
+message Critter {
+  option (recordbuf.sealed) = {oneof: "kind"};
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+    string sku = 4;
+  }
+}
+
+message CritterData {
+  option (recordbuf.view) = {};
+  option (recordbuf.sealed) = {oneof: "kind"};
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+  }
+}
+
+message CritterRecord {
+  option (recordbuf.sealed) = {oneof: "kind"};
+  string id = 1;
+  CritterData data = 2 [(recordbuf.flatten) = {}];
+}
+
+message PlainCritterRecord {
+  string id = 1;
+  CritterData data = 2 [(recordbuf.flatten) = {}];
+}
+
+message Pack {
+  repeated Critter critters = 1;
+}
