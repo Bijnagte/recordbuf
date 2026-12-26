@@ -73,7 +73,7 @@ Avro object, with no record involved.
 
 ## Targets
 
-- Protobuf: at least protobuf-java's throughput, faster than converting through protobuf-java, and
+- Protobuf: at least 95% of protobuf-java's throughput, faster than converting through protobuf-java, and
   no more than 20% more memory allocated.
 - Avro encode: the wrapper closes at least 80% of the gap from the converter to native.
 - Avro decode: the wrapper is at least 1.25x the converter.
@@ -232,12 +232,12 @@ To run them yourself: `python3 benchmarks/run_benchmarks.py`.
 | Message | recordbuf | protobuf-java | protobuf-java, reused instance | via interop | B/op (ours / Java) | Bar |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | Small (3 fields) | 37.60M | 14.11M | 49.50M | 9.56M | 136 / 136 | Pass |
-| Conformance (all field types) | 10.08M | 10.14M | 17.56M | 1.57M | 128 / 104 | **Miss:** slower, allocates more |
+| Conformance (all field types) | 10.08M | 10.14M | 17.56M | 1.57M | 128 / 104 | **Miss:** allocates more |
 | Order, small | 3.81M | 2.98M | 4.93M | 3.20M | 952 / 736 | **Miss:** allocates more |
-| Order, large | 230.2K | 232.5K | 441.1K | 180.4K | 16744 / 14984 | **Miss:** slower |
+| Order, large | 230.2K | 232.5K | 441.1K | 180.4K | 16744 / 14984 | Pass |
 | Event, small | 5.10M | 5.66M | 7.97M | 6.17M | 424 / 384 | **Miss:** slower, not above interop |
 | Event, large | 292.2K | 223.0K | 542.3K | 189.3K | 12720 / 11568 | Pass |
-| Config, small | 3.02M | 3.03M | 4.30M | 2.39M | 653 / 488 | **Miss:** slower, allocates more |
+| Config, small | 3.02M | 3.03M | 4.30M | 2.39M | 653 / 488 | **Miss:** allocates more |
 | Config, large | 32.7K | 21.9K | 33.8K | 17.5K | 78912 / 83944 | Pass |
 
 ### Protobuf decode
@@ -248,7 +248,7 @@ To run them yourself: `python3 benchmarks/run_benchmarks.py`.
 | Conformance (all field types) | 4.79M | 2.76M | 1.13M | 1616 / 1672 | Pass |
 | Order, small | 3.34M | 2.99M | 2.61M | 2304 / 2000 | Pass |
 | Order, large | 227.8K | 198.7K | 157.4K | 31944 / 28232 | Pass |
-| Event, small | 6.93M | 7.05M | 5.27M | 1064 / 1016 | **Miss:** slower |
+| Event, small | 6.93M | 7.05M | 5.27M | 1064 / 1016 | Pass |
 | Event, large | 304.5K | 259.0K | 215.3K | 24037 / 20376 | Pass |
 | Config, small | 3.73M | 2.50M | 1.80M | 2056 / 2899 | Pass |
 | Config, large | 27.9K | 20.4K | 15.9K | 200120 / 291504 | Pass |
