@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
@@ -39,12 +40,43 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class InlineOneof {
 
+  /**
+   * An attribute of a read: with {@code true}, every member has a property of its own, as in the
+   * nested style, and no discriminator is needed. {@code recordbuf-graphql} reads inputs so. JSON
+   * from a client never comes in this form, because a member can have a field of its own name.
+   */
+  public static final Object MEMBERS_NESTED = InlineOneof.class;
+
   private final DeserializationContext ctxt;
   private final @Nullable String discriminator;
+  private final Class<?> record;
 
-  private InlineOneof(DeserializationContext ctxt, @Nullable String discriminator) {
+  /** The name of the inline member that {@link #select} found. */
+  private @Nullable String selected;
+
+  private InlineOneof(
+      DeserializationContext ctxt,
+      @Nullable String discriminator,
+      @Nullable BeanProperty property) {
     this.ctxt = ctxt;
     this.discriminator = discriminator;
+    this.record =
+        property == null || property.getMember() == null
+            ? Object.class
+            : property.getMember().getDeclaringClass();
+  }
+
+  private boolean membersNested() {
+    return Boolean.TRUE.equals(ctxt.getAttribute(MEMBERS_NESTED));
+  }
+
+  /** Whether the inline member {@code name} is set. */
+  private boolean isSet(String name, Map<String, JsonNode> extras) {
+    if (membersNested()) {
+      JsonNode member = extras.get(name);
+      return member != null && !member.isNull();
+    }
+    return name.equals(discriminator);
   }
 
   /**
@@ -172,7 +204,8 @@ public final class InlineOneof {
    */
   public boolean isPresent(Members members, Map<String, JsonNode> extras) {
     return discriminator != null
-        || (!KeepUnknowns.isReading(ctxt) && strayProperty(members, extras) != null);
+        || members.inline.keySet().stream().anyMatch(name -> isSet(name, extras))
+        || strayProperty(members, extras) != null;
   }
 
   /**
@@ -195,13 +228,14 @@ public final class InlineOneof {
     for (int i = 0; i < present.length; i++) {
       String name = members.names.get(i);
       if (members.inline.containsKey(name)) {
-        present[i] = name.equals(discriminator) ? name : null;
+        present[i] = isSet(name, extras) ? name : null;
       } else {
         present[i] = values[own++];
       }
     }
     int set = JsonOneof.select(members.oneof, discriminator, members.names, present);
-    if (set < 0 && discriminator == null && !KeepUnknowns.isReading(ctxt)) {
+    selected = set < 0 ? null : members.names.get(set);
+    if (set < 0 && discriminator == null) {
       Stray stray = strayProperty(members, extras);
       if (stray != null) {
         throw new IllegalArgumentException(
@@ -222,10 +256,13 @@ public final class InlineOneof {
     return set;
   }
 
-  /** A property of an inline member. */
+  /** A property of an inline member, found without the discriminator. */
   private record Stray(String property, String member) {}
 
   private @Nullable Stray strayProperty(Members members, Map<String, JsonNode> extras) {
+    if (membersNested() || KeepUnknowns.isReading(ctxt)) {
+      return null;
+    }
     for (Map.Entry<String, JsonNode> extra : extras.entrySet()) {
       if (extra.getValue().isNull()) {
         continue;
@@ -246,7 +283,15 @@ public final class InlineOneof {
    * @param type the record of the member
    */
   public <T> T read(Members members, Map<String, JsonNode> extras, Class<T> type) {
-    Set<String> properties = Objects.requireNonNull(members.inline.get(discriminator));
+    String name = Objects.requireNonNull(selected);
+    if (membersNested()) {
+      try {
+        return Objects.requireNonNull(ctxt.readTreeAsValue(extras.remove(name), type));
+      } catch (JacksonException e) {
+        throw e.prependPath(record, name);
+      }
+    }
+    Set<String> properties = Objects.requireNonNull(members.inline.get(name));
     ObjectNode member = ctxt.getNodeFactory().objectNode();
     Iterator<Map.Entry<String, JsonNode>> it = extras.entrySet().iterator();
     while (it.hasNext()) {
@@ -293,13 +338,13 @@ public final class InlineOneof {
     @Override
     public InlineOneof deserialize(JsonParser p, DeserializationContext ctxt) {
       String name = StringDeserializer.instance.deserialize(p, ctxt);
-      return new InlineOneof(ctxt, JsonOneof.kept(p, ctxt, property, name, members));
+      return new InlineOneof(ctxt, JsonOneof.kept(p, ctxt, property, name, members), property);
     }
 
     /** Also for a property that is not there. */
     @Override
     public InlineOneof getNullValue(DeserializationContext ctxt) {
-      return new InlineOneof(ctxt, null);
+      return new InlineOneof(ctxt, null, property);
     }
   }
 }

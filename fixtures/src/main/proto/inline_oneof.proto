@@ -43,6 +43,7 @@ message Bird {
 message Rock {}
 
 message Pet {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
   string name = 1;
   oneof kind {
     option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
@@ -60,6 +61,7 @@ message Pet {
 
 // The same message in the nested style.
 message NestedPet {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
   string name = 1;
   oneof kind {
     Dog dog = 2;
@@ -74,6 +76,7 @@ message NestedPet {
 }
 
 message Kennel {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
   repeated Pet pets = 1;
   map<string, Pet> by_name = 2;
 }
@@ -132,6 +135,7 @@ message PetRecord {
 }
 
 message MaybePet {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
   string id = 1;
   PetData data = 2 [(.recordbuf.flatten) = {nullable: true}];
 }
@@ -177,6 +181,7 @@ message Horse {
 }
 
 message Stable {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
   string label = 1;
   oneof animal {
     option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;

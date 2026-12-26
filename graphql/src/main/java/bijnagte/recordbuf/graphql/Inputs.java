@@ -1,5 +1,6 @@
 package bijnagte.recordbuf.graphql;
 
+import bijnagte.recordbuf.json.InlineOneof;
 import bijnagte.recordbuf.json.JsonViolations;
 import graphql.GraphQLContext;
 import graphql.GraphqlErrorException;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.cfg.ContextAttributes;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -84,7 +86,12 @@ public final class Inputs {
 
   private static final String INPUT_PATHS = "inputPaths";
 
-  private static final JsonMapper MAPPER = new JsonMapper();
+  /** Reads each member of a oneof under its own name, as {@link Walker} leaves it. */
+  private static final JsonMapper MAPPER =
+      JsonMapper.builder()
+          .defaultAttributes(
+              ContextAttributes.getEmpty().withSharedAttribute(InlineOneof.MEMBERS_NESTED, true))
+          .build();
 
   private Inputs() {}
 
