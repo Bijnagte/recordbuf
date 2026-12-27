@@ -1,0 +1,31 @@
+# The generated code that the coverage gate of the fixture modules measures: an example of each kind
+# of code the generator writes. The other fixtures are for their tests' sake and not measured, so a
+# message can be added without writing cases only to cover it. A feature that generates a new kind of
+# code adds its example here.
+#
+# One Ant pattern per line, for the generated file without .java.
+
+# Every field shape, in records, codecs, Interop, Avro classes and GraphQL wiring.
+bijnagte/recordbuf/fixture/all/**
+# Closed enums, required fields and groups.
+bijnagte/recordbuf/fixture/proto2/**
+# Messages wide enough for a codec in parts.
+bijnagte/recordbuf/fixture/wideshapes/**
+# Views and the composites that flatten them, required and nullable.
+bijnagte/recordbuf/fixture/view/**
+# Constraints.
+bijnagte/recordbuf/fixture/validation/rec/Account
+# Unknown enum values and oneof members.
+bijnagte/recordbuf/fixture/unrecognized/rec/Levels
+bijnagte/recordbuf/fixture/unrecognized/rec/Animal
+# A oneof with inline members in JSON, in a message and through a view.
+bijnagte/recordbuf/fixture/inline/rec/Pet
+bijnagte/recordbuf/fixture/inline/rec/PetRecord
+# A sealed message: the interface, the records of a message, of a scalar and of no known member, and
+# a composite.
+bijnagte/recordbuf/fixture/sealed/rec/Pet
+bijnagte/recordbuf/fixture/sealed/rec/DogPet
+bijnagte/recordbuf/fixture/sealed/rec/SkuPet
+bijnagte/recordbuf/fixture/sealed/rec/OtherPet
+bijnagte/recordbuf/fixture/sealed/rec/DogPetRecord
+bijnagte/recordbuf/fixture/sealed/PetAvro

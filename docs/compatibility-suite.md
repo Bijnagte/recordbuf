@@ -91,10 +91,13 @@ The forward check compares each golden with the output of the arrow leaving the 
 ## Adding a case
 
 1. Add the case to its family's `*Cases` source, a `GoldenCaseSource` (usually extending
-   `JacksonGoldenCases`, which fixes the five formats). Declare an outcome for each format, then build
+   `JacksonGoldenCases`, which has the five formats). Declare an outcome for each format, then build
    the case against `formats()`.
-2. Register a new source in `GoldenCaseRegistry.sources()`. The seeder walks only registered sources.
-3. Make sure a `@TestFactory` runs it: `GoldenMatrix.of(GoldenStore.classpath(), source.formats()).tests(source.cases())`.
+2. In a new source, override `formats()` when the family is about something that only some formats can see. The options
+   about JSON change no other format, which `JsonOptionsEquivalenceTest` checks for every fixture, so their families have
+   Jackson goldens only.
+3. Register a new source in `GoldenCaseRegistry.sources()`. The seeder walks only registered sources, and
+   `GoldenCaseRegistryTest` runs them in every fixture module.
 4. Seed the missing goldens (below), review them, and commit them with the case.
 
 ## Seeding goldens

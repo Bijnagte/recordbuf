@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.golden.GoldenAssertions;
-import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
 import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Full;
 import bijnagte.recordbuf.json.JsonFieldMaskFilter;
@@ -16,10 +15,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -33,8 +29,7 @@ import bijnagte.recordbuf.fixture.all.rec.Wkts;
  * through the wire).
  *
  * <p>The golden renderings these tests used to compare against are cases of the {@code
- * jackson-roundtrip} family (see {@link JacksonRoundTripCases}), run by {@link
- * #roundTripCases_matchTheirGoldensForwardAndReverse}; what stays here is what no golden case can
+ * jackson-roundtrip} family (see {@link JacksonRoundTripCases}), run by {@code GoldenCaseRegistryTest}; what stays here is what no golden case can
  * express: the plain mapper's round trip, retained properties and the wire, and the field-mask
  * projection, a one-way view.
  */
@@ -42,21 +37,9 @@ class JacksonRoundTripTest {
 
   private static final JsonMapper M = new JsonMapper();
 
-  private static final JacksonRoundTripCases SOURCE = new JacksonRoundTripCases();
 
   static Full full() {
     return JacksonRoundTripCases.full();
-  }
-
-  /**
-   * ISO temporals, base64 bytes (singular + repeated), the
-   * dynamic WKT nodes verbatim, the nested message, and the proto3 camelCase names; the retained
-   * unknown property; the bytes and well-known samples; and absent values omitted, not written as
-   * null.
-   */
-  @TestFactory
-  Stream<DynamicNode> roundTripCases_matchTheirGoldensForwardAndReverse() {
-    return GoldenMatrix.of(GoldenStore.classpath(), SOURCE.formats()).tests(SOURCE.cases());
   }
 
   @Test

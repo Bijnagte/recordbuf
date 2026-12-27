@@ -37,6 +37,37 @@ class SealedTwinTest {
             .map(c -> DynamicTest.dynamicTest(c.name(), () -> check(c)));
   }
 
+  /** What the goldens of the other formats would check, for the messages without a twin too. */
+  @TestFactory
+  Stream<DynamicTest> everyCaseComesBackFromEveryFormat() {
+    SealedCases source = new SealedCases();
+    return source.cases().stream()
+        .flatMap(c ->
+            source.allFormats().stream()
+                .filter(format -> format.notApplicableReason(c.record()).isEmpty())
+                .map(format ->
+                    DynamicTest.dynamicTest(
+                        c.name() + " " + format.label(), () -> roundTrip(c.record(), format))));
+  }
+
+  private static void roundTrip(Object record, GoldenFormat format) throws Exception {
+    Class<?> type = MessageTypes.of(record);
+    switch (format) {
+      case GoldenFormat.Json json ->
+          assertEquals(record, json.deserialize(json.serialize(record), type));
+      case GoldenFormat.Binary binary -> {
+        byte[] bytes = binary.serialize(record);
+        assertEquals(record, binary.deserialize(bytes, type));
+        // Other ways to read the same bytes, such as Avro's by index.
+        for (GoldenFormat variant : binary.variants()) {
+          if (variant instanceof GoldenFormat.Binary other) {
+            assertEquals(record, other.deserialize(bytes, type), variant.label());
+          }
+        }
+      }
+    }
+  }
+
   private static Class<?> twin(Object record) {
     Class<?> type = MessageTypes.of(record);
     try {

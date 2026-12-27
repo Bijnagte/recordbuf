@@ -61,7 +61,8 @@ class EditionsEquivalenceTest {
     expected.forEach((name, content) -> assertEquals(content, actual.get(name), name));
   }
 
-  private static CodeGeneratorRequest request(String parameter) throws IOException {
+  /** All proto3 and proto2 fixtures in one request, as the CLI would make it. */
+  static CodeGeneratorRequest request(String parameter) throws IOException {
     Path includes =
         new ProtocCache(
                 Files.createTempDirectory("recordbuf-test-cache"),
@@ -73,7 +74,7 @@ class EditionsEquivalenceTest {
   }
 
   /** The generated files by name, without the gRPC stubs: they embed the descriptor itself. */
-  private static Map<String, String> generate(CodeGeneratorRequest request) {
+  static Map<String, String> generate(CodeGeneratorRequest request) {
     CodeGeneratorResponse response = new CodeGenerator(Formatter.IDENTITY).generate(request);
     assertFalse(response.hasError(), response.getError());
     Map<String, String> files = new TreeMap<>();

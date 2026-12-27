@@ -11,8 +11,8 @@ import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
 import java.util.List;
 
 /**
- * The base of the golden case sources that migrated the Jackson golden prototypes: it fixes the
- * five formats and declares each case in all of them. A case names its Jackson outcome; every other
+ * The base of the golden case sources that migrated the Jackson golden prototypes: it has the
+ * five formats and declares each case in those of the family. A case names its Jackson outcome; every other
  * format is lossless where the format applies to the record and not applicable, with the format's
  * own reason, where it does not (see {@link GoldenCase.Builder#otherwiseLosslessWhereApplicable}).
  * Most of these records are generated into the test source set without the protobuf-java builtin,
@@ -49,8 +49,19 @@ public abstract class JacksonGoldenCases implements GoldenCaseSource {
     this.proto3Json = proto3Json;
   }
 
+  /**
+   * All five formats. A family about something that only some formats can see overrides this and
+   * names those: the options about JSON change no other format, which {@code
+   * JsonOptionsEquivalenceTest} in the generator checks, so a golden of another format would only
+   * repeat that of a message without them.
+   */
   @Override
-  public final List<GoldenFormat> formats() {
+  public List<GoldenFormat> formats() {
+    return allFormats();
+  }
+
+  /** Every format, whatever the family is about. */
+  public final List<GoldenFormat> allFormats() {
     return List.of(protobufBinary, proto3Json, jackson, avroJson, avroBinary);
   }
 

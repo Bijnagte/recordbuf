@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.fixture.sealed;
 
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
+import bijnagte.recordbuf.fixture.golden.GoldenFormat;
 import bijnagte.recordbuf.fixture.identityfar.rec.Far;
 import bijnagte.recordbuf.fixture.jackson.JacksonGoldenCases;
 import bijnagte.recordbuf.fixture.sealed.rec.BirdPet;
@@ -46,6 +47,12 @@ public final class SealedCases extends JacksonGoldenCases {
   public static final String FAMILY = "sealed";
 
   private static final Instant NEW_YEAR = Instant.parse("2026-01-01T00:00:00Z");
+
+  /** The other formats are those of the message without the option: {@link SealedTwinTest} checks it. */
+  @Override
+  public List<GoldenFormat> formats() {
+    return List.of(jackson);
+  }
 
   @Override
   public List<GoldenCase> cases() {

@@ -1,4 +1,3 @@
-import java.math.BigDecimal
 import net.ltgt.gradle.errorprone.errorprone
 
 // The direct fixture module: the fixtures' protos generated with the recordbuf plugin only
@@ -217,84 +216,11 @@ tasks.test {
     jvmArgs("-Dorg.apache.avro.SERIALIZABLE_PACKAGES=bijnagte.recordbuf.fixture,bijnagte.recordbuf.avro.wkt")
 }
 
-// Coverage gate for this module alone: the runtime/json/avro/graphql/grpc module classes plus
-// this module's generated .rec output, measured from this module's test run only (the generator
-// and codegen have their own gates). Measured 2026-12-20: LINE 27259/35660 = 0.7644,
-// BRANCH 9610/14123 = 0.6805. Minimums are locked just below those, with a small margin;
-// do not lower them without re-measuring.
-jacoco {
-    toolVersion = libs.versions.jacoco.get()
-}
-
-val coveredModules =
-    listOf(":recordbuf-runtime", ":recordbuf-json", ":recordbuf-avro", ":recordbuf-graphql", ":recordbuf-grpc")
-
-coveredModules.forEach { evaluationDependsOn(it) }
-
-val generatedMainJavaDir = layout.buildDirectory.dir("generated/sources/recordbuf/main/java")
-
-val coveredClassDirectories =
-    files(
-        // The covered projects' main classes dirs (layout only; no evaluation needed).
-        coveredModules.map { project(it).layout.buildDirectory.dir("classes/java/main") },
-        files(extensions.getByType(SourceSetContainer::class.java)["main"].output.classesDirs).asFileTree.matching {
-            include("**/rec/**")
-            include { element: FileTreeElement ->
-                if (element.isDirectory || !element.name.endsWith(".class")) {
-                    return@include false
-                }
-                val outer =
-                    element.relativePath.pathString
-                        .replace(Regex("\\.class$"), "")
-                        .replace(Regex("\\$.*"), "")
-                File(generatedMainJavaDir.get().asFile, "$outer.java").exists()
-            }
-            exclude("**/protobuf_test_messages/**")
-        },
-    )
-
-tasks.named<JacocoReport>("jacocoTestReport") {
-    dependsOn(tasks.named("test"))
-    executionData(tasks.named<Test>("test").get())
-    classDirectories.setFrom(coveredClassDirectories)
-    sourceDirectories.setFrom(
-        coveredModules.map { project(it).layout.projectDirectory.dir("src/main/java") } +
-            listOf(layout.buildDirectory.dir("generated/sources/recordbuf/main/java")),
-    )
-    reports {
-        xml.required.set(true)
-        html.required.set(true)
-    }
-}
-
-tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
-    dependsOn(tasks.named("test"))
-    executionData(tasks.named<Test>("test").get())
-    classDirectories.setFrom(coveredClassDirectories)
-    violationRules {
-        rule {
-            element = "BUNDLE"
-            limit {
-                counter = "LINE"
-                value = "COVEREDRATIO"
-                minimum = BigDecimal("0.80")
-            }
-            limit {
-                counter = "BRANCH"
-                value = "COVEREDRATIO"
-                minimum = BigDecimal("0.73")
-            }
-        }
-    }
-}
-
-tasks.named("check") {
-    dependsOn(tasks.named("jacocoTestCoverageVerification"))
-}
-
-tasks.named("test") {
-    finalizedBy(tasks.named("jacocoTestReport"))
-}
+// Coverage: see fixtures/coverage.gradle.kts. The minimums are just below what was
+// measured on 2026-12-26; do not lower them.
+extra["libraryCoverage"] = mapOf("LINE" to "0.82", "BRANCH" to "0.70")
+extra["generatedCoverage"] = mapOf("LINE" to "0.83", "BRANCH" to "0.82")
+apply(from = "../fixtures/coverage.gradle.kts")
 
 // The reference descriptor set the tests read as their protobuf-java reference
 // (ReferenceMessages): the main and test protos with their imports, so tests name messages
