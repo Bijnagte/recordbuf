@@ -13,6 +13,25 @@ message Plain {
   string package = 1;
 }
 
+// Not escaped: these are the parameters of the generated methods that walk the unknowns.
+message WalkNames {
+  Plain found = 1;
+  Plain rewriter = 2;
+}
+
+message WalkLists {
+  repeated Plain found = 1;
+  repeated Plain rewriter = 2;
+}
+
+message WalkOneofs {
+  oneof found {
+    Plain first = 1;
+    string text = 2;
+  }
+  map<string, Plain> rewriter = 3;
+}
+
 message ReservedNames {
   string default = 1;
   repeated int32 class = 2;

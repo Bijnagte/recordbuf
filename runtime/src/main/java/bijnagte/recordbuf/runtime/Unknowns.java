@@ -6,7 +6,9 @@ import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import bijnagte.recordbuf.runtime.validation.ViolationCollector;
 import com.google.protobuf.CodedInputStream;
 import java.io.IOException;
+import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,10 +16,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.RandomAccess;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
-import java.util.stream.Stream;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,12 +54,44 @@ public final class Unknowns {
     if (unknown.isEmpty()) {
       return List.of();
     }
-    RecordPath path = RecordPath.property(property);
-    return Stream.concat(
-            numbers(unknown, field).stream(),
-            unknown.names().stream().filter(n -> n.field() == field).map(n -> n.name()))
-        .map(value -> new UnrecognizedEnum(path, value, type))
-        .toList();
+    int[] numbers = numbers(unknown, field);
+    List<String> names =
+        unknown.names().stream().filter(n -> n.field() == field).map(n -> n.name()).toList();
+    return numbers.length == 0 && names.isEmpty()
+        ? List.of()
+        : new EnumValues(RecordPath.property(property), type, numbers, names);
+  }
+
+  /**
+   * The values kept for an enum field, made when they are read: a packed field can hold one per
+   * byte, and as objects they would take many times the memory of the message.
+   */
+  private static final class EnumValues extends AbstractList<UnrecognizedEnum>
+      implements RandomAccess {
+
+    private final RecordPath path;
+    private final Class<? extends Enum<?>> type;
+    private final int[] numbers;
+    private final List<String> names;
+
+    EnumValues(RecordPath path, Class<? extends Enum<?>> type, int[] numbers, List<String> names) {
+      this.path = path;
+      this.type = type;
+      this.numbers = numbers;
+      this.names = names;
+    }
+
+    @Override
+    public UnrecognizedEnum get(int index) {
+      Object value =
+          index < numbers.length ? (Object) numbers[index] : names.get(index - numbers.length);
+      return new UnrecognizedEnum(path, value, type);
+    }
+
+    @Override
+    public int size() {
+      return numbers.length + names.size();
+    }
   }
 
   /** The values kept for a map field, by key. */
@@ -123,17 +158,14 @@ public final class Unknowns {
   }
 
   /** The numbers kept for a repeated enum field, in the order they were received. */
-  private static List<Integer> numbers(UnknownFields unknown, int field) {
-    if (unknown.isEmpty()) {
-      return List.of();
-    }
-    List<Integer> numbers = new ArrayList<>();
+  private static int[] numbers(UnknownFields unknown, int field) {
+    IntStream.Builder numbers = IntStream.builder();
     unknown.forEach((number, type, wire, start, end) -> {
       if (number == field && type == WireType.VARINT) {
         numbers.add((int) UnknownFields.varintAt(wire, start));
       }
     });
-    return Collections.unmodifiableList(numbers);
+    return numbers.build().toArray();
   }
 
   /** The numbers kept for a map field, by key. */
@@ -246,10 +278,18 @@ public final class Unknowns {
     }
   }
 
-  /** Throws what a record does not know as violations; see {@link UnknownChecks}. */
+  /**
+   * Throws what a record does not know as violations; see {@link UnknownChecks}. It makes only the
+   * ones the exception reports and counts the rest, because a small message can hold millions.
+   */
   static void require(UnknownChecks<?> record) {
+    Collector found = new Collector(null, ViolationCollector.MAX_VIOLATIONS);
+    record.collectUnknowns(found);
+    if (found.total == 0) {
+      return;
+    }
     ViolationCollector violations = null;
-    for (Unknown e : record.unknowns()) {
+    for (Unknown e : found.found) {
       violations =
           ViolationCollector.add(
               violations,
@@ -261,7 +301,9 @@ public final class Unknowns {
                   : RecordViolation.UNKNOWN_TEMPLATE,
               e.value());
     }
-    ViolationCollector.throwIfAny(violations);
+    ViolationCollector.throwIfAny(
+        ViolationCollector.unreported(
+            violations, record.getClass(), found.total - found.found.size()));
   }
 
   /**
@@ -272,25 +314,54 @@ public final class Unknowns {
 
     private final List<Unknown> found = new ArrayList<>();
 
+    /** The most {@link #found} holds; what is over it is only counted. */
+    private final int limit;
+
+    /** How many were found, those over the limit included. */
+    private int total;
+
     /** The values by JSON property, or null when that is not asked for. */
     private final @Nullable Map<String, Object> byProperty;
 
     Collector() {
-      this(null);
+      this(null, Integer.MAX_VALUE);
     }
 
-    private Collector(@Nullable Map<String, Object> byProperty) {
+    private Collector(@Nullable Map<String, Object> byProperty, int limit) {
       this.byProperty = byProperty;
+      this.limit = limit;
     }
 
     List<Unknown> values() {
       return Collections.unmodifiableList(found);
     }
 
+    private boolean isFull() {
+      return found.size() >= limit;
+    }
+
+    private void add(Unknown unknown) {
+      total++;
+      if (!isFull()) {
+        found.add(unknown);
+      }
+    }
+
+    /** Adds {@code values}, which are not read once this is full. */
+    private void addAll(Collection<? extends Unknown> values) {
+      total += values.size();
+      for (Unknown value : values) {
+        if (isFull()) {
+          return;
+        }
+        found.add(value);
+      }
+    }
+
     /** A singular field; {@code value} is null when it was understood. */
     public void value(String json, @Nullable UnrecognizedEnum value) {
       if (value != null) {
-        found.add(value);
+        add(value);
         if (byProperty != null) {
           byProperty.put(json, value);
         }
@@ -337,7 +408,7 @@ public final class Unknowns {
     /** A oneof; {@code value} is null when its discriminator was understood. */
     public void oneof(String json, @Nullable UnrecognizedMember value) {
       if (value != null) {
-        found.add(value);
+        add(value);
         if (byProperty != null) {
           byProperty.put(json, value.value());
           if (value.json() != null) {
@@ -365,7 +436,7 @@ public final class Unknowns {
         }
       });
       for (Integer number : numbers) {
-        found.add(new UnknownNumber(RecordPath.root().underKey("unknownFields", number), number));
+        add(new UnknownNumber(RecordPath.root().underKey("unknownFields", number), number));
       }
     }
 
@@ -373,14 +444,14 @@ public final class Unknowns {
     public void properties(@Nullable Map<String, ?> jsonExtras) {
       if (byProperty == null && jsonExtras != null) {
         for (String name : jsonExtras.keySet()) {
-          found.add(new UnknownProperty(RecordPath.property(name), name));
+          add(new UnknownProperty(RecordPath.property(name), name));
         }
       }
     }
 
     /** A repeated field. */
     public void values(String json, List<UnrecognizedEnum> values) {
-      found.addAll(values);
+      addAll(values);
       if (byProperty != null && !values.isEmpty()) {
         byProperty.put(json, values);
       }
@@ -388,7 +459,7 @@ public final class Unknowns {
 
     /** A map with enum values. */
     public <K> void values(String json, Map<K, UnrecognizedEnum> values, MapKey<K> key) {
-      found.addAll(values.values());
+      addAll(values.values());
       if (byProperty != null && !values.isEmpty()) {
         Map<String, UnrecognizedEnum> byText = new LinkedHashMap<>();
         values.forEach((k, value) -> byText.put(key.toText(k), value));
@@ -427,9 +498,13 @@ public final class Unknowns {
     /** A record of an earlier generator has no such check, and is passed over. */
     private void nested(@Nullable Object message, UnaryOperator<RecordPath> prefix) {
       if (byProperty == null && message instanceof UnknownChecks<?> record) {
-        for (Unknown e : record.unknowns()) {
+        Collector inner =
+            new Collector(null, limit == Integer.MAX_VALUE ? limit : limit - found.size());
+        record.collectUnknowns(inner);
+        total += inner.total - inner.found.size();
+        for (Unknown e : inner.found) {
           RecordPath path = prefix.apply(e.path());
-          found.add(
+          add(
               switch (e) {
                 case UnrecognizedEnum v -> new UnrecognizedEnum(path, v.value(), v.type());
                 case UnrecognizedMember v ->
@@ -449,7 +524,7 @@ public final class Unknowns {
    */
   public static Map<String, Object> byJsonProperty(UnknownChecks<?> record) {
     Map<String, Object> byProperty = new LinkedHashMap<>();
-    record.collectUnknowns(new Collector(byProperty));
+    record.collectUnknowns(new Collector(byProperty, Integer.MAX_VALUE));
     return byProperty;
   }
 

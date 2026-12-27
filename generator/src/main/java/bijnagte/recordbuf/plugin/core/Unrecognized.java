@@ -27,7 +27,21 @@ final class Unrecognized {
 
   private static final String SUFFIX = "Unrecognized";
 
+  private static final String COLLECTOR = "found";
+  private static final String REWRITER = "rewriter";
+
   private Unrecognized() {}
+
+  /**
+   * A component of {@code m} as {@code collectUnknowns} and {@code rewriteUnknowns} read it: {@link
+   * SealedSourceMapping#read}, qualified when the parameter of one of them hides it.
+   */
+  private static RawExpr read(Message m, String component) {
+    boolean hidden = component.equals(COLLECTOR) || component.equals(REWRITER);
+    return m.sealed() == null && hidden
+        ? J.raw("this.@N0", component)
+        : SealedSourceMapping.read(m, component);
+  }
 
   /** Whether {@code f} is a map with enum values. */
   static boolean isEnumMap(Field f) {
@@ -122,7 +136,7 @@ final class Unrecognized {
         J.method("collectUnknowns")
             .annotation(Annotation.OVERRIDE)
             .public_()
-            .param(TypeRefs.UNKNOWNS_COLLECTOR, "found");
+            .param(TypeRefs.UNKNOWNS_COLLECTOR, COLLECTOR);
     for (Field f : m.fields()) {
       if (isEnumMap(f)) {
         method.body(
@@ -133,7 +147,7 @@ final class Unrecognized {
                 ? J.expr(
                     "found.value(@S0, @E1, @N2())",
                     f.jsonName(),
-                    SealedSourceMapping.read(m, f.javaName()),
+                    read(m, f.javaName()),
                     name(f, taken))
                 : J.expr(
                     f.isRepeated() ? "found.values(@S0, @N1())" : "found.value(@S0, @N1())",
@@ -144,13 +158,9 @@ final class Unrecognized {
             f.flattened() != null
                 ? "found.view(@S0, @E1)"
                 : f.isRepeated() ? "found.messages(@S0, @E1)" : "found.message(@S0, @E1)";
-        method.body(J.expr(collect, f.javaName(), SealedSourceMapping.read(m, f.javaName())));
+        method.body(J.expr(collect, f.javaName(), read(m, f.javaName())));
       } else if (isMessageMap(f)) {
-        method.body(
-            J.expr(
-                "found.messageValues(@S0, @E1)",
-                f.javaName(),
-                SealedSourceMapping.read(m, f.javaName())));
+        method.body(J.expr("found.messageValues(@S0, @E1)", f.javaName(), read(m, f.javaName())));
       }
     }
     for (Oneof o : m.oneofs()) {
@@ -165,7 +175,7 @@ final class Unrecognized {
                       "found.member(@S0, @S1, @E2, @N3())",
                       f.jsonName(),
                       o.jsonProperty(),
-                      SealedSourceMapping.read(m, o.componentName()),
+                      read(m, o.componentName()),
                       name(f, taken))
                   : J.expr(
                       "found.member(@S0, @S1, @N2())",
@@ -174,10 +184,7 @@ final class Unrecognized {
                       name(f, taken)));
         } else if (f.shape() instanceof FieldShape.Message) {
           method.body(
-              J.ifThen(
-                      "@E0 instanceof @T1 m$",
-                      SealedSourceMapping.read(m, o.componentName()),
-                      OneofCase.type(o, f))
+              J.ifThen("@E0 instanceof @T1 m$", read(m, o.componentName()), OneofCase.type(o, f))
                   .body(
                       J.expr(
                           "found.message(@S0, @E1)",
@@ -190,12 +197,12 @@ final class Unrecognized {
     method.body(
         J.expr(
             "found.fields(@E0, @T1.of(@E2), @T1.of(@E3))",
-            SealedSourceMapping.read(m, "unknownFields"),
+            read(m, "unknownFields"),
             TypeRefs.LIST,
             numbers(m, f -> f.shape() instanceof FieldShape.Enum),
             numbers(m, Unrecognized::isEnumMap)));
     if (jackson) {
-      method.body(J.expr("found.properties(@E0)", SealedSourceMapping.read(m, "jsonExtras")));
+      method.body(J.expr("found.properties(@E0)", read(m, "jsonExtras")));
     }
     return method.build();
   }
@@ -221,7 +228,7 @@ final class Unrecognized {
    */
   static Method rewrite(Message m, TypeRef.Named recordRef, boolean jackson, boolean inline) {
     List<Element> changes = new ArrayList<>();
-    RawExpr unknown = J.raw("rewriter.unknown(@E0)", SealedSourceMapping.read(m, "unknownFields"));
+    RawExpr unknown = J.raw("rewriter.unknown(@E0)", read(m, "unknownFields"));
     boolean hasValues = false;
     for (Field f : m.fields()) {
       RawExpr changed = rewritten(m, f);
@@ -234,7 +241,7 @@ final class Unrecognized {
       }
     }
     for (Oneof o : m.oneofs()) {
-      RawExpr current = SealedSourceMapping.read(m, o.componentName());
+      RawExpr current = read(m, o.componentName());
       RawExpr changed = current;
       boolean change = false;
       for (Field f : o.members()) {
@@ -272,7 +279,7 @@ final class Unrecognized {
             .annotation(Annotation.OVERRIDE)
             .public_()
             .returns(recordRef)
-            .param(TypeRefs.UNKNOWNS_REWRITER, "rewriter");
+            .param(TypeRefs.UNKNOWNS_REWRITER, REWRITER);
     if (!hasValues && changes.isEmpty()) {
       return method.body(J.ret("this")).build();
     }
@@ -281,7 +288,7 @@ final class Unrecognized {
         m.sealed() == null
             ? J.local(builder, "b$", "toBuilder()")
             : J.local(builder, "b$", "new @T0(this)", builder));
-    RawExpr extras = SealedSourceMapping.read(m, "jsonExtras");
+    RawExpr extras = read(m, "jsonExtras");
     if (jackson && inline) {
       // First all the same: the rewriter takes the JSON of unknown members from them.
       method.body(J.local(TypeRefs.JSON_NODE_MAP, "x$", "rewriter.extras(@E0)", extras));
@@ -302,7 +309,7 @@ final class Unrecognized {
 
   /** The new value of a component, or null when no rewriter changes it. */
   private static @Nullable RawExpr rewritten(Message m, Field f) {
-    RawExpr name = SealedSourceMapping.read(m, f.javaName());
+    RawExpr name = read(m, f.javaName());
     if (f.shape() instanceof FieldShape.Enum) {
       if (f.isRepeated()) {
         return J.raw("rewriter.known(@S0, @E1)", f.jsonName(), name);

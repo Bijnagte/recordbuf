@@ -3,7 +3,12 @@ package bijnagte.recordbuf.fixture.unrecognized;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bijnagte.recordbuf.fixture.reserved.rec.Plain;
+import bijnagte.recordbuf.fixture.reserved.rec.WalkLists;
+import bijnagte.recordbuf.fixture.reserved.rec.WalkNames;
+import bijnagte.recordbuf.fixture.reserved.rec.WalkOneofs;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Gapped;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Herd;
 import bijnagte.recordbuf.fixture.unrecognized.rec.Level;
@@ -13,10 +18,13 @@ import bijnagte.recordbuf.fixture.unrecognized.rec.ReportsGrpc;
 import bijnagte.recordbuf.grpc.RejectUnknowns;
 import bijnagte.recordbuf.json.JsonViolations;
 import bijnagte.recordbuf.json.RecordbufJsonModule;
+import bijnagte.recordbuf.runtime.UnknownChecks;
 import bijnagte.recordbuf.runtime.UnknownField;
 import bijnagte.recordbuf.runtime.UnknownFields;
 import bijnagte.recordbuf.runtime.WireType;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
+import bijnagte.recordbuf.runtime.validation.ViolationCollector;
+import com.sun.management.ThreadMXBean;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -24,6 +32,7 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -128,6 +137,54 @@ class RejectUnknownsTest {
     assertEquals(Report.class, e.recordClass());
   }
 
+  /** A packed enum field holds a value per byte: the check must not make an object for each. */
+  @Test
+  void aFloodOfUnknownValuesIsCountedWithoutKeepingThem() {
+    int count = 1_000_000;
+    UnknownFields.Builder flood = UnknownFields.builder();
+    for (int i = 0; i < count; i++) {
+      flood.addVarint(3, 99);
+    }
+    Report report =
+        Report.builder()
+            .main(Levels.builder().unknownFields(flood.build()).build())
+            .gapped(Gapped.GAPPED_FIVE)
+            .unknownFields(varint(99, 1))
+            .build();
+    ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+    long before = threads.getCurrentThreadAllocatedBytes();
+
+    RecordViolationException e =
+        assertThrows(RecordViolationException.class, report::requireNoUnknowns);
+
+    long allocated = threads.getCurrentThreadAllocatedBytes() - before;
+    assertTrue(allocated < 32L * count, "allocated " + allocated + " bytes");
+    assertEquals(count + 1, e.totalViolations());
+    assertEquals(ViolationCollector.MAX_VIOLATIONS, e.getConstraintViolations().size());
+    assertEquals("main.all: unknown value 99, " + EXPECTED_LEVELS, violations(e).get(0));
+    assertEquals(count + 1, report.unknowns().size());
+  }
+
+  /** The generated walk has parameters with these names. */
+  @Test
+  void fieldsNamedLikeTheParametersOfTheWalkAreChecked() {
+    Plain plain = Plain.builder().unknownFields(varint(9, 1)).build();
+
+    assertEquals(
+        List.of("found.unknownFields[9]", "rewriter.unknownFields[9]"),
+        paths(WalkNames.builder().found(plain).rewriter(plain).build()));
+    assertEquals(
+        List.of("found[0].unknownFields[9]", "rewriter[0].unknownFields[9]"),
+        paths(WalkLists.builder().found(List.of(plain)).rewriter(List.of(plain)).build()));
+    assertEquals(
+        List.of("rewriter[k].unknownFields[9]", "first.unknownFields[9]"),
+        paths(
+            WalkOneofs.builder()
+                .rewriter(Map.of("k", plain))
+                .found(plain)
+                .build()));
+  }
+
   @Test
   void aMapEntryIsReportedByKey() {
     UnknownFields entry =
@@ -220,6 +277,10 @@ class RejectUnknownsTest {
               Status.Code.INVALID_ARGUMENT, Status.fromThrowable(errors.get(0)).getCode());
           assertEquals(1, received.get());
         });
+  }
+
+  private static List<String> paths(UnknownChecks<?> record) {
+    return record.unknowns().stream().map(u -> u.path().toString()).toList();
   }
 
   /** A record whose enum field with this number holds 99. */

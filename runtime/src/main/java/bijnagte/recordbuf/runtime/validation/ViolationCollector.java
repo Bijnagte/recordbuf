@@ -65,6 +65,22 @@ public final class ViolationCollector {
     return c;
   }
 
+  /**
+   * Counts {@code count} violations that are not reported, for a caller that stopped making them at
+   * {@link #MAX_VIOLATIONS}.
+   *
+   * @return the collector, null only when {@code collector} was null and {@code count} is 0
+   */
+  public static @Nullable ViolationCollector unreported(
+      @Nullable ViolationCollector collector, Class<?> recordClass, int count) {
+    if (count == 0) {
+      return collector;
+    }
+    ViolationCollector c = collector != null ? collector : new ViolationCollector(recordClass);
+    c.total += count;
+    return c;
+  }
+
   /** Records that {@code property} is null or missing; see {@link #add}. */
   public static <T> ViolationCollector notNull(
       @Nullable ViolationCollector collector, Class<T> recordClass, String property) {
