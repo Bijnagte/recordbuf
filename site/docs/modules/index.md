@@ -29,7 +29,7 @@ To get output that depends only on `recordbuf-runtime`, turn off the default-on 
 
 The library every generated record calls into: protobuf wire framing and decoding (`Decoder`, `Wire`), the `UnknownFields` carrier, `ProtobufMessage` and `ProtobufMarshaller`, the immutable `Bytes` type, `FieldMask`, `Empty`, the well-known-type helpers and the validation violation collector.
 
-**Needed:** always. It brings `com.google.protobuf:protobuf-java` and `jakarta.validation:jakarta.validation-api` as dependencies. Add `org.jspecify:jspecify` yourself, because generated records are annotated for nullness.
+**Needed:** always. It brings `com.google.protobuf:protobuf-java` and `jakarta.validation:jakarta.validation-api` as dependencies. Generated records are annotated for nullness with `org.jspecify:jspecify`: up to 0.7.0 you add it yourself, and later versions bring it too.
 
 === "Gradle (Kotlin)"
 

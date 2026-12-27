@@ -23,10 +23,9 @@ repositories {
 }
 
 dependencies {
-    // JSpecify nullability annotations. compileOnly because generated user
-    // types (independent modules) pull JSpecify transitively; the runtime's own
-    // code and its @NullMarked package-info need it on the build classpath.
-    compileOnly(libs.jspecify)
+    // JSpecify nullability annotations. Every generated record uses them, so they flow to every
+    // consumer: without them the generated code does not compile.
+    api(libs.jspecify)
 
     // NullAway runs as an Error Prone check: it registers via the errorprone
     // configuration (the net.ltgt.errorprone plugin puts that on the annotation-
@@ -50,7 +49,6 @@ dependencies {
     // Direct mechanical-contract tests for the framing helpers (AE1 oracle lives in
     // the fixtures interop suite; these pin the helpers themselves in isolation).
     testImplementation(libs.junit.jupiter)
-    testImplementation(libs.jspecify)
     testImplementation(libs.hibernate.validator)
     testRuntimeOnly(libs.expressly)
     testRuntimeOnly(libs.junit.platform.launcher)

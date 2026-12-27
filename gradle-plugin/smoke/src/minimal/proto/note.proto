@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package minimal.v1;
+
+option java_package = "minimal.v1";
+option java_multiple_files = true;
+
+message Note {
+  string title = 1;
+  optional string text = 2;
+}
