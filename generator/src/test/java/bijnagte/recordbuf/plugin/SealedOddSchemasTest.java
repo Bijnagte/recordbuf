@@ -74,6 +74,10 @@ class SealedOddSchemasTest {
 
   private Stream<DynamicTest> odd(String name, String types, String proto) {
     // Jackson reads the shape for Micronaut Serde too, by its @JsonTypeInfo.
+    if (types.endsWith(" --jackson-only")) {
+      String jackson = types.replace(" --jackson-only", "");
+      return Stream.of(odd(name, jackson, proto, "--micronaut-serde=false"));
+    }
     return Stream.of(
         odd(name, types, proto, "--micronaut-serde=false"),
         odd(name + " for Serde", types, proto, "--micronaut-serde"));
@@ -210,6 +214,27 @@ class SealedOddSchemasTest {
                     + " Data data = 1 [(recordbuf.flatten) = {}]; } message Pet { option"
                     + " (recordbuf.sealed) = {oneof: \"what\"}; oneof what { Dog dog = 1; } } message"
                     + " Cat { string c = 1; }"),
+            odd(
+                "a sealed member at three levels",
+                "Pet Dog Lab --jackson-only",
+                "message Pet { "
+                    + S
+                    + " string name = 1; oneof kind { Dog dog = 2; Cat cat = 3; } } message Dog {"
+                    + " option (recordbuf.sealed) = {oneof: \"breed\"}; int32 age = 1; oneof breed {"
+                    + " Lab lab = 2; string mixed = 3; } } message Lab { option (recordbuf.sealed) ="
+                    + " {oneof: \"color\"}; string toy = 1; oneof color { Cat gold = 2; string v ="
+                    + " 3; } } message Cat { string c = 1; }"),
+            odd(
+                "a sealed member that is a view",
+                "Dog Pet Row --jackson-only",
+                "message Dog { "
+                    + VIEW
+                    + " option (recordbuf.sealed) = {oneof: \"breed\"}; int32 age = 1; oneof breed {"
+                    + " string lab = 2; Cat fox = 3; } } message Pet { "
+                    + S
+                    + " string name = 1; oneof kind { Dog dog = 2; Cat cat = 3; } } message Row {"
+                    + " option (recordbuf.sealed) = {oneof: \"breed\"}; string id = 1; Dog dog = 2"
+                    + " [(recordbuf.flatten) = {}]; } message Cat { string c = 1; }"),
             odd(
                 "two views and a nullable one",
                 "Data Pet",

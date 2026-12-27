@@ -13,9 +13,11 @@ import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldBuilder;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
+import bijnagte.recordbuf.plugin.model.InlineMembers;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.MessageBuilder;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.OneofBuilder;
 import bijnagte.recordbuf.plugin.model.SealedMessages;
 import bijnagte.recordbuf.plugin.model.Sealing;
 import bijnagte.recordbuf.plugin.model.Sealing.Variant;
@@ -269,10 +271,39 @@ final class SealedSerde {
       return null;
     }
     return new FlattenedView(
-        MessageBuilder.builder(member)
+        MessageBuilder.builder(notChosen(member))
             .viewInterface(Objects.requireNonNullElse(member.viewInterface(), member.type()))
             .build(),
         true);
+  }
+
+  /**
+   * {@code member} with its sealed oneofs as ones that Serde cannot read. Serde chooses the record
+   * of the outer message only, so nothing chooses that of a member that is sealed itself.
+   */
+  private static Message notChosen(Message member) {
+    return MessageBuilder.builder(member)
+        .fields(member.fields().stream().map(SealedSerde::notChosen).toList())
+        .oneofs(member.oneofs().stream().map(SealedSerde::notChosen).toList())
+        .build();
+  }
+
+  private static Field notChosen(Field f) {
+    FlattenedView flattened = f.flattened();
+    return flattened == null
+        ? f
+        : FieldBuilder.builder(f)
+            .flattened(new FlattenedView(notChosen(flattened.view()), flattened.required()))
+            .build();
+  }
+
+  private static Oneof notChosen(Oneof oneof) {
+    InlineMembers inline = oneof.inline();
+    return inline == null || !inline.sealed()
+        ? oneof
+        : OneofBuilder.builder(oneof)
+            .inline(new InlineMembers(inline.properties(), false, inline.unavailable()))
+            .build();
   }
 
   private static boolean has(Message view, Oneof sealing) {

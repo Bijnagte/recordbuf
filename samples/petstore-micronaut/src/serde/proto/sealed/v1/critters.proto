@@ -55,3 +55,13 @@ message PlainCritterRecord {
 message Pack {
   repeated Critter critters = 1;
 }
+
+// Its member is sealed itself, which Serde cannot read.
+message Resident {
+  option (recordbuf.sealed) = {oneof: "who"};
+  string room = 1;
+  oneof who {
+    Critter critter = 2;
+    Cat cat = 3;
+  }
+}

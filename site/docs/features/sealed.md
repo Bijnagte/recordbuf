@@ -5,29 +5,14 @@ icon: material/shape-outline
 
 A oneof says which kind a message is. With one option, the kind becomes the Java type:
 
-```proto
-message Pet {
-  option (recordbuf.sealed) = {oneof: "kind"};
-  string name = 1;
-  oneof kind {
-    Dog dog = 2;
-    Cat cat = 3;
-  }
-}
-message Dog { string breed = 1; }
-message Cat { bool indoor = 1; }
+``` proto title="pet.proto"
+--8<-- "snippets/sealed/pet.proto:pet"
 ```
 
 `Pet` is then a sealed interface, with a record for each member and one for no known member:
 
-```java
-switch (pet) {
-  case DogPet d -> d.name() + ", a " + d.breed();
-  case CatPet c -> c.indoor() ? "indoor" : "outdoor";
-  case OtherPet o -> o.name();
-}
-
-void groom(DogPet dog) { ... }   // no other pet gets here
+``` java
+--8<-- "snippets/sealed/SealedExamplesTest.java:switch"
 ```
 
 ## When to use it
@@ -53,30 +38,63 @@ the oneof is a detail of the message, or when the message has several oneofs tha
 
 Each record has its own builder, with the fields of the member:
 
-```java
-DogPet rex = DogPet.builder().name("Rex").breed("Lab").build();
-DogPet poodle = rex.toBuilder().breed("Poodle").build();
+``` java
+--8<-- "snippets/sealed/SealedExamplesTest.java:build"
 ```
 
 A pet of any kind can be changed without knowing which it is, and its kind can be replaced:
 
-```java
-Pet renamed = pet.toBuilder().name("Max").build();      // the same kind
-Pet cat = pet.toBuilder().kind(someCat).build();        // a CatPet
-Pet any = Pet.builder().name("Tom").kind(someCat).build();
+``` java
+--8<-- "snippets/sealed/SealedExamplesTest.java:change"
 ```
 
 `kind(...)` returns another builder, so go on with that one: on the builder of a `DogPet`, the old one cannot build any
 more.
+
+## Kinds of kinds
+
+A member can be sealed itself. Say that the breeds of a dog differ too, a `Lab` by its `favorite_toy` and a `Poodle` by its
+`haircut`:
+
+``` proto title="pet.proto"
+--8<-- "snippets/sealed/breeds.proto:pet"
+```
+
+`Dog` is then a sealed interface with the records `LabDog`, `PoodleDog` and `OtherDog`. `DogPet` stays one record, which
+holds a `Dog`:
+
+``` java
+--8<-- "snippets/sealed/SealedMemberExamplesTest.java:switch"
+```
+
+A `DogPet` has the fields that every dog has, such as `d.age()`. Those of one breed are on its record. A `LabDog` is a `Dog`
+and no `Pet`: it has no pet name.
+
+``` java
+--8<-- "snippets/sealed/SealedMemberExamplesTest.java:build"
+```
+
+The JSON is flat, with a discriminator for each level:
+
+``` json title="rex as JSON"
+--8<-- "snippets/sealed/lab-pet.json"
+```
+
+Give the two oneofs different names, as here `kind` and `breed`: a `DogPet` has both, so two of one name fail generation.
+When breeds have no fields of their own, an enum is simpler.
 
 ## What it changes outside Java
 
 | Format | With the option |
 |---|---|
 | protobuf, proto3 JSON, Avro | the same bytes and text |
-| Jackson JSON | the [inline style](json.md#inline-oneof-members), whatever `json_oneof_style` says: `{"name": "Rex", "kind": "dog", "breed": "Lab"}` |
+| Jackson JSON | the [inline style](json.md#inline-oneof-members), whatever `json_oneof_style` says |
 | JSON Schema | that of the inline style |
 | GraphQL | the same schema: `type Pet` with a union `kind`. Fetchers can return any of the records |
+
+``` json title="rex as JSON"
+--8<-- "snippets/sealed/dog-pet.json"
+```
 
 `Pet` reads any kind from JSON, and `DogPet` only a dog. The rules for a missing or unknown `kind` are those of the
 [inline style](json.md#inline-oneof-members).
@@ -86,7 +104,8 @@ mentions it change too.
 
 With [Micronaut Serde](https://github.com/Bijnagte/recordbuf/blob/main/samples/petstore-micronaut/SERDE.md)
 (`micronaut_serde`), sealed messages are the way to get inline JSON. The discriminator is then needed for every kind, an
-unknown one always fails, and `Inputs` cannot read a GraphQL input of such a message.
+unknown one always fails, and `Inputs` cannot read a GraphQL input of such a message. Serde chooses a record at one level
+only: the JSON of a `DogPet` whose `Dog` is sealed too fails and says why, while that of a `CatPet` works.
 
 SmallRye GraphQL cannot use a sealed message as an input type, because a GraphQL input is no interface. Give it a request
 message without the option.
@@ -96,18 +115,12 @@ message without the option.
 A message that [flattens](views.md) a sealed view stays a record, and holds the view as the sealed type. Its JSON does not
 change when the view is sealed. It can be sealed by the same oneof with its own option:
 
-```proto
-message PetData {
-  option (recordbuf.view) = {};
-  option (recordbuf.sealed) = {oneof: "kind"};
-  string name = 1;
-  oneof kind { Dog dog = 2; Cat cat = 3; }
-}
-message Pet {
-  option (recordbuf.sealed) = {oneof: "kind"};
-  string id = 1;
-  PetData data = 2 [(recordbuf.flatten) = {}];
-}
+``` proto title="pet.proto"
+--8<-- "snippets/sealed/view.proto:pet"
+```
+
+``` java
+--8<-- "snippets/sealed/SealedViewExamplesTest.java:build"
 ```
 
 A `DogPet` then holds a `DogPetData`, and has `id()`, `name()` and `breed()`. The view has to be required and sealed by that

@@ -152,7 +152,9 @@ indents an include by its directive's indentation.
 ### Show usage code and output from a doc test
 
 When a page shows code a user writes, or the output it prints, put that code in a test in the
-sample (as `LandingPageExamplesTest` does for the landing page) and embed its marked range. The test
+sample (as `LandingPageExamplesTest` does for the landing page) and embed its marked range. When the pet store
+has no message of the shape the page is about, add a small proto under `src/test/proto/docs/<topic>/v1/`, as the page
+on sealed messages does. The test
 runs the code, and asserts the output against a resource file that the page embeds too, so neither
 the code nor the output on the page can be wrong without failing the build. Keep the embedded lines
 under about 85 characters: the page's code column is narrower than Google Java Format's 100.

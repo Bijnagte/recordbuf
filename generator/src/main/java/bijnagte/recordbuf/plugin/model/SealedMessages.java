@@ -240,16 +240,6 @@ public final class SealedMessages {
     for (Field member : found.oneof().members()) {
       Message message =
           member.shape() instanceof FieldShape.Message(String fqn) ? member(fqn) : null;
-      if (message != null && message.sealed() != null) {
-        conflicts.add(
-            where
-                + " is sealed by oneof \""
-                + declared.oneof()
-                + "\", whose member \""
-                + member.name()
-                + "\" is a sealed message itself, so it has no fields that a record could take");
-        continue;
-      }
       variants.add(
           new Variant(
               variant(m.type(), declared, member),

@@ -1,0 +1,7 @@
+{
+  "name" : "Rex",
+  "kind" : "dog",
+  "dog" : {
+    "breed" : "Lab"
+  }
+}

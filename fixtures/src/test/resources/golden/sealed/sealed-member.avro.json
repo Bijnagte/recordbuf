@@ -1,0 +1,16 @@
+{
+  "name" : "Rex",
+  "kind" : {
+    "bijnagte.recordbuf.fixture.sealed.HoundAvro" : {
+      "age" : 3,
+      "breed" : {
+        "bijnagte.recordbuf.fixture.sealed.LabAvro" : {
+          "favorite_toy" : "ball",
+          "unknownFields" : [ ]
+        }
+      },
+      "unknownFields" : [ ]
+    }
+  },
+  "unknownFields" : [ ]
+}

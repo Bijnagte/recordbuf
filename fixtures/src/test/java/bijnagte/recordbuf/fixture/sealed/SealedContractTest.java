@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
+import bijnagte.recordbuf.fixture.sealed.rec.Companion;
+import bijnagte.recordbuf.fixture.sealed.rec.Hound;
 import bijnagte.recordbuf.fixture.sealed.rec.Listing;
 import bijnagte.recordbuf.fixture.sealed.rec.Offer;
 import bijnagte.recordbuf.fixture.sealed.rec.Outer;
@@ -36,7 +38,9 @@ class SealedContractTest {
             Offer.class,
             Listing.class,
             Stable.class,
-            Outer.Inner.class)
+            Outer.Inner.class,
+            Hound.class,
+            Companion.class)
         .flatMap(message ->
             Stream.of(message.getPermittedSubclasses())
                 .map(record ->

@@ -1,0 +1,7 @@
+{
+  "name" : "Rex",
+  "kind" : "hound",
+  "age" : 3,
+  "breed" : "lab",
+  "favoriteToy" : "ball"
+}

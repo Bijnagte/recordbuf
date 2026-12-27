@@ -145,6 +145,12 @@ service SchemaInputs {
   rpc SealedHorse(.bijnagte.recordbuf.fixture.sealed.Horse) returns (google.protobuf.Empty);
   rpc SealedStable(.bijnagte.recordbuf.fixture.sealed.Stable) returns (google.protobuf.Empty);
   rpc SealedStableTwin(.bijnagte.recordbuf.fixture.sealed.StableTwin) returns (google.protobuf.Empty);
+  rpc SealedLab(.bijnagte.recordbuf.fixture.sealed.Lab) returns (google.protobuf.Empty);
+  rpc SealedPoodle(.bijnagte.recordbuf.fixture.sealed.Poodle) returns (google.protobuf.Empty);
+  rpc SealedHound(.bijnagte.recordbuf.fixture.sealed.Hound) returns (google.protobuf.Empty);
+  rpc SealedCompanion(.bijnagte.recordbuf.fixture.sealed.Companion) returns (google.protobuf.Empty);
+  rpc SealedHoundTwin(.bijnagte.recordbuf.fixture.sealed.HoundTwin) returns (google.protobuf.Empty);
+  rpc SealedCompanionTwin(.bijnagte.recordbuf.fixture.sealed.CompanionTwin) returns (google.protobuf.Empty);
   // odd_names.proto
   rpc OddNamesPet(.bijnagte.recordbuf.fixture.odd.pet) returns (google.protobuf.Empty);
   rpc OddNamesWire(.bijnagte.recordbuf.fixture.odd.Wire) returns (google.protobuf.Empty);

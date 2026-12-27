@@ -10,6 +10,13 @@ import bijnagte.recordbuf.fixture.golden.format.Proto3JsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.AvroJsonFormat;
 import bijnagte.recordbuf.fixture.golden.format.MessageTypes;
 import bijnagte.recordbuf.fixture.golden.format.ProtobufBinaryFormat;
+import bijnagte.recordbuf.fixture.sealed.rec.Companion;
+import bijnagte.recordbuf.fixture.sealed.rec.Listing;
+import bijnagte.recordbuf.fixture.sealed.rec.Pet;
+import bijnagte.recordbuf.fixture.sealed.rec.PetRecord;
+import bijnagte.recordbuf.json.RecordbufJsonModule;
+import bijnagte.recordbuf.runtime.UnknownChecks;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
@@ -70,5 +77,44 @@ class SealedTwinTest {
     }
     AvroBinaryFormat avro = new AvroBinaryFormat();
     assertEquals(twin, avro.deserialize(avro.serialize(twin), twin.getClass()));
+  }
+
+  /** What a service that passes JSON on keeps, reports and writes is the same with and without. */
+  @TestFactory
+  Stream<DynamicTest> unknownValuesAreThoseOfTheTwin() {
+    return Stream.of(
+            "{\"kind\":\"fish\",\"scales\":true}",
+            "{\"kind\":\"dog\",\"size\":\"HUGE\",\"indoor\":\"yes\",\"x\":1}",
+            "{\"kind\":\"dog\",\"size\":7}",
+            "{\"kind\":\"cat\",\"breed\":\"Lab\"}",
+            "{\"kind\":\"onlySize\",\"onlySize\":\"HUGE\",\"mood\":\"SAD\"}",
+            "{\"kind\":\"far\",\"text\":\"x\",\"owner\":\"bank\"}",
+            "{\"kind\":\"hound\",\"breed\":\"wolf\",\"wild\":true}",
+            "{\"kind\":\"hound\",\"breed\":\"lab\",\"haircut\":\"x\"}",
+            "{\"breed\":\"lab\"}")
+        .flatMap(json ->
+            Stream.of(Pet.class, PetRecord.class, Listing.class, Companion.class)
+                .map(type ->
+                    DynamicTest.dynamicTest(
+                        type.getSimpleName() + " " + json, () -> checkUnknowns(json, type))));
+  }
+
+  private static void checkUnknowns(String json, Class<?> type) throws Exception {
+    List<String> reported = new ArrayList<>();
+    JsonMapper keeping =
+        JsonMapper.builder()
+            .addModule(RecordbufJsonModule.keepUnknowns(u -> reported.add(u.toString())))
+            .build();
+    UnknownChecks<?> sealed = (UnknownChecks<?>) keeping.readValue(json, type);
+    List<String> ofSealed = List.copyOf(reported);
+    reported.clear();
+    UnknownChecks<?> twin =
+        (UnknownChecks<?>) keeping.readValue(json, Class.forName(type.getName() + "Twin"));
+
+    assertEquals(reported, ofSealed);
+    assertEquals(twin.unknowns().toString(), sealed.unknowns().toString());
+    assertEquals(
+        keeping.readTree(keeping.writeValueAsString(twin)),
+        keeping.readTree(keeping.writeValueAsString(sealed)));
   }
 }

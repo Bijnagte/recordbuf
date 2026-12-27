@@ -570,7 +570,11 @@ final class SealedSourceMapping {
                   J.ifThen("@N0 == null", sub)
                       .body(
                           J.expr(
-                              "@N0 = @N1 == null ? @T2.builder() : @N1.toBuilder()",
+                              // The builder of a sealed member's own record could not change its
+                              // kind.
+                              message.sealed() == null
+                                  ? "@N0 = @N1 == null ? @T2.builder() : @N1.toBuilder()"
+                                  : "@N0 = @N1 == null ? @T2.builder() : @T2.builder(@N1)",
                               sub,
                               value,
                               message.type()))

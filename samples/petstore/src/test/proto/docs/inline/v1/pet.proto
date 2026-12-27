@@ -1,0 +1,39 @@
+// The docs site's example of a oneof in both JSON styles.
+syntax = "proto3";
+
+package docs.inline.v1;
+
+import "recordbuf_options.proto";
+
+option java_package = "com.example.inline";
+option java_multiple_files = true;
+
+// --8<-- [start:pet]
+message Pet {
+  string name = 1;
+  oneof kind {
+    option (recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 2;
+    Cat cat = 3;
+    string sku = 4;
+  }
+}
+// --8<-- [end:pet]
+
+// The same message without the option.
+message DefaultPet {
+  string name = 1;
+  oneof kind {
+    Dog dog = 2;
+    Cat cat = 3;
+    string sku = 4;
+  }
+}
+
+message Dog {
+  string breed = 1;
+}
+
+message Cat {
+  bool indoor = 1;
+}

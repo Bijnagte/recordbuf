@@ -97,7 +97,6 @@ class SealedMessagesTest {
           oneof: "kind"   | ``                         | message Dog { string kind = 1; }  | kind() twice in the record DogPet
           oneof: "kind"   | ``                         | message Dog { string json_extras = 1; }  | the JSON property "jsonExtras" twice
           oneof: "kind"   | ``                         | message Dog { string dog = 1; string dog_value = 2; }  | dogValue() twice in the record DogPet
-          oneof: "kind"   | ``                         | message Dog { option (recordbuf.sealed) = {oneof: "coat"}; oneof coat { string c = 1; } } | whose member "dog" is a sealed message itself
           """)
   void theseFail(String sealed, String fields, String rest, String message) {
     String error = protos.file("pet.proto", pet(sealed, fields, rest)).error();

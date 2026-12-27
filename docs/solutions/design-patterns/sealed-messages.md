@@ -43,6 +43,10 @@ So what refers to the message does not change: `Pet.PetCodec`, `Pet.Kind`, `Pet.
 - **A oneof's JSON style depends on the object it is in.** `InlineOneofs.members` takes that object. A sealed oneof is inline
   in the message it seals, and in the declared style where a message that is not sealed flattens it.
 
+- **A member can be sealed too.** The variant holds the member as its interface and exposes only what all of its records
+  have. Its builder starts from `Dog.builder(dog)`, by the rule above. For Serde, `SealedSerde` marks the member's oneof as
+  one that cannot be read, because Serde chooses a class only for the value it reads, not for one inside a creator.
+
 ## What we learned
 
 - **Jackson calls a static `@JsonCreator` on an interface.** So `Pet.fromJson` is the creator of an inline oneof unchanged,
