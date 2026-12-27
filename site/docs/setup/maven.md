@@ -60,7 +60,7 @@ The recordbuf Maven plugin generates the records for you. It resolves `protoc` a
 </build>
 ```
 
-Put your protos in `src/main/proto` (and `src/test/proto` for the tests, which the `generate-test` goal handles) and run `mvn compile`. Generation runs in the `generate-sources` phase, and the records are compiled with your code. Leave out `generate-test` if you have no test protos: a goal with no `.proto` files to read does nothing.
+Put your protos in `src/main/proto` (and `src/test/proto` for the tests, which the `generate-test` goal handles) and run `mvn compile`. Generation runs in the `generate-sources` phase, and the records are compiled with your code. Leave out `generate-test` if you have no test protos: a goal with no `.proto` files to read generates nothing, and empties its output directories.
 
 The runtime libraries are yours to declare, as above: the plugin does not add them. Which ones you need depends on the bindings you turn on; see [Which libraries do I need?](index.md#which-libraries-do-i-need). `recordbuf_options.proto` and the well-known types are importable with no setup, so a proto can `import "recordbuf_options.proto";` without the `recordbuf-options` jar.
 
@@ -147,6 +147,7 @@ The `generate` goal (phase `generate-sources`) writes to `target/`, and register
 - **Resources** are on the classpath and in the jar with no copy step.
 - **Unchanged builds** generate nothing and say `up to date`, so the compiler does not recompile the generated sources. That is when the inputs did not change since the last run (the protos and include protos, the settings, the generator and `protoc`) and the files are all still there. `-Drecordbuf.force=true` generates anyway.
 - **Deleted protos.** A run that generates deletes its output directories first, so the output of a deleted proto goes away with it.
+- **Output directories** must hold nothing else, because every run deletes them. The build fails if one contains the project, its protos, sources or resources, or is inside a source directory such as `src/main/java`.
 - **Two executions** must not share an output directory, because every run deletes its outputs. Give a second execution its own `javaOutputDirectory`, `resourcesOutputDirectory` and `protobufJavaOutputDirectory`, or the build fails and names the directory.
 
 The plugin also sets the project property `recordbuf.protoc.executable` to the `protoc` it ran, so a later step of your build, such as an `exec-maven-plugin` execution, can run the same one.

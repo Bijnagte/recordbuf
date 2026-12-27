@@ -163,6 +163,9 @@ service SchemaInputs {
   // reserved_names.proto
   rpc ReservedNamesPlain(.bijnagte.recordbuf.fixture.reserved.Plain) returns (google.protobuf.Empty);
   rpc ReservedNamesReservedNames(.bijnagte.recordbuf.fixture.reserved.ReservedNames) returns (google.protobuf.Empty);
+  rpc ReservedNamesWalkNames(.bijnagte.recordbuf.fixture.reserved.WalkNames) returns (google.protobuf.Empty);
+  rpc ReservedNamesWalkLists(.bijnagte.recordbuf.fixture.reserved.WalkLists) returns (google.protobuf.Empty);
+  rpc ReservedNamesWalkOneofs(.bijnagte.recordbuf.fixture.reserved.WalkOneofs) returns (google.protobuf.Empty);
   // test_messages_proto2.proto
   rpc TestMessagesProto2TestAllTypesProto2(.protobuf_test_messages.proto2.TestAllTypesProto2) returns (google.protobuf.Empty);
   rpc TestMessagesProto2ForeignMessageProto2(.protobuf_test_messages.proto2.ForeignMessageProto2) returns (google.protobuf.Empty);
