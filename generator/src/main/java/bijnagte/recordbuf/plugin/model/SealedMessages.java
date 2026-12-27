@@ -434,6 +434,14 @@ public final class SealedMessages {
 
   /** The accessors that the record of a member takes from the member's message. */
   public static Map<String, String> leaves(Message member) {
+    Map<String, String> out = fieldLeaves(member);
+    if (member.viewInterface() != null) {
+      out.put(ViewNames.toView(member), "the view " + member.name());
+    }
+    return out;
+  }
+
+  private static Map<String, String> fieldLeaves(Message member) {
     Map<String, String> out = new LinkedHashMap<>();
     for (Field f : member.fields()) {
       FlattenedView flattened = f.flattened();
@@ -444,7 +452,7 @@ public final class SealedMessages {
       if (flattened.required()) {
         out.put(ViewNames.toView(flattened.view()), "the view " + flattened.view().name());
       }
-      out.putAll(leaves(flattened.view()));
+      out.putAll(fieldLeaves(flattened.view()));
     }
     for (Oneof oneof : member.oneofs()) {
       out.put(oneof.componentName(), "oneof " + member.name() + "." + oneof.name());
