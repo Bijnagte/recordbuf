@@ -331,11 +331,13 @@ public final class CodecSourceMapping {
     List<EncodeSlot> slots = new ArrayList<>();
     for (Field f : o.members()) {
       String bnd = String.valueOf(f.name().charAt(0)) + "_";
-      Element size = FieldCodecs.of(f).sizeValue(f, memberValue(o, f, bnd));
+      Element size = FieldCodecs.of(f).sizeValue(f, OneofCase.value(o, f, J.raw("@N0", bnd)));
       slots.add(
           new EncodeSlot(
               f.number(),
-              J.ifThen("@E0 instanceof @E1 @N2", getter, caseType(o, f), bnd).body(size).build()));
+              J.ifThen("@E0 instanceof @T1 @N2", getter, OneofCase.type(o, f), bnd)
+                  .body(size)
+                  .build()));
     }
     return slots;
   }
@@ -425,7 +427,7 @@ public final class CodecSourceMapping {
               f.type()));
     }
     for (Oneof o : m.oneofs()) {
-      for (Case c : emitOneofDecodeCase(o, m.type())) {
+      for (Case c : emitOneofDecodeCase(o)) {
         int number = Integer.parseInt(c.patterns().get(0));
         Field member =
             o.members().stream().filter(x -> x.number() == number).findFirst().orElseThrow();
@@ -501,13 +503,7 @@ public final class CodecSourceMapping {
       if (o.members().contains(f)) {
         String held =
             target.isEmpty() ? CodecTraits.local(o.componentName()) : target + o.componentName();
-        return o.isIdentity(f)
-            ? J.expr("@N0 = @E1", held, decoded)
-            : J.expr(
-                "@N0 = new @T1(@E2)",
-                held,
-                m.type().sub(o.ifaceName()).sub(Oneof.valueRecordName(f)),
-                decoded);
+        return J.expr("@N0 = @E1", held, OneofCase.of(o, f, decoded));
       }
     }
     return J.expr(
@@ -841,11 +837,13 @@ public final class CodecSourceMapping {
     List<EncodeSlot> slots = new ArrayList<>();
     for (Field f : o.members()) {
       String bnd = String.valueOf(f.name().charAt(0)) + "_";
-      Element write = FieldCodecs.of(f).writeValue(f, memberValue(o, f, bnd));
+      Element write = FieldCodecs.of(f).writeValue(f, OneofCase.value(o, f, J.raw("@N0", bnd)));
       slots.add(
           new EncodeSlot(
               f.number(),
-              J.ifThen("@E0 instanceof @E1 @N2", getter, caseType(o, f), bnd).body(write).build()));
+              J.ifThen("@E0 instanceof @T1 @N2", getter, OneofCase.type(o, f), bnd)
+                  .body(write)
+                  .build()));
     }
     return slots;
   }
@@ -855,42 +853,20 @@ public final class CodecSourceMapping {
    * assigns the oneof's shared local. The member's shape reads the value; here it is stored as the
    * member's own type for an identity case, else in the member's wrapper record.
    */
-  private static List<Case> emitOneofDecodeCase(Oneof o, TypeRef.Named recordRef) {
+  private static List<Case> emitOneofDecodeCase(Oneof o) {
     String cmp = CodecTraits.local(o.componentName());
     List<Case> arms = new ArrayList<>();
     for (Field f : o.members()) {
-      // The per-member wrapper record, nested as <Record>.<Iface>.<Name>Value. The renderer drops
-      // the in-scope enclosing segment, so it renders as <Iface>.<Name>Value.
-      TypeRef wrapper = recordRef.sub(o.ifaceName()).sub(Oneof.valueRecordName(f));
-      boolean identity = o.isIdentity(f);
       RawExpr held =
-          identity
-              ? J.raw("@N0 instanceof @T1 _w ? _w : null", cmp, f.type())
-              : J.raw("@N0 instanceof @T1 _w ? _w.value() : null", cmp, wrapper);
+          J.raw(
+              "@N0 instanceof @T1 _w ? @E2 : null",
+              cmp,
+              OneofCase.type(o, f),
+              OneofCase.value(o, f, J.raw("_w")));
       Function<RawExpr, Element> assign =
-          identity
-              ? value -> J.expr("@N0 = @E1", cmp, value)
-              : value -> J.expr("@N0 = new @T1(@E2)", cmp, wrapper, value);
+          value -> J.expr("@N0 = @E1", cmp, OneofCase.of(o, f, value));
       arms.add(FieldCodecs.of(f).decodeValueCase(f, held, assign));
     }
     return arms;
-  }
-
-  /**
-   * The arm's member value: the wrapper's {@code value()}, or the binding itself for an identity
-   * case, whose binding already is the member value.
-   */
-  private static RawExpr memberValue(Oneof o, Field f, String bnd) {
-    return o.isIdentity(f) ? J.raw("@N0", bnd) : J.raw("@N0.value()", bnd);
-  }
-
-  /**
-   * The type an arm tests and builds: the member's own type for an identity case, else the member's
-   * wrapper record.
-   */
-  private static RawExpr caseType(Oneof o, Field f) {
-    return o.isIdentity(f)
-        ? J.raw("@T0", f.type())
-        : J.raw("@N0.@N1", o.ifaceName(), Oneof.valueRecordName(f));
   }
 }

@@ -194,11 +194,8 @@ public final class InteropSourceMapping {
     String cap = accessorStem(f);
     String local = "_" + f.javaName();
     List<Element> out = new ArrayList<>();
-    if (nativeWkt(f) != null) {
-      return nativeWktFrom(f);
-    }
-    if (dynamicWkt(f) != null) {
-      return dynamicWktFrom(f);
+    if (f.shape() instanceof FieldShape.Wkt) {
+      return wktFrom(f);
     }
     if (f.shape() instanceof FieldShape.Map map) {
       if (!convertsEntries(map)) {
@@ -371,11 +368,13 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * A natively mapped well-known type field, read from protobuf-java through {@link
-   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}. A singular field is {@code null} when absent
-   * (a well-known type is a message, so it has presence); a repeated field converts every element.
+   * A well-known type field, read from protobuf-java through {@link
+   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}, or as its Jackson node through {@link
+   * bijnagte.recordbuf.json.DynamicWkt} when it is a dynamic one. A singular field is {@code null}
+   * when absent (a well-known type is a message, so it has presence); a repeated field converts
+   * every element.
    */
-  private static List<Element> nativeWktFrom(Field f) {
+  private static List<Element> wktFrom(Field f) {
     String cap = accessorStem(f);
     if (f.isRepeated()) {
       return repeatedFrom(f, J.raw("x.get@N0List()", cap));
@@ -383,33 +382,6 @@ public final class InteropSourceMapping {
     if (isRequired(f)) {
       // Presence was checked at the top of from(); the wrapper conversions return @Nullable,
       // so requireNonNull makes the presence the pre-check proved visible to NullAway.
-      return List.of(
-          J.var(
-              "_" + f.javaName(),
-              "@T0.requireNonNull(@E1)",
-              TypeRefs.OBJECTS,
-              valueFrom(f, J.raw("x.get@N0()", cap))));
-    }
-    return List.of(
-        J.var(
-            "_" + f.javaName(),
-            "x.has@N0() ? @E1 : null",
-            cap,
-            valueFrom(f, J.raw("x.get@N0()", cap))));
-  }
-
-  /**
-   * A dynamic well-known type field (Struct, Value, ListValue, Any), read from protobuf-java as its
-   * Jackson node through {@link bijnagte.recordbuf.json.DynamicWkt}. A singular field is {@code
-   * null} when absent; a repeated field converts every element.
-   */
-  private static List<Element> dynamicWktFrom(Field f) {
-    String cap = accessorStem(f);
-    if (f.isRepeated()) {
-      return repeatedFrom(f, J.raw("x.get@N0List()", cap));
-    }
-    if (isRequired(f)) {
-      // Presence was checked at the top of from(); read it unguarded, as nativeWktFrom does.
       return List.of(
           J.var(
               "_" + f.javaName(),
@@ -568,11 +540,8 @@ public final class InteropSourceMapping {
   private static Element toStmt(Field f) {
     String cap = accessorStem(f);
     RawExpr src = J.raw("r.@N0()", f.javaName());
-    if (nativeWkt(f) != null) {
-      return nativeWktTo(f);
-    }
-    if (dynamicWkt(f) != null) {
-      return dynamicWktTo(f);
+    if (f.shape() instanceof FieldShape.Wkt) {
+      return wktTo(f);
     }
     if (Unrecognized.isEnumMap(f) && isClosed(f)) {
       // The entries with an unknown number stay in the unknown fields, where protobuf-java has
@@ -670,33 +639,12 @@ public final class InteropSourceMapping {
   }
 
   /**
-   * A natively mapped well-known type field, written to protobuf-java through {@link
-   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}. A singular field is set when present, a zero
-   * value included, as the binary encoder writes it. A repeated field converts every element.
+   * A well-known type field, written to protobuf-java through {@link
+   * bijnagte.recordbuf.runtime.wkt.ProtobufJavaWkt}, or {@link bijnagte.recordbuf.json.DynamicWkt}
+   * when it is a dynamic one. A singular field is set when present, a zero value included, as the
+   * binary encoder writes it. A repeated field converts every element.
    */
-  private static Element nativeWktTo(Field f) {
-    String cap = accessorStem(f);
-    RawExpr src = J.raw("r.@N0()", f.javaName());
-    if (f.isRepeated()) {
-      return J.forEachVar("_e", "@E0", src)
-          .body(J.expr("_b.add@N0(@E1)", cap, valueTo(f, J.raw("_e"))))
-          .build();
-    }
-    // Use a local variable so NullAway can track the non-null guard
-    String local = "n" + cap;
-    return J.ifThen("@E0 != null", src)
-        .body(
-            J.var(local, "@E0", src),
-            J.expr("_b.set@N0(@E1)", cap, valueTo(f, J.raw("@N0", local))))
-        .build();
-  }
-
-  /**
-   * A dynamic well-known type field, written to protobuf-java through {@link
-   * bijnagte.recordbuf.json.DynamicWkt}. A singular field is set when non-null, the same presence
-   * the record's binary encoder uses; a repeated field converts every element.
-   */
-  private static Element dynamicWktTo(Field f) {
+  private static Element wktTo(Field f) {
     String cap = accessorStem(f);
     RawExpr src = J.raw("r.@N0()", f.javaName());
     if (f.isRepeated()) {
@@ -761,10 +709,7 @@ public final class InteropSourceMapping {
         // requireNonNull makes that presence visible to NullAway.
         converted = J.raw("@T0.requireNonNull(@E1)", TypeRefs.OBJECTS, converted);
       }
-      RawExpr member =
-          o.isIdentity(f)
-              ? converted
-              : J.raw("new @N0.@N1(@E2)", o.ifaceName(), Oneof.valueRecordName(f), converted);
+      RawExpr member = OneofCase.of(o, f, converted);
       if (isEnum(f) && !isClosed(f)) {
         // A number no constant has leaves the oneof unset and rides the carrier.
         member =
@@ -789,19 +734,17 @@ public final class InteropSourceMapping {
     for (Field f : o.members()) {
       // The member value record is named on the record side (Oneof.valueRecordName), not by the
       // protobuf-java accessor rule.
-      boolean identity = o.isIdentity(f);
+
       String pattern =
-          identity
+          o.isIdentity(f)
               ? f.type().resolved(o.iface().pkg(), Set.of(), List.of()) + " v"
               : iface + "." + Oneof.valueRecordName(f) + " v";
       sw.caseArm(
           pattern,
           isEnum(f) && isClosed(f)
-              ? putClosed(f, identity ? J.raw("v") : J.raw("v.value()"))
+              ? putClosed(f, OneofCase.value(o, f, J.raw("v")))
               : J.expr(
-                  "_b.set@N0(@E1)",
-                  setterStem(f),
-                  valueTo(f, identity ? J.raw("v") : J.raw("v.value()"))));
+                  "_b.set@N0(@E1)", setterStem(f), valueTo(f, OneofCase.value(o, f, J.raw("v")))));
     }
     return List.of(sw.build());
   }

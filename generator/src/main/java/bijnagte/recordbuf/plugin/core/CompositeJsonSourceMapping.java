@@ -156,7 +156,6 @@ final class CompositeJsonSourceMapping {
         JacksonLeafSurface.FlatOneofJson json =
             JacksonLeafSurface.flatOneofJson(
                 oneof,
-                view.type(),
                 composite.type(),
                 J.raw("@N0()", oneof.componentName()),
                 true,

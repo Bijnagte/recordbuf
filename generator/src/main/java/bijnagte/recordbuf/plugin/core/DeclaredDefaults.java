@@ -42,8 +42,8 @@ public final class DeclaredDefaults {
    * One accessor per field and oneof member that declares a default and can be unset, those of
    * flattened views included.
    */
-  static List<Method> accessors(Message m, TypeRef.Named recordRef) {
-    return describe(m, recordRef).stream()
+  static List<Method> accessors(Message m) {
+    return describe(m).stream()
         .map(a -> {
           Method.Builder accessor =
               J.method(a.name())
@@ -63,14 +63,14 @@ public final class DeclaredDefaults {
         .toList();
   }
 
-  private static List<Accessor> describe(Message m, TypeRef.Named recordRef) {
+  private static List<Accessor> describe(Message m) {
     Set<String> taken = DerivedNames.members(m);
     List<Accessor> out = new ArrayList<>();
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       RawExpr component = SealedSourceMapping.read(m, f.javaName());
       if (flattened != null) {
-        for (Accessor a : describe(flattened.view(), flattened.view().type())) {
+        for (Accessor a : describe(flattened.view())) {
           RawExpr value = J.raw("@E0.@N1()", component, a.name());
           out.add(
               new Accessor(
@@ -94,11 +94,10 @@ public final class DeclaredDefaults {
         if (f.facts().declaredDefault() != null) {
           RawExpr value =
               J.raw(
-                  o.isIdentity(f)
-                      ? "@E0 instanceof @T1 m$ ? m$ : @E2"
-                      : "@E0 instanceof @T1 m$ ? m$.value() : @E2",
+                  "@E0 instanceof @T1 m$ ? @E2 : @E3",
                   SealedSourceMapping.read(m, o.componentName()),
-                  JacksonLeafSurface.caseRef(recordRef, o, f),
+                  OneofCase.type(o, f),
+                  OneofCase.value(o, f, J.raw("m$")),
                   literal(f));
           out.add(new Accessor(f, DerivedNames.of(f, SUFFIX, taken), value));
         }

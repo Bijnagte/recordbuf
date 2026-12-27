@@ -265,42 +265,21 @@ final class JacksonLeafSurface {
     return f.jsonName().equals(alias) ? List.of() : List.of(jsonAlias(alias));
   }
 
-  /** A oneof member's wrapper record, nested in the oneof's sealed interface. */
-  private static TypeRef.Named oneofValueRef(TypeRef.Named recordRef, Oneof oneof, Field member) {
-    return recordRef.sub(oneof.ifaceName()).sub(Oneof.valueRecordName(member));
-  }
-
-  /**
-   * The type a member's case is tested and built as: the member's own type for an identity case,
-   * else its wrapper record.
-   */
-  static TypeRef caseRef(TypeRef.Named recordRef, Oneof oneof, Field member) {
-    return oneof.isIdentity(member) ? member.type() : oneofValueRef(recordRef, oneof, member);
-  }
-
   /**
    * The Jackson getter for one member of an oneof with identity cases. It carries the member's JSON
    * property when that case is set and null otherwise. It replaces the unwrapped component, which
    * would flatten an identity case's own fields into the parent object.
    */
   private static Method memberGetter(
-      TypeRef.Named recordRef,
-      Oneof oneof,
-      RawExpr holder,
-      Field member,
-      String name,
-      boolean micronautSerde) {
+      Oneof oneof, RawExpr holder, Field member, String name, boolean micronautSerde) {
     boolean identity = oneof.isIdentity(member);
     TypeRef type = identity ? member.type() : TypeRefs.boxed(member.type());
     Element body =
         J.ret(
-            identity
-                ? J.raw(
-                    "@E0 instanceof @T1 v ? v : null", holder, caseRef(recordRef, oneof, member))
-                : J.raw(
-                    "@E0 instanceof @T1 v ? v.value() : null",
-                    holder,
-                    caseRef(recordRef, oneof, member)));
+            "@E0 instanceof @T1 v ? @E2 : null",
+            holder,
+            OneofCase.type(oneof, member),
+            OneofCase.value(oneof, member, J.raw("v")));
     Method.Builder getter =
         J.method(name)
             .public_()
@@ -336,12 +315,11 @@ final class JacksonLeafSurface {
       List<Method> methods, List<Param> params, List<RawExpr> present, SwitchExpr select) {}
 
   /**
-   * The {@link FlatOneofJson} of {@code oneof}, declared by the record {@code declaringRef} and
-   * read through {@code holder} (the record's oneof component, or a composite's flat accessor of a
-   * view's oneof). The discriminator method is named {@code <oneof>Type}; when that is in {@code
-   * javaNames} (e.g. a field's accessor) it steps aside to {@code <oneof>JsonType}, then {@code
-   * <oneof>JsonType2}, ...: only the JSON property name is part of the JSON contract. The chosen
-   * name is added to {@code javaNames}.
+   * The {@link FlatOneofJson} of {@code oneof}, and read through {@code holder} (the record's oneof
+   * component, or a composite's flat accessor of a view's oneof). The discriminator method is named
+   * {@code <oneof>Type}; when that is in {@code javaNames} (e.g. a field's accessor) it steps aside
+   * to {@code <oneof>JsonType}, then {@code <oneof>JsonType2}, ...: only the JSON property name is
+   * part of the JSON contract. The chosen name is added to {@code javaNames}.
    *
    * <p>The fields of an inline member come from one unwrapped method, which returns the member that
    * is set, and it is no parameter: {@code host}, the record that has the JSON, reads it from the
@@ -352,7 +330,6 @@ final class JacksonLeafSurface {
    */
   static FlatOneofJson flatOneofJson(
       Oneof oneof,
-      TypeRef.Named declaringRef,
       TypeRef.Named host,
       RawExpr holder,
       boolean memberGetters,
@@ -380,22 +357,21 @@ final class JacksonLeafSurface {
             .body(InlineJson.requireAvailable(oneof, micronautSerde));
     for (Field member : oneof.members()) {
       disc.body(
-          J.ifThen("@E0 instanceof @T1", holder, caseRef(declaringRef, oneof, member))
+          J.ifThen("@E0 instanceof @T1", holder, OneofCase.type(oneof, member))
               .body(J.ret("@S0", member.jsonName()))
               .build());
     }
     methods.add(disc.body(J.ret("null")).build());
     if (inline) {
-      methods.add(inlineFields(oneof, declaringRef, host, holder, free(base, "Fields", javaNames)));
+      methods.add(inlineFields(oneof, host, holder, free(base, "Fields", javaNames)));
     }
     for (Field member : oneof.members()) {
       boolean own = !inline || !oneof.isInline(member);
       if (sealed && own) {
         String name = free(member.javaName(), "Property", javaNames);
-        methods.add(memberGetter(declaringRef, oneof, holder, member, name, micronautSerde));
+        methods.add(memberGetter(oneof, holder, member, name, micronautSerde));
       } else if (!sealed && (memberGetters || (inline && own))) {
-        methods.add(
-            memberGetter(declaringRef, oneof, holder, member, member.javaName(), micronautSerde));
+        methods.add(memberGetter(oneof, holder, member, member.javaName(), micronautSerde));
       }
     }
 
@@ -471,11 +447,7 @@ final class JacksonLeafSurface {
                   InlineJson.members(host, oneof),
                   member.type())
               : J.raw("@T0.requireNonNull(@N1)", TypeRefs.OBJECTS, member.javaName());
-      select.caseArm(
-          String.valueOf(i++),
-          oneof.isIdentity(member)
-              ? value
-              : J.raw("new @T0(@E1)", oneofValueRef(declaringRef, oneof, member), value));
+      select.caseArm(String.valueOf(i++), OneofCase.of(oneof, member, value));
     }
     select.defaultArm(J.raw("null"));
     List<RawExpr> present = new ArrayList<>();
@@ -498,8 +470,7 @@ final class JacksonLeafSurface {
   }
 
   /** The method that gives the fields of the inline member that is set to the JSON object. */
-  private static Method inlineFields(
-      Oneof oneof, TypeRef.Named declaringRef, TypeRef.Named host, RawExpr holder, String name) {
+  private static Method inlineFields(Oneof oneof, TypeRef.Named host, RawExpr holder, String name) {
     Method.Builder method =
         J.method(name)
             .public_()
@@ -514,10 +485,10 @@ final class JacksonLeafSurface {
             .returns(TypeRef.of("java.lang.Object"));
     for (Field member : oneof.members()) {
       if (oneof.isInline(member)) {
-        RawExpr value = oneof.isIdentity(member) ? J.raw("v") : J.raw("v.value()");
+        RawExpr value = OneofCase.value(oneof, member, J.raw("v"));
         RawExpr with = J.raw("@E0.toBuilder().jsonExtras(x$).build()", value);
         method.body(
-            J.ifThen("@E0 instanceof @T1 v", holder, caseRef(declaringRef, oneof, member))
+            J.ifThen("@E0 instanceof @T1 v", holder, OneofCase.type(oneof, member))
                 .body(
                     J.ret(
                         "@E0.beside(@S1, @E2, @E2.jsonExtras(), @E3)",

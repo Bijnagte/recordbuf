@@ -11,11 +11,11 @@ import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
+import bijnagte.recordbuf.plugin.core.OneofCase;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
 import bijnagte.recordbuf.plugin.model.InputTypes;
-import bijnagte.recordbuf.plugin.model.Oneof;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
@@ -411,10 +411,7 @@ public final class GraphQlWiringSourceMapping {
     }
     RawExpr hidden = null;
     for (Field member : union.hiddenMembers()) {
-      TypeRef javaType =
-          u.oneof().isIdentity(member)
-              ? member.type()
-              : u.oneof().iface().sub(Oneof.valueRecordName(member));
+      TypeRef javaType = OneofCase.type(u.oneof(), member);
       hidden =
           hidden == null
               ? J.raw("chosen instanceof @T0", javaType)
