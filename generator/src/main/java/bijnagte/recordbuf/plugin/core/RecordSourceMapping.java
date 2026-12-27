@@ -166,6 +166,7 @@ public final class RecordSourceMapping {
     result.implement(TypeRefs.UNKNOWN_CHECKS.withGenerics(recordRef));
     if (jackson) {
       requireFreeExtrasProperty(m, sourceName);
+      JsonFieldOptions.check(m, sourceName);
       // Absent values (an unset message / optional / wrapper / oneof) are omitted from the JSON
       // object rather than written as null; a missing property still reads back as null.
       result.annotation(jsonIncludeNonNull());
@@ -485,6 +486,7 @@ public final class RecordSourceMapping {
     }
     comp.annotation(JacksonLeafSurface.jsonProperty(f, micronautSerde));
     comp.annotations(JacksonLeafSurface.jsonAliases(f));
+    comp.annotations(JacksonLeafSurface.omitDefault(f, micronautSerde));
     if (f.type() instanceof TypeRef.Primitive && !micronautSerde) {
       // A missing or null primitive is its proto3 default (0 / false): Jackson 3 otherwise fails
       // it (FAIL_ON_NULL_FOR_PRIMITIVES is on by default), so partial JSON could not be read. The

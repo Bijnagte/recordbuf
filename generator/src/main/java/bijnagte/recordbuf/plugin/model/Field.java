@@ -28,6 +28,10 @@ import org.jspecify.annotations.Nullable;
  * @param comment the field's own leading doc comment, if captured
  * @param deprecated {@code option deprecated = true} on the field (rendered as a bare
  *     {@code @Deprecated} on the record component)
+ * @param jsonAliases the {@code recordbuf.json_alias} names: what the JSON property, and for a
+ *     oneof member the discriminator, is read by besides {@code jsonName}. Empty with Jackson off
+ * @param jsonOmitDefault the {@code recordbuf.json_omit_default} option: the JSON has no property
+ *     for the default. {@code false} with Jackson off
  * @param constraints the resolved {@code recordbuf.constraints} option — the Jakarta Bean
  *     Validation constraints the generated record component carries — or {@code null} when absent
  *     or empty
@@ -53,6 +57,8 @@ public record Field(
     @Nullable String comment,
     boolean deprecated,
     String jsonName,
+    List<String> jsonAliases,
+    boolean jsonOmitDefault,
     @Nullable Constraints constraints,
     @Nullable Ref ref,
     List<JavaAnnotation> javaAnnotations,
@@ -65,6 +71,7 @@ public record Field(
    */
   public Field {
     facts = (facts == null) ? FieldFacts.PLAIN : facts;
+    jsonAliases = (jsonAliases == null) ? List.of() : List.copyOf(jsonAliases);
     javaAnnotations = (javaAnnotations == null) ? List.of() : List.copyOf(javaAnnotations);
     if (shape instanceof FieldShape.Map map) {
       if (label == FieldLabel.REPEATED) {

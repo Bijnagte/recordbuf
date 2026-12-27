@@ -1,0 +1,72 @@
+// The options that fit an existing JSON API: further names to read by, and defaults that are left out.
+syntax = "proto3";
+
+package bijnagte.recordbuf.fixture.jsoncompat;
+
+option java_package = "bijnagte.recordbuf.fixture.jsoncompat.rec";
+option java_multiple_files = true;
+
+import "recordbuf_options.proto";
+
+enum Status {
+  AVAILABLE = 0;
+  ADOPTED = 1;
+}
+
+message Dog {
+  string breed = 1 [(.recordbuf.json_alias) = "race", (.recordbuf.json_omit_default) = true];
+}
+
+message Cat {
+  string color = 1;
+}
+
+message Pet {
+  option (.recordbuf.usage) = RECORDBUF_USAGE_BOTH;
+  string id = 1;
+  Status status = 2 [(.recordbuf.json_omit_default) = true];
+  repeated string tags = 3 [(.recordbuf.json_omit_default) = true];
+  map<string, Status> statuses = 4 [(.recordbuf.json_omit_default) = true];
+  int64 visits = 5 [(.recordbuf.json_omit_default) = true];
+  double weight = 6 [(.recordbuf.json_omit_default) = true];
+  bool vaccinated = 7 [(.recordbuf.json_omit_default) = true];
+  bytes chip = 8 [(.recordbuf.json_omit_default) = true];
+  // Read by its default name too, and by two others.
+  string display_name = 9 [
+    (.recordbuf.json_name) = "name",
+    (.recordbuf.json_alias) = "title",
+    (.recordbuf.json_alias) = "petName",
+    (.recordbuf.json_omit_default) = true
+  ];
+  oneof species {
+    option (.recordbuf.json_oneof) = "kind";
+    option (.recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 10 [(.recordbuf.json_alias) = "hound"];
+    Cat cat = 11 [(.recordbuf.json_alias) = "CAT"];
+    string sku = 12 [(.recordbuf.json_alias) = "code"];
+  }
+}
+
+// A oneof in the nested style.
+message NestedPet {
+  oneof animal {
+    option (.recordbuf.json_oneof) = "kind";
+    Dog dog = 1 [(.recordbuf.json_alias) = "hound"];
+    string sku = 2 [(.recordbuf.json_alias) = "code"];
+  }
+}
+
+message Listing {
+  option (.recordbuf.view) = {};
+  Status status = 1 [(.recordbuf.json_omit_default) = true, (.recordbuf.json_alias) = "state"];
+}
+
+message ListedPet {
+  string id = 1;
+  Listing listing = 2 [(.recordbuf.flatten) = {}];
+}
+
+message MaybeListedPet {
+  string id = 1;
+  Listing listing = 2 [(.recordbuf.flatten) = {nullable: true}];
+}

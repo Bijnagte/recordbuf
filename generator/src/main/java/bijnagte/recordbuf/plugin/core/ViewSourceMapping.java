@@ -19,6 +19,7 @@ import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -126,9 +127,15 @@ public final class ViewSourceMapping {
       boolean overrides = isView || flattened.required();
       for (Leaf leaf : leaves(flattened.view())) {
         Field leafField = leaf.field();
+        // Through a view that can be null the default is written: it says that the view is there.
+        boolean omitDefault = flattened.required() && !leaf.isNullable();
         List<Annotation> json =
             jackson && leafField != null
-                ? JacksonLeafSurface.leafAnnotations(leafField, micronautSerde)
+                ? Stream.concat(
+                        JacksonLeafSurface.leafAnnotations(leafField, micronautSerde).stream(),
+                        JacksonLeafSurface.omitDefault(leafField, micronautSerde).stream()
+                            .filter(_ -> omitDefault))
+                    .toList()
                 : List.of();
         out.add(
             flatAccessor(

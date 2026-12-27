@@ -84,7 +84,8 @@ class NativeImageMetadataTest {
   private static boolean isSerde(Class<?> type) {
     return ValueSerializer.class.isAssignableFrom(type)
         || ValueDeserializer.class.isAssignableFrom(type)
-        || KeyDeserializer.class.isAssignableFrom(type);
+        || KeyDeserializer.class.isAssignableFrom(type)
+        || type == JsonOmitDefault.Filter.class;
   }
 
   private static boolean hasPublicNoArgConstructor(Class<?> type) {

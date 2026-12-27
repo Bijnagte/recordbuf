@@ -123,6 +123,20 @@ extend google.protobuf.FieldOptions {
     // On a view's field, the annotations are also copied onto its view interface method and every
     // composite's flat accessor for it, so the annotation must allow methods.
     repeated recordbuf.JavaAnnotation field_java_annotation = 50023;
+    // (recordbuf.json_alias) -- further names the field's JSON property is read by, on a
+    // jackson-enabled file. It is always written under its own name. On a oneof member, the
+    // discriminator may have these names too:
+    //   oneof kind { Dog dog = 1 [(recordbuf.json_alias) = "hound"]; }
+    // reads {"kind": "hound", ...} as a dog. Generation fails when a name is empty, is
+    // another name of the same JSON object, or is on a flattened field, which has no property.
+    repeated string json_alias = 50030;
+    // (recordbuf.json_omit_default) -- on a jackson-enabled file, leaves the property out of the
+    // JSON when the field has its default: 0, false, "", no bytes, the enum's zero constant, or an
+    // empty list or map. Reading gives the default back, so nothing is lost. Generation fails on a
+    // field for which that is not so or that is already left out when it is not set: one with
+    // presence (a message, an `optional` field, a oneof member, a java_type string) or with the
+    // constraint not_null.
+    optional bool json_omit_default = 50031;
     // (recordbuf.flatten) -- flattens a view-typed field into its message (the composite): the
     // record, Jackson JSON, JSON Schema and GraphQL expose the view's fields as the composite's
     // own, while protobuf binary, proto3 JSON and Avro keep the view nested. The field's type must

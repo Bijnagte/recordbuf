@@ -194,6 +194,15 @@ public final class ProtoOptions {
     return o.getExtension(RecordbufOptions.jsonName);
   }
 
+  /** The {@code json_alias} names, in declaration order. */
+  static List<String> jsonAliases(FieldOptions o) {
+    return o.getExtension(RecordbufOptions.jsonAlias);
+  }
+
+  static boolean jsonOmitDefault(FieldOptions o) {
+    return o.getExtension(RecordbufOptions.jsonOmitDefault);
+  }
+
   /** The {@code java_type}, or {@code null} when absent. An explicit empty value is kept. */
   static @Nullable String javaType(FieldOptions o) {
     return o.hasExtension(RecordbufOptions.javaType)

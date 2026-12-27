@@ -287,6 +287,35 @@ another property of the message, such as `name` or `kind`: that fails generation
 reading or writing the message as JSON fails and says why. SmallRye GraphQL builds an input type from the
 record's JSON creator, so it cannot use such a message as an input: give it a request message in the default style.
 
+## Fitting an existing API
+
+Records can take over JSON that other code wrote, such as stored documents:
+
+``` proto
+message Pet {
+  Status status = 1 [(recordbuf.json_omit_default) = true];
+  repeated string tags = 2 [(recordbuf.json_omit_default) = true];
+  string name = 3 [(recordbuf.json_alias) = "petName"];
+  oneof kind {
+    option (recordbuf.json_oneof_style) = RECORDBUF_JSON_ONEOF_STYLE_INLINE;
+    Dog dog = 4 [(recordbuf.json_alias) = "hound"];
+  }
+}
+```
+
+- **`json_alias`** adds a name to read by, and can be there more than once. On a oneof member the discriminator may have
+  it too: `{"kind": "hound", "breed": "Lab"}` is a dog. A record always writes the property's own name, so
+  reading and writing a document replaces the alias. When a document has a property under two of its names, the last wins.
+- **`json_omit_default`** leaves the property out when the field has its default: zero, `false`, an empty string, list or
+  map, or the enum's zero constant. Reading gives the default back, so nothing is lost. That is why generation fails on a
+  field that has presence, which is left out when it is not set, or that is `not_null`. A field of a flattened view that
+  can be null is always written, because it says that the view is there.
+- **A value that needs its own reading**, such as a number where a string belongs, can have a deserializer of yours:
+  put Jackson's `@JsonDeserialize` on the field with
+  [`field_java_annotation`](../reference/options.md#adding-your-own-annotations).
+
+With `micronaut_serde`, defaults are written all the same, and the discriminator is read by the members' own names only.
+
 ## What it does not do
 
 - **Not proto3 JSON.** Numbers stay numbers, oneofs are flat, durations are ISO-8601 and
@@ -299,5 +328,5 @@ record's JSON creator, so it cannot use such a message as an input: give it a re
 
 - [Bindings](../reference/bindings.md#json) for the JSON rules and the module.
 - [JSON Schema bridge](../reference/json-schema.md) for what each proto type and constraint becomes.
-- [Options](../reference/options.md) for `json_name`, `json_oneof` and `json_oneof_style`.
+- [Options](../reference/options.md) for `json_name`, `json_alias`, `json_omit_default`, `json_oneof` and `json_oneof_style`.
 - [Evolution and compatibility](evolution.md), for what `jsonExtras` does across versions.

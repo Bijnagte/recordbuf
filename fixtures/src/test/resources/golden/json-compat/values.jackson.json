@@ -1,0 +1,15 @@
+{
+  "id" : "p-1",
+  "status" : "ADOPTED",
+  "tags" : [ "", "a" ],
+  "statuses" : {
+    "k" : "AVAILABLE"
+  },
+  "visits" : 7,
+  "weight" : -0.0,
+  "vaccinated" : true,
+  "chip" : "AQ==",
+  "name" : "Rex",
+  "kind" : "dog",
+  "breed" : "Lab"
+}
