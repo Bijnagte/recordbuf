@@ -17,8 +17,8 @@ import org.apache.avro.Schema;
  * The {@link ValueCoder} of every kind of value, and the choice of one for a field: scalars
  * (including a {@code uint64} as the {@code long} with its bits), strings and format fields, enums,
  * bytes, the well-known types, logical-typed format fields, the dynamic-WKT envelope and nested
- * messages. The value semantics are those of {@link AvroConverterSourceMapping}; the wire calls are
- * the ones Avro's generic writer makes for the same schema.
+ * messages. {@link AvroConverterSourceMapping} converts the values of Avro's own classes with them
+ * too; the wire calls are the ones Avro's generic writer makes for the same schema.
  */
 final class ValueCoders {
 

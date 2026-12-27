@@ -95,4 +95,18 @@ class NativeAvroModeTest {
         Map.of(UUID.fromString(uid), "second"),
         MapFormattedAvroConverter.toRecord(specific).byUid());
   }
+
+  /** Avro reads into the buffers of the object it is given, which must not be the record's. */
+  @Test
+  void readingIntoAConvertedObjectLeavesTheRecordAlone() throws IOException {
+    Scalars record = Scalars.builder().blob(Bytes.of(new byte[] {1, 2, 3})).build();
+    Scalars other = Scalars.builder().blob(Bytes.of(new byte[] {7, 8, 9})).build();
+    ScalarsAvro specific = ScalarsAvroConverter.fromRecord(record);
+    ByteBuffer encoded = ScalarsAvroConverter.fromRecord(other).toByteBuffer();
+
+    ScalarsAvro reused = ScalarsAvro.getDecoder().decode(encoded, specific);
+
+    assertEquals(other, ScalarsAvroConverter.toRecord(reused));
+    assertEquals(Bytes.of(new byte[] {1, 2, 3}), record.blob());
+  }
 }
