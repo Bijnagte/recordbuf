@@ -11,7 +11,13 @@ java {
     }
 }
 
+// Records and JSON only: other libraries, such as recordbuf-avro, hide what is missing here.
+val minimal: SourceSet by sourceSets.creating
+
 dependencies {
+    "minimalImplementation"("io.github.bijnagte.recordbuf:recordbuf-runtime")
+    "minimalImplementation"("io.github.bijnagte.recordbuf:recordbuf-json")
+
     // The generated records call into the runtime; JSON and Avro are default-on bindings, so their support
     // libraries must be on the compile classpath too. The GraphQL wiring needs the graphql module.
     implementation("io.github.bijnagte.recordbuf:recordbuf-runtime")
@@ -29,6 +35,11 @@ recordbuf {
     sourceSets {
         named("main") {
             protoMode = "both"
+        }
+        named("minimal") {
+            avro = false
+            graphql = false
+            packageSuffix = ""
         }
     }
 }
@@ -62,5 +73,5 @@ val verifySmoke =
     }
 
 tasks.named("check") {
-    dependsOn(verifySmoke)
+    dependsOn(verifySmoke, tasks.named(minimal.classesTaskName))
 }
