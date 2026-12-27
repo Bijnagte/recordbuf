@@ -6,7 +6,6 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FieldLabel;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
@@ -29,12 +28,12 @@ final class WktCodec implements FieldCodec {
 
   @Override
   public Element writeSlot(Field f) {
-    return emitEncode(f, wkt(f), "out", "v");
+    return forEachValue(f, J.raw("v.@N0()", f.javaName()), value -> writeValue(f, value));
   }
 
   @Override
   public Element sizeSlot(Field f) {
-    return sizeWktEncode(f, wkt(f));
+    return forEachValue(f, CodecTraits.accessor(f.javaName()), value -> sizeValue(f, value));
   }
 
   @Override
@@ -43,12 +42,22 @@ final class WktCodec implements FieldCodec {
       // A not_null well-known type starts absent, so a missing value reaches the constructor.
       return J.local(f.type(), CodecTraits.local(f.javaName()), "null");
     }
-    return localInitElement(f, wkt(f));
+    WellKnownType entry = wkt(f);
+    TypeRef type = entry.nodeType() != null ? entry.nodeType() : requireType(entry);
+    String name = CodecTraits.local(f.javaName());
+    return f.isRepeated()
+        ? J.local(TypeRefs.LIST.withGenerics(type), name, "new @T0<>()", TypeRefs.ARRAY_LIST)
+        : J.local(type, name, "null");
   }
 
   @Override
   public Case decodeCase(Field f) {
-    return emitDecodeCase(f, wkt(f), f.facts().delimited() ? GroupCodec.SOURCE : "in");
+    String name = CodecTraits.local(f.javaName());
+    return decodeValueCase(
+        f,
+        // A later occurrence replaces the value, so what is held already does not matter.
+        J.raw("null"),
+        decoded -> J.expr(f.isRepeated() ? "@N0.add(@E1)" : "@N0 = @E1", name, decoded));
   }
 
   @Override
@@ -121,191 +130,14 @@ final class WktCodec implements FieldCodec {
     throw new UnsupportedOperationException("not a well-known-type field: " + f.name());
   }
 
-  // Local default initializer, e.g. "Instant at = null;" or
-  // "List<Instant> whens = new ArrayList<>();". A singular WKT field is a message field, so it
-  // has presence: null until the field is read. A present field with no inner fields reads as the
-  // type's zero value (Instant.EPOCH, ...), which the parse method returns for empty bytes.
-
-  static Element localInitElement(Field f, WellKnownType entry) {
-    if (entry.nodeType() != null) {
-      return dynamicLocalInit(f, entry);
-    }
-    TypeRef type = requireType(entry);
-    String name = CodecTraits.local(f.javaName());
-    if (f.label() == FieldLabel.REPEATED) {
-      TypeRef namedList = TypeRefs.LIST.withGenerics(requireType(entry));
-      return J.local(namedList, name, "new @T0<>()", TypeRefs.ARRAY_LIST);
-    }
-    return J.local(type, name, "null");
-  }
-
-  // Encode arm. Structured WKT: "if (v.field() != null) Wkt.writeXxx(out, n, v.field());", so a
-  // present zero value (Instant.EPOCH) is written, as protobuf-java writes it. Wrapper WKT: "if
-  // (v.field() != null) Wkt.writeWrap(out, n, Wkt.Wrap.KIND, v.field());". Repeated: "for (var e :
-  // Wkt.method(e));".
-
-  static Element emitEncode(Field f, WellKnownType entry, String out, String v) {
-    if (entry.nodeType() != null) {
-      return dynamicEncode(f, entry, out, v);
-    }
-    TypeRef wktRef = TypeRefs.WKT;
-    int num = f.number();
-    RawExpr g = J.raw("@N0.@N1()", v, f.javaName());
-
-    if (f.label() == FieldLabel.REPEATED) {
-      if (entry.isStructured()) {
-        // for (var e : v.field()) Wkt.writeXxx(out, n, e); a default element is still written
-        return J.forEachVar("e", "@E0", g)
-            .body(
-                J.expr(
-                    "@T2.@N3(@N0, @L1, e)",
-                    out,
-                    num,
-                    wktRef,
-                    Objects.requireNonNull(entry.writeMethod())))
-            .build();
-      } else {
-        // for (var e : v.field()) Wkt.writeWrap(out, n, Wkt.Wrap.KIND, e);
-        return J.forEachVar("e", "@E0", g)
-            .body(
-                J.expr(
-                    "@T2.writeWrap(@N0, @L1, @T2.Wrap.@N3, e)", out, num, wktRef, wrapKind(entry)))
-            .build();
-      }
-    } else if (entry.isStructured()) {
-      // if (v.field() != null) Wkt.writeXxx(out, n, v.field());
-      return J.ifThen("@E0 != null", g)
-          .body(
-              J.expr(
-                  "@T2.@N3(@N0, @L1, @E4)",
-                  out,
-                  num,
-                  wktRef,
-                  Objects.requireNonNull(entry.writeMethod()),
-                  g))
-          .build();
-    } else {
-      // if (v.field() != null) Wkt.writeWrap(out, n, Wkt.Wrap.KIND, v.field());
-      return J.ifThen("@E0 != null", g)
-          .body(
-              J.expr(
-                  "@T2.writeWrap(@N0, @L1, @T2.Wrap.@N3, @E4)",
-                  out,
-                  num,
-                  wktRef,
-                  wrapKind(entry),
-                  g))
-          .build();
-    }
-  }
-
-  // Decode case, e.g. "case N -> field = Wkt.parseName(in.readByteArray());" or
-  // "case N -> field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());".
-  static Case emitDecodeCase(Field f, WellKnownType entry, String in) {
-    if (entry.nodeType() != null) {
-      return dynamicDecodeCase(f, entry, in);
-    }
-    int num = f.number();
-    String name = CodecTraits.local(f.javaName());
-    RawExpr read = J.raw("@N0.readByteArray()", in);
-    TypeRef wktRef = TypeRefs.WKT;
-
-    Element assignment;
-    if (f.label() == FieldLabel.REPEATED) {
-      if (entry.isStructured()) {
-        // field.add(Wkt.parseName(in.readByteArray()));
-        assignment =
-            J.expr(
-                "@N0.add(@T1.@N2(@E3))",
-                name,
-                wktRef,
-                Objects.requireNonNull(entry.parseMethod()),
-                read);
-      } else {
-        TypeRef castRef = requireType(entry);
-        // field.add((Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray()));
-        assignment =
-            J.expr(
-                "@N0.add((@T3) @T1.parse(@T1.Wrap.@N4, @E2))",
-                name,
-                wktRef,
-                read,
-                castRef,
-                wrapKind(entry));
-      }
-    } else if (entry.isStructured()) {
-      // field = Wkt.parseName(in.readByteArray());
-      assignment =
-          J.expr(
-              "@N0 = @T1.@N2(@E3)",
-              name,
-              wktRef,
-              Objects.requireNonNull(entry.parseMethod()),
-              read);
-    } else {
-      TypeRef castRef = requireType(entry);
-      // field = (Short) Wkt.parse(Wkt.Wrap.KIND, in.readByteArray());
-      assignment =
-          J.expr(
-              "@N0 = (@T3) @T1.parse(@T1.Wrap.@N4, @E2)",
-              name,
-              wktRef,
-              read,
-              castRef,
-              wrapKind(entry));
-    }
-    return J.caseArm(String.valueOf(num), assignment);
-  }
-
-  // --- dynamic WKT (Jackson node) arms ---
-  // The component is the WKT's Jackson node type; the wire arm round-trips through the
-  // :recordbuf-json DynamicWkt facade, which the generated codec references directly.
-
-  static Element dynamicLocalInit(Field f, WellKnownType entry) {
-    TypeRef type = Objects.requireNonNull(entry.nodeType(), "dynamic WKT has no node type");
-    String name = CodecTraits.local(f.javaName());
-    if (f.label() == FieldLabel.REPEATED) {
-      TypeRef namedList = TypeRefs.LIST.withGenerics(type);
-      return J.local(namedList, name, "new @T0<>()", TypeRefs.ARRAY_LIST);
-    }
-    return J.local(type, name, "null");
-  }
-
-  static Element dynamicEncode(Field f, WellKnownType entry, String out, String v) {
-    int num = f.number();
-    RawExpr g = J.raw("@N0.@N1()", v, f.javaName());
-    if (f.label() == FieldLabel.REPEATED) {
-      return J.forEachVar("e", "@E0", g)
-          .body(
-              J.expr(
-                  "@T2.writeNested(@N0, @L1, @S3, e, sizes)",
-                  out,
-                  num,
-                  TypeRefs.DYNAMIC_WKT,
-                  entry.fqn()))
-          .build();
-    }
-    return J.ifThen("@E0 != null", g)
-        .body(
-            J.expr(
-                "@T2.writeNested(@N0, @L1, @S3, @E4, sizes)",
-                out,
-                num,
-                TypeRefs.DYNAMIC_WKT,
-                entry.fqn(),
-                g))
-        .build();
-  }
-
-  static Case dynamicDecodeCase(Field f, WellKnownType entry, String in) {
-    // valueDecoded() returns the node cast to the component's concrete type where it is narrower
-    // than JsonNode (Struct -> ObjectNode, ListValue -> ArrayNode).
-    RawExpr decoded = valueDecoded(entry, J.raw("@N0.readByteArray()", in));
-    Element assignment =
-        f.label() == FieldLabel.REPEATED
-            ? J.expr("@N0.add(@E1)", CodecTraits.local(f.javaName()), decoded)
-            : J.expr("@N0 = @E1", CodecTraits.local(f.javaName()), decoded);
-    return J.caseArm(String.valueOf(f.number()), assignment);
+  /**
+   * What the codec does with each value of {@code f}: every element of a repeated field, a default
+   * one included, or the value of a singular field that is present.
+   */
+  private static Element forEachValue(Field f, RawExpr getter, Function<RawExpr, Element> body) {
+    return f.isRepeated()
+        ? J.forEachVar("e", "@E0", getter).body(body.apply(J.raw("e"))).build()
+        : J.ifThen("@E0 != null", getter).body(body.apply(getter)).build();
   }
 
   /** Size expression for a WKT value (returns {@code int} directly, no allocation). */
@@ -342,80 +174,6 @@ final class WktCodec implements FieldCodec {
         TypeRefs.WKT,
         wrapKind(entry),
         bytes);
-  }
-
-  /** Size computation for a WKT field: mirrors {@link #emitEncode}. */
-  private static Element sizeWktEncode(Field f, WellKnownType entry) {
-    int num = f.number();
-    RawExpr getter = CodecTraits.accessor(f.javaName());
-    if (entry.nodeType() != null) {
-      // Sized from the node, recording the nested lengths the encode arm reads back.
-      if (f.label() == FieldLabel.REPEATED) {
-        return J.forEachVar("e", "@E0", getter)
-            .body(
-                J.expr(
-                    "size += @T2.lenDelimSize(@L0, @E1)",
-                    num,
-                    valueSize(entry, J.raw("e")),
-                    TypeRefs.WIRE))
-            .build();
-      }
-      return J.ifThen("@E0 != null", getter)
-          .body(
-              J.expr(
-                  "size += @T2.lenDelimSize(@L0, @E1)",
-                  num,
-                  valueSize(entry, getter),
-                  TypeRefs.WIRE))
-          .build();
-    }
-    String methodName = entry.sizeMethod();
-    if (f.label() == FieldLabel.REPEATED) {
-      if (entry.isStructured()) {
-        return J.forEachVar("e", "@E0", getter)
-            .body(
-                J.expr(
-                    "size += @T3.lenDelimSize(@L0, @T1.@N2(e))",
-                    num,
-                    TypeRefs.WKT,
-                    Objects.requireNonNull(methodName),
-                    TypeRefs.WIRE))
-            .build();
-      }
-      String kind = wrapKind(entry);
-      return J.forEachVar("e", "@E0", getter)
-          .body(
-              J.expr(
-                  "size += @T3.lenDelimSize(@L0, @T1.wrapSize(@T1.Wrap.@N2, e))",
-                  num,
-                  TypeRefs.WKT,
-                  kind,
-                  TypeRefs.WIRE))
-          .build();
-    }
-    if (entry.isStructured()) {
-      return J.ifThen("@E0 != null", getter)
-          .body(
-              J.expr(
-                  "size += @T4.lenDelimSize(@L0, @T1.@N2(@E3))",
-                  num,
-                  TypeRefs.WKT,
-                  Objects.requireNonNull(methodName),
-                  getter,
-                  TypeRefs.WIRE))
-          .build();
-    }
-    String kind = wrapKind(entry);
-    return J.ifThen("@E0 != null", getter)
-        .body(
-            J.expr(
-                "size += @T4.lenDelimSize(@L0, @T1.wrapSize(@T1.Wrap.@N2, @E3))",
-                num,
-                TypeRefs.WKT,
-                kind,
-                getter,
-                TypeRefs.WIRE))
-        .build();
   }
 
   private static TypeRef requireType(WellKnownType entry) {

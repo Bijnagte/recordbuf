@@ -8,6 +8,7 @@ import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.Switch;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.core.OneofCase;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Oneof;
@@ -586,10 +587,7 @@ final class FieldCoders {
             rides
                 ? ValueCoders.ofRider(member, ctx.registry())
                 : ValueCoders.of(member, member.type(), ctx.registry(), false);
-        TypeRef caseType =
-            oneof.isIdentity(member)
-                ? member.type()
-                : oneof.iface().sub(Oneof.valueRecordName(member));
+        TypeRef caseType = OneofCase.type(oneof, member);
         members.add(new Member(member, leaf, rides, caseType, oneof.isIdentity(member)));
       }
       this.anyRider = rider;

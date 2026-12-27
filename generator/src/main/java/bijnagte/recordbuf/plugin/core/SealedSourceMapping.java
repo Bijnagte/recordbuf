@@ -83,18 +83,6 @@ final class SealedSourceMapping {
     }
   }
 
-  /** The type of the value that {@code oneof} has when {@code member} is set. */
-  private static TypeRef caseType(Oneof oneof, Field member) {
-    return oneof.isIdentity(member)
-        ? member.type()
-        : oneof.iface().sub(Oneof.valueRecordName(member));
-  }
-
-  /** The value of {@code oneof} that holds {@code value} for {@code member}. */
-  private static RawExpr caseOf(Oneof oneof, Field member, RawExpr value) {
-    return oneof.isIdentity(member) ? value : J.raw("new @T0(@E1)", caseType(oneof, member), value);
-  }
-
   // --- the types ---
 
   /**
@@ -243,9 +231,10 @@ final class SealedSourceMapping {
                 J.commaList(arguments(m, sealing, variant, whole, null))));
         continue;
       }
-      TypeRef chosen = variant.viaType() == null ? caseType(oneof, member) : variant.viaType();
+      TypeRef chosen =
+          variant.viaType() == null ? OneofCase.type(oneof, member) : variant.viaType();
       RawExpr value =
-          J.raw(variant.viaType() != null || oneof.isIdentity(member) ? "v$" : "v$.value()");
+          variant.viaType() != null ? J.raw("v$") : OneofCase.value(oneof, member, J.raw("v$"));
       out.body(
           J.ifThen("@N0 instanceof @T1 v$", chooser, chosen)
               .body(
@@ -454,7 +443,7 @@ final class SealedSourceMapping {
         .body(
             member == null
                 ? J.ret("null")
-                : J.ret("@E0", caseOf(oneof, member, J.raw("@N0", variant.accessor()))))
+                : J.ret("@E0", OneofCase.of(oneof, member, J.raw("@N0", variant.accessor()))))
         .build();
   }
 
@@ -523,7 +512,7 @@ final class SealedSourceMapping {
           J.expr(
               "super.@N0(@E1)",
               kind,
-              caseOf(
+              OneofCase.of(
                   oneof,
                   Objects.requireNonNull(member),
                   J.raw("@T0.builder().build()", message.type()))));
@@ -536,7 +525,7 @@ final class SealedSourceMapping {
     } else if (member != null) {
       RawExpr empty = RecordSourceMapping.zero(member);
       if (empty != null) {
-        fresh.body(J.expr("super.@N0(@E1)", kind, caseOf(oneof, member, empty)));
+        fresh.body(J.expr("super.@N0(@E1)", kind, OneofCase.of(oneof, member, empty)));
       }
     }
     out.field(J.field(TypeRef.Primitive.BOOLEAN, changed(variant)).private_().build());
@@ -614,13 +603,12 @@ final class SealedSourceMapping {
       Field member = Objects.requireNonNull(variant.member());
       out.body(
           J.expr(
-              oneof.isIdentity(member)
-                  ? "this.@N0 = @N1 != null && @N1.@N2() instanceof @T3 v$ ? v$ : null"
-                  : "this.@N0 = @N1 != null && @N1.@N2() instanceof @T3 v$ ? v$.value() : null",
+              "this.@N0 = @N1 != null && @N1.@N2() instanceof @T3 v$ ? @E4 : null",
               variant.accessor(),
               param.name(),
               oneof.componentName(),
-              caseType(oneof, member)),
+              OneofCase.type(oneof, member),
+              OneofCase.value(oneof, member, J.raw("v$"))),
           J.expr("this.@N0 = null", variant.accessor() + "Builder"));
     }
     return out.body(J.ret("this")).build();
@@ -637,7 +625,7 @@ final class SealedSourceMapping {
                 J.expr(
                     "super.@N0(@E1)",
                     oneof.componentName(),
-                    caseOf(oneof, member, J.raw("@N0", name))));
+                    OneofCase.of(oneof, member, J.raw("@N0", name))));
     if (hasFields(variant)) {
       out.body(J.expr("this.@N0 = @N0", name), J.expr("this.@N0 = null", name + "Builder"));
     }
@@ -700,7 +688,7 @@ final class SealedSourceMapping {
                   J.expr(
                       "super.@N0(@E1)",
                       oneof.componentName(),
-                      caseOf(oneof, member, J.raw("@N0.build()", sub))))
+                      OneofCase.of(oneof, member, J.raw("@N0.build()", sub))))
               .build());
     }
     return out.body(

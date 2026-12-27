@@ -12,6 +12,7 @@ import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.core.GeneratedDocs;
 import bijnagte.recordbuf.plugin.core.GeneratedFiles;
+import bijnagte.recordbuf.plugin.core.OneofCase;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.Message;
@@ -602,13 +603,10 @@ public final class AvroConverterSourceMapping {
       TypeRef refConverter = record.converter();
       b.elseIf(
           J.raw("@E0 instanceof @T1 m", getter, memberAvro),
-          oneof.isIdentity(member)
-              ? J.expr("@N0(@T1.toRecord(m))", var, refConverter)
-              : J.expr(
-                  "@N0(new @T1(@T2.toRecord(m)))",
-                  var,
-                  memberValueRef(oneof, member),
-                  refConverter));
+          J.expr(
+              "@N0(@E1)",
+              var,
+              OneofCase.of(oneof, member, J.raw("@T0.toRecord(m)", refConverter))));
     }
     if (hasScalar) {
       boolean onlyWrapper =
@@ -658,9 +656,7 @@ public final class AvroConverterSourceMapping {
   private static Element memberValueToRecordBody(
       Oneof oneof, Field member, String var, String local, AvroRegistry registry) {
     RawExpr value = fromWrapperValue(member, J.raw("@N0.getValue()", local), registry);
-    return oneof.isIdentity(member)
-        ? J.expr("@N0(@E1)", var, value)
-        : J.expr("@N0(new @T1(@E2))", var, memberValueRef(oneof, member), value);
+    return J.expr("@N0(@E1)", var, OneofCase.of(oneof, member, value));
   }
 
   /**
@@ -836,14 +832,6 @@ public final class AvroConverterSourceMapping {
   /** A WKT named record the Avro bridge generates (its {@code Duration} / {@code Empty}). */
   private static TypeRef avroWktRecord(String name) {
     return TypeRef.named(AvroSchemaGenerator.WKT_NAMED_NAMESPACE, name);
-  }
-
-  private static TypeRef memberValueRef(Oneof oneof, Field member) {
-    // Matches the record generator's naming: the sealed interface plus the capitalized member
-    // name and "Value" (e.g. Compat.Choice.NameValue) -- never the oneof name prefixed.
-    return oneof.isIdentity(member)
-        ? member.type()
-        : oneof.iface().sub(Oneof.valueRecordName(member));
   }
 
   private static TypeRef scalarWrapperType(ProtoScalar proto) {
@@ -1191,17 +1179,19 @@ public final class AvroConverterSourceMapping {
     RawExpr accessor = call(member(record, oneof.componentName()));
     If.Builder b = J.ifThen("@E0 == null", accessor).body(J.expr("@N0(null)", setter));
     for (Field member : oneof.members()) {
-      TypeRef valueRec = memberValueRef(oneof, member);
+      TypeRef valueRec = OneofCase.type(oneof, member);
       if (!AvroSchemaGenerator.ridesValueWrapper(member, oneof, registry)) {
         TypeRef refConverter = memberRecord(member, registry).converter();
         b.elseIf(
             J.raw("@E0 instanceof @T1 w", accessor, valueRec),
-            oneof.isIdentity(member)
-                ? J.expr("@N0(@T1.fromRecord(w))", setter, refConverter)
-                : J.expr("@N0(@T1.fromRecord(w.value()))", setter, refConverter));
+            J.expr(
+                "@N0(@T1.fromRecord(@E2))",
+                setter,
+                refConverter,
+                OneofCase.value(oneof, member, J.raw("w"))));
       } else {
         // a wrapper-riding member: the shared {tag, value} wrapper, the value in its Avro form.
-        RawExpr bound = oneof.isIdentity(member) ? J.raw("w") : J.raw("w.value()");
+        RawExpr bound = OneofCase.value(oneof, member, J.raw("w"));
         RawExpr wrapperValue = toWrapperValue(member, bound, registry);
         // A member whose Avro form ignores the value (Empty) binds no pattern variable.
         RawExpr test =

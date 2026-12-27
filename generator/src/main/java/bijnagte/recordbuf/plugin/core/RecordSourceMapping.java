@@ -62,75 +62,13 @@ public final class RecordSourceMapping {
   private RecordSourceMapping() {}
 
   /**
-   * Map a proto {@link Message} model into a source-AST {@link RecordSpec} for the record shell,
-   * with no Jackson JSON surface (the default: a file without {@code recordbuf.jackson}).
-   */
-  public static RecordSpec toSource(Message m, String pkg) {
-    return toSource(m, pkg, false);
-  }
-
-  /**
-   * Map a proto {@link Message} model into a source-AST {@link RecordSpec} for the record shell.
-   *
-   * @param jackson when {@code true} (a file with {@code recordbuf.jackson = true}) every component
-   *     carries an explicit {@code @JsonProperty} (its resolved JSON name — the proto3 camelCase
-   *     mapping, or the {@code recordbuf.json_name} override); when {@code false} no Jackson
-   *     annotation is emitted.
-   */
-  public static RecordSpec toSource(Message m, String pkg, boolean jackson) {
-    TypeRef.Named recordRef = m.type();
-    RecordSpec.Builder result =
-        J.record(m.type())
-            .public_()
-            .javadoc(
-                GeneratedDocs.type(
-                    m.comment(), J.doc("Record for the @S0 proto message.", m.name())));
-    if (m.deprecated()) {
-      result.deprecated();
-    }
-    // Re-parsed from the FQN, as before: a nested interface then resolves by its qualified name.
-    m.interfaces().forEach(i -> result.implement(TypeRef.of(i.fqn())));
-    result.annotations(javaAnnotations(m.javaAnnotations()));
-
-    // 1. The components, one per proto field in declaration order. Each is built from its type
-    // and name; the other settings keep their defaults.
-    for (Field f : m.fields()) {
-      var comp = J.component(componentType(f), f.javaName());
-      if (f.deprecated()) {
-        comp.deprecated();
-      }
-      jacksonAnnotation(comp, f, jackson, false);
-      JacksonLeafSurface.runtimeValueAnnotations(f, jackson).forEach(comp::annotation);
-      constraintAnnotations(f).forEach(comp::annotation);
-      if (isNullableComponent(f)) {
-        comp.annotation(Annotation.NULLABLE);
-      }
-      comp.annotations(javaAnnotations(f.javaAnnotations()));
-      result.component(comp.build());
-    }
-    // Nested enums, each with its full core and BY_NUMBER reverse-lookup cluster.
-    for (Enum e : m.nestedEnums()) {
-      result.nested(EnumSourceMapping.toSource(e, pkg, jackson, false));
-    }
-    // Oneof groups: each contributes one @Nullable record component and one nested sealed
-    // interface (the per-member value records live inside it).
-    for (Oneof oneof : m.oneofs()) {
-      OneofEmission oe = emitOneof(oneof, recordRef, false, false, m.carrierAnnotations());
-      result.component(oe.component());
-      result.nested(oe.iface());
-    }
-
-    return result.build();
-  }
-
-  /**
    * Map a message to its source-AST form (record shell + nested {@code Codec}), with the Jackson
-   * surface switch: see {@link #toSource(Message, String, boolean)} for the annotation surface.
-   * When {@code jackson} the record additionally carries the {@code jsonExtras} component (the
-   * any-getter/any-setter retention pair) and a compact constructor normalizing it and the carrier.
-   * The extras are JSON-only: the codec neither writes them to the wire nor reads them from it. The
-   * codec (static encode and decode methods) is appended as a nested {@link Type} to the record's
-   * nested list, so the rendered source contains both the record shell and its codec.
+   * surface switch. When {@code jackson} the record additionally carries the {@code jsonExtras}
+   * component (the any-getter/any-setter retention pair) and a compact constructor normalizing it
+   * and the carrier. The extras are JSON-only: the codec neither writes them to the wire nor reads
+   * them from it. The codec (static encode and decode methods) is appended as a nested {@link Type}
+   * to the record's nested list, so the rendered source contains both the record shell and its
+   * codec.
    *
    * @param sourceName the {@code .proto} file name the message comes from (named by the Javadoc of
    *     the nested {@code Interop})
@@ -356,9 +294,9 @@ public final class RecordSourceMapping {
                 .returns(recordRef.sub("Builder"))
                 .body(J.ret("new @N0.Builder(this)", m.type().shortName()))
                 .build());
-    DeclaredDefaults.accessors(m, recordRef).forEach(result::method);
+    DeclaredDefaults.accessors(m).forEach(result::method);
     Unrecognized.accessors(m, jackson).forEach(result::method);
-    result.method(Unrecognized.collect(m, recordRef, jackson));
+    result.method(Unrecognized.collect(m, jackson));
     boolean inline = !InlineJson.oneofs(m, jackson, micronautSerde).isEmpty();
     result.method(Unrecognized.rewrite(m, recordRef, jackson, inline));
     if (withCodec) {
@@ -1091,7 +1029,6 @@ public final class RecordSourceMapping {
       JacksonLeafSurface.FlatOneofJson json =
           JacksonLeafSurface.flatOneofJson(
               oneof,
-              recordRef,
               recordRef,
               SealedSourceMapping.read(m, oneof.componentName()),
               micronautSerde || !oneof.identityMembers().isEmpty(),

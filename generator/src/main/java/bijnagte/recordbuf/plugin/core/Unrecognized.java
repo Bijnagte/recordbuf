@@ -116,7 +116,7 @@ final class Unrecognized {
    * The record's {@code collectUnknowns}: it reports each enum field and oneof through its
    * accessor, hands each message field on, whose record reports its own, and then the carriers.
    */
-  static Method collect(Message m, TypeRef.Named recordRef, boolean jackson) {
+  static Method collect(Message m, boolean jackson) {
     Set<String> taken = DerivedNames.members(m);
     Method.Builder method =
         J.method("collectUnknowns")
@@ -177,13 +177,12 @@ final class Unrecognized {
               J.ifThen(
                       "@E0 instanceof @T1 m$",
                       SealedSourceMapping.read(m, o.componentName()),
-                      JacksonLeafSurface.caseRef(recordRef, o, f))
+                      OneofCase.type(o, f))
                   .body(
                       J.expr(
-                          o.isIdentity(f)
-                              ? "found.message(@S0, m$)"
-                              : "found.message(@S0, m$.value())",
-                          f.javaName()))
+                          "found.message(@S0, @E1)",
+                          f.javaName(),
+                          OneofCase.value(o, f, J.raw("m$"))))
                   .build());
         }
       }
@@ -248,19 +247,15 @@ final class Unrecognized {
       }
       for (Field f : o.members()) {
         if (f.shape() instanceof FieldShape.Message) {
-          TypeRef caseRef = JacksonLeafSurface.caseRef(recordRef, o, f);
+
           changed =
-              o.isIdentity(f)
-                  ? J.raw(
-                      "@E0 instanceof @T1 m$ ? rewriter.message(m$) : @E2",
-                      current,
-                      caseRef,
-                      changed)
-                  : J.raw(
-                      "@E0 instanceof @T1 m$ ? new @T1(rewriter.message(m$.value())) : @E2",
-                      current,
-                      caseRef,
-                      changed);
+              J.raw(
+                  "@E0 instanceof @T1 m$ ? @E2 : @E3",
+                  current,
+                  OneofCase.type(o, f),
+                  OneofCase.of(
+                      o, f, J.raw("rewriter.message(@E0)", OneofCase.value(o, f, J.raw("m$")))),
+                  changed);
           change = true;
         }
       }
