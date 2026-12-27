@@ -5,15 +5,16 @@ import bijnagte.recordbuf.plugin.model.Feature;
 import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FieldShape;
 import bijnagte.recordbuf.plugin.model.FileTable;
-import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.InputTypes;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.MessageUsage;
 import bijnagte.recordbuf.plugin.model.ProtoFile;
+import bijnagte.recordbuf.plugin.model.RecordMember;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -57,16 +58,7 @@ final class GraphQlViews {
 
   /** Whether {@code m} exposes a field: its own, a oneof or one of a view it flattens. */
   private static boolean hasLeaves(Message m) {
-    if (!m.oneofs().isEmpty()) {
-      return true;
-    }
-    for (Field f : m.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null || hasLeaves(flattened.view())) {
-        return true;
-      }
-    }
-    return false;
+    return RecordMember.of(m).stream().anyMatch(member -> !(member instanceof RecordMember.View));
   }
 
   /**
@@ -77,8 +69,8 @@ final class GraphQlViews {
    * and implements no interface for it. A view of an imported file without that option keeps its
    * interface: the view's module must generate its GraphQL schema.
    */
-  @Nullable String flattenedInterfaceName(Field f, FlattenedView flattened) {
-    String name = interfaceName(flattened.view());
+  @Nullable String flattenedInterfaceName(Field f, Message view) {
+    String name = interfaceName(view);
     String target = f.flattenTarget();
     String fileName = target == null ? null : table.fileNameOf(target);
     if (name == null || fileName == null || fileName.equals(file.fileName())) {
@@ -128,17 +120,11 @@ final class GraphQlViews {
 
   /** Adds the interface of each view {@code m} requires, transitively, to {@code out}. */
   private void addRequiredInterfaces(Message m, Set<String> out) {
-    for (Field f : m.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null || !flattened.required()) {
-        continue;
-      }
-      String name = flattenedInterfaceName(f, flattened);
-      if (name != null) {
-        out.add(name);
-      }
-      addRequiredInterfaces(flattened.view(), out);
-    }
+    RecordMember.of(m, RecordMember.View.class)
+        .filter(view -> !view.nullable())
+        .map(view -> flattenedInterfaceName(view.field(), view.view()))
+        .filter(Objects::nonNull)
+        .forEach(out::add);
   }
 
   /** The id view record {@code f} holds, per element; {@code null} for a scalar id. */
@@ -151,19 +137,8 @@ final class GraphQlViews {
    * composite's object type lists them. Relations has checked they are all singular scalars.
    */
   static List<String> keyLeaves(Message view) {
-    List<String> out = new ArrayList<>();
-    addKeyLeaves(view, out);
-    return List.copyOf(out);
-  }
-
-  private static void addKeyLeaves(Message view, List<String> out) {
-    for (Field f : view.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null) {
-        out.add(f.jsonName());
-      } else {
-        addKeyLeaves(flattened.view(), out);
-      }
-    }
+    return RecordMember.of(view, RecordMember.Leaf.class)
+        .map(leaf -> leaf.field().jsonName())
+        .toList();
   }
 }

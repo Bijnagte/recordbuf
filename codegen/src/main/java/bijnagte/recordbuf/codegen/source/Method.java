@@ -43,6 +43,18 @@ public record Method(
     return new Builder(name);
   }
 
+  /**
+   * A builder of a method like this one, for a copy in another type: it has everything but the
+   * modifiers, which depend on where the method goes, and has {@code annotations} for this one's.
+   */
+  public Builder copy(List<Annotation> annotations) {
+    Builder out =
+        named(name).javadoc(javadoc).annotations(annotations).returns(returnType).body(body);
+    out.params.addAll(params);
+    out.thrown.addAll(thrown);
+    return out;
+  }
+
   /** An accumulating, ergonomic {@link Method} builder. */
   public static final class Builder {
     private Javadoc javadoc = Javadoc.empty();

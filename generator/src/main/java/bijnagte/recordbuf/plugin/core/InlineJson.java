@@ -7,11 +7,11 @@ import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.RawExpr;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.model.Field;
-import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.InlineMembers;
 import bijnagte.recordbuf.plugin.model.JavaNames;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.RecordMember;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,15 +45,7 @@ final class InlineJson {
   }
 
   private static List<Oneof> allOneofs(Message m) {
-    List<Oneof> out = new ArrayList<>();
-    for (Field f : m.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened != null) {
-        out.addAll(allOneofs(flattened.view()));
-      }
-    }
-    out.addAll(m.oneofs());
-    return out;
+    return RecordMember.of(m, RecordMember.Choice.class).map(RecordMember.Choice::oneof).toList();
   }
 
   /** The constant that describes the members of {@code oneof} in the record {@code host}. */

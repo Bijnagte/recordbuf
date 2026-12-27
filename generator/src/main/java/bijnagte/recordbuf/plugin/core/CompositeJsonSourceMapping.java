@@ -39,41 +39,6 @@ final class CompositeJsonSourceMapping {
   private CompositeJsonSourceMapping() {}
 
   /**
-   * Adds the Java names (accessors, oneof members) and JSON properties of every view {@code m}
-   * flattens, transitively, so a discriminator method or property of the composite steps aside from
-   * them or fails on them.
-   */
-  static void addFlatNames(Message m, Set<String> javaNames, Set<String> jsonNames) {
-    for (Field f : m.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened != null) {
-        addNames(flattened.view(), javaNames, jsonNames);
-      }
-    }
-  }
-
-  /** Adds the names of {@code view}'s fields and oneofs, and of what it flattens. */
-  static void addNames(Message view, Set<String> javaNames, Set<String> jsonNames) {
-    for (Field f : view.fields()) {
-      javaNames.add(f.javaName());
-      FlattenedView flattened = f.flattened();
-      if (flattened == null) {
-        jsonNames.add(f.jsonName());
-      } else {
-        addNames(flattened.view(), javaNames, jsonNames);
-      }
-    }
-    for (Oneof oneof : view.oneofs()) {
-      javaNames.add(oneof.componentName());
-      jsonNames.add(oneof.jsonProperty());
-      for (Field member : oneof.members()) {
-        javaNames.add(member.javaName());
-        jsonNames.add(member.jsonName());
-      }
-    }
-  }
-
-  /**
    * The JSON creator's half of one flattened field: its parameters, the discriminator methods and
    * member getters of the view oneofs, the statements declaring and building the local named like
    * the field, and whether a statement passes a nullable parameter to a non-null builder setter.

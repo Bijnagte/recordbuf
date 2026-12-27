@@ -24,15 +24,21 @@ tags:
 
 ## How it is built
 
-`RecordSourceMapping.emit` makes the record that the message would have. `SealedSourceMapping.types` then splits it: the
+`RecordSourceMapping.emit` makes the record that the message would have, as `RecordParts`: the draft of the record, its
+components with the field of each, its builder and its JSON surface. `SealedSourceMapping.types` hands these out: the
 methods become default methods of the interface, the components become abstract accessors, and the nested types (codec,
 `Interop`, `Builder`, the oneof's interface) move over as they are. Each variant is a record with the same components, the
-member in place of the oneof.
+member in place of the oneof. When a variant needs another part, add it to `RecordParts`; do not look for it in the finished
+record.
 
 So what refers to the message does not change: `Pet.PetCodec`, `Pet.Kind`, `Pet.Builder`, `pet.kind()`.
 
 ## Rules for new generator code
 
+- **Ask `RecordMember.of(m)` what a record exposes**: its fields, the views it flattens with their members, and its oneofs,
+  each with the message that declares it and whether a nullable view is on the way. Do not write another walk over
+  `Field.flattened()` for it; the ones there were had come to disagree.
+- **Ask `OneofCase`** for the type of a oneof member that is set, for its value and for how to make one.
 - **Read a component through `SealedSourceMapping.read(m, name)`** in a method that goes on the message's type. A record
   reads its field, an interface has to call the accessor.
 - **Make a value through `SealedSourceMapping.construct(m, args)`.** It is `new Pet(...)` for a record, and for a sealed

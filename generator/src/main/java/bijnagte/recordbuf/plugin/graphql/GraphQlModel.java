@@ -510,7 +510,7 @@ final class GraphQlModel {
     for (Field f : m.fields()) {
       FlattenedView flattened = f.flattened();
       if (flattened != null) {
-        String viewName = views.flattenedInterfaceName(f, flattened);
+        String viewName = views.flattenedInterfaceName(f, flattened.view());
         DerivedTypes viewDerived =
             viewName == null ? derived : new DerivedTypes(views.objectNameOfView(f), false);
         addSlots(

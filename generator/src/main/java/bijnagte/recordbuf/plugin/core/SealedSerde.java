@@ -6,8 +6,8 @@ import bijnagte.recordbuf.codegen.source.Element;
 import bijnagte.recordbuf.codegen.source.J;
 import bijnagte.recordbuf.codegen.source.Method;
 import bijnagte.recordbuf.codegen.source.RawExpr;
-import bijnagte.recordbuf.codegen.source.RecordSpec;
 import bijnagte.recordbuf.codegen.source.TypeRef;
+import bijnagte.recordbuf.plugin.core.RecordParts.JsonSurface;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.ConstraintsBuilder;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -77,21 +77,17 @@ final class SealedSerde {
    * The methods of a variant's record with its JSON surface: {@code methods}, the getters of its
    * flat properties annotated, and its creator.
    *
-   * @param whole the record that {@code m} would have, whose methods the interface has
+   * @param parts the record that {@code m} would have, whose methods the interface has
    */
   static List<Method> withJson(
-      Message m, Sealing sealing, Variant variant, RecordSpec whole, List<Method> methods) {
+      Message m, Sealing sealing, Variant variant, RecordParts parts, List<Method> methods) {
     Message shape = shape(m, variant.type(), variant, sealing.oneof());
     List<Method> json = new ArrayList<>(ViewSourceMapping.viewMethods(shape, true, true));
-    Method creator = null;
-    for (Method method : RecordSourceMapping.jsonCreatorSurface(shape, true)) {
-      if (method.name().equals("fromJson")) {
-        creator = creator(m, sealing, variant, method);
-      } else {
-        json.add(method);
-      }
-    }
-    json.add(discriminator(sealing, variant, whole));
+    JsonSurface surface = RecordSourceMapping.jsonSurface(shape, true);
+    json.addAll(surface.getters());
+    List<Method> ofInterface = new ArrayList<>(parts.bare().methods());
+    ofInterface.addAll(Objects.requireNonNull(parts.json()).getters());
+    json.add(discriminator(sealing, variant, ofInterface));
 
     List<Method> out = new ArrayList<>(methods);
     for (Method getter : json) {
@@ -104,10 +100,10 @@ final class SealedSerde {
       if (own >= 0) {
         out.set(own, annotated(out.get(own), annotations));
       } else {
-        out.add(overriding(getter, whole));
+        out.add(overriding(getter, parts, ofInterface));
       }
     }
-    out.add(Objects.requireNonNull(creator));
+    out.add(creator(m, sealing, variant, surface.creator()));
     return out;
   }
 
@@ -125,42 +121,29 @@ final class SealedSerde {
         new ArrayList<>(
             method.annotations().stream().filter(a -> !SealedSourceMapping.isJson(a)).toList());
     all.addAll(annotations);
-    return copy(method, all);
+    return method.copy(all).public_().build();
   }
 
   /** {@code getter} with {@code @Override} exactly when the interface has the method. */
-  private static Method overriding(Method getter, RecordSpec whole) {
+  private static Method overriding(Method getter, RecordParts parts, List<Method> ofInterface) {
     List<Annotation> annotations = new ArrayList<>();
     boolean overrides =
-        whole.methods().stream().anyMatch(method -> method.name().equals(getter.name()))
-            || whole.components().stream().anyMatch(c -> c.name().equals(getter.name()));
+        ofInterface.stream().anyMatch(method -> method.name().equals(getter.name()))
+            || parts.slots().stream().anyMatch(slot -> slot.name().equals(getter.name()));
     if (overrides) {
       annotations.add(Annotation.OVERRIDE);
     }
     getter.annotations().stream()
         .filter(a -> !a.equals(Annotation.OVERRIDE))
         .forEach(annotations::add);
-    return copy(getter, annotations);
-  }
-
-  private static Method copy(Method method, List<Annotation> annotations) {
-    Method.Builder out =
-        J.method(method.name())
-            .public_()
-            .javadoc(method.javadoc())
-            .annotations(annotations)
-            .returns(method.returnType())
-            .body(method.body());
-    method.params().forEach(out::param);
-    method.thrown().forEach(out::thrown);
-    return out.build();
+    return getter.copy(annotations).public_().build();
   }
 
   /** The getter of the discriminator, which the interface has without its JSON name. */
-  private static Method discriminator(Sealing sealing, Variant variant, RecordSpec whole) {
+  private static Method discriminator(Sealing sealing, Variant variant, List<Method> ofInterface) {
     Annotation property = JacksonLeafSurface.jsonProperty(sealing.oneof().jsonProperty());
     String name =
-        whole.methods().stream()
+        ofInterface.stream()
             .filter(method ->
                 method.annotations().contains(property)
                     && method.returnType().equals(TypeRef.STRING))
