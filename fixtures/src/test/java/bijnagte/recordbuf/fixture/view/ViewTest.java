@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
-import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.golden.format.JacksonFormat;
 import bijnagte.recordbuf.fixture.golden.format.Proto3JsonFormat;
 import bijnagte.recordbuf.fixture.view.rec.Gadget;
@@ -24,10 +22,7 @@ import jakarta.validation.ConstraintViolationException;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,13 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class ViewTest {
 
-  private static final ViewCases SOURCE = new ViewCases();
   private static final JsonMapper JSON = new JsonMapper();
-
-  @TestFactory
-  Stream<DynamicNode> viewCases_matchTheirGoldensForwardAndReverse() {
-    return GoldenMatrix.of(GoldenStore.classpath(), SOURCE.formats()).tests(SOURCE.cases());
-  }
 
   private static bijnagte.recordbuf.fixture.view.Item.Builder referenceItem() {
     return bijnagte.recordbuf.fixture.view.Item.newBuilder()

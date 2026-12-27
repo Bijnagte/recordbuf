@@ -3,13 +3,8 @@ package bijnagte.recordbuf.fixture.jackson;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
-import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.jackson.full.rec.Knobs;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,13 +18,6 @@ class JacksonKnobsTest {
 
   private static final JsonMapper M = new JsonMapper();
 
-  private static final JacksonKnobsCases SOURCE = new JacksonKnobsCases();
-
-  /** The renamed field is under its override and every field is on every surface. */
-  @TestFactory
-  Stream<DynamicNode> knobsCase_matchesItsGoldenAndRoundTrips() {
-    return GoldenMatrix.of(GoldenStore.classpath(), SOURCE.formats()).tests(SOURCE.cases());
-  }
 
   @Test
   void jsonName_replacesTheCamelCaseName() {

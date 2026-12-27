@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.fixture.inline;
 
 import bijnagte.recordbuf.fixture.golden.GoldenCase;
+import bijnagte.recordbuf.fixture.golden.GoldenFormat;
 import bijnagte.recordbuf.fixture.identityfar.rec.Far;
 import bijnagte.recordbuf.fixture.inline.rec.Blob;
 import bijnagte.recordbuf.fixture.inline.rec.Names;
@@ -43,6 +44,12 @@ public final class InlineOneofCases extends JacksonGoldenCases {
 
   /** The golden family directory of every case here. */
   public static final String FAMILY = "inline";
+
+  /** The option changes JSON only. */
+  @Override
+  public List<GoldenFormat> formats() {
+    return List.of(jackson);
+  }
 
   @Override
   public List<GoldenCase> cases() {

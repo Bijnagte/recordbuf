@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import bijnagte.recordbuf.fixture.golden.GoldenMatrix;
-import bijnagte.recordbuf.fixture.golden.GoldenStore;
 import bijnagte.recordbuf.fixture.javatype.rec.FormatFields;
 import bijnagte.recordbuf.fixture.javatype.rec.FormatFields.FormatFieldsCodec;
 import bijnagte.recordbuf.fixture.javatype.rec.MapFormatFields;
@@ -24,10 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.function.Executable;
 
 /**
@@ -38,14 +33,6 @@ import org.junit.jupiter.api.function.Executable;
  */
 class FormatFieldTest {
 
-  private static final FormatCases CASES = new FormatCases();
-
-  // Every case is checked forward and reverse in each format it applies to; this is what
-  // covers the family's avro / Interop / Jackson rec output.
-  @TestFactory
-  Stream<DynamicNode> formatCases_matchTheirGoldensForwardAndReverse() {
-    return GoldenMatrix.of(GoldenStore.classpath(), CASES.formats()).tests(CASES.cases());
-  }
 
   @Test
   void components_are_the_java_types_named_by_the_options() throws IOException {

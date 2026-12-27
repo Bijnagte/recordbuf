@@ -1,5 +1,4 @@
 import java.io.File
-import java.math.BigDecimal
 import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.register
@@ -74,10 +73,7 @@ sourceSets {
                 "bijnagte/recordbuf/fixture/validation/ProtocolErrorTest.java",
                 "bijnagte/recordbuf/fixture/validation/WireTypeMismatchTest.java",
                 "bijnagte/recordbuf/fixture/validation/WireViolationTest.java",
-                "bijnagte/recordbuf/fixture/combined/CompatInteropTest.java",
-                "bijnagte/recordbuf/fixture/combined/UnknownFieldRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/doccomments/DocCommentsDoclintTest.java",
-                "bijnagte/recordbuf/fixture/mapvalues/MapValuesEntryTest.java",
                 "bijnagte/recordbuf/fixture/validation/ConstrainedRecordRoundTripTest.java",
                 "bijnagte/recordbuf/fixture/view/ViewStructureTest.java",
                 "bijnagte/recordbuf/fixture/view/ViewTest.java",
@@ -531,82 +527,11 @@ tasks.named<Test>("test") {
     )
 }
 
-// Coverage gate for this module alone: the runtime/json/avro/graphql/grpc module classes plus
-// this module's generated .rec output, measured from this module's test run only (the generator
-// and codegen have their own gates). Measured 2026-12-20: LINE 18363/22778 = 0.8062,
-// BRANCH 6918/9239 = 0.7488. Minimums are locked just below those, with a small margin;
-// do not lower them without re-measuring.
-jacoco {
-    toolVersion = libs.versions.jacoco.get()
-}
-
-val coveredModules =
-    listOf(":recordbuf-runtime", ":recordbuf-json", ":recordbuf-avro", ":recordbuf-graphql", ":recordbuf-grpc")
-val generatedMainJavaDir = layout.buildDirectory.dir("generated/sources/recordbuf/main/java")
-val coveredClassDirectories =
-    files(
-        coveredModules.map { project(it).layout.buildDirectory.dir("classes/java/main") },
-        files(sourceSets["main"].output.classesDirs)
-            .asFileTree
-            .matching {
-                include("**/rec/**")
-                include { element: FileTreeElement ->
-                    if (element.isDirectory || !element.name.endsWith(".class")) {
-                        return@include false
-                    }
-                    val outer =
-                        element.relativePath.pathString
-                            .replace(Regex("\\.class$"), "")
-                            .replace(Regex("\\$.*"), "")
-                    File(generatedMainJavaDir.get().asFile, "$outer.java").exists()
-                }
-                exclude("**/protobuf_test_messages/**")
-            },
-    )
-
-tasks.named<JacocoReport>("jacocoTestReport") {
-    dependsOn(tasks.named("test"))
-    executionData(tasks.named<Test>("test").get())
-    classDirectories.setFrom(coveredClassDirectories)
-    sourceDirectories.setFrom(
-        coveredModules.map { project(it).layout.projectDirectory.dir("src/main/java") },
-        layout.buildDirectory.dir("generated/sources/recordbuf/main/java"),
-    )
-    reports {
-        xml.required.set(true)
-        html.required.set(true)
-    }
-}
-
-// Measured 2026-12-21 after the proto_mode=native switch: the native module generates no
-// record codec, so the codec-only tests run in direct/both and the Interop path covers less
-// Re-measured 2026-12-21 after the U4/U5 retirements: LINE 0.6641, BRANCH 0.5453.
-// Locked just below the measured levels with a margin, per the fixture-split
-// precedent (each module's gate is measured from its own tests).
-tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
-    dependsOn(tasks.named("test"))
-    executionData(tasks.named<Test>("test").get())
-    classDirectories.setFrom(coveredClassDirectories)
-    violationRules {
-        rule {
-            element = "BUNDLE"
-            limit {
-                counter = "LINE"
-                value = "COVEREDRATIO"
-                minimum = BigDecimal("0.65")
-            }
-            limit {
-                counter = "BRANCH"
-                value = "COVEREDRATIO"
-                minimum = BigDecimal("0.53")
-            }
-        }
-    }
-}
-
-tasks.named("check") { dependsOn(tasks.named("jacocoTestCoverageVerification")) }
-
-tasks.named("test") { finalizedBy(tasks.named("jacocoTestReport")) }
+// Coverage: see fixtures/coverage.gradle.kts. The minimums are just below what was
+// measured on 2026-12-26; do not lower them.
+extra["libraryCoverage"] = mapOf("LINE" to "0.71", "BRANCH" to "0.59")
+extra["generatedCoverage"] = mapOf("LINE" to "0.68", "BRANCH" to "0.60")
+apply(from = "../fixtures/coverage.gradle.kts")
 
 // U10 (2026-11-23-001, KTD6): seed golden files that do not exist yet, from each format's
 // independent source, into the SOURCE tree (not build/). Write-missing-only: it never overwrites a
