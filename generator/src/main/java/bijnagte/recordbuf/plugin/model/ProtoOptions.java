@@ -158,7 +158,7 @@ public final class ProtoOptions {
     }
     SealedOptions option = o.getExtension(RecordbufOptions.sealed);
     Map<String, String> names = new LinkedHashMap<>();
-    option.getNameList().forEach(name -> names.put(name.getMember(), name.getName()));
+    option.getVariantList().forEach(v -> names.put(v.getMember(), v.getName()));
     return new SealedDeclaration(
         option.getOneof(), option.hasOtherName() ? option.getOtherName() : null, names);
   }

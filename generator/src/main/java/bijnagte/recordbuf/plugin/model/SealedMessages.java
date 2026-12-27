@@ -361,7 +361,7 @@ public final class SealedMessages {
               + other
               + " has that name; set another with "
               + OPTION
-              + " = {name: {member: \"...\", name: \"...\"}} or other_name");
+              + " = {variant: {member: \"...\", name: \"...\"}} or other_name");
     }
   }
 

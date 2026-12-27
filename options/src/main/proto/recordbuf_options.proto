@@ -311,9 +311,9 @@ message SealedOptions {
     // The name of the record for no known member. Default: Other<Message>.
     optional string other_name = 2;
     // Names for the records of members. Default: <Member><Message>.
-    repeated SealedName name = 3;
+    repeated SealedVariant variant = 3;
 }
-message SealedName {
+message SealedVariant {
     // The member, by its name in the .proto.
     optional string member = 1;
     // The simple name of its record.
