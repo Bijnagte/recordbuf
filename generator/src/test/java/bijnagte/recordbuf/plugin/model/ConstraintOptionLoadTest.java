@@ -36,6 +36,7 @@ class ConstraintOptionLoadTest {
   private static final int NOT_NULL = 1;
   private static final int NOT_BLANK = 2;
   private static final int NOT_EMPTY = 3;
+  private static final int UNIQUE_ITEMS = 16;
   private static final int SIZE = 4;
   private static final int MIN = 5;
   private static final int MAX = 6;
@@ -343,6 +344,22 @@ class ConstraintOptionLoadTest {
     assertNotNull(c);
     assertTrue(c.notEmpty());
     assertEquals(3, c.sizeMax());
+  }
+
+  @Test
+  void uniqueItemsLoadsOnARepeatedFieldOnly() {
+    UnknownFieldSet.Builder unique = flag(constraints(), UNIQUE_ITEMS);
+
+    assertTrue(
+        constraintsOf(loaded(constrained(Type.TYPE_STRING, Label.LABEL_REPEATED, unique)))
+            .uniqueItems());
+    rejected(constrained(Type.TYPE_STRING, Label.LABEL_OPTIONAL, unique));
+    rejected(
+        constrained(
+            Type.TYPE_STRING, Label.LABEL_REPEATED, nested(constraints(), ITEMS, unique.build())));
+    assertThrows(
+        IllegalStateException.class,
+        () -> load(mapOwner(Type.TYPE_INT32, "", flag(constraints(), UNIQUE_ITEMS).build())));
   }
 
   @Test

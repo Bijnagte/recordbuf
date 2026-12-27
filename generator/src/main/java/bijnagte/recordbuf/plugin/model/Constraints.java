@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  * @param notEmpty {@code @NotEmpty}
  * @param sizeMin {@code @Size(min)}, or {@code null} when no lower bound is set
  * @param sizeMax {@code @Size(max)}, or {@code null} when no upper bound is set
+ * @param uniqueItems {@code @UniqueItems}, which is recordbuf's own
  * @param min {@code @Min}, or {@code null}
  * @param max {@code @Max}, or {@code null}
  * @param pattern {@code @Pattern(regexp)}, or {@code null}
@@ -38,6 +39,7 @@ public record Constraints(
     boolean notEmpty,
     @Nullable Integer sizeMin,
     @Nullable Integer sizeMax,
+    boolean uniqueItems,
     @Nullable Long min,
     @Nullable Long max,
     @Nullable String pattern,
@@ -85,6 +87,7 @@ public record Constraints(
         || notBlank
         || notEmpty
         || hasSize()
+        || uniqueItems
         || min != null
         || max != null
         || pattern != null

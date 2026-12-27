@@ -303,6 +303,7 @@ public final class ProtoOptions {
             .notEmpty(fc.getNotEmpty())
             .sizeMin(fc.hasSize() && size.hasMin() ? size.getMin() : null)
             .sizeMax(fc.hasSize() && size.hasMax() ? size.getMax() : null)
+            .uniqueItems(fc.getUniqueItems())
             .min(fc.hasMin() ? fc.getMin() : null)
             .max(fc.hasMax() ? fc.getMax() : null)
             .pattern(fc.hasPattern() ? pattern.getRegexp() : null)

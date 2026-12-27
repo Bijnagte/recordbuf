@@ -71,3 +71,11 @@ message Elements {
   }];
   map<string, Address> places = 5 [(.recordbuf.constraints) = {valid: true, keys: {size: {min: 2}}}];
 }
+
+// unique_items on every kind of element: recordbuf's own @UniqueItems, run by Hibernate Validator.
+message Uniques {
+  repeated string tags = 1 [(.recordbuf.constraints) = {unique_items: true, items: {not_blank: true}}];
+  repeated int32 scores = 2 [(.recordbuf.constraints).unique_items = true];
+  repeated bytes chips = 3 [(.recordbuf.constraints).unique_items = true];
+  repeated Address places = 4 [(.recordbuf.constraints) = {unique_items: true, valid: true}];
+}

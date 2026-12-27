@@ -191,6 +191,8 @@ public final class TypeRefs {
   public static final TypeRef NOT_BLANK = TypeRef.of("jakarta.validation.constraints.NotBlank");
   public static final TypeRef NOT_EMPTY = TypeRef.of("jakarta.validation.constraints.NotEmpty");
   public static final TypeRef SIZE = TypeRef.of("jakarta.validation.constraints.Size");
+  public static final TypeRef UNIQUE_ITEMS =
+      TypeRef.of("bijnagte.recordbuf.runtime.validation.UniqueItems");
   public static final TypeRef MIN = TypeRef.of("jakarta.validation.constraints.Min");
   public static final TypeRef MAX = TypeRef.of("jakarta.validation.constraints.Max");
   public static final TypeRef PATTERN = TypeRef.of("jakarta.validation.constraints.Pattern");

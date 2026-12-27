@@ -265,7 +265,8 @@ message Ref {
     optional string key = 3;
 }
 // The members of (recordbuf.constraints). Each maps to the jakarta.validation.constraints annotation
-// of the same name. On a repeated or map field, not_empty, size and valid apply to the collection;
+// of the same name, and unique_items, which Jakarta Validation has no annotation for, to recordbuf's
+// own. On a repeated or map field, not_empty, size, unique_items and valid apply to the collection;
 // items, keys and values constrain what it holds.
 message FieldConstraints {
     optional bool not_null = 1;      // @NotNull: any singular field
@@ -286,6 +287,9 @@ message FieldConstraints {
     optional FieldConstraints items = 13;  // a repeated field's elements
     optional FieldConstraints keys = 14;   // a map field's keys
     optional FieldConstraints values = 15; // a map field's values
+    // @UniqueItems (bijnagte.recordbuf.runtime.validation): a repeated field, no two of whose
+    // elements are equal. `uniqueItems` in JSON Schema.
+    optional bool unique_items = 16;
 }
 message SizeConstraint {
     optional int32 min = 1;

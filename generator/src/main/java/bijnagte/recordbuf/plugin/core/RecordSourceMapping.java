@@ -825,6 +825,9 @@ public final class RecordSourceMapping {
       }
       out.add(J.annotation(TypeRefs.SIZE, bounds.toArray(Arg[]::new)));
     }
+    if (c.uniqueItems()) {
+      out.add(J.annotation(TypeRefs.UNIQUE_ITEMS));
+    }
     if (c.min() != null) {
       out.add(J.annotation(TypeRefs.MIN, longArg(c.min())));
     }

@@ -200,6 +200,7 @@ service SchemaInputs {
   rpc ValidationLedger(.bijnagte.recordbuf.fixture.validation.Ledger) returns (google.protobuf.Empty);
   rpc ValidationStamp(.bijnagte.recordbuf.fixture.validation.Stamp) returns (google.protobuf.Empty);
   rpc ValidationElements(.bijnagte.recordbuf.fixture.validation.Elements) returns (google.protobuf.Empty);
+  rpc ValidationUniques(.bijnagte.recordbuf.fixture.validation.Uniques) returns (google.protobuf.Empty);
   // view.proto
   rpc ViewItemId(.bijnagte.recordbuf.fixture.view.ItemId) returns (google.protobuf.Empty);
   rpc ViewGadget(.bijnagte.recordbuf.fixture.view.Gadget) returns (google.protobuf.Empty);

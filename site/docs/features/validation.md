@@ -50,7 +50,7 @@ is required, and what a client says about a pet carries the everyday constraints
 
 1. `not_null`: the record rejects a `PetId` without an id, on every construction path.
 2. A name must contain a non-whitespace character and be at most 64 characters.
-3. At most ten tags. Repeated and map fields take only `not_empty`, `size` and `valid`.
+3. At most ten tags. Repeated and map fields take only `not_empty`, `size` and `valid`, and repeated ones `unique_items`.
 4. The price cannot be negative.
 
 A request that carries a view can cascade into it with `valid`, so a `Validator` checks the nested
@@ -109,6 +109,7 @@ under the field that holds it, and merged with the outer record's own:
 | `flatten = {}` (a required view) | `@NotNull` | the record |
 | `not_blank`, `email`, `pattern` | `@NotBlank`, `@Email`, `@Pattern` | your `Validator` |
 | `not_empty`, `size` | `@NotEmpty`, `@Size` | your `Validator` |
+| `unique_items` | `@UniqueItems`, recordbuf's own | your `Validator` |
 | `min`, `max`, `positive` | `@Min`, `@Max`, `@Positive` | your `Validator` |
 | `past`, `future` | `@Past`, `@Future` | your `Validator` |
 | `valid` | `@Valid` | your `Validator` (cascade) |
@@ -192,6 +193,19 @@ validator.validate(data)
 // priceCents: must be greater than or equal to 0
 ```
 
+## Unique items
+
+`unique_items` on a repeated field says that no two of its elements are equal:
+
+``` proto
+repeated string tags = 4 [(recordbuf.constraints) = {unique_items: true}];
+```
+
+The field stays a `List`, in the order given. Jakarta Validation has no annotation for this, so the component gets
+`@UniqueItems` from `recordbuf-runtime`, which every Jakarta `Validator` can run. JSON Schema says `uniqueItems: true`.
+Like the other constraints your `Validator` checks, it does not stop a record with duplicates from being built or decoded.
+Messages are compared as records, so two that differ only in fields the schema does not know are not equal.
+
 ## What it does not do
 
 - **recordbuf never runs a `Validator`.** Only required values are enforced by the record. An empty
@@ -199,8 +213,8 @@ validator.validate(data)
 - **A plain proto3 scalar is never "missing" on the wire.** Its absence is indistinguishable from the
   default, so `not_null` is only meaningful where absence is observable: a message, a well-known
   type, an `optional` scalar, a oneof member, or a JSON property.
-- **Element constraints have their own members.** On a repeated or map field, `size`, `not_empty` and
-  `valid` constrain the collection; `items`, `keys` and `values` constrain each element. Your
+- **Element constraints have their own members.** On a repeated or map field, `size`, `not_empty`,
+  `unique_items` and `valid` constrain the collection; `items`, `keys` and `values` constrain each element. Your
   `Validator` reports the element: `emails[1].<list element>`.
 - **Empty lists and maps are never a violation** of a required value.
 

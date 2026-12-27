@@ -1,6 +1,7 @@
 package bijnagte.recordbuf.fixture.validation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import bijnagte.recordbuf.fixture.golden.format.AvroBinaryFormat;
 import bijnagte.recordbuf.fixture.validation.rec.Account;
@@ -9,6 +10,7 @@ import bijnagte.recordbuf.fixture.validation.rec.Elements;
 import bijnagte.recordbuf.fixture.validation.rec.Ledger;
 import bijnagte.recordbuf.fixture.validation.rec.Plain;
 import bijnagte.recordbuf.fixture.validation.rec.Stamp;
+import bijnagte.recordbuf.fixture.validation.rec.Uniques;
 import bijnagte.recordbuf.runtime.ProtobufMessage;
 import java.io.IOException;
 import java.time.Instant;
@@ -42,6 +44,16 @@ class ConstrainedRecordRoundTripTest {
         .build();
   }
 
+  /** Why {@code unique_items} does not take two such messages for duplicates. */
+  @Test
+  void anUnknownFieldMakesAMessageDifferent() throws Exception {
+    // Street "x", then field 9, which Address does not have.
+    Address unknown = Address.fromBytes(new byte[] {10, 1, 'x', 72, 1});
+
+    assertEquals("x", unknown.street());
+    assertNotEquals(Address.builder().street("x").build(), unknown);
+  }
+
   private static List<Account> accounts() {
     return List.of(
         account(new Account.Contact.PhoneValue("555")),
@@ -58,6 +70,8 @@ class ConstrainedRecordRoundTripTest {
             .build();
     return List.of(
         Elements.builder().build(),
+        // Only a Validator checks unique_items: the duplicates stay, in their order.
+        Uniques.builder().tags(List.of("a", "b", "a")).scores(List.of(1, 1)).build(),
         Elements.builder()
             .emails(List.of("ada@example.com", "bob@example.com"))
             .scores(List.of(0, 100))
@@ -81,7 +95,11 @@ class ConstrainedRecordRoundTripTest {
       byte[] wire = ((ProtobufMessage) record).toByteArray();
       assertEquals(
           record,
-          record instanceof Elements ? Elements.fromBytes(wire) : Ledger.fromBytes(wire));
+          switch (record) {
+            case Elements _ -> Elements.fromBytes(wire);
+            case Uniques _ -> Uniques.fromBytes(wire);
+            default -> Ledger.fromBytes(wire);
+          });
       assertEquals(
           record, MAPPER.readValue(MAPPER.writeValueAsString(record), record.getClass()));
       assertEquals(record, avro.deserialize(avro.serialize(record), record.getClass()));
