@@ -19,6 +19,8 @@ import bijnagte.recordbuf.codegen.source.StringLiteral;
 import bijnagte.recordbuf.codegen.source.Type;
 import bijnagte.recordbuf.codegen.source.TypeRef;
 import bijnagte.recordbuf.plugin.bridge.PluginParameters;
+import bijnagte.recordbuf.plugin.core.RecordParts.JsonSurface;
+import bijnagte.recordbuf.plugin.core.RecordParts.Slot;
 import bijnagte.recordbuf.plugin.model.Constraints;
 import bijnagte.recordbuf.plugin.model.Enum;
 import bijnagte.recordbuf.plugin.model.Field;
@@ -92,7 +94,7 @@ public final class RecordSourceMapping {
    */
   public static RecordSpec toSourceWithCodec(
       Message m, String sourceName, boolean jackson, boolean micronautSerde) {
-    return emit(m, sourceName, jackson, micronautSerde, true, null, List.of());
+    return emit(m, sourceName, jackson, micronautSerde, true, null, List.of()).whole();
   }
 
   /**
@@ -129,14 +131,15 @@ public final class RecordSourceMapping {
       boolean withCodec,
       @Nullable String refPkg,
       List<String> refEnclosing) {
-    RecordSpec whole =
+    RecordParts parts =
         emit(m, sourceName, jackson, micronautSerde, withCodec, refPkg, refEnclosing);
-    return m.sealing() == null
-        ? List.of(whole)
-        : SealedSourceMapping.types(m, whole, jackson, micronautSerde);
+    if (m.sealing() != null) {
+      return SealedSourceMapping.types(m, parts, jackson, micronautSerde);
+    }
+    return List.of(parts.whole());
   }
 
-  private static RecordSpec emit(
+  private static RecordParts emit(
       Message m,
       String sourceName,
       boolean jackson,
@@ -147,7 +150,7 @@ public final class RecordSourceMapping {
     // The Serde shape replaces the (de)serializer pairs: under it they are omitted.
     boolean serializers = jackson && !micronautSerde;
     TypeRef.Named recordRef = m.type();
-    // The same components as toSource, plus the nested types and the constructor.
+    List<Slot> slots = new ArrayList<>();
     RecordSpec.Builder result =
         J.record(m.type())
             .public_()
@@ -201,8 +204,7 @@ public final class RecordSourceMapping {
         comp.annotation(Annotation.NULLABLE);
       }
       comp.annotations(javaAnnotations(f.javaAnnotations()));
-      Component c = comp.build();
-      result.component(c);
+      slots.add(new Slot(comp.build(), f));
     }
     for (Enum e : m.nestedEnums()) {
       result.nested(
@@ -226,8 +228,7 @@ public final class RecordSourceMapping {
     for (Oneof oneof : m.oneofs()) {
       OneofEmission oe =
           emitOneof(oneof, recordRef, jackson, micronautSerde, m.carrierAnnotations());
-      Component c = oe.component();
-      result.component(c);
+      slots.add(new Slot(oe.component(), null));
       result.nested(oe.iface());
     }
     // nested map entry records + their codecs, before the main Codec.
@@ -259,8 +260,7 @@ public final class RecordSourceMapping {
           .annotation(J.annotation(TypeRef.of("com.fasterxml.jackson.annotation.JsonAnySetter")))
           .annotation(Annotation.NULLABLE)
           .annotations(javaAnnotations(m.carrierAnnotations()));
-      Component extrasComp = extras.build();
-      result.component(extrasComp);
+      slots.add(new Slot(extras.build(), null));
       // The record header's Javadoc (set above) carries the jsonExtras documentation as a @param
       // tag: record components cannot carry their own Javadoc block (Error Prone's NotJavadoc).
     }
@@ -274,8 +274,8 @@ public final class RecordSourceMapping {
       carrier.annotation(hiddenFromJson("unknownFields", jsonNames));
     }
     carrier.annotations(javaAnnotations(m.carrierAnnotations()));
-    Component carrierComp = carrier.build();
-    result.component(carrierComp);
+    slots.add(new Slot(carrier.build(), null));
+    slots.forEach(slot -> result.component(slot.component()));
 
     result.constructor(compactConstructor(m, recordRef, null, jackson));
 
@@ -335,10 +335,11 @@ public final class RecordSourceMapping {
     // proto3 default (the constructor rejects null), reports a null on a not_null field, and reads
     // flat oneofs back (the discriminator methods render them). A record with no field and
     // no oneof has nothing to bind and keeps the canonical constructor.
-    if (jackson && (!m.fields().isEmpty() || !m.oneofs().isEmpty())) {
-      jsonCreatorSurface(m, micronautSerde).forEach(result::method);
-    }
-    return result.build();
+    JsonSurface json =
+        jackson && (!m.fields().isEmpty() || !m.oneofs().isEmpty())
+            ? jsonSurface(m, micronautSerde)
+            : null;
+    return new RecordParts(result, slots, be.nested(), json);
   }
 
   /**
@@ -538,31 +539,12 @@ public final class RecordSourceMapping {
   }
 
   /**
-   * Whether a field's record component is {@code @Nullable}: it is presence-tracked (see {@link
-   * #isComponentNullable}) and not {@code not_null}, since a not_null component is never null once
+   * Whether a field's record component is {@code @Nullable}: it is presence-tracked ({@link
+   * Field#isNullable()}) and not {@code not_null}, since a not_null component is never null once
    * constructed ({@code @NotNull} alone).
    */
   static boolean isNullableComponent(Field f) {
-    return isComponentNullable(f) && !CodecTraits.isRequired(f);
-  }
-
-  /**
-   * Whether a record component for a proto field should carry the {@code @Nullable} annotation:
-   * singular {@code MESSAGE}, {@code WKT}, and {@code optional} scalars and enums (the field's own
-   * {@link Field#isNullable()}) are presence-tracked, so their Java component is {@code @Nullable}
-   * in the record. A plain enum has no absent state: unset, it is its zero constant.
-   */
-  private static boolean isComponentNullable(Field f) {
-    // REPEATED fields render as List<> / Map<> which are non-null; only singular fields can be
-    // null.
-    if (f.label() == FieldLabel.REPEATED) {
-      return false;
-    }
-    return switch (f.shape()) {
-      case FieldShape.Message _, FieldShape.Wkt _ -> true;
-      case FieldShape.Map _ -> false;
-      case FieldShape.Scalar _, FieldShape.Enum _ -> f.isNullable();
-    };
+    return f.isNullable() && !CodecTraits.isRequired(f);
   }
 
   /**
@@ -586,7 +568,7 @@ public final class RecordSourceMapping {
    */
   static boolean isStrictComponent(Field f) {
     return !CodecTraits.isLazyCollection(f)
-        && !isComponentNullable(f)
+        && !f.isNullable()
         && !(f.type() instanceof TypeRef.Primitive);
   }
 
@@ -915,7 +897,7 @@ public final class RecordSourceMapping {
    * <p>A discriminator whose method or JSON name would collide with a field or a member fails
    * generation.
    */
-  static List<Method> jsonCreatorSurface(Message m, boolean micronautSerde) {
+  static JsonSurface jsonSurface(Message m, boolean micronautSerde) {
     TypeRef.Named recordRef = m.type();
     boolean composite = m.fields().stream().anyMatch(f -> f.flattened() != null);
     Set<String> javaNames = DerivedNames.members(m);
@@ -964,7 +946,7 @@ public final class RecordSourceMapping {
       boolean micronautSerdeNullableCollection = micronautSerde && CodecTraits.isLazyCollection(f);
       nullableCollections |= micronautSerdeNullableCollection;
       Param p =
-          isComponentNullable(f) || strict || micronautSerdeNullableCollection
+          f.isNullable() || strict || micronautSerdeNullableCollection
               ? J.param(
                   f.type(), n, JacksonLeafSurface.jsonProperty(f.jsonName()), Annotation.NULLABLE)
               : J.param(f.type(), n, JacksonLeafSurface.jsonProperty(f.jsonName()));
@@ -1054,8 +1036,7 @@ public final class RecordSourceMapping {
     ctorArgs.add(J.raw("@T0.empty()", TypeRefs.UNKNOWN_FIELDS));
     body.add(J.ret("@E0", SealedSourceMapping.construct(m, ctorArgs)));
     body.addAll(0, InlineJson.requireAvailable(m, micronautSerde));
-    methods.add(factory.body(body).build());
-    return methods;
+    return new JsonSurface(methods, factory.body(body).build());
   }
 
   /** The JSON creator's Javadoc, ending with {@code carrierNote}. */
@@ -1116,7 +1097,7 @@ public final class RecordSourceMapping {
       if (!lazy) {
         comp.initializer(defaultFor(f));
       }
-      if (lazy || isComponentNullable(f)) {
+      if (lazy || f.isNullable()) {
         comp.annotation(Annotation.NULLABLE);
       }
       builderClz.field(comp.build());
@@ -1356,7 +1337,7 @@ public final class RecordSourceMapping {
    * value) can pass a nullable value.
    */
   static Param setterParam(Field f) {
-    return isComponentNullable(f)
+    return f.isNullable()
         ? J.param(scalarComponentType(f), f.javaName(), Annotation.NULLABLE)
         : J.param(scalarComponentType(f), f.javaName());
   }

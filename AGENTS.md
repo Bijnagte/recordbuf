@@ -51,7 +51,7 @@ that turns `.proto` files into Java records + protobuf codecs.
   `IdentityCases` and `InputTypes` (which messages are inputs, one index per schema format): it infers views, names their interfaces, rejects cycles, diamonds,
   nested required views and name collisions in one error, and records the facts on the model as
   `Message.viewInterface` and `Field.flattened` (a `FlattenedView`), so writers never re-derive them;
-  `Relations` validates id-view entity keys and refs), `plugin.types` (type mapping, the `WellKnownType` registry and
+  `Relations` validates id-view entity keys and refs; `RecordMember.of` lists what a record exposes, views included), `plugin.types` (type mapping, the `WellKnownType` registry and
   `ProtoScalar`), `plugin.bridge` (the format-bridge seam), `plugin.core` (protobuf record, codec and
   enum sources; the codec picks one `FieldCodec` strategy per shape through `FieldCodecs`, with the
   shared predicates in `CodecTraits`, the map-entry codec in `MapEntryCodecSourceMapping` and the
