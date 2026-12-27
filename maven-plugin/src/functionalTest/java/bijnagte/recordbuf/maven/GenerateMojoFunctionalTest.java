@@ -407,6 +407,38 @@ class GenerateMojoFunctionalTest {
     assertTrue(result.output().contains("javaOutputDirectory"), result.output());
   }
 
+  /** As when another plugin forks the lifecycle, or with more than one phase. */
+  @Test
+  void theSameExecutionCanRunTwiceInOneBuild() throws Exception {
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <resourcesOutputDirectory>gen/resources</resourcesOutputDirectory>\n",
+                "")
+            .file("src/main/proto/p/pet.proto", PROTO);
+    TestProject.Result result = project.run("generate-sources", "process-resources");
+    assertTrue(result.succeeded(), result.output());
+    assertTrue(result.output().contains("up to date"), result.output());
+    assertTrue(Files.exists(projectDir.resolve("target/classes/stub/args.txt")));
+  }
+
+  @Test
+  void anOutputDirectoryWithHandWrittenSourcesIsRefusedAndKept() throws Exception {
+    // No proto: a run that has nothing to generate empties its outputs too.
+    TestProject project =
+        project()
+            .pom(
+                "              <goal>generate</goal>\n",
+                "          <javaOutputDirectory>src/main/java</javaOutputDirectory>\n",
+                "")
+            .file("src/main/java/app/Main.java", "package app;\npublic class Main {}\n");
+    TestProject.Result result = project.run("generate-sources");
+    assertFalse(result.succeeded(), result.output());
+    assertTrue(result.output().contains("cannot be an output directory"), result.output());
+    assertTrue(Files.exists(projectDir.resolve("src/main/java/app/Main.java")));
+  }
+
   @Test
   void aFullPackageRunPutsTheGeneratedClassesAndResourcesInTheJar() throws Exception {
     TestProject project =

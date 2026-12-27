@@ -10,11 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.execution.MavenSession;
@@ -22,6 +21,7 @@ import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginExecution;
 import org.apache.maven.model.Resource;
 import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -65,6 +65,9 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
 
   @Parameter(defaultValue = "${session}", readonly = true, required = true)
   private MavenSession session;
+
+  @Parameter(defaultValue = "${mojoExecution}", readonly = true, required = true)
+  private MojoExecution mojoExecution;
 
   /** Skips generation. */
   @Parameter(property = "recordbuf.skip", defaultValue = "false")
@@ -222,7 +225,12 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     if (protobufJavaOut != null) {
       outputs.add(protobufJavaOut);
     }
-    claim(outputs);
+    List<File> includes = includeDirectories != null ? includeDirectories : List.of();
+    if (claim(outputs, mojoExecution.getGoal() + "@" + mojoExecution.getExecutionId())) {
+      List<File> protoDirectories = new ArrayList<>(protoSourceDirectories());
+      protoDirectories.addAll(includes);
+      OutputDirectories.check(outputs, project, protoDirectories);
+    }
     Path stateFile = stateFile(javaOut);
 
     List<File> sourceRoots = ProtoRoots.protoRoots(protoSourceDirectories());
@@ -232,8 +240,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
       getLog().info("recordbuf: no .proto files in " + protoSourceDirectories() + ", skipped");
       return;
     }
-    List<File> includeRoots =
-        ProtoRoots.existingDirectories(includeDirectories != null ? includeDirectories : List.of());
+    List<File> includeRoots = ProtoRoots.existingDirectories(includes);
     ProtoRoots.checkRoots(sourceRoots, includeRoots);
 
     File javaCommand = java();
@@ -398,25 +405,44 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   /**
    * Fails when another execution of this plugin in the project already writes to one of the
    * directories: each run deletes its output first, so the second would erase the first's files.
+   * The same execution can run again in one build, as in {@code mvn compile test} or when another
+   * plugin forks the lifecycle, and finds its own output up to date.
+   *
+   * @param owner the goal and id of this execution
+   * @return whether this is the first run of the execution. A later one finds its own outputs among
+   *     the project's resources
    */
   @SuppressWarnings({"unchecked", "rawtypes"})
-  private void claim(List<File> outputs) throws MojoExecutionException {
+  private boolean claim(List<File> outputs, String owner) throws MojoExecutionException {
     Map context = getPluginContext();
-    if (context == null) {
-      return;
+    if (outputs.stream().map(File::getAbsolutePath).distinct().count() < outputs.size()) {
+      throw new MojoExecutionException(
+          "recordbuf: javaOutputDirectory, resourcesOutputDirectory and"
+              + " protobufJavaOutputDirectory must be different directories: "
+              + outputs);
     }
-    Set<String> claimed =
-        (Set<String>) context.computeIfAbsent(CLAIMED_OUTPUTS, k -> new HashSet<String>());
+    if (context == null) {
+      return true;
+    }
+    Map<String, String> owners =
+        (Map<String, String>)
+            context.computeIfAbsent(CLAIMED_OUTPUTS, k -> new HashMap<String, String>());
+    boolean first = false;
     for (File output : outputs) {
-      if (!claimed.add(output.getAbsolutePath())) {
+      String other = owners.putIfAbsent(output.getAbsolutePath(), owner);
+      first |= other == null;
+      if (other != null && !other.equals(owner)) {
         throw new MojoExecutionException(
-            "recordbuf: another execution of the recordbuf plugin in this project already writes to "
+            "recordbuf: another execution of the recordbuf plugin in this project ("
+                + other
+                + ") already writes to "
                 + output
                 + ". Each execution deletes its output directories before it runs, so give this"
                 + " execution its own javaOutputDirectory, resourcesOutputDirectory and"
                 + " protobufJavaOutputDirectory.");
       }
     }
+    return first;
   }
 
   /** Where this execution remembers what its last run read, named for its output directory. */
