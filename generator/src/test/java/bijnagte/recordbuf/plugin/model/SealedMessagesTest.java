@@ -67,7 +67,7 @@ class SealedMessagesTest {
             .file(
                 "pet.proto",
                 pet(
-                    "oneof: \"kind\" other_name: \"UnknownPet\" name: {member: \"dog\" name:"
+                    "oneof: \"kind\" other_name: \"UnknownPet\" variant: {member: \"dog\" name:"
                         + " \"Hound\"}",
                     "",
                     DOG))
@@ -86,7 +86,7 @@ class SealedMessagesTest {
           """
           oneof: "sort"   | ``                         | message Dog {}  | message p.Pet has no oneof "sort"
           ``              | ``                         | message Dog {}  | message p.Pet has no oneof ""
-          oneof: "kind" name: {member: "cat" name: "X"} | `` | message Dog {} | names the record of "cat", which is no member
+          oneof: "kind" variant: {member: "cat" name: "X"} | `` | message Dog {} | names the record of "cat", which is no member
           oneof: "kind" other_name: "no name" | ``     | message Dog {}  | needs a record p.no name, which is no valid Java name
           oneof: "kind"   | ``                         | message Dog {} message DogPet {} | needs a record p.DogPet, but another type has that name
           oneof: "kind"   | ``                         | message Dog {} message DOGPet {} | needs a record p.DogPet, but another type has that name

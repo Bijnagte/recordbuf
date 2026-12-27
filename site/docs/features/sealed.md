@@ -25,7 +25,7 @@ the oneof is a detail of the message, or when the message has several oneofs tha
 
 - **Names** are the member and the message: `DogPet`, `CreditCardPayment`. The one for no known member is `OtherPet`.
   Generation fails when a type has the name already. The option can set others:
-  `{oneof: "kind", other_name: "UnknownPet", name: {member: "dog", name: "Hound"}}`.
+  `{oneof: "kind", other_name: "UnknownPet", variant: {member: "dog", name: "Hound"}}`.
 - **Fields.** A record has the fields of the message and those of its member: `dog.name()` and `dog.breed()`. The member is
   there as one value too, as `dog.dog()`. A member that is no message has only that: `sku.sku()`.
 - **A field with the name of its member** keeps it. With `Text text` and a field `string text`, `text()` is the string and

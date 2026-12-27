@@ -117,7 +117,7 @@ message Outer {
     option (.recordbuf.sealed) = {
       oneof: "kind"
       other_name: "NoInner"
-      name: {member: "leaf" name: "Leafy"}
+      variant: {member: "leaf" name: "Leafy"}
     };
     enum Size {
       SIZE_NONE = 0;
