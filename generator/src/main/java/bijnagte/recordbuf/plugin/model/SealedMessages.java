@@ -411,51 +411,51 @@ public final class SealedMessages {
 
   /** The accessors that every record of a sealed message has, with what each is for. */
   private static void addAccessors(Message m, Oneof sealing, Map<String, String> out) {
+    addViewMethods(m, out);
+    for (RecordMember member : RecordMember.of(m)) {
+      String owner = member.owner().name() + ".";
+      switch (member) {
+        case RecordMember.Leaf(_, Field f, _) -> out.put(f.javaName(), "field " + owner + f.name());
+        case RecordMember.View(_, Field f, Message view, _) -> {
+          out.put(f.javaName(), "field " + owner + f.name());
+          out.put(ViewNames.subBuilder(f), "the builder of view field " + owner + f.name());
+          addViewMethods(view, out);
+        }
+        case RecordMember.Choice(_, Oneof oneof, _) -> {
+          out.put(oneof.componentName(), "oneof " + owner + oneof.name());
+          if (!oneof.iface().equals(sealing.iface())) {
+            oneof.members().forEach(f -> out.put(f.javaName(), "oneof member " + owner + f.name()));
+          }
+        }
+      }
+    }
+  }
+
+  private static void addViewMethods(Message m, Map<String, String> out) {
     if (m.viewInterface() != null) {
       out.put(ViewNames.toView(m), "the view " + m.name());
       out.put(ViewNames.TO_KEY, "the key of view " + m.name());
-    }
-    for (Field f : m.fields()) {
-      out.put(f.javaName(), "field " + m.name() + "." + f.name());
-      if (f.flattened() != null) {
-        out.put(ViewNames.subBuilder(f), "the builder of view field " + m.name() + "." + f.name());
-        addAccessors(f.flattened().view(), sealing, out);
-      }
-    }
-    for (Oneof oneof : m.oneofs()) {
-      out.put(oneof.componentName(), "oneof " + m.name() + "." + oneof.name());
-      if (!oneof.iface().equals(sealing.iface())) {
-        oneof
-            .members()
-            .forEach(f -> out.put(f.javaName(), "oneof member " + m.name() + "." + f.name()));
-      }
     }
   }
 
   /** The accessors that the record of a member takes from the member's message. */
   public static Map<String, String> leaves(Message member) {
-    Map<String, String> out = fieldLeaves(member);
+    Map<String, String> out = new LinkedHashMap<>();
+    for (RecordMember below : RecordMember.of(member)) {
+      String owner = below.owner().name() + ".";
+      switch (below) {
+        case RecordMember.Leaf(_, Field f, _) -> out.put(f.javaName(), "field " + owner + f.name());
+        case RecordMember.View(_, _, Message view, boolean nullable) -> {
+          if (!nullable) {
+            out.put(ViewNames.toView(view), "the view " + view.name());
+          }
+        }
+        case RecordMember.Choice(_, Oneof oneof, _) ->
+            out.put(oneof.componentName(), "oneof " + owner + oneof.name());
+      }
+    }
     if (member.viewInterface() != null) {
       out.put(ViewNames.toView(member), "the view " + member.name());
-    }
-    return out;
-  }
-
-  private static Map<String, String> fieldLeaves(Message member) {
-    Map<String, String> out = new LinkedHashMap<>();
-    for (Field f : member.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null) {
-        out.put(f.javaName(), "field " + member.name() + "." + f.name());
-        continue;
-      }
-      if (flattened.required()) {
-        out.put(ViewNames.toView(flattened.view()), "the view " + flattened.view().name());
-      }
-      out.putAll(fieldLeaves(flattened.view()));
-    }
-    for (Oneof oneof : member.oneofs()) {
-      out.put(oneof.componentName(), "oneof " + member.name() + "." + oneof.name());
     }
     return out;
   }

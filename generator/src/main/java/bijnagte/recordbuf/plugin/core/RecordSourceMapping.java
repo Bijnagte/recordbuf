@@ -32,6 +32,7 @@ import bijnagte.recordbuf.plugin.model.ViewNames;
 import bijnagte.recordbuf.plugin.types.ProtoScalar;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -917,24 +918,9 @@ public final class RecordSourceMapping {
   static List<Method> jsonCreatorSurface(Message m, boolean micronautSerde) {
     TypeRef.Named recordRef = m.type();
     boolean composite = m.fields().stream().anyMatch(f -> f.flattened() != null);
-    Set<String> javaNames = new HashSet<>();
-    Set<String> jsonNames = new HashSet<>();
-    for (Field f : m.fields()) {
-      javaNames.add(f.javaName());
-      if (f.flattened() == null) {
-        jsonNames.add(f.jsonName());
-      }
-    }
-    for (Oneof oneof : m.oneofs()) {
-      for (Field member : oneof.members()) {
-        javaNames.add(member.javaName());
-        jsonNames.add(member.jsonName());
-      }
-    }
-    CompositeJsonSourceMapping.addFlatNames(m, javaNames, jsonNames);
+    Set<String> javaNames = DerivedNames.members(m);
     javaNames.addAll(ViewNames.CARRIERS);
-    m.oneofs().forEach(oneof -> javaNames.add(oneof.componentName()));
-    SealedSourceMapping.addVariantNames(m, javaNames);
+    List<String> jsonNames = DerivedNames.properties(m);
 
     List<Method> methods = new ArrayList<>();
     String carrierNote =
@@ -1012,7 +998,7 @@ public final class RecordSourceMapping {
       String property = oneof.jsonProperty();
       // Only the JSON property name is part of the JSON contract, so only a collision there fails
       // (and recordbuf.json_oneof renames it).
-      if (jsonNames.contains(property)) {
+      if (Collections.frequency(jsonNames, property) > 1) {
         throw new IllegalStateException(
             "oneof \""
                 + oneof.name()
@@ -1023,7 +1009,7 @@ public final class RecordSourceMapping {
                 + "\" collides with a field's JSON name; rename the field, or set"
                 + " recordbuf.json_oneof on the oneof");
       }
-      jsonNames.add(property);
+
       // An identity oneof's members each get their own getter, after the discriminator; its
       // component is not unwrapped. So does every oneof under the Serde shape.
       JacksonLeafSurface.FlatOneofJson json =
@@ -1476,8 +1462,7 @@ public final class RecordSourceMapping {
 
   /** The JSON names of a record's properties, those of views and inline members included. */
   private static Set<String> jsonNames(Message m) {
-    Set<String> names = new HashSet<>();
-    CompositeJsonSourceMapping.addNames(m, new HashSet<>(), names);
+    Set<String> names = new HashSet<>(DerivedNames.properties(m));
     names.addAll(InlineJson.properties(m));
     return names;
   }

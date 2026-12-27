@@ -128,6 +128,23 @@ class SealedMessagesTest {
     protos.file("pet.proto", proto).generate("--jackson=false");
   }
 
+  /** Only a view that is always there gives the record its {@code to<View>()} method. */
+  @Test
+  void aViewBelowANullableOneTakesNoName() {
+    String proto =
+        pet(
+            "oneof: \"kind\"",
+            "string to_coat = 2;",
+            "message Dog { Look look = 1 [(recordbuf.flatten) = %s]; }"
+                + " message Look { option (recordbuf.view) = {};"
+                + " Coat coat = 1 [(recordbuf.flatten) = {}]; }"
+                + " message Coat { option (recordbuf.view) = {}; string color = 1; }");
+
+    protos.file("pet.proto", proto.replace("%s", "{nullable: true}")).generate();
+    String error = protos.file("pet.proto", proto.replace("%s", "{}")).error();
+    assertTrue(error.contains("toCoat() twice in the record DogPet"), error);
+  }
+
   @Test
   void everyConflictIsReportedAtOnce() {
     String error =

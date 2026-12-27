@@ -13,6 +13,7 @@ import bijnagte.recordbuf.plugin.model.Field;
 import bijnagte.recordbuf.plugin.model.FlattenedView;
 import bijnagte.recordbuf.plugin.model.Message;
 import bijnagte.recordbuf.plugin.model.Oneof;
+import bijnagte.recordbuf.plugin.model.RecordMember;
 import bijnagte.recordbuf.plugin.model.ViewNames;
 import bijnagte.recordbuf.plugin.types.TypeRefs;
 import java.util.ArrayList;
@@ -183,19 +184,8 @@ public final class ViewSourceMapping {
     if (isView) {
       out.add(toView(m, J.ret("@E0", holder)));
     }
-    addMemberViews(m, holder, out);
+    addRequiredToViews(m, holder, out);
     return out;
-  }
-
-  private static void addMemberViews(Message m, RawExpr holder, List<Method> out) {
-    for (Field f : m.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened != null && flattened.required()) {
-        String method = ViewNames.toView(flattened.view());
-        out.add(toView(flattened.view(), J.ret("@E0.@N1()", holder, method)));
-        addMemberViews(flattened.view(), holder, out);
-      }
-    }
   }
 
   private static Method memberAccessor(
@@ -316,14 +306,11 @@ public final class ViewSourceMapping {
    * {@code component}'s own {@code to<View>()}.
    */
   private static void addRequiredToViews(Message view, RawExpr component, List<Method> out) {
-    for (Field f : view.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened != null && flattened.required()) {
-        String method = ViewNames.toView(flattened.view());
-        out.add(toView(flattened.view(), J.ret("@E0.@N1()", component, method)));
-        addRequiredToViews(flattened.view(), component, out);
-      }
-    }
+    RecordMember.of(view, RecordMember.View.class)
+        .filter(below -> !below.nullable())
+        .map(RecordMember.View::view)
+        .forEach(below ->
+            out.add(toView(below, J.ret("@E0.@N1()", component, ViewNames.toView(below)))));
   }
 
   /**
@@ -408,20 +395,19 @@ public final class ViewSourceMapping {
    * view's builder takes them.
    */
   private static List<BuilderLeaf> builderLeaves(Message view) {
-    List<BuilderLeaf> out = new ArrayList<>();
-    for (Field f : view.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null) {
-        out.add(new BuilderLeaf(RecordSourceMapping.setterParam(f), f.deprecated()));
-      } else {
-        out.addAll(builderLeaves(flattened.view()));
-      }
-    }
-    for (Oneof oneof : view.oneofs()) {
-      Param param = J.param(oneof.iface(), oneof.componentName(), Annotation.NULLABLE);
-      out.add(new BuilderLeaf(param, false));
-    }
-    return out;
+    return RecordMember.of(view).stream()
+        .<BuilderLeaf>mapMulti((member, out) -> {
+          switch (member) {
+            case RecordMember.Leaf(_, Field f, _) ->
+                out.accept(new BuilderLeaf(RecordSourceMapping.setterParam(f), f.deprecated()));
+            case RecordMember.Choice(_, Oneof oneof, _) ->
+                out.accept(
+                    new BuilderLeaf(
+                        J.param(oneof.iface(), oneof.componentName(), Annotation.NULLABLE), false));
+            case RecordMember.View _ -> {}
+          }
+        })
+        .toList();
   }
 
   private static TypeRef subBuilderType(Field f) {
@@ -456,21 +442,17 @@ public final class ViewSourceMapping {
 
   /** The leaves of {@code view}, in field order, then its oneofs. */
   private static List<Leaf> leaves(Message view) {
-    List<Leaf> out = new ArrayList<>();
-    for (Field f : view.fields()) {
-      FlattenedView flattened = f.flattened();
-      if (flattened == null) {
-        out.add(ownLeaf(f));
-      } else {
-        for (Leaf leaf : leaves(flattened.view())) {
-          out.add(flattened.required() ? leaf : leaf.nullable());
-        }
-      }
-    }
-    for (Oneof oneof : view.oneofs()) {
-      out.add(oneofLeaf(oneof));
-    }
-    return out;
+    return RecordMember.of(view).stream()
+        .<Leaf>mapMulti((member, out) -> {
+          switch (member) {
+            case RecordMember.Leaf(_, Field f, boolean nullable) ->
+                out.accept(nullable ? ownLeaf(f).nullable() : ownLeaf(f));
+            case RecordMember.Choice(_, Oneof oneof, boolean nullable) ->
+                out.accept(nullable ? oneofLeaf(oneof).nullable() : oneofLeaf(oneof));
+            case RecordMember.View _ -> {}
+          }
+        })
+        .toList();
   }
 
   private static Leaf ownLeaf(Field f) {
