@@ -1,0 +1,13 @@
+{
+  "reflection": [
+    {
+      "type": "bijnagte.recordbuf.runtime.validation.UniqueItemsValidator",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    }
+  ]
+}

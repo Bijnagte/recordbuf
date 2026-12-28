@@ -7,6 +7,7 @@ import bijnagte.recordbuf.fixture.validation.rec.Account;
 import bijnagte.recordbuf.fixture.validation.rec.Elements;
 import bijnagte.recordbuf.fixture.validation.rec.Ledger;
 import bijnagte.recordbuf.fixture.validation.rec.Plain;
+import bijnagte.recordbuf.fixture.validation.rec.Uniques;
 import com.networknt.schema.Schema;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,8 @@ class JsonSchemaConstraintTest {
   private static final Schema ELEMENTS = input(Elements.class);
   private static final Schema LEDGER = input(Ledger.class);
   private static final Schema PLAIN = input(Plain.class);
+
+  private static final Schema UNIQUES = input(Uniques.class);
 
   private static Schema input(Class<?> recordType) {
     return JsonSchemaRegistry.instance().inputOf(recordType).orElseThrow();
@@ -76,6 +79,13 @@ class JsonSchemaConstraintTest {
           errors.stream().anyMatch(e -> e.startsWith(location)),
           "expected an error at " + location + " in " + errors);
     }
+  }
+
+  @Test
+  void uniqueItemsRejectsEqualElements() {
+    accepts(UNIQUES, "{\"tags\":[\"a\",\"b\"],\"places\":[{\"street\":\"x\"},{\"street\":\"y\"}]}");
+    rejects(UNIQUES, "{\"tags\":[\"a\",\"a\"]}", "/tags");
+    rejects(UNIQUES, "{\"places\":[{\"street\":\"x\"},{\"street\":\"x\"}]}", "/places");
   }
 
   @Test

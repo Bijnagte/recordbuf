@@ -927,8 +927,8 @@ public final class ModelLoader {
         throw constraintMisuse(
             f,
             element,
-            "a repeated or map field takes only not_empty, size and valid; constrain what it holds"
-                + " with items, or keys and values");
+            "a repeated or map field takes only not_empty, size, unique_items and valid; constrain"
+                + " what it holds with items, or keys and values");
       }
     }
     if (c.notBlank() && !plainStringValue) {
@@ -948,6 +948,9 @@ public final class ModelLoader {
     if (c.hasSize() && singular && !plainStringValue) {
       throw constraintMisuse(
           f, prefix + "size", "it applies only to a `string`, repeated or map field");
+    }
+    if (c.uniqueItems() && (singular || shape instanceof FieldShape.Map)) {
+      throw constraintMisuse(f, prefix + "unique_items", "it applies only to a repeated field");
     }
     boolean signedInteger =
         singular

@@ -115,6 +115,7 @@ final class ConstraintAnnotationEmissionTest {
             .notEmpty(true)
             .sizeMin(1)
             .sizeMax(2)
+            .uniqueItems(true)
             .min(3L)
             .max(4L)
             .pattern("x")
@@ -134,6 +135,7 @@ final class ConstraintAnnotationEmissionTest {
             "@NotBlank",
             "@NotEmpty",
             "@Size(",
+            "@UniqueItems",
             "@Min(",
             "@Max(",
             "@Pattern(",

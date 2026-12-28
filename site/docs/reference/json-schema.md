@@ -110,6 +110,7 @@ absent.
 |---|---|
 | `size` on a string | `minLength`, `maxLength` |
 | `size` on a repeated field | `minItems`, `maxItems` |
+| `unique_items` | `uniqueItems: true` |
 | `size` on a map | `minProperties`, `maxProperties` |
 | `min`, `max` | `minimum`, `maximum` |
 | `positive` | `exclusiveMinimum: 0` |

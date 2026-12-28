@@ -66,6 +66,17 @@ class JsonSchemaConstraintsTest {
   }
 
   @Test
+  void uniqueItemsIsAKeywordOfTheArray() {
+    ObjectNode list = MAPPER.createObjectNode();
+    JsonSchemaConstraints.applyToList(Constraints.builder().uniqueItems(true).build(), list);
+    ObjectNode without = MAPPER.createObjectNode();
+    JsonSchemaConstraints.applyToList(Constraints.builder().sizeMax(3).build(), without);
+
+    assertTrue(list.path("uniqueItems").asBoolean());
+    assertFalse(without.has("uniqueItems"));
+  }
+
+  @Test
   void notEmptyIsAtLeastOneOfWhateverTheFieldHolds() {
     Constraints c = Constraints.builder().notEmpty(true).build();
     ObjectNode list = MAPPER.createObjectNode();

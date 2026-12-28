@@ -11,6 +11,8 @@ import bijnagte.recordbuf.fixture.validation.rec.Account;
 import bijnagte.recordbuf.fixture.validation.rec.Address;
 import bijnagte.recordbuf.fixture.validation.rec.Elements;
 import bijnagte.recordbuf.fixture.validation.rec.Plain;
+import bijnagte.recordbuf.fixture.validation.rec.Uniques;
+import bijnagte.recordbuf.runtime.Bytes;
 import bijnagte.recordbuf.runtime.validation.RecordViolationException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Valid;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -239,6 +242,38 @@ class ConstraintAnnotationTest {
 
     assertTrue(validator.validate(good).isEmpty());
     assertTrue(validator.validate(Elements.builder().build()).isEmpty());
+  }
+
+  @Test
+  void equalElementsViolateUniqueItems() {
+    Uniques bad =
+        Uniques.builder()
+            .tags(List.of("a", "b", "a"))
+            .scores(List.of(1, 1))
+            .chips(List.of(Bytes.of(new byte[] {1}), Bytes.of(new byte[] {1})))
+            .places(List.of(address("1 Main"), address("1 Main")))
+            .build();
+
+    assertEquals(Set.of("tags", "scores", "chips", "places"), paths(bad));
+    assertEquals(
+        Set.of("must only contain unique elements"),
+        validator.validate(bad).stream()
+            .map(ConstraintViolation::getMessage)
+            .collect(Collectors.toSet()));
+  }
+
+  @Test
+  void differentElementsAreUnique() {
+    Uniques good =
+        Uniques.builder()
+            .tags(List.of("a", "A"))
+            .scores(List.of(1, 2))
+            .chips(List.of(Bytes.of(new byte[] {1}), Bytes.of(new byte[] {2})))
+            .places(List.of(address("x"), address("y")))
+            .build();
+
+    assertTrue(validator.validate(good).isEmpty());
+    assertTrue(validator.validate(Uniques.builder().build()).isEmpty());
   }
 
   @Test

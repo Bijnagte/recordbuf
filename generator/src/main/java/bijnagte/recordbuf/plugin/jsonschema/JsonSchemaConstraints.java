@@ -102,7 +102,9 @@ final class JsonSchemaConstraints {
     }
   }
 
-  /** Adds {@code minItems}/{@code maxItems} for a repeated field's array. */
+  /**
+   * Adds {@code minItems}, {@code maxItems} and {@code uniqueItems} for a repeated field's array.
+   */
   static void applyToList(@Nullable Constraints c, ObjectNode schema) {
     if (c == null) {
       return;
@@ -116,6 +118,9 @@ final class JsonSchemaConstraints {
     }
     if (c.sizeMax() != null) {
       schema.put("maxItems", c.sizeMax());
+    }
+    if (c.uniqueItems()) {
+      schema.put("uniqueItems", true);
     }
   }
 

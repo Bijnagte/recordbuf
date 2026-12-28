@@ -452,6 +452,7 @@ message Pet {
 | `not_null` | `@NotNull` | any singular field |
 | `not_blank`, `email`, `pattern = {regexp, flags}` | `@NotBlank`, `@Email`, `@Pattern` | a singular `string` |
 | `not_empty`, `size = {min, max}` | `@NotEmpty`, `@Size` | a singular `string`, a repeated or a map field |
+| `unique_items` | `@UniqueItems` ([recordbuf's own](../features/validation.md#unique-items)) | a repeated field |
 | `min`, `max` | `@Min`, `@Max` | a signed integer |
 | `positive` | `@Positive` | a signed number |
 | `past`, `future` | `@Past`, `@Future` | a `google.protobuf.Timestamp` |
@@ -460,7 +461,7 @@ message Pet {
 | `keys = {...}`, `values = {...}` | on the key or value: `Map<@Size(min = 2) String, @Positive Long>` | a map field |
 
 A constraint on a field it does not apply to fails generation. On a repeated or map field,
-`not_empty`, `size` and `valid` apply to the collection, and `items`, `keys` and `values` to what it
+`not_empty`, `size`, `unique_items` (not on a map) and `valid` apply to the collection, and `items`, `keys` and `values` to what it
 holds:
 
 ```proto
