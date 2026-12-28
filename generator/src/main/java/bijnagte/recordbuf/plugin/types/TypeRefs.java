@@ -105,6 +105,12 @@ public final class TypeRefs {
   public static final TypeRef DYNAMIC_WKT = TypeRef.of("bijnagte.recordbuf.json.DynamicWkt");
 
   /** The flat-oneof member selection a jackson record's JSON creator calls (:recordbuf-json). */
+  public static final TypeRef JSON_OMIT_DEFAULT =
+      TypeRef.of("bijnagte.recordbuf.json.JsonOmitDefault");
+
+  public static final TypeRef JSON_ONEOF_ALIAS =
+      TypeRef.of("bijnagte.recordbuf.json.JsonOneof.Alias");
+
   public static final TypeRef JSON_ONEOF_DISCRIMINATOR =
       TypeRef.of("bijnagte.recordbuf.json.JsonOneof.Discriminator");
 

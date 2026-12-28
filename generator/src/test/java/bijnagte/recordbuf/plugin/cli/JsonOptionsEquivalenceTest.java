@@ -60,6 +60,16 @@ class JsonOptionsEquivalenceTest {
           f.getOptionsBuilder().clearExtension(RecordbufOptions.jsonName);
           cleared[0]++;
         });
+    message.getFieldBuilderList().stream()
+        .filter(f ->
+            f.getOptions().getExtensionCount(RecordbufOptions.jsonAlias) > 0
+                || f.getOptions().hasExtension(RecordbufOptions.jsonOmitDefault))
+        .forEach(f -> {
+          f.getOptionsBuilder()
+              .clearExtension(RecordbufOptions.jsonAlias)
+              .clearExtension(RecordbufOptions.jsonOmitDefault);
+          cleared[0]++;
+        });
     message.getOneofDeclBuilderList().stream()
         .filter(o ->
             o.getOptions().hasExtension(RecordbufOptions.jsonOneof)

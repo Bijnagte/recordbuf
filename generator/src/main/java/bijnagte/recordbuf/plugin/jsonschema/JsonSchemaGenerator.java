@@ -316,10 +316,12 @@ public final class JsonSchemaGenerator {
 
   /**
    * Whether the property has to be there: a constraint demands a value, or, in an output, the
-   * record's component is never null and so is always written.
+   * record's component is never null and so is always written, unless the field leaves out its
+   * default.
    */
   private boolean isRequired(Field f) {
-    return JsonSchemaConstraints.requiresValue(f.constraints()) || (!input && !f.isNullable());
+    return JsonSchemaConstraints.requiresValue(f.constraints())
+        || (!input && !f.isNullable() && !f.jsonOmitDefault());
   }
 
   private static boolean isNotNull(Field f) {

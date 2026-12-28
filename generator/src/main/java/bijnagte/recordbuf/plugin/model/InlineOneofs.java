@@ -283,11 +283,15 @@ public final class InlineOneofs {
     return m.getFile().toProto().getOptions();
   }
 
-  /** The JSON name of a field, and the name it is also read by when that is another. */
+  /** The JSON name of a field, and the other names it is read by. */
   private static List<String> names(FieldDescriptor f, FileTable table) {
-    String name = jsonName(f, table);
-    String alias = JavaNames.camel(f.getName());
-    return name.equals(alias) ? List.of(name) : List.of(name, alias);
+    Set<String> names = new LinkedHashSet<>();
+    names.add(jsonName(f, table));
+    names.add(JavaNames.camel(f.getName()));
+    if (table.jackson(f.getFile().toProto().getOptions())) {
+      names.addAll(ProtoOptions.jsonAliases(f.toProto().getOptions()));
+    }
+    return List.copyOf(names);
   }
 
   private static String jsonName(FieldDescriptor f, FileTable table) {

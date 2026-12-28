@@ -13,6 +13,7 @@ import bijnagte.recordbuf.fixture.inline.InlineOneofCases;
 import bijnagte.recordbuf.fixture.sealed.SealedCases;
 import bijnagte.recordbuf.fixture.jackson.JacksonKnobsCases;
 import bijnagte.recordbuf.fixture.jackson.JacksonRoundTripCases;
+import bijnagte.recordbuf.fixture.jackson.JsonCompatCases;
 import bijnagte.recordbuf.fixture.javatype.FormatCases;
 import bijnagte.recordbuf.fixture.odd.OddNamesCases;
 import bijnagte.recordbuf.fixture.proto2.Proto2Cases;
@@ -48,6 +49,7 @@ public final class GoldenCaseRegistry {
         new AdapterGoldenCases(),
         new JacksonRoundTripCases(),
         new JacksonKnobsCases(),
+        new JsonCompatCases(),
         new FormatCases(),
         new ViewCases(),
         new ViewCrossCases(),

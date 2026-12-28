@@ -94,6 +94,9 @@ public final class InlineOneof {
 
     /** The JSON names of the members. */
     String[] value();
+
+    /** The other names that the discriminator may have. */
+    JsonOneof.Alias[] aliases() default {};
   }
 
   /**
@@ -389,16 +392,19 @@ public final class InlineOneof {
   public static final class Deserializer extends StdDeserializer<InlineOneof> {
 
     private final List<String> members;
+    private final Map<String, String> aliases;
     private final @Nullable BeanProperty property;
 
     /** For Jackson, which then asks for the deserializer of the parameter at hand. */
     public Deserializer() {
-      this(List.of(), null);
+      this(List.of(), Map.of(), null);
     }
 
-    private Deserializer(List<String> members, @Nullable BeanProperty property) {
+    private Deserializer(
+        List<String> members, Map<String, String> aliases, @Nullable BeanProperty property) {
       super(InlineOneof.class);
       this.members = members;
+      this.aliases = aliases;
       this.property = property;
     }
 
@@ -407,13 +413,17 @@ public final class InlineOneof {
         DeserializationContext ctxt, @Nullable BeanProperty property) {
       Discriminator declared =
           property == null ? null : property.getAnnotation(Discriminator.class);
-      return declared == null ? this : new Deserializer(List.of(declared.value()), property);
+      return declared == null
+          ? this
+          : new Deserializer(
+              List.of(declared.value()), JsonOneof.byAlias(declared.aliases()), property);
     }
 
     @Override
     public InlineOneof deserialize(JsonParser p, DeserializationContext ctxt) {
       String name = StringDeserializer.instance.deserialize(p, ctxt);
-      return new InlineOneof(ctxt, JsonOneof.kept(p, ctxt, property, name, members), property);
+      return new InlineOneof(
+          ctxt, JsonOneof.kept(p, ctxt, property, name, members, aliases), property);
     }
 
     /** Also for a property that is not there. */

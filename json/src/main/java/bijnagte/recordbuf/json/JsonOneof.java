@@ -6,7 +6,9 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.BeanProperty;
@@ -47,22 +49,49 @@ public final class JsonOneof {
 
     /** The JSON names of the members. */
     String[] value();
+
+    /** The other names that the discriminator may have. */
+    Alias[] aliases() default {};
+  }
+
+  /** Another name of a oneof's member ({@code recordbuf.json_alias}). */
+  @Target({})
+  @Retention(RetentionPolicy.RUNTIME)
+  public @interface Alias {
+
+    /** The name to read. */
+    String name();
+
+    /** The JSON name of the member. */
+    String member();
+  }
+
+  /** The members by their other names. */
+  static Map<String, String> byAlias(Alias... aliases) {
+    Map<String, String> members = new HashMap<>();
+    for (Alias alias : aliases) {
+      members.put(alias.name(), alias.member());
+    }
+    return members;
   }
 
   /** Reads the string that a {@link Discriminator} parameter takes. */
   public static final class DiscriminatorDeserializer extends StdDeserializer<String> {
 
     private final List<String> members;
+    private final Map<String, String> aliases;
     private final @Nullable BeanProperty property;
 
     /** For Jackson, which then asks for the deserializer of the parameter at hand. */
     public DiscriminatorDeserializer() {
-      this(List.of(), null);
+      this(List.of(), Map.of(), null);
     }
 
-    private DiscriminatorDeserializer(List<String> members, @Nullable BeanProperty property) {
+    private DiscriminatorDeserializer(
+        List<String> members, Map<String, String> aliases, @Nullable BeanProperty property) {
       super(String.class);
       this.members = members;
+      this.aliases = aliases;
       this.property = property;
     }
 
@@ -73,23 +102,32 @@ public final class JsonOneof {
           property == null ? null : property.getAnnotation(Discriminator.class);
       return declared == null
           ? this
-          : new DiscriminatorDeserializer(List.of(declared.value()), property);
+          : new DiscriminatorDeserializer(
+              List.of(declared.value()), byAlias(declared.aliases()), property);
     }
 
     @Override
     public @Nullable String deserialize(JsonParser p, DeserializationContext ctxt) {
       String name = StringDeserializer.instance.deserialize(p, ctxt);
-      return kept(p, ctxt, property, name, members);
+      return kept(p, ctxt, property, name, members, aliases);
     }
   }
 
-  /** The name of a member as {@link #select} takes it: marked when only the mapper keeps it. */
+  /**
+   * The name of a member as {@link #select} takes it: its own when it was read by another, and
+   * marked when only the mapper keeps it.
+   */
   static @Nullable String kept(
       JsonParser p,
       DeserializationContext ctxt,
       @Nullable BeanProperty property,
       @Nullable String name,
-      List<String> members) {
+      List<String> members,
+      Map<String, String> aliases) {
+    String member = name == null ? null : aliases.get(name);
+    if (member != null) {
+      return member;
+    }
     return name != null
             && !members.contains(name)
             && KeepUnknowns.keepMember(p, ctxt, property, name, members)

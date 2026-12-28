@@ -584,6 +584,8 @@ public final class ModelLoader {
         .comment(synthetic.comment())
         .deprecated(synthetic.deprecated())
         .jsonName(synthetic.jsonName())
+        .jsonAliases(synthetic.jsonAliases())
+        .jsonOmitDefault(synthetic.jsonOmitDefault())
         .constraints(synthetic.constraints())
         .javaAnnotations(synthetic.javaAnnotations())
         .flatten(synthetic.flatten())
@@ -793,6 +795,8 @@ public final class ModelLoader {
         .comment(commentAtPath(path))
         .deprecated(f.getOptions().getDeprecated())
         .jsonName(jsonName)
+        .jsonAliases(jacksonEnabled ? ProtoOptions.jsonAliases(f.getOptions()) : List.of())
+        .jsonOmitDefault(jacksonEnabled && ProtoOptions.jsonOmitDefault(f.getOptions()))
         .constraints(ProtoOptions.fieldConstraints(f, facts.required()))
         .ref(ref)
         .javaAnnotations(

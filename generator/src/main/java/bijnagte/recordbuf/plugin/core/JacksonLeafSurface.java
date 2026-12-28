@@ -31,6 +31,7 @@ import bijnagte.recordbuf.plugin.types.TypeRefs;
 import bijnagte.recordbuf.plugin.types.WellKnownType;
 import bijnagte.recordbuf.plugin.types.WellKnownTypes;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -248,21 +249,60 @@ final class JacksonLeafSurface {
     return J.param(TypeRefs.boxed(f.type()), f.javaName(), annotations.toArray(new Annotation[0]));
   }
 
-  /** {@code @JsonAlias("<name>")}. */
-  private static Annotation jsonAlias(String name) {
-    return J.annotation(
-        TypeRef.of("com.fasterxml.jackson.annotation.JsonAlias"), J.arg(null, name));
-  }
-
   /**
    * The property-name aliases of a JSON-surface field: when a {@code recordbuf.json_name} override
    * renames the property, the proto3 camelCase mapping of the field name stays readable as an
-   * alias, mirroring proto3 JSON's original-name handling. Empty when the field carries no override
-   * (the resolved name IS the camelCase default).
+   * alias, mirroring proto3 JSON's original-name handling. The {@code recordbuf.json_alias} names
+   * follow it, in one annotation because it is not repeatable. Empty when there are none.
    */
   static List<Annotation> jsonAliases(Field f) {
-    String alias = JavaNames.camel(f.name());
-    return f.jsonName().equals(alias) ? List.of() : List.of(jsonAlias(alias));
+    Set<String> names = new LinkedHashSet<>();
+    names.add(JavaNames.camel(f.name()));
+    names.addAll(f.jsonAliases());
+    names.remove(f.jsonName());
+    return names.isEmpty()
+        ? List.of()
+        : List.of(
+            J.annotation(
+                TypeRef.of("com.fasterxml.jackson.annotation.JsonAlias"),
+                J.arg(null, names.stream().map(J::str).toArray(ArgValue[]::new))));
+  }
+
+  /**
+   * The annotation that leaves the default of a {@code recordbuf.json_omit_default} field out of
+   * the JSON. Micronaut Serialization has no filter for values, so it writes the default.
+   */
+  static List<Annotation> omitDefault(Field f, boolean micronautSerde) {
+    return f.jsonOmitDefault() && !micronautSerde
+        ? List.of(J.annotation(TypeRefs.JSON_OMIT_DEFAULT))
+        : List.of();
+  }
+
+  /** The arguments of a discriminator annotation: the members' names, and their aliases if any. */
+  private static Arg[] discriminatorArgs(Oneof oneof) {
+    List<Arg> args = new ArrayList<>();
+    args.add(
+        J.arg(
+            "value",
+            J.arrayValue(
+                oneof.members().stream()
+                    .map(member -> J.str(member.jsonName()))
+                    .toArray(ArgValue[]::new))));
+    List<ArgValue> aliases = new ArrayList<>();
+    for (Field member : oneof.members()) {
+      for (String alias : member.jsonAliases()) {
+        aliases.add(
+            J.annotationValue(
+                J.annotation(
+                    TypeRefs.JSON_ONEOF_ALIAS,
+                    J.arg("name", alias),
+                    J.arg("member", member.jsonName()))));
+      }
+    }
+    if (!aliases.isEmpty()) {
+      args.add(J.arg("aliases", J.arrayValue(aliases.toArray(ArgValue[]::new))));
+    }
+    return args.toArray(Arg[]::new);
   }
 
   /**
@@ -391,13 +431,7 @@ final class JacksonLeafSurface {
       names.add(J.stringLiteral(member.jsonName()));
       values.add(J.raw("@N0", member.javaName()));
     }
-    Arg allNames =
-        J.arg(
-            null,
-            J.arrayValue(
-                oneof.members().stream()
-                    .map(member -> J.str(member.jsonName()))
-                    .toArray(ArgValue[]::new)));
+    Arg[] allNames = discriminatorArgs(oneof);
     Param discriminator;
     SwitchExpr.Builder select;
     if (inline) {
